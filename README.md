@@ -413,6 +413,8 @@ index.html          l'app: l'universo
 src/camera/        il modello: le leggi, il cosmo, le galassie, le stelle, i pianeti, la geologia, il mare, la materia, gli atomi, i quanti; la camera (laboratorio.js) e la mappa (mappa.js)
 src/tre/           lo spazio in tre dimensioni: il nucleo grafico, l'universo, il sistema, il pianeta, la scala quantistica
 src/visore/        il visore: la cornice, l'HUD, le schede, il menu e il taccuino
+src/molecole_pdb/   l'Atlante molecolare: tutte le molecole in 3D (prove/molecole_tutte/LEGGIMI.md); l'unica libreria di terzi,
+                   openchemlib-js 9.26.0 (BSD-3-Clause, src/molecole_pdb/terzi/), costruisce il 3D dai grafi
 electron/          l'app da scrivania
 test/              le prove (node, senza dipendenze)
 strumenti/         strumenti di misura e di prova

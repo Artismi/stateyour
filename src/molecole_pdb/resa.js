@@ -14,6 +14,8 @@ import { vdw, AMMINOACIDI, NUCLEOTIDI, ACQUA } from './pdb.js';
 
 // Okabe–Ito: arancio, celeste, verde azzurro, porpora, blu, giallo; il vermiglio per i gruppi eteroatomici (l'eme, gli ioni)
 export const TAVOLOZZA = ['#E69F00', '#56B4E9', '#009E73', '#CC79A7', '#0072B2', '#F0E442'];
+// per elemento (le molecole piccole e i cristalli): toni Okabe–Ito vicini ai colori CPK abituali
+const ELEMENTI = { C: '#B8B2A6', H: '#F4F1EA', O: '#D55E00', N: '#0072B2', S: '#F0E442', P: '#E69F00', CL: '#009E73', F: '#009E73', BR: '#8C510A', I: '#762A83', NA: '#56B4E9', K: '#56B4E9', MG: '#009E73', CA: '#009E73', FE: '#B8412B', SI: '#E69F00', ZN: '#56B4E9', CU: '#B8412B' };
 const ETERO = '#D55E00', SS = { 0: '#B8B2A6', 1: '#D55E00', 2: '#0072B2' };
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 const schiarisci = (c, t) => c.map((v) => v + (1 - v) * t);
@@ -153,9 +155,10 @@ export function creaResa(tela) {
     st.scelti.forEach((a, i) => {
       const etero = s.het[a] && !AMMINOACIDI.has(s.residui[a]) && !NUCLEOTIDI.has(s.residui[a]);
       let base;
-      if (modo === 'struttura') base = rgb(etero ? ETERO : NUCLEOTIDI.has(s.residui[a]) ? '#F0E442' : SS[s.ss[a]]);
+      if (modo === 'elementi') base = rgb(ELEMENTI[s.elementi[a]] || '#CC79A7');
+      else if (modo === 'struttura') base = rgb(etero ? ETERO : NUCLEOTIDI.has(s.residui[a]) ? '#F0E442' : SS[s.ss[a]]);
       else base = rgb(etero ? ETERO : TAVOLOZZA[st.catene.indexOf(s.catene[a]) % TAVOLOZZA.length]);
-      const c = s.elementi[a] === 'C' || s.elementi[a] === 'H' ? schiarisci(base, 0.45) : schiarisci(base, 0.12);
+      const c = modo === 'elementi' ? schiarisci(base, 0.15) : s.elementi[a] === 'C' || s.elementi[a] === 'H' ? schiarisci(base, 0.45) : schiarisci(base, 0.12);
       C[4 * i] = c[0] * 255; C[4 * i + 1] = c[1] * 255; C[4 * i + 2] = c[2] * 255; C[4 * i + 3] = st.ao[i] * 255;
     });
     gl.bindBuffer(gl.ARRAY_BUFFER, bufC); gl.bufferData(gl.ARRAY_BUFFER, C, gl.STATIC_DRAW);

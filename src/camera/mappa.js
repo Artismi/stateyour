@@ -828,7 +828,9 @@ export function rocciaDi(cam) { // → { cv, nome, larghezzaM, frase, … }: ci�
       A = { cv: cvA, camp, fin, acqua: true, liscio: true, N: NA, nome: `acqua (una finestra larga ${fmtLunghezza(lato)})`, larghezzaM: lato, frase: `${fin.descrizione || camp.descrizione}${lato <= 2e-9 ? " Avvicinati ancora: sotto le molecole c'è l'evento vero che le attraversa (un decadimento, un raggio cosmico), con la sua attesa." : ''}`, quante: camp.quanteDavvero, t0: performance.now() / 1000, ultimo: -1, punto: { u, v, profondo } };
       // LA CHIMICA CHE SI MUOVE LÌ (reazioni.js, lavoro 10): dal micron in giù, una riga — quante specie e reazioni le regole
       // permettono, quante si muovono nel bagno di quest'acqua, se c'è un RAF. Si calcola solo quando si guarda (decine di ms)
-      if (lato <= 1.0001e-6) { try { const ch = chimicaDellaFinestra(S.mare, { lon: u * 360 - 180, lat: 90 - v * 180, latoM: lato, fondoM: profondo, pianeta: S.P }); A.chimica = ch; A.frase += ` ${ch.riga} (calcolata in ${Math.round(ch.ms)} ms).`; } catch { /* la chimica non c'è: la finestra resta quella dell'acqua */ } }
+      if (lato <= 1.0001e-6) { try { const ch = chimicaDellaFinestra(S.mare, { lon: u * 360 - 180, lat: 90 - v * 180, latoM: lato, fondoM: profondo, pianeta: S.P }); A.chimica = ch; A.frase += ` ${ch.riga} (calcolata in ${Math.round(ch.ms)} ms).`;
+        // (le specie della rete qui, per l'Atlante molecolare: ognuna si apre in 3D; vedi molecole_pdb/universo.js)
+        if (typeof window !== 'undefined' && ch.sistema) window.__chimicaQui = { dove: `lon ${(u * 360 - 180).toFixed(2)}°, lat ${(90 - v * 180).toFixed(2)}°, finestra ${fmtLunghezza(lato)}`, chiavi: ch.sistema.chiavi.slice(0, ch.sistema.nRete), medie: ch.storia?.medieSpecie ? Array.from(ch.storia.medieSpecie.slice(0, ch.sistema.nRete)) : null, reazioni: ch.sistema.reazioni.length }; } catch { /* la chimica non c'è: la finestra resta quella dell'acqua */ } }
       rocceFatte.set(ka, A); if (rocceFatte.size > 48) rocceFatte.delete(rocceFatte.keys().next().value);
     }
     // il mare si muove nel tempo vero (le onde corrono con la loro ω); la finestra si ridisegna al più venti volte al secondo,

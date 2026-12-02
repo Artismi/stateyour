@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><title>Atlante molecolare: tutte le molecole — prova</title>
+<style>html,body{margin:0;height:100%} .tele{position:relative;width:100vw;height:100vh;overflow:hidden}</style></head>
+<body><div class="tele"></div>
+<script type="module">
+import { apriAtlante } from '../../src/molecole_pdb/atlante.js';
+import { statistiche } from '../../src/camera/deposito.js';
+const q = new URLSearchParams(location.search);
+window.statistiche = statistiche;
+window.atlante = apriAtlante(q.get('m') || 'O');
+</script></body></html>

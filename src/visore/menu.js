@@ -64,7 +64,7 @@ export function creaMenu(schermo, { azioni, hud }) {
   function paginaVista() {
     const piatta = bottone('.tele [data-t="piatta"]'), spazio = [...(tele()?.querySelectorAll(':scope > button') || [])].find((b) => /nello spazio/.test(b.textContent));
     return `<h4>Lo spazio</h4><div class="voci">${piatta ? voce('piatta', 'clima', 'La mappa piatta', { titolo: 'la mappa di prima, disegnata in piano' }) : ''}${spazio ? voce('spazio', 'pianeta', 'Di nuovo nello spazio (3D)') : ''}${voce('passo', 'tempo', 'Il passo del tempo che ha senso qui', { off: !bottone('.tele [data-t="passo"]') })}${voce('schermo', 'schermo', document.fullscreenElement ? 'Esci dallo schermo pieno' : 'Schermo pieno')}</div>
-      <h4>Molecole vere</h4><div class="voci">${voce('atlante', 'atomo', 'Atlante molecolare', { titolo: 'proteine, DNA e canali dal Protein Data Bank (misure di laboratorio, non nate dalla chimica di questo universo), alla scala dei nanometri, con i loro moti dalla struttura' })}</div>`;
+      <h4>Molecole vere</h4><div class="voci">${voce('atlante', 'atomo', 'Atlante molecolare', { titolo: 'tutte le molecole: le specie della chimica di questo universo, qualunque SMILES in 3D, PubChem, il PDB e i suoi ligandi, i cristalli della COD, AlphaFold DB, ESMFold, catene da sequenza; ognuna dice da dove viene' })}</div>`;
   }
   function paginaImpostazioni() {
     const c = C(), ad = c?.mondo3d?.stato?.adattamento;

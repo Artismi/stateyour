@@ -59,7 +59,7 @@ export function leggiPDB(testo) {
 }
 
 // ---------- mmCIF: un lettore di parole (virgolette, campi di testo «;»), poi i loop_ che servono
-function parole(testo) {
+export function parole(testo) {
   const out = []; let i = 0; const n = testo.length;
   while (i < n) {
     const c = testo[i];
