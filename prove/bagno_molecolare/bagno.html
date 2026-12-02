@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><title>Bagno molecolare</title>
+<style>html,body{margin:0;height:100%;background:#222;font:14px system-ui,sans-serif}canvas{width:100%;height:100%;display:block}
+.info{position:fixed;left:12px;top:10px;right:12px;color:#111;background:rgba(255,255,255,.82);padding:8px 10px;border-radius:6px;line-height:1.35}</style></head>
+<body><canvas id="tela"></canvas><div class="info"></div>
+<script type="module">
+// la pagina della prova: legge una scena di bagno.js (calcolata da foto.mjs con la chimica del luogo), la disegna con resa.js
+// e la muove nel filo bagno.worker.js alla temperatura del luogo
+import { creaResa } from '../../src/molecole_pdb/resa.js';
+const q = new URLSearchParams(location.search), d = await (await fetch(`/scena/${q.get('i') || 0}.json`)).json();
+const n = d.n, s = { n, x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n), elementi: d.elementi, residui: new Array(n).fill('BAG'), catene: new Array(n).fill('A'), seq: new Int32Array(n).fill(1), het: new Uint8Array(n).fill(1), ss: new Uint8Array(n) };
+for (let a = 0; a < n; a++) { s.x[a] = d.X[3 * a]; s.y[a] = d.X[3 * a + 1]; s.z[a] = d.X[3 * a + 2]; }
+const tela = document.getElementById('tela'), R = creaResa(tela), info = R.carica(s, { colori: 'elementi' });
+R.colora(Uint8Array.from(d.colori));
+const fondo = d.fondo.map((v) => v / 255), L = d.lato, c = [L / 2, L / 2, L / 2];
+// gli strati (solido, liquido, gas) vanno lungo z: z in alto sullo schermo, vista di fianco un po' dall'alto
+const giro = (a, b) => { const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b); return [ca, sa, 0, -sa * sb, ca * sb, cb, sa * cb, -ca * cb, sb]; };
+const cam = { R: giro(0.55, 0.38), dist: L * 2.7, centro: c, fov: 0.6 };
+R.disegna(cam, { fondo });
+document.querySelector('.info').textContent = d.testo;
+// il moto termico
+const filo = new Worker(new URL('../../src/molecole_pdb/bagno.worker.js', import.meta.url), { type: 'module' });
+window.bagno = { passi: 0 };
+filo.onmessage = ({ data }) => { if (data.pronto) { filo.postMessage({ passi: 5, dt: 2 }); return; }
+  R.posizioni(data.posizioni.length === 3 * n ? data.posizioni : data.posizioni); R.disegna(cam, { fondo }); window.bagno.passi = data.passo; if (data.passo < 50) filo.postMessage({ passi: 5, dt: 2 }); };
+filo.postMessage({ scena: d.scena, T: d.T });
+</script></body></html>

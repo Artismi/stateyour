@@ -16,6 +16,7 @@ import { vdw, AMMINOACIDI, NUCLEOTIDI, ACQUA } from './pdb.js';
 export const TAVOLOZZA = ['#E69F00', '#56B4E9', '#009E73', '#CC79A7', '#0072B2', '#F0E442'];
 // per elemento (le molecole piccole e i cristalli): toni Okabe–Ito vicini ai colori CPK abituali
 const ELEMENTI = { C: '#B8B2A6', H: '#F4F1EA', O: '#D55E00', N: '#0072B2', S: '#F0E442', P: '#E69F00', CL: '#009E73', F: '#009E73', BR: '#8C510A', I: '#762A83', NA: '#56B4E9', K: '#56B4E9', MG: '#009E73', CA: '#009E73', FE: '#B8412B', SI: '#E69F00', ZN: '#56B4E9', CU: '#B8412B' };
+export const coloreElemento = (e) => rgb(ELEMENTI[e] || '#CC79A7').map((v) => Math.round(255 * schiarisci([v], 0.15)[0]));
 const ETERO = '#D55E00', SS = { 0: '#B8B2A6', 1: '#D55E00', 2: '#0072B2' };
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 const schiarisci = (c, t) => c.map((v) => v + (1 - v) * t);
@@ -152,6 +153,9 @@ export function creaResa(tela) {
   }
   function colora(modo) {
     const s = st.s, C = new Uint8Array(4 * n);
+    if (modo instanceof Uint8Array) { // (colori dati, uno per atomo: il bagno molecolare, bagno.js coloriContinui)
+      st.scelti.forEach((a, i) => { C[4 * i] = modo[4 * a]; C[4 * i + 1] = modo[4 * a + 1]; C[4 * i + 2] = modo[4 * a + 2]; C[4 * i + 3] = st.ao[i] * 255; });
+      gl.bindBuffer(gl.ARRAY_BUFFER, bufC); gl.bufferData(gl.ARRAY_BUFFER, C, gl.STATIC_DRAW); return; }
     st.scelti.forEach((a, i) => {
       const etero = s.het[a] && !AMMINOACIDI.has(s.residui[a]) && !NUCLEOTIDI.has(s.residui[a]);
       let base;
@@ -167,7 +171,7 @@ export function creaResa(tela) {
   function posizioni(P) { gl.bindBuffer(gl.ARRAY_BUFFER, bufP); gl.bufferSubData(gl.ARRAY_BUFFER, 0, P); }
 
   // cam: { R (matrice 3×3 di rotazione, righe), dist, centro, fov }
-  function disegna(cam) {
+  function disegna(cam, { fondo = [0.957, 0.945, 0.918] } = {}) {
     dimensiona();
     const f = 1 / Math.tan(cam.fov / 2), asp = W / H, vicino = Math.max(0.5, cam.dist - st.raggio * 1.3), lontano = cam.dist + st.raggio * 1.3;
     const pr = new Float32Array([f / asp, 0, 0, 0, 0, f, 0, 0, 0, 0, (lontano + vicino) / (vicino - lontano), -1, 0, 0, 2 * lontano * vicino / (vicino - lontano), 0]);
@@ -185,7 +189,7 @@ export function creaResa(tela) {
     const dpr = W / Math.max(1, tela.clientWidth);
     gl.uniform2f(D.u.px, 1 / W, 1 / H); gl.uniform1f(D.u.vicino, vicino); gl.uniform1f(D.u.lontano, lontano);
     gl.uniform1f(D.u.pxA, H / (2 * cam.dist * Math.tan(cam.fov / 2))); gl.uniform1f(D.u.spessore, 1.6 * dpr); gl.uniform1f(D.u.ssao, 0.4);
-    gl.uniform3f(D.u.fondo, 0.957, 0.945, 0.918);
+    gl.uniform3f(D.u.fondo, fondo[0], fondo[1], fondo[2]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   return { carica, colora, posizioni, disegna, dimensiona, stato: st, gl };
