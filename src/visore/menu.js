@@ -63,7 +63,8 @@ export function creaMenu(schermo, { azioni, hud }) {
   }
   function paginaVista() {
     const piatta = bottone('.tele [data-t="piatta"]'), spazio = [...(tele()?.querySelectorAll(':scope > button') || [])].find((b) => /nello spazio/.test(b.textContent));
-    return `<h4>Lo spazio</h4><div class="voci">${piatta ? voce('piatta', 'clima', 'La mappa piatta', { titolo: 'la mappa di prima, disegnata in piano' }) : ''}${spazio ? voce('spazio', 'pianeta', 'Di nuovo nello spazio (3D)') : ''}${voce('passo', 'tempo', 'Il passo del tempo che ha senso qui', { off: !bottone('.tele [data-t="passo"]') })}${voce('schermo', 'schermo', document.fullscreenElement ? 'Esci dallo schermo pieno' : 'Schermo pieno')}</div>`;
+    return `<h4>Lo spazio</h4><div class="voci">${piatta ? voce('piatta', 'clima', 'La mappa piatta', { titolo: 'la mappa di prima, disegnata in piano' }) : ''}${spazio ? voce('spazio', 'pianeta', 'Di nuovo nello spazio (3D)') : ''}${voce('passo', 'tempo', 'Il passo del tempo che ha senso qui', { off: !bottone('.tele [data-t="passo"]') })}${voce('schermo', 'schermo', document.fullscreenElement ? 'Esci dallo schermo pieno' : 'Schermo pieno')}</div>
+      <h4>Molecole vere</h4><div class="voci">${voce('atlante', 'atomo', 'Atlante molecolare', { titolo: 'proteine, DNA e canali dal Protein Data Bank (misure di laboratorio, non nate dalla chimica di questo universo), alla scala dei nanometri, con i loro moti dalla struttura' })}</div>`;
   }
   function paginaImpostazioni() {
     const c = C(), ad = c?.mondo3d?.stato?.adattamento;
@@ -109,6 +110,7 @@ export function creaMenu(schermo, { azioni, hud }) {
     if (az === 'bolla') { const ok = C()?.vaiAllaBolla?.($('v-bolla')?.value || ''); hud.avvisa(ok ? 'Si va alla bolla scritta' : 'Questa bolla non si legge', { rosso: !ok }); if (ok) chiudi(); return; }
     if (az === 'piatta') { premi('.tele [data-t="piatta"]'); chiudi(); return; }
     if (az === 'spazio') { const x = [...(tele()?.querySelectorAll(':scope > button') || [])].find((y) => /nello spazio/.test(y.textContent)); x?.click(); chiudi(); return; }
+    if (az === 'atlante') { chiudi(); import('../molecole_pdb/atlante.js').then((m) => m.apriAtlante('1HHO')).catch((e) => hud.avvisa(`L'atlante non si apre: ${e.message}`, { rosso: true })); return; }
     if (az === 'passo') { premi('.tele [data-t="passo"]'); return; }
     if (az === 'schermo') { azioni.schermoPieno(); setTimeout(disegnaPagina, 300); }
   });

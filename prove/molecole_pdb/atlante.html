@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><title>Atlante molecolare — prova</title>
+<style>html,body{margin:0;height:100%} .tele{position:relative;width:100vw;height:100vh;overflow:hidden}</style></head>
+<body><div class="tele"></div>
+<script type="module">
+import { apriAtlante } from '../../src/molecole_pdb/atlante.js';
+const q = new URLSearchParams(location.search);
+window.atlante = apriAtlante(q.get('pdb') || '1HHO');
+</script></body></html>
