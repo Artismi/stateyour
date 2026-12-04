@@ -55,7 +55,20 @@ Ramo `claude/dinamica-reversibile`, che parte da `fb89165` di `claude/nice-galil
    - **Le finestre.** Lo stato delle celle in dinamica è una funzione di τ. Il tempo è diviso in finestre di 20 ps; ognuna parte dall'equilibrio con velocità proprie, si rilassa e poi va avanti o indietro esattamente. Al confine fra due finestre le molecole tornano a una nuova configurazione d'equilibrio: è un salto, dichiarato.
    - **Moto troppo veloce.** Se τ salta più di una finestra in un fotogramma, si disegna lo stato d'equilibrio.
    - **Gli idrogeni.** Vengono dalla dinamica: ogni molecola volge i due O–H verso le due vicine più prossime, i legami a idrogeno che dona.
-   - **Tutto il resto del moto del bagno in forma chiusa** (`src/dinamica/moto_chiuso.js`): è funzione pura di τ, senza storia, quindi uguale avanti, indietro, in pausa e da qualunque strada. Ho tenuto i σ, gli attriti e il θ_E di prima: i loro numeri a mano restano da togliere.
+   - **Tutto il resto del moto del bagno in forma chiusa** (`src/dinamica/moto_chiuso.js`): è funzione pura di τ, senza storia, quindi uguale avanti, indietro, in pausa e da qualunque strada. **Numeri a mano tolti nell'acqua:** nelle fasi liquide d'acqua la gabbia e l'attrito sono misurati dalla dinamica di mW (`strumenti/moto_acqua.mjs` genera `src/dinamica/moto_acqua.js`):
+       - la frequenza di Einstein del liquido, Ω₀ = √(⟨F²⟩/(3mkT)) = 128 cm⁻¹;
+       - D = 5,9·10⁻⁵ cm²/s dallo spostamento quadratico medio, contro i 6,5·10⁻⁵ di Molinero e Moore 2009;
+       - γ = kT/(mD) = 1/43 fs;
+       - σ = v_termica/Ω₀ = 0,15 Å, contro gli 0,3 Å messi a mano prima.
+
+       **Restano a mano:**
+       - la librazione (0,35 rad);
+       - i gas (σ = 3 Å, 1/500 fs);
+       - gli altri liquidi e le reti (0,3 e 0,12 Å);
+       - θ_E dei solidi;
+       - per i soluti nell'acqua uso la stessa Ω₀ e lo stesso γ dell'acqua.
+
+       Inoltre Ω₀ e D sono misurati a 298 K e applicati a ogni temperatura.
      - **Agitazione nella gabbia.** Le molecole fuori dalla dinamica seguono il processo stazionario dell'oscillatore di Langevin, scritto col metodo spettrale di Rice (1944): 4 componenti, con la varianza esatta.
      - **Gas.** Rotazione libera, con velocità angolare di Maxwell–Boltzmann.
      - **Solidi.** Oscillatori di Einstein.

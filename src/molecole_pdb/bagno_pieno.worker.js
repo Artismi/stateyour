@@ -17,6 +17,7 @@ import { ruota } from './bagno_moto.js';
 import { preparaCellaMW, portaA, spostamenti, orientamenti, IMPOSTAZIONI_MW } from '../dinamica/bagno_mw.js';
 import { DT } from '../dinamica/mw_reversibile.js';
 import { caso, gabbia, rotore, einstein, valore } from '../dinamica/moto_chiuso.js';
+import { MOTO_ACQUA } from '../dinamica/moto_acqua.js';
 // LA DINAMICA VERA DELL'ACQUA (dinamica/bagno_mw.js, PROGETTO_DINAMICA.md): nelle celle col centro entro 0,6 del raggio del
 // moto (più mezza cella) le molecole d'acqua liquida si muovono con le forze di mW, un passo di 10 fs per fotogramma,
 // e il loro spostamento sostituisce quello dell'agitazione qui sotto (per intero, senza la rampa: la cella è un blocco solo).
@@ -57,8 +58,12 @@ function muovi() {
     if (!S) { // il moto in forma chiusa (dinamica/moto_chiuso.js): gli stessi σ, ω₀ = v_termica/σ e attriti di prima
       const s = serie(M.indirizzo, `moto/cella ${c.ch}`);
       S = { corpi: c.corpi.map((b, q) => { const r = caso(s, 100 * q), F = M.fasi[b.fase], gas = F.stato === 'gas', sv = Math.sqrt((KB * T) / (b.m * UMA)) * 1e-5; let r2 = 0; for (let a = 0; a < b.n; a++) r2 += b.b[3 * a] ** 2 + b.b[3 * a + 1] ** 2 + b.b[3 * a + 2] ** 2; r2 = b.n > 1 ? r2 / b.n : 1;
-        const sw = b.n > 1 ? Math.sqrt((KB * T) / (b.m * UMA * r2 * 1e-20)) * 1e-15 : 0, sigma = gas ? 3 : b.rete ? 0.12 : 0.3, sigmaT = gas ? Infinity : 0.35, g = gas ? 1 / 500 : 1 / 100;
-        return { d: gabbia(r, sigma, sv / sigma, g), th: !sw ? null : isFinite(sigmaT) ? gabbia(r, sigmaT, sw / sigmaT, g) : rotore(r, sw) }; }) };
+        const sw = b.n > 1 ? Math.sqrt((KB * T) / (b.m * UMA * r2 * 1e-20)) * 1e-15 : 0, sigmaT = gas ? Infinity : 0.35;
+        // nei liquidi d'acqua la gabbia e l'attrito MISURATI dalla dinamica di mW (dinamica/moto_acqua.js): ω₀ = Ω₀ (la
+        // frequenza di Einstein del liquido), σ = v_termica/Ω₀, γ = kT/(m_acqua·D); altrove i valori di prima (A MANO)
+        const inAcqua = F.stato === 'liquido' && F.specie?.some((x) => x.nome === 'H2O');
+        const d = inAcqua ? gabbia(r, sv / MOTO_ACQUA.Omega0, MOTO_ACQUA.Omega0, MOTO_ACQUA.gamma) : (() => { const sigma = gas ? 3 : b.rete ? 0.12 : 0.3; return gabbia(r, sigma, sv / sigma, gas ? 1 / 500 : 1 / 100); })(), g = inAcqua ? MOTO_ACQUA.gamma : gas ? 1 / 500 : 1 / 100;
+        return { d, th: !sw ? null : isFinite(sigmaT) ? gabbia(r, sigmaT, sw / sigmaT, g) : rotore(r, sw) }; }) };
       const nS = c.n - (c.corpi.length ? c.corpi[c.corpi.length - 1].primo + c.corpi[c.corpi.length - 1].n : 0); S.nS = nS; S.u = [];
       const om = (KB * 0.8 * 500) / HBAR; // (θ_E = 0,8·500 K come prima, bagno_moto.js)
       for (let a = 0; a < nS; a++) { const e = c.el[c.n - nS + a], m = { H: 1.008, O: 16, SI: 28.09, FE: 55.85, MG: 24.3, CA: 40.08, NA: 22.99, CL: 35.45, AL: 26.98, K: 39.1, C: 12.01, S: 32.06 }[e] || 30;
