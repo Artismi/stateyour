@@ -55,7 +55,11 @@ Ramo `claude/dinamica-reversibile`, che parte da `fb89165` di `claude/nice-galil
    - **Le finestre.** Lo stato delle celle in dinamica è una funzione di τ. Il tempo è diviso in finestre di 20 ps; ognuna parte dall'equilibrio con velocità proprie, si rilassa e poi va avanti o indietro esattamente. Al confine fra due finestre le molecole tornano a una nuova configurazione d'equilibrio: è un salto, dichiarato.
    - **Moto troppo veloce.** Se τ salta più di una finestra in un fotogramma, si disegna lo stato d'equilibrio.
    - **Gli idrogeni.** Vengono dalla dinamica: ogni molecola volge i due O–H verso le due vicine più prossime, i legami a idrogeno che dona.
-   - **Gli altri corpi.** Nelle celle in dinamica i corpi non ancora inclusi restano nella loro casa.
+   - **Tutto il resto del moto del bagno in forma chiusa** (`src/dinamica/moto_chiuso.js`): è funzione pura di τ, senza storia, quindi uguale avanti, indietro, in pausa e da qualunque strada. Ho tenuto i σ, gli attriti e il θ_E di prima: i loro numeri a mano restano da togliere.
+     - **Agitazione nella gabbia.** Le molecole fuori dalla dinamica seguono il processo stazionario dell'oscillatore di Langevin, scritto col metodo spettrale di Rice (1944): 4 componenti, con la varianza esatta.
+     - **Gas.** Rotazione libera, con velocità angolare di Maxwell–Boltzmann.
+     - **Solidi.** Oscillatori di Einstein.
+     - **Corpi non inclusi nella dinamica** (bicarbonato, gas sciolti): nelle celle in dinamica restano nella loro casa.
    - **Tasti** (`vista_pieno.js`, `orologio`): p mette in pausa, «.» va più veloce, «,» più lento; oltre il più lento si va all'indietro. Velocità da −3000 a 3000 fs al secondo; si parte da 300.
    - **Prova:** `test/test_tempo_bagno.mjs`.
      - Avanti e indietro danno lo stesso disegno bit per bit.
@@ -64,7 +68,8 @@ Ramo `claude/dinamica-reversibile`, che parte da `fb89165` di `claude/nice-galil
      - Con un salto di tre finestre le molecole tornano a casa.
    - **Da fare:**
      - legare τ all'orologio del mondo, cioè la velocità del tempo e la barra del tempo del visore;
-     - rendere funzioni di τ anche l'agitazione delle celle fuori dalla dinamica e le vibrazioni dei solidi, per esempio con oscillazioni in forma chiusa (regime A).
+     - (fatto) rendere funzioni di τ l'agitazione e le vibrazioni dei solidi.
+     - Limite: tornare indietro dentro il rilassamento di una cella fa ricominciare la sua finestra, e lo stato insegue τ a 6 passi per fotogramma.
 4. **Grani e frane** con un motore rigido deterministico (Box2D v3, Box3D o Jolt in WebAssembly). Prova: l'angolo di riposo deve uscire dall'attrito misurato.
 5. **Materia continua su GPU:** MPM con atomiche intere (deterministico).
 6. **Raccordo tra le scale (HMM):** viscosità e diffusione misurate dal bagno e passate ai pori.

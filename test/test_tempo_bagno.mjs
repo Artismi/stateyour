@@ -5,7 +5,11 @@
 //     bit per bit (la parte reversibile della finestra);
 //  2. due fili che arrivano allo stesso τ per strade diverse (uno dritto, uno passando oltre e tornando) disegnano lo stesso;
 //  3. in pausa (τ fermo) il disegno delle molecole in dinamica non cambia;
-//  4. un salto di τ più lungo di una finestra disegna le molecole in dinamica nella loro casa (troppo veloce per l'occhio).
+//  4. un salto di τ più lungo di una finestra disegna le molecole in dinamica nella loro casa (troppo veloce per l'occhio);
+//  5. TUTTE le celle del moto (anche quelle fuori dalla dinamica: agitazione in forma chiusa) sono uguali avanti-indietro
+//     (oltre il rilassamento della cella in dinamica: tornare dentro il rilassamento fa ricominciare la finestra, e lo stato
+//     insegue τ a passiPerFotogramma per fotogramma);
+//  6. il moto in forma chiusa ha la varianza dichiarata: ⟨d²⟩ per asse = σ² entro 3 deviazioni della sua stima.
 import { contesti } from '../prove/bagno_molecolare/contesti.mjs';
 import { IMPOSTAZIONI_MW } from '../src/dinamica/bagno_mw.js';
 
@@ -18,7 +22,8 @@ async function filo(nome) {
   await manda({ tipo: 'luogo', luogo }); const L = uscita[0].descr.L, lista = [];
   for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) lista.push([i, j, k]);
   await manda({ tipo: 'moto', lista, centro: [1.5 * L, 1.5 * L, 1.5 * L], raggio: 30 });
-  return { a: async (tau) => { await manda({ tipo: 'passo', tau }); const m = uscita.filter((x) => x.tipo === 'moto').pop(); return m.celle.find((c) => c.ch === '1,1,1').pos; } };
+  const tutto = async (tau) => { await manda({ tipo: 'passo', tau }); return uscita.filter((x) => x.tipo === 'moto').pop().celle; };
+  return { tutto, a: async (tau) => (await tutto(tau)).find((c) => c.ch === '1,1,1').pos };
 }
 const uguali = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 const A = await filo('a'), P = IMPOSTAZIONI_MW.passiPerFotogramma * 10;
@@ -34,4 +39,11 @@ const B = await filo('b'); for (let t = 0; t <= tau; t += P) await B.a(t);
 ok(uguali(await B.a(tau), pos0), 'un altro filo, dritto fino a τ: lo stesso disegno');
 const lontano = await A.a(tau + 3 * IMPOSTAZIONI_MW.finestraFs), casa = await B.a(tau);
 ok(!uguali(lontano, casa), `un salto di tre finestre: le molecole in dinamica tornano a casa`);
+{ const C = await filo('c'); for (let t = 0; t < tau; t += P) await C.tutto(t); // (oltre il rilassamento: lì si torna indietro esattamente)
+  const prima = (await C.tutto(tau)).map((c) => Float32Array.from(c.pos)); for (let k = 1; k <= 5; k++) await C.tutto(tau + P * k); for (let k = 4; k >= 0; k--) await C.tutto(tau + P * k);
+  const dopo = await C.tutto(tau); ok(prima.every((p, q) => uguali(dopo[q].pos, p)), `tutte le ${prima.length} celle del moto: avanti e indietro, lo stesso disegno`); }
+{ const { caso, gabbia, valore } = await import('../src/dinamica/moto_chiuso.js'), { serie } = await import('../src/camera/eredita.js');
+  let s2 = 0, n = 0; const sigma = 0.3; for (let q = 0; q < 400; q++) { const P = gabbia(caso(serie('prova moto chiuso', `corpo ${q}`), 0), sigma, 0.01, 0.01); const v = valore(P, 12345); for (const x of v) { s2 += x * x; n++; } }
+  const stima = s2 / n, err = sigma * sigma * Math.sqrt(2 / n);
+  ok(Math.abs(stima - sigma * sigma) < 3 * err, `agitazione in forma chiusa: ⟨d²⟩ = ${stima.toFixed(4)} Å² (σ² = ${(sigma * sigma).toFixed(4)}, 3 dev. = ${(3 * err).toFixed(4)})`); }
 if (ko) { console.log(`${ko} prove non passano`); process.exit(1); } else console.log('tutte le prove passano');
