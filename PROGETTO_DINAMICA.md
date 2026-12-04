@@ -39,7 +39,7 @@ Ramo `claude/dinamica-reversibile`, che parte da `fb89165` di `claude/nice-galil
    **Limiti dichiarati:**
    - Gli ioni e le altre molecole non entrano nella dinamica: mW non ha ancora gli ioni (DeMille e Molinero 2009 sarebbe la fonte).
    - L'orientamento resta l'agitazione di prima.
-   - La cella resta un po' calda: 292 K contro i 278 K del luogo, dentro le 3σ (45 K). Prima del rilassamento a blocchi di 1 ps era 310 K: la struttura impacchettata si riordina nella rete dell'acqua in circa 10 ps. La cura vera è il regime B, cioè molecole iniziali prese già dall'equilibrio di mW (`acqua_mw.js`) invece che impacchettate.
+   - **Regime B, fatto.** I centri delle molecole dei liquidi d'acqua ora sono i siti della scatola d'equilibrio di mW (`acqua_mw.js`), ripetuta in tutto lo spazio come un reticolo, con uno scarto del luogo e scalata alla densità della fase (`bagno_pieno.js`, `sitiAcqua`). Nel mare la cella resta a 282 K contro i 278 K del luogo; prima era 310 K, poi 292 K. Il rilassamento resta, perché l'impacchettamento sposta un poco i centri per far posto agli ioni e alle pareti. `test_bagno_pieno` passa. Limite: la scatola si ripete ogni circa 3 nm.
    - Fra due celle il bordo è il contorno fermo dell'altra.
    - Il resto del moto del bagno (gas, solidi, ioni) è ancora quello con i numeri a mano.
 

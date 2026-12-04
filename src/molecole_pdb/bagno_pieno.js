@@ -28,6 +28,25 @@ import { impacchetta, quaternioneCaso, ruota } from './bagno_moto.js';
 import { serie } from '../camera/eredita.js';
 import { ELEMENTI as EL } from '../camera/elementi.js';
 import { BANDE, ACQUA_PURA } from '../camera/colore_acqua.js';
+import { TEMPLATE_MW } from '../camera/acqua_mw.js';
+
+// I SITI DEI LIQUIDI D'ACQUA DALL'EQUILIBRIO (PROGETTO_DINAMICA.md, regime B): invece di una griglia scossa e impacchettata
+// (che non è la struttura dell'acqua: accesa la dinamica di mW la cella si scaldava a ~1700 K), i centri delle molecole di
+// una fase liquida che contiene acqua sono i siti della scatola d'equilibrio di mW (acqua_mw.js: Monte Carlo a 298,15 K,
+// Molinero e Moore 2009), ripetuta in tutto lo spazio come un reticolo (continua fra le celle, senza cuciture), con uno
+// scarto del luogo e scalata alla densità della fase (lato·∛(n_scatola/n)). La specie di ogni sito si tira nelle frazioni
+// molari come prima: gli ioni prendono un sito d'acqua. LIMITE: la scatola si ripete ogni ~3 nm (scalata).
+const SITI_MW = (() => { const T = TEMPLATE_MW, L = T.latoNm * 10, b = typeof Buffer !== 'undefined' ? Uint8Array.from(Buffer.from(T.posizioni, 'base64')) : Uint8Array.from(atob(T.posizioni), (c) => c.charCodeAt(0));
+  const q = new Int16Array(b.buffer); return { L, n: T.N / L ** 3, f: Float64Array.from(q, (v) => (v + 32768) / 65536) }; })();
+const conAcqua = (F) => F.stato === 'liquido' && F.specie?.some((x) => x.nome === 'H2O');
+function sitiAcqua(M, f, b0, b1) {
+  const F = M.fasi[f], Lt = SITI_MW.L * Math.cbrt(SITI_MW.n / F.n), s = serie(M.indirizzo, `pieno/acqua ${f}`), o = [s(0) * Lt, s(1) * Lt, s(2) * Lt], siti = [], N = SITI_MW.f.length / 3;
+  const t0 = [0, 1, 2].map((e) => Math.floor((b0[e] - o[e]) / Lt)), t1 = [0, 1, 2].map((e) => Math.floor((b1[e] - o[e]) / Lt));
+  for (let c = t0[2]; c <= t1[2]; c++) for (let b = t0[1]; b <= t1[1]; b++) for (let a = t0[0]; a <= t1[0]; a++) for (let m = 0; m < N; m++) {
+    const p = [o[0] + (a + SITI_MW.f[3 * m]) * Lt, o[1] + (b + SITI_MW.f[3 * m + 1]) * Lt, o[2] + (c + SITI_MW.f[3 * m + 2]) * Lt];
+    if (p[0] >= b0[0] && p[0] < b1[0] && p[1] >= b0[1] && p[1] < b1[1] && p[2] >= b0[2] && p[2] < b1[2] && faseIn(M, ...p) === f) siti.push(p); }
+  return siti;
+}
 
 const NA = 6.02214076e23;
 const massa = (e) => EL[e[0] + e.slice(1).toLowerCase()]?.massa ?? { H: 1.008 }[e] ?? 12;
@@ -155,6 +174,10 @@ export function cellaIniziale(M, i, j, k) {
   const conta = new Map(), G = 6; for (let a = 0; a < G; a++) for (let b = 0; b < G; b++) for (let c = 0; c < G; c++) { const f = faseIn(M, b0[0] + ((a + 0.5) * L) / G, b0[1] + ((b + 0.5) * L) / G, b0[2] + ((c + 0.5) * L) / G); conta.set(f, (conta.get(f) || 0) + 1); }
   let tiro = 100;
   for (const [f, nc] of conta) { const F = M.fasi[f]; if (!F.specie) continue;
+    if (conAcqua(F)) { const siti = sitiAcqua(M, f, b0, b1); // (il numero è quello dei siti: in media n·V esatto)
+      for (const p of siti) { const u = s(2e6 + tiro), sp = F.specie.find((x) => u < x.cum) || F.specie[F.specie.length - 1];
+        C.mol.push({ fase: f, sp: sp.sp, c: p, q: quaternioneCaso(s(3e6 + 3 * tiro), s(3e6 + 3 * tiro + 1), s(3e6 + 3 * tiro + 2)), m: sp.m, rete: !!F.rete, pr: s(4e6 + tiro) }); tiro++; }
+      C.attese = (C.attese || 0) + F.n * L ** 3 * (nc / G ** 3); continue; }
     const E = F.n * L ** 3 * (nc / G ** 3), N = Math.floor(E) + (s(10 + f) < E - Math.floor(E) ? 1 : 0), m = Math.max(1, Math.ceil(Math.cbrt(F.n * L ** 3) * 1.08)), passo = L / m;
     const siti = []; for (let a = 0; a < m; a++) for (let b = 0; b < m; b++) for (let c = 0; c < m; c++) { const r = 3 * (siti.length + 1) + 1000 * f, p = [b0[0] + (a + 0.5 + 0.6 * (s(r) - 0.5)) * passo, b0[1] + (b + 0.5 + 0.6 * (s(r + 1) - 0.5)) * passo, b0[2] + (c + 0.5 + 0.6 * (s(r + 2) - 0.5)) * passo];
       if (faseIn(M, ...p) === f) siti.push(p); }
