@@ -147,7 +147,13 @@ export function creaVistaPieno(tela, opzioni = {}) {
     gl.bindBuffer(gl.ARRAY_BUFFER, bufP); gl.bufferData(gl.ARRAY_BUFFER, P, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, bufR); gl.bufferData(gl.ARRAY_BUFFER, R, gl.STATIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, bufC); gl.bufferData(gl.ARRAY_BUFFER, C, gl.STATIC_DRAW);
     n = N; ricostruisci = false; sporco = true;
   }
-  let motoPronto = null, motoInCorso = false, ultimoMoto = 0;
+  let motoPronto = null, motoInCorso = false, ultimoMoto = 0, tOrologio = null;
+  // L'OROLOGIO DEL BAGNO (dinamica/bagno_mw.js, PROGETTO_DINAMICA.md): il tempo fine τ in femtosecondi da quando si entra nel
+  // luogo; lo stato delle molecole in dinamica è una funzione di τ. velocita: fs di bagno per secondo vero (300: 10 fs, un
+  // passo, ogni fotogramma del moto); negativa: all'indietro, esattamente. Tasti: p pausa, «.» più veloce, «,» più lento
+  // (oltre il più lento si passa all'indietro).
+  const orologio = { tau: 0, velocita: 300, pausa: false };
+  const VELOCITA_BAGNO = [-3000, -300, -30, -3, 3, 30, 300, 3000];
   function moto(d) { motoPronto = d; motoInCorso = false; sporco = true; }
   function applicaMoto() {
     const d = motoPronto; motoPronto = null; if (!d) return; gl.bindBuffer(gl.ARRAY_BUFFER, bufP);
@@ -173,7 +179,8 @@ export function creaVistaPieno(tela, opzioni = {}) {
     giro = vivo ? requestAnimationFrame(passo) : 0; if (!M) return;
     if (t - ultimaScelta > 150 && camCambiata) { camCambiata = false; ultimaScelta = t; scegli(); }
     if (sporco || ricostruisci) { disegna(); tempi.push(t); if (tempi.length > 60) tempi.shift(); }
-    if (O.moto !== false && filoMoto && !motoInCorso && t - ultimoMoto > 33) { motoInCorso = true; ultimoMoto = t; filoMoto.postMessage({ tipo: 'passo' }); }
+    if (O.moto !== false && filoMoto && !motoInCorso && t - ultimoMoto > 33) { motoInCorso = true; ultimoMoto = t; filoMoto.postMessage({ tipo: 'passo', tau: orologio.tau }); }
+    if (tOrologio !== null && !orologio.pausa) orologio.tau += ((t - tOrologio) / 1000) * orologio.velocita; tOrologio = t;
   }
   let camCambiata = true; const cambia = () => { camCambiata = true; sporco = true; };
   // ---------- l'interazione: rotella, trascinamento (girare), maiuscolo o destro (spostare)
@@ -184,11 +191,14 @@ export function creaVistaPieno(tela, opzioni = {}) {
   ascolta(tela, 'pointermove', (e) => { if (!tr) return; const dx = e.clientX - tr.x, dy = e.clientY - tr.y; tr.x = e.clientX; tr.y = e.clientY;
     if (tr.sposta) { const B = base(), m = (2 * cam.dist * Math.tan(cam.fov / 2)) / Math.max(1, tela.clientHeight); for (let i = 0; i < 3; i++) cam.bersaglio[i] += m * (-dx * B.dx[i] + dy * B.su[i]); }
     else { cam.yaw -= dx * 0.006; cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch - dy * 0.006)); } cambia(); });
+  ascolta(window, 'keydown', (e) => { if (!vivo || e.target?.tagName === 'INPUT') return;
+    if (e.key === 'p') orologio.pausa = !orologio.pausa;
+    else if (e.key === '.' || e.key === ',') { const q = VELOCITA_BAGNO.findIndex((v) => v >= orologio.velocita); orologio.velocita = VELOCITA_BAGNO[Math.max(0, Math.min(VELOCITA_BAGNO.length - 1, (q < 0 ? VELOCITA_BAGNO.length - 1 : q) + (e.key === '.' ? 1 : -1)))]; } });
   ascolta(tela, 'pointerup', () => { tr = null; }); ascolta(tela, 'contextmenu', (e) => e.preventDefault());
 
   // ---------- il luogo
   function caricaLuogo(luogo) {
-    for (const f of fili) f.terminate(); filoMoto?.terminate(); fili.length = 0; celle.clear(); richieste.clear(); M = null; n = 0; ricostruisci = true;
+    orologio.tau = 0; for (const f of fili) f.terminate(); filoMoto?.terminate(); fili.length = 0; celle.clear(); richieste.clear(); M = null; n = 0; ricostruisci = true;
     fondo = (luogo.coloreSopra || [128, 128, 128]).map((v) => Math.round(v)); const nuovo = () => new Worker(new URL('./bagno_pieno.worker.js', import.meta.url), { type: 'module' });
     const opz = { tettoAtomi: O.tettoAtomi, atomiPerCella: O.atomiPerCella, poroA: O.poroA, granoA: O.granoA };
     for (let q = 0; q < nGen; q++) { const f = nuovo(); f.onmessage = ({ data }) => { if (data.tipo === 'pronto' && q === 0) { M = data.descr; tav = data.tavolozza; cambia(); } else if (data.tipo === 'cella') riceviCella(data); }; f.onerror = (e) => console.warn('bagno_pieno.worker:', e.message); f.postMessage({ tipo: 'luogo', luogo, opz, coloreSopra: q === 0 ? fondo : null }); fili.push(f); }
@@ -198,6 +208,7 @@ export function creaVistaPieno(tela, opzioni = {}) {
   if (opzioni.luogo) caricaLuogo(opzioni.luogo);
   dimensiona();
   return {
+    orologio,
     camera: cam, opzioni: O, gl,
     carica: caricaLuogo,
     avvia: () => { vivo = true; if (!giro) giro = requestAnimationFrame(passo); },

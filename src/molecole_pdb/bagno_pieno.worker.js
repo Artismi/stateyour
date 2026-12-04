@@ -12,13 +12,18 @@
 import { preparaMezzo, cella, tavolozzaOttica, descrivi } from './bagno_pieno.js';
 import { serie } from '../camera/eredita.js';
 import { ruota } from './bagno_moto.js';
-import { preparaCellaMW, passoCellaMW } from '../dinamica/bagno_mw.js';
+import { preparaCellaMW, portaA, spostamenti, orientamenti, IMPOSTAZIONI_MW } from '../dinamica/bagno_mw.js';
+import { DT } from '../dinamica/mw_reversibile.js';
 // LA DINAMICA VERA DELL'ACQUA (dinamica/bagno_mw.js, PROGETTO_DINAMICA.md): nelle celle col centro entro 0,6 del raggio del
 // moto (più mezza cella) le molecole d'acqua liquida si muovono con le forze di mW, un passo di 10 fs per fotogramma,
 // e il loro spostamento sostituisce quello dell'agitazione qui sotto (per intero, senza la rampa: la cella è un blocco solo).
 // Una cella che ha cominciato la dinamica la tiene finché resta fra le vicine. Gli ioni, i gas e i solidi: come prima.
 // Per non fermare il filo: la dinamica parte solo in celle con tutte le 26 vicine già fra le celle del moto (il contorno
 // c'è già, nessuna cella in più da generare); il rilassamento si fa un passo per fotogramma, come il resto.
+// IL TEMPO: chi disegna manda il tempo fine del bagno τ (fs); lo stato delle celle in dinamica è quello a τ (bagno_mw.js:
+// finestra e passo dentro la finestra, avanti o indietro). Se fra un fotogramma e l'altro τ salta più di una finestra il
+// moto è troppo veloce per l'occhio: si disegna lo stato d'equilibrio (la casa), senza dinamica.
+let tau = 0, tauPrima = null;
 
 const KB = 1.380649e-23, UMA = 1.66053907e-27, HBAR = 1.054571817e-34;
 let M = null, coda = [], gen = 0, inCorso = false, vicine = [], centro = [0, 0, 0], raggio = 30, passo = 0;
@@ -27,7 +32,7 @@ self.onmessage = async ({ data }) => {
   if (data.tipo === 'luogo') { M = await preparaMezzo(data.luogo, data.opz || {}); stati.clear(); self.postMessage({ tipo: 'pronto', descr: descrivi(M), tavolozza: data.coloreSopra ? tavolozzaOttica(M, data.coloreSopra) : null }); avanti(); return; }
   if (data.tipo === 'celle') { coda = data.lista.slice(); gen = data.gen; avanti(); return; }
   if (data.tipo === 'moto') { vicine = data.lista; centro = data.centro; raggio = data.raggio; return; }
-  if (data.tipo === 'passo') { muovi(); return; } // (un passo per fotogramma disegnato: chi disegna non resta indietro)
+  if (data.tipo === 'passo') { tau = Number.isFinite(data.tau) ? data.tau : tau + DT; muovi(); tauPrima = tau; return; } // (un passo per fotogramma disegnato: chi disegna non resta indietro)
 };
 function avanti() { if (inCorso || !M || !coda.length) return; inCorso = true; setTimeout(() => { inCorso = false; lavora(); avanti(); }, 0); }
 function lavora() {
@@ -51,15 +56,29 @@ function muovi() {
       const nS = c.n - (c.corpi.length ? c.corpi[c.corpi.length - 1].primo + c.corpi[c.corpi.length - 1].n : 0); S.nS = nS; S.u = new Float64Array(3 * nS); S.su = new Float64Array(nS);
       for (let a = 0; a < nS; a++) { const e = c.el[c.n - nS + a], m = { H: 1.008, O: 16, SI: 28.09, FE: 55.85, MG: 24.3, CA: 40.08, NA: 22.99, CL: 35.45, AL: 26.98, K: 39.1, C: 12.01, S: 32.06 }[e] || 30, om = (KB * 0.8 * 500) / HBAR; S.su[a] = Math.sqrt((KB * T) / (m * UMA * om * om)) * 1e10; }
       stati.set(c.ch, S); }
+    const W = IMPOSTAZIONI_MW.finestraFs, fin = Math.floor(tau / W), obiettivo = Math.floor((tau - fin * W) / DT), lento = tauPrima === null || Math.abs(tau - tauPrima) <= W;
     if (S.md === undefined && circondata(i, j, k) && Math.hypot((i + 0.5) * M.L - centro[0], (j + 0.5) * M.L - centro[1], (k + 0.5) * M.L - centro[2]) < 0.6 * raggio + 0.5 * M.L)
-      S.md = preparaCellaMW(M, c, (a, b, d) => cella(M, a, b, d));
-    const spMD = S.md ? passoCellaMW(S.md) : null;
+      S.md = preparaCellaMW(M, c, (a, b, d) => cella(M, a, b, d), fin);
+    let spMD = null;
+    if (S.md && lento) {
+      if (S.md.finestra !== fin || !portaA(S.md, obiettivo, IMPOSTAZIONI_MW.passiPerFotogramma)) { S.md = preparaCellaMW(M, c, (a, b, d) => cella(M, a, b, d), fin); portaA(S.md, obiettivo, IMPOSTAZIONI_MW.passiPerFotogramma); }
+      spMD = spostamenti(S.md);
+    } else if (S.md) spMD = new Map(S.md.mobili.map((q) => [q, [0, 0, 0]]));
+    const rotMD = S.md && lento ? orientamenti(S.md, c.corpi) : null;
     for (let s = 0; s < sotto; s++) for (const b of S.corpi) { const e1 = Math.exp(-b.g * dt), e2 = Math.sqrt(1 - e1 * e1), om2 = (b.sv / b.sigma) ** 2;
       for (let e = 0; e < 3; e++) { b.v[e] = b.v[e] * e1 + e2 * b.sv * gauss() - om2 * b.d[e] * dt; b.d[e] += b.v[e] * dt; }
       if (b.sw) { const ot2 = isFinite(b.sigmaT) ? (b.sw / b.sigmaT) ** 2 : 0; for (let e = 0; e < 3; e++) { b.w[e] = b.w[e] * e1 + e2 * b.sw * gauss() - ot2 * b.th[e] * dt; b.th[e] += b.w[e] * dt; } } }
     { const e1 = Math.exp(-(sotto * dt) / 100), e2 = Math.sqrt(1 - e1 * e1); for (let a = 0; a < S.nS; a++) for (let e = 0; e < 3; e++) S.u[3 * a + e] = S.u[3 * a + e] * e1 + e2 * S.su[a] * gauss(); }
     // le posizioni disegnate: la casa più w·(spostamento)
     const P = c.pos.slice(); let mosso = false;
+    // nelle celle in dinamica tutto il disegno è funzione di τ: l'acqua e gli ioni dalla dinamica (gli idrogeni da orientamenti),
+    // i corpi che non sono ancora nella dinamica restano nella loro casa (niente agitazione a fotogrammi)
+    if (S.md) { c.corpi.forEach((b, q) => { const dm = spMD.get(q); if (!dm) return; mosso = true; const R = rotMD?.get(q), A0 = b.primo;
+        const o = [c.pos[3 * A0] + dm[0], c.pos[3 * A0 + 1] + dm[1], c.pos[3 * A0 + 2] + dm[2]];
+        for (let a = 0; a < b.n; a++) { const A = b.primo + a;
+          if (R) { const v = [b.b[3 * a] - b.b[0], b.b[3 * a + 1] - b.b[1], b.b[3 * a + 2] - b.b[2]]; for (let e = 0; e < 3; e++) P[3 * A + e] = o[e] + R[3 * e] * v[0] + R[3 * e + 1] * v[1] + R[3 * e + 2] * v[2]; }
+          else for (let e = 0; e < 3; e++) P[3 * A + e] = c.pos[3 * A + e] + dm[e]; } });
+      uscita.push({ ch: c.ch, pos: P }); trasferiti.push(P.buffer); continue; }
     c.corpi.forEach((b, q) => { const st = S.corpi[q], dm = spMD?.get(q), w = dm ? 1 : rampa(Math.hypot(b.c[0] - centro[0], b.c[1] - centro[1], b.c[2] - centro[2])); if (w <= 0) return; mosso = true;
       const qq = qPer(qDa(st.th.map((x) => w * x)), b.q), d = dm || st.d;
       for (let a = 0; a < b.n; a++) { const p = ruota(qq, b.b[3 * a], b.b[3 * a + 1], b.b[3 * a + 2]), A = b.primo + a; P[3 * A] = b.c[0] + w * d[0] + p[0]; P[3 * A + 1] = b.c[1] + w * d[1] + p[1]; P[3 * A + 2] = b.c[2] + w * d[2] + p[2]; } });

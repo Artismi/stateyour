@@ -49,7 +49,22 @@ Ramo `claude/dinamica-reversibile`, che parte da `fb89165` di `claude/nice-galil
    - Il resto del moto del bagno (gas, solidi, ioni) è ancora quello con i numeri a mano.
 
 2. **Da fare: la prova col motore dell'app.** Lanciare `node strumenti/nodo.cjs test/test_dinamica_reversibile.mjs`; qui non è stato possibile perché mancava `node_modules`. `Math.exp` può cambiare nell'ultimo bit fra motori: la reversibilità resta esatta, ma per avere gli stessi bit su motori diversi serve il lavoro aperto 4 di `PASSAGGIO.md` (funzioni matematiche in JS puro).
-3. **Tempo come coordinata nel visore:** l'orologio del mondo, partendo dalle orbite (regime A) e dal bagno (da B a C).
+3. **Fatto: il tempo come coordinata.**
+   - **Regime A.** Esisteva già: il motore 3D (`src/tre/nucleo.js`) ha `N.tempo.t` in secondi dell'universo, e le orbite sono formule dirette del tempo (`spazio3d.js`, `corpiSistema`).
+   - **Il bagno** ha ora il suo orologio fine, τ in femtosecondi da quando si entra nel luogo. Non usa i secondi dell'universo perché, intorno a 10⁹ s, la virgola mobile non distingue i femtosecondi.
+   - **Le finestre.** Lo stato delle celle in dinamica è una funzione di τ. Il tempo è diviso in finestre di 20 ps; ognuna parte dall'equilibrio con velocità proprie, si rilassa e poi va avanti o indietro esattamente. Al confine fra due finestre le molecole tornano a una nuova configurazione d'equilibrio: è un salto, dichiarato.
+   - **Moto troppo veloce.** Se τ salta più di una finestra in un fotogramma, si disegna lo stato d'equilibrio.
+   - **Gli idrogeni.** Vengono dalla dinamica: ogni molecola volge i due O–H verso le due vicine più prossime, i legami a idrogeno che dona.
+   - **Gli altri corpi.** Nelle celle in dinamica i corpi non ancora inclusi restano nella loro casa.
+   - **Tasti** (`vista_pieno.js`, `orologio`): p mette in pausa, «.» va più veloce, «,» più lento; oltre il più lento si va all'indietro. Velocità da −3000 a 3000 fs al secondo; si parte da 300.
+   - **Prova:** `test/test_tempo_bagno.mjs`.
+     - Avanti e indietro danno lo stesso disegno bit per bit.
+     - In pausa il disegno resta fermo.
+     - Due strade diverse verso lo stesso τ danno lo stesso disegno.
+     - Con un salto di tre finestre le molecole tornano a casa.
+   - **Da fare:**
+     - legare τ all'orologio del mondo, cioè la velocità del tempo e la barra del tempo del visore;
+     - rendere funzioni di τ anche l'agitazione delle celle fuori dalla dinamica e le vibrazioni dei solidi, per esempio con oscillazioni in forma chiusa (regime A).
 4. **Grani e frane** con un motore rigido deterministico (Box2D v3, Box3D o Jolt in WebAssembly). Prova: l'angolo di riposo deve uscire dall'attrito misurato.
 5. **Materia continua su GPU:** MPM con atomiche intere (deterministico).
 6. **Raccordo tra le scale (HMM):** viscosità e diffusione misurate dal bagno e passate ai pori.
