@@ -12,6 +12,13 @@
 import { preparaMezzo, cella, tavolozzaOttica, descrivi } from './bagno_pieno.js';
 import { serie } from '../camera/eredita.js';
 import { ruota } from './bagno_moto.js';
+import { preparaCellaMW, passoCellaMW } from '../dinamica/bagno_mw.js';
+// LA DINAMICA VERA DELL'ACQUA (dinamica/bagno_mw.js, PROGETTO_DINAMICA.md): nelle celle col centro entro 0,6 del raggio del
+// moto (più mezza cella) le molecole d'acqua liquida si muovono con le forze di mW, un passo di 10 fs per fotogramma,
+// e il loro spostamento sostituisce quello dell'agitazione qui sotto (per intero, senza la rampa: la cella è un blocco solo).
+// Una cella che ha cominciato la dinamica la tiene finché resta fra le vicine. Gli ioni, i gas e i solidi: come prima.
+// Per non fermare il filo: la dinamica parte solo in celle con tutte le 26 vicine già fra le celle del moto (il contorno
+// c'è già, nessuna cella in più da generare) e al più UNA cella nuova per fotogramma (il rilassamento costa ~0,2 s).
 
 const KB = 1.380649e-23, UMA = 1.66053907e-27, HBAR = 1.054571817e-34;
 let M = null, coda = [], gen = 0, inCorso = false, vicine = [], centro = [0, 0, 0], raggio = 30, passo = 0;
@@ -35,6 +42,8 @@ const qPer = (a, b) => [a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3], a
 function muovi() {
   if (!M || !vicine.length) { self.postMessage({ tipo: 'moto', celle: [], passo }); return; }
   const T = M.T, u0 = serie(M.indirizzo, `moto/passo ${passo++}`)(0), r = mulberry(Math.floor(u0 * 4294967296)), gauss = () => Math.sqrt(-2 * Math.log(Math.max(1e-12, r()))) * Math.cos(2 * Math.PI * r());
+  const tutte = new Set(vicine.map((v) => v.join(','))), circondata = (i, j, k) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let d = -1; d <= 1; d++) if (!tutte.has(`${i + a},${j + b},${k + d}`)) return false; return true; };
+  let nuoveMD = 0;
   const dt = 2, sotto = 3, rampa = (d) => { const t = Math.min(1, Math.max(0, (raggio - d) / (0.4 * raggio))); return t * t * (3 - 2 * t); }, uscita = [], trasferiti = [];
   for (const [i, j, k] of vicine) {
     const c = cella(M, i, j, k); let S = stati.get(c.ch);
@@ -43,15 +52,18 @@ function muovi() {
       const nS = c.n - (c.corpi.length ? c.corpi[c.corpi.length - 1].primo + c.corpi[c.corpi.length - 1].n : 0); S.nS = nS; S.u = new Float64Array(3 * nS); S.su = new Float64Array(nS);
       for (let a = 0; a < nS; a++) { const e = c.el[c.n - nS + a], m = { H: 1.008, O: 16, SI: 28.09, FE: 55.85, MG: 24.3, CA: 40.08, NA: 22.99, CL: 35.45, AL: 26.98, K: 39.1, C: 12.01, S: 32.06 }[e] || 30, om = (KB * 0.8 * 500) / HBAR; S.su[a] = Math.sqrt((KB * T) / (m * UMA * om * om)) * 1e10; }
       stati.set(c.ch, S); }
+    if (S.md === undefined && nuoveMD === 0 && circondata(i, j, k) && Math.hypot((i + 0.5) * M.L - centro[0], (j + 0.5) * M.L - centro[1], (k + 0.5) * M.L - centro[2]) < 0.6 * raggio + 0.5 * M.L)
+      { S.md = preparaCellaMW(M, c, (a, b, d) => cella(M, a, b, d)); nuoveMD++; }
+    const spMD = S.md ? passoCellaMW(S.md) : null;
     for (let s = 0; s < sotto; s++) for (const b of S.corpi) { const e1 = Math.exp(-b.g * dt), e2 = Math.sqrt(1 - e1 * e1), om2 = (b.sv / b.sigma) ** 2;
       for (let e = 0; e < 3; e++) { b.v[e] = b.v[e] * e1 + e2 * b.sv * gauss() - om2 * b.d[e] * dt; b.d[e] += b.v[e] * dt; }
       if (b.sw) { const ot2 = isFinite(b.sigmaT) ? (b.sw / b.sigmaT) ** 2 : 0; for (let e = 0; e < 3; e++) { b.w[e] = b.w[e] * e1 + e2 * b.sw * gauss() - ot2 * b.th[e] * dt; b.th[e] += b.w[e] * dt; } } }
     { const e1 = Math.exp(-(sotto * dt) / 100), e2 = Math.sqrt(1 - e1 * e1); for (let a = 0; a < S.nS; a++) for (let e = 0; e < 3; e++) S.u[3 * a + e] = S.u[3 * a + e] * e1 + e2 * S.su[a] * gauss(); }
     // le posizioni disegnate: la casa più w·(spostamento)
     const P = c.pos.slice(); let mosso = false;
-    c.corpi.forEach((b, q) => { const st = S.corpi[q], w = rampa(Math.hypot(b.c[0] - centro[0], b.c[1] - centro[1], b.c[2] - centro[2])); if (w <= 0) return; mosso = true;
-      const qq = qPer(qDa(st.th.map((x) => w * x)), b.q);
-      for (let a = 0; a < b.n; a++) { const p = ruota(qq, b.b[3 * a], b.b[3 * a + 1], b.b[3 * a + 2]), A = b.primo + a; P[3 * A] = b.c[0] + w * st.d[0] + p[0]; P[3 * A + 1] = b.c[1] + w * st.d[1] + p[1]; P[3 * A + 2] = b.c[2] + w * st.d[2] + p[2]; } });
+    c.corpi.forEach((b, q) => { const st = S.corpi[q], dm = spMD?.get(q), w = dm ? 1 : rampa(Math.hypot(b.c[0] - centro[0], b.c[1] - centro[1], b.c[2] - centro[2])); if (w <= 0) return; mosso = true;
+      const qq = qPer(qDa(st.th.map((x) => w * x)), b.q), d = dm || st.d;
+      for (let a = 0; a < b.n; a++) { const p = ruota(qq, b.b[3 * a], b.b[3 * a + 1], b.b[3 * a + 2]), A = b.primo + a; P[3 * A] = b.c[0] + w * d[0] + p[0]; P[3 * A + 1] = b.c[1] + w * d[1] + p[1]; P[3 * A + 2] = b.c[2] + w * d[2] + p[2]; } });
     for (let a = 0; a < S.nS; a++) { const A = c.n - S.nS + a, w = rampa(Math.hypot(P[3 * A] - centro[0], P[3 * A + 1] - centro[1], P[3 * A + 2] - centro[2])); if (w <= 0) continue; mosso = true; for (let e = 0; e < 3; e++) P[3 * A + e] += w * S.u[3 * a + e]; }
     { uscita.push({ ch: c.ch, pos: P }); trasferiti.push(P.buffer); }
   }

@@ -27,7 +27,22 @@ Ramo `claude/dinamica-reversibile`, che parte da `fb89165` di `claude/nice-galil
 
    Costo: circa 24 ms per passo con 1000 molecole su un filo (node 22).
 
-   **Non è ancora collegato all'app.** Il moto attuale del bagno (`bagno_pieno.worker.js`) è un'agitazione di Langevin attorno a posizioni fisse, con numeri messi a mano (σ = 0,3 Å, attrito 1/100 fs…). Va sostituito con questa dinamica nelle celle liquide d'acqua.
+   Le liste dei vicini di Verlet (1967) danno lo stesso risultato bit per bit e lo rendono 6 volte più veloce. Con lo spazio aperto (`L = 0`) le molecole di contorno sono ferme: fanno forza ma non si muovono.
+
+   **Collegato all'app.** I file sono `src/dinamica/bagno_mw.js` e `src/molecole_pdb/bagno_pieno.worker.js`.
+   - **Dove si muove.** Nelle celle col centro entro 0,6 del raggio del moto più mezza cella, e con tutte le 26 vicine già caricate, l'acqua liquida segue le forze di mW: un passo di 10 fs per fotogramma.
+   - **Il contorno.** È fatto dalle molecole d'acqua delle celle vicine, ferme nella loro casa. Lo stato di una cella dopo k passi è una funzione pura di (luogo, cella, k).
+   - **Il rilassamento.** Le molecole impacchettate da `bagno_pieno.js` non sono nella struttura dell'acqua: accesa la dinamica, la cella si scalderebbe a circa 1700 K. Prima della dinamica reversibile c'è quindi un rilassamento deterministico (termostato isocinetico, Woodcock 1971), che si ferma quando l'energia smette di scendere: circa 70 passi, 0,2 s. Si fa al più una cella nuova per fotogramma.
+   - **Prova:** `test/test_bagno_mw.mjs`, nel mare della prova del bagno. Controlla stessi bit, reversibilità dopo il rilassamento, temperatura entro 3σ e nessuna molecola troppo vicina.
+   - **Costo.** Il filo del moto passa da circa 37 a circa 85 ms per fotogramma, con fino a 19 celle in dinamica. Il disegno non rallenta, perché è un altro filo, ma il moto si aggiorna circa 12 volte al secondo invece di circa 27.
+
+   **Limiti dichiarati:**
+   - Gli ioni e le altre molecole non entrano nella dinamica: mW non ha ancora gli ioni (DeMille e Molinero 2009 sarebbe la fonte).
+   - L'orientamento resta l'agitazione di prima.
+   - La cella resta un po' calda: 310 K contro i 278 K del luogo, dentro le 3σ ma sistematicamente sopra. Il rilassamento si ferma presto, oppure il contorno fermo libera energia.
+   - Fra due celle il bordo è il contorno fermo dell'altra.
+   - Il resto del moto del bagno (gas, solidi, ioni) è ancora quello con i numeri a mano.
+
 2. **Da fare: la prova col motore dell'app.** Lanciare `node strumenti/nodo.cjs test/test_dinamica_reversibile.mjs`; qui non è stato possibile perché mancava `node_modules`. `Math.exp` può cambiare nell'ultimo bit fra motori: la reversibilità resta esatta, ma per avere gli stessi bit su motori diversi serve il lavoro aperto 4 di `PASSAGGIO.md` (funzioni matematiche in JS puro).
 3. **Tempo come coordinata nel visore:** l'orologio del mondo, partendo dalle orbite (regime A) e dal bagno (da B a C).
 4. **Grani e frane** con un motore rigido deterministico (Box2D v3, Box3D o Jolt in WebAssembly). Prova: l'angolo di riposo deve uscire dall'attrito misurato.

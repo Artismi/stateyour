@@ -21,41 +21,67 @@ export const DT = 10;                 // fs (Molinero e Moore 2009)
 const U = 2 ** 32;                    // unità intere per lato
 const rc = MW.a * MW.sigma;
 
-/** Crea lo stato: posizioni in Å (Float64Array), lato L in Å, T in K, r() esiti in (0,1). */
-export function creaStato(posAng, L, T, r) {
-  const N = posAng.length / 3, u = L / U, X = new Float64Array(3 * N), V = new Float64Array(3 * N);
-  for (let i = 0; i < 3 * N; i++) X[i] = ((Math.round(posAng[i] / u) % U) + U) % U;
+const U_APERTO = 2 ** -24;            // Å per unità intera nello spazio aperto (interi esatti fino a ±5·10⁸ Å)
+
+/** Crea lo stato: posizioni in Å (Float64Array), T in K, r() esiti in (0,1).
+ *  L > 0: scatola periodica di lato L (Å). L = 0: spazio aperto; allora `mobili` (Uint8Array, 1 = si muove) dice chi è
+ *  fermo: i fermi fanno da contorno (esercitano forze, non si muovono) e non hanno velocità. */
+export function creaStato(posAng, L, T, r, { mobili = null } = {}) {
+  const N = posAng.length / 3, u = L > 0 ? L / U : U_APERTO, X = new Float64Array(3 * N), V = new Float64Array(3 * N);
+  const mob = mobili || new Uint8Array(N).fill(1), nMob = mob.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < 3 * N; i++) X[i] = L > 0 ? ((Math.round(posAng[i] / u) % U) + U) % U : Math.round(posAng[i] / u);
   const sv = Math.sqrt((KCAL * T * CONV) / MASSA);           // Å/fs per asse
   const gauss = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r());
   const vel = new Float64Array(3 * N);
-  for (let i = 0; i < 3 * N; i++) vel[i] = sv * gauss();
-  // quantità di moto totale nulla (la scatola non trasla)
-  for (let e = 0; e < 3; e++) { let m = 0; for (let i = 0; i < N; i++) m += vel[3 * i + e]; m /= N; for (let i = 0; i < N; i++) vel[3 * i + e] -= m; }
+  for (let i = 0; i < 3 * N; i++) vel[i] = mob[Math.floor(i / 3)] ? sv * gauss() : 0;
+  // quantità di moto totale nulla (il gruppo non trasla)
+  for (let e = 0; e < 3; e++) { let m = 0; for (let i = 0; i < N; i++) m += vel[3 * i + e]; m /= nMob; for (let i = 0; i < N; i++) if (mob[i]) vel[3 * i + e] -= m; }
   for (let i = 0; i < 3 * N; i++) V[i] = Math.round((vel[i] * DT) / u);
-  return { N, L, u, X, V, n: 0, F: new Float64Array(3 * N), E: 0 };
+  return { N, L, u, X, V, mob, nMob, n: 0, F: new Float64Array(3 * N), E: 0 };
 }
 
-// liste a celle, ricostruite a ogni passo (ordine fisso: le somme sono sempre nello stesso ordine)
+// LE LISTE DEI VICINI (Verlet 1967): chi sta entro rc + pelle. Si rifanno quando qualcuno si è spostato più di metà
+// della pelle dall'ultima volta: fino ad allora la lista contiene di sicuro tutte le coppie entro rc. Le forze non
+// dipendono dalla lista (ogni coppia è controllata con r < rc), quindi la pelle non cambia un bit del risultato: serve
+// solo alla velocità, e avanti e indietro restano l'uno l'inverso dell'altro.
+const PELLE = 1; // Å (solo velocità, nessun effetto sui risultati)
 function vicini(S, pos) {
-  const { N, L } = S, nc = Math.max(3, Math.floor(L / rc)), cel = L / nc, testa = new Int32Array(nc ** 3).fill(-1), dopo = new Int32Array(N);
-  const ci = (x) => Math.min(nc - 1, Math.floor(x / cel));
-  for (let i = N - 1; i >= 0; i--) { const k = (ci(pos[3 * i + 2]) * nc + ci(pos[3 * i + 1])) * nc + ci(pos[3 * i]); dopo[i] = testa[k]; testa[k] = i; }
-  const lista = new Array(N);
-  for (let i = 0; i < N; i++) {
-    const a = ci(pos[3 * i]), b = ci(pos[3 * i + 1]), c = ci(pos[3 * i + 2]), l = [], visti = new Set();
-    for (let dc = -1; dc <= 1; dc++) for (let db = -1; db <= 1; db++) for (let da = -1; da <= 1; da++) {
-      const k = ((((c + dc) % nc) + nc) % nc * nc + (((b + db) % nc) + nc) % nc) * nc + (((a + da) % nc) + nc) % nc;
-      if (visti.has(k)) continue; visti.add(k);
-      for (let j = testa[k]; j >= 0; j = dopo[j]) if (j !== i) l.push(j);
-    }
-    l.sort((p, q) => p - q); lista[i] = l;
+  if (S.liste && S.rif) {
+    let m2 = 0; const L = S.L;
+    for (let i = 0; i < S.N; i++) { let x = pos[3 * i] - S.rif[3 * i], y = pos[3 * i + 1] - S.rif[3 * i + 1], z = pos[3 * i + 2] - S.rif[3 * i + 2];
+      if (L > 0) { x -= L * Math.round(x / L); y -= L * Math.round(y / L); z -= L * Math.round(z / L); } m2 = Math.max(m2, x * x + y * y + z * z); }
+    if (Math.sqrt(m2) < PELLE / 2) return S.liste;
   }
+  const { N } = S, R = rc + PELLE; let L = S.L, o = [0, 0, 0];
+  const per = L > 0;
+  if (!per) { // spazio aperto: una scatola che contiene tutti
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < N; i++) for (let e = 0; e < 3; e++) { lo[e] = Math.min(lo[e], pos[3 * i + e]); hi[e] = Math.max(hi[e], pos[3 * i + e]); }
+    L = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) + 1e-6; o = lo;
+  }
+  const nc = Math.max(per ? 3 : 1, Math.floor(L / R)), cel = L / nc, testa = new Int32Array(nc ** 3).fill(-1), dopo = new Int32Array(N);
+  const ci = (x, e) => Math.min(nc - 1, Math.max(0, Math.floor((x - o[e]) / cel)));
+  for (let i = N - 1; i >= 0; i--) { const k = (ci(pos[3 * i + 2], 2) * nc + ci(pos[3 * i + 1], 1)) * nc + ci(pos[3 * i], 0); dopo[i] = testa[k]; testa[k] = i; }
+  const lista = new Array(N), R2 = R * R;
+  for (let i = 0; i < N; i++) {
+    const a = ci(pos[3 * i], 0), b = ci(pos[3 * i + 1], 1), c = ci(pos[3 * i + 2], 2), l = [];
+    for (let dc = -1; dc <= 1; dc++) for (let db = -1; db <= 1; db++) for (let da = -1; da <= 1; da++) {
+      let A = a + da, B = b + db, C = c + dc;
+      if (per) { A = (A + nc) % nc; B = (B + nc) % nc; C = (C + nc) % nc; } else if (A < 0 || B < 0 || C < 0 || A >= nc || B >= nc || C >= nc) continue;
+      for (let j = testa[(C * nc + B) * nc + A]; j >= 0; j = dopo[j]) { if (j === i) continue;
+        let x = pos[3 * j] - pos[3 * i], y = pos[3 * j + 1] - pos[3 * i + 1], z = pos[3 * j + 2] - pos[3 * i + 2];
+        if (per) { x -= L * Math.round(x / L); y -= L * Math.round(y / L); z -= L * Math.round(z / L); }
+        if (x * x + y * y + z * z < R2) l.push(j); }
+    }
+    lista[i] = l;
+  }
+  S.liste = lista; S.rif = Float64Array.from(pos);
   return lista;
 }
 
 /** Forze (kcal/mol/Å) ed energia potenziale per molecola (kcal/mol) nelle posizioni intere attuali. */
 export function forze(S) {
-  const { N, L, u, X, F } = S, pos = new Float64Array(3 * N);
+  const { N, L, u, X, F, mob } = S, pos = new Float64Array(3 * N);
   for (let i = 0; i < 3 * N; i++) pos[i] = X[i] * u;
   F.fill(0);
   const lista = vicini(S, pos), { eps, sigma, A, B, lambda, gamma, cos0 } = MW;
@@ -63,14 +89,16 @@ export function forze(S) {
   const vic = new Array(N);
   for (let i = 0; i < N; i++) {
     const vi = [];
+    vic[i] = vi;
+    if (!mob[i] && !lista[i].some((j) => mob[j])) continue; // una ferma lontana dalle mobili non entra in nessun termine
     for (const j of lista[i]) {
       let x = pos[3 * j] - pos[3 * i], y = pos[3 * j + 1] - pos[3 * i + 1], z = pos[3 * j + 2] - pos[3 * i + 2];
-      x -= L * Math.round(x / L); y -= L * Math.round(y / L); z -= L * Math.round(z / L);
+      if (L > 0) { x -= L * Math.round(x / L); y -= L * Math.round(y / L); z -= L * Math.round(z / L); }
       const r = Math.sqrt(x * x + y * y + z * z);
       if (r >= rc) continue;
       const d = r - rc, ex = Math.exp(sigma / d), e3 = Math.exp((gamma * sigma) / d);
       vi.push({ j, x, y, z, r, e3, de3: (e3 * -gamma * sigma) / (d * d) });
-      if (j > i) {
+      if (j > i && (mob[i] || mob[j])) { // (fra due ferme non serve: nessuna delle due si muove)
         const s4 = (sigma / r) ** 4, phi = A * eps * (B * s4 - 1) * ex;
         const dphi = A * eps * ((-4 * B * s4) / r) * ex + phi * (-sigma / (d * d));
         E += phi;
@@ -79,13 +107,14 @@ export function forze(S) {
         F[3 * i] -= f * x; F[3 * i + 1] -= f * y; F[3 * i + 2] -= f * z;
       }
     }
-    vic[i] = vi;
   }
   const le = lambda * eps;
   for (let i = 0; i < N; i++) {
     const vi = vic[i];
     for (let p = 0; p < vi.length; p++) for (let q = p + 1; q < vi.length; q++) {
-      const a = vi[p], b = vi[q], ab = a.r * b.r, c = (a.x * b.x + a.y * b.y + a.z * b.z) / ab, dc = c - cos0;
+      const a = vi[p], b = vi[q];
+      if (!mob[i] && !mob[a.j] && !mob[b.j]) continue;
+      const ab = a.r * b.r, c = (a.x * b.x + a.y * b.y + a.z * b.z) / ab, dc = c - cos0;
       const h = le * dc * dc * a.e3 * b.e3;
       E += h;
       const g = 2 * le * dc * a.e3 * b.e3;                   // ∂h/∂c
@@ -98,39 +127,66 @@ export function forze(S) {
       F[3 * i] += ax + bx; F[3 * i + 1] += ay + by; F[3 * i + 2] += az + bz;
     }
   }
-  S.E = E / N;
+  S.E = E / S.nMob; // (nello spazio aperto conta anche l'energia coi fermi: è per molecola mobile)
   return S;
 }
 
-const incremento = (S, k) => Math.round((S.F[k] * CONV * DT * DT) / (MASSA * S.u));
+const incremento = (S, k) => (S.mob[(k / 3) | 0] ? Math.round((S.F[k] * CONV * DT * DT) / (MASSA * S.u)) : 0);
+const giro = (S, x) => (S.L > 0 ? ((x % U) + U) % U : x);
 
 /** Un passo avanti. */
 export function avanti(S) {
   forze(S);
-  for (let k = 0; k < 3 * S.N; k++) { S.V[k] += incremento(S, k); S.X[k] = (((S.X[k] + S.V[k]) % U) + U) % U; }
+  for (let k = 0; k < 3 * S.N; k++) { S.V[k] += incremento(S, k); S.X[k] = giro(S, S.X[k] + S.V[k]); }
   S.n++;
   return S;
 }
 /** Un passo indietro: l'inverso esatto di avanti(). */
 export function indietro(S) {
-  for (let k = 0; k < 3 * S.N; k++) S.X[k] = (((S.X[k] - S.V[k]) % U) + U) % U;
+  for (let k = 0; k < 3 * S.N; k++) S.X[k] = giro(S, S.X[k] - S.V[k]);
   forze(S);
   for (let k = 0; k < 3 * S.N; k++) S.V[k] -= incremento(S, k);
   S.n--;
   return S;
 }
 
-/** Temperatura cinetica (K) dalla velocità a metà passo, con 3N − 3 gradi di libertà. */
+const gradi = (S) => 3 * S.nMob - 3;
+/** Temperatura cinetica (K) dalla velocità a metà passo, con 3N − 3 gradi di libertà (N le mobili). */
 export function temperatura(S) {
   let s = 0; for (let k = 0; k < 3 * S.N; k++) { const v = (S.V[k] * S.u) / DT; s += v * v; }
-  return (MASSA * s) / (CONV * KCAL * (3 * S.N - 3));
+  return (MASSA * s) / (CONV * KCAL * gradi(S));
 }
-/** Energia cinetica per molecola (kcal/mol), stessa stima. */
-export function cinetica(S) { return (1.5 * KCAL * temperatura(S) * (3 * S.N - 3)) / (3 * S.N); }
+/** Energia cinetica per molecola mobile (kcal/mol), stessa stima. */
+export function cinetica(S) { return (1.5 * KCAL * temperatura(S) * gradi(S)) / (3 * S.nMob); }
+/** Le posizioni attuali in Å (nella scatola periodica: dentro [0, L)). */
+export function posizioni(S) { return Float64Array.from(S.X, (x) => x * S.u); }
 
 /** La scatola d'equilibrio di src/camera/acqua_mw.js: posizioni in Å e lato in Å. */
 export function scatolaMW(T) {
   const L = T.latoNm * 10, b = typeof Buffer !== 'undefined' ? Uint8Array.from(Buffer.from(T.posizioni, 'base64')) : Uint8Array.from(atob(T.posizioni), (c) => c.charCodeAt(0));
   const q = new Int16Array(b.buffer);
   return { pos: Float64Array.from(q, (v) => ((v + 32768) / 65536) * L), L };
+}
+
+/** IL RILASSAMENTO (prima della dinamica reversibile): uno stato iniziale che non è all'equilibrio di mW (le molecole
+ *  impacchettate di bagno_pieno.js) libera energia e si scalda. Si porta all'equilibrio a T con il termostato isocinetico
+ *  (Woodcock 1971: a ogni passo le velocità si riscalano alla T voluta), finché l'energia potenziale smette di scendere:
+ *  la media di un blocco non è più bassa di quella del blocco prima oltre la sua fluttuazione. Il blocco è il tempo in
+ *  cui una molecola fa una vibrazione nella sua gabbia (≈ 100 fs = 10 passi, Molinero e Moore 2009: lo spettro di mW).
+ *  Deterministico: lo stesso stato di partenza dà lo stesso stato rilassato. Restituisce i passi fatti. */
+export function rilassa(S, T, { massimo = 2000, blocco = 10 } = {}) {
+  let prima = null, n = 0;
+  while (n < massimo) {
+    const E = [];
+    for (let b = 0; b < blocco; b++, n++) {
+      avanti(S); const Tk = temperatura(S), f = Tk > 0 ? Math.sqrt(T / Tk) : 1;
+      for (let k = 0; k < 3 * S.N; k++) S.V[k] = Math.round(S.V[k] * f);
+      E.push(S.E);
+    }
+    const m = E.reduce((a, x) => a + x, 0) / blocco, d = Math.sqrt(E.reduce((a, x) => a + (x - m) ** 2, 0) / blocco);
+    if (prima !== null && m > prima - d) break;
+    prima = m;
+  }
+  S.n = 0;
+  return n;
 }
