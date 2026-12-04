@@ -3,7 +3,7 @@
 //     cella con gli atomi finiti. Le celle sono deterministiche: due fili che fanno la stessa cella danno gli stessi bit.
 //   · MUOVE: il moto termico delle celle vicine al punto guardato. Ogni corpo (molecola, ione) vibra attorno alla sua casa,
 //     la posizione della cella: Langevin con una molla che tiene ⟨d²⟩ = σ² per asse (nei liquidi σ = 0,3 Å: la gabbia delle
-//     vicine; nei gas 3 Å; nelle reti amorfe 0,12 Å) e la stessa cosa per l'orientamento (librazione di 0,35 rad nei
+//     vicine; nei gas il volo libero di dinamica/volo_gas.js; nelle reti amorfe 0,12 Å) e la stessa cosa per l'orientamento (librazione di 0,35 rad nei
 //     liquidi, rotazione libera nei gas); velocità di Maxwell–Boltzmann alla T del luogo (bagno_moto.js), attrito 1/(100 fs)
 //     nei liquidi e 1/(500 fs) nei gas. Gli atomi dei solidi oscillano come oscillatori di Einstein (θ_E = 0,8·500 K,
 //     bagno_moto.js). Lo spostamento disegnato è w·(stato − casa), con w = 1 entro 0,6 del raggio del moto e 0 al raggio,
@@ -18,6 +18,8 @@ import { preparaCellaMW, portaA, spostamenti, orientamenti, IMPOSTAZIONI_MW } fr
 import { DT } from '../dinamica/mw_reversibile.js';
 import { caso, gabbia, rotore, einstein, valore } from '../dinamica/moto_chiuso.js';
 import { MOTO_ACQUA } from '../dinamica/moto_acqua.js';
+import { urtoGas, voloGas, valoreVolo } from '../dinamica/volo_gas.js';
+import { CRITICI } from './bagno.js';
 // la banda di librazione dell'acqua liquida nell'infrarosso: 486 cm⁻¹ (il dato sperimentale citato in
 // arXiv:1909.10632; altre letture della banda, larga, danno fino a ~665 cm⁻¹: σθ cambierebbe da 0,16 a 0,12 rad)
 const OMEGA_LIBRAZIONE = 2 * Math.PI * 2.99792458e10 * 486 * 1e-15; // rad/fs
@@ -73,6 +75,9 @@ function muovi() {
         // nei liquidi d'acqua la gabbia e l'attrito MISURATI dalla dinamica di mW (dinamica/moto_acqua.js): ω₀ = Ω₀ (la
         // frequenza di Einstein del liquido), σ = v_termica/Ω₀, γ = kT/(m_acqua·D); altrove i valori di prima (A MANO)
         const inAcqua = F.stato === 'liquido' && F.specie?.some((x) => x.nome === 'H2O');
+        // nei gas il VOLO LIBERO fra un urto e l'altro (dinamica/volo_gas.js: Chapman–Enskog con σ, ε dalle costanti critiche)
+        const ug = gas ? urtoGas(F, CRITICI) : null;
+        if (ug) return { volo: voloGas(ug, b.m, F.n, T), base: 100 * q, th: sw ? rotore(r, sw) : null };
         const d = inAcqua ? gabbia(r, sv / MOTO_ACQUA.Omega0, MOTO_ACQUA.Omega0, MOTO_ACQUA.gamma) : (() => { const sigma = gas ? 3 : b.rete ? 0.12 : 0.3; return gabbia(r, sigma, sv / sigma, gas ? 1 / 500 : 1 / 100); })(), g = inAcqua ? MOTO_ACQUA.gamma : gas ? 1 / 500 : 1 / 100;
         return { d, th: !sw ? null : isFinite(sigmaT) ? gabbia(r, sigmaT, sw / sigmaT, g) : rotore(r, sw) }; }) };
       const nS = c.n - (c.corpi.length ? c.corpi[c.corpi.length - 1].primo + c.corpi[c.corpi.length - 1].n : 0); S.nS = nS; S.u = [];
@@ -99,7 +104,7 @@ function muovi() {
           else for (let e = 0; e < 3; e++) P[3 * A + e] = c.pos[3 * A + e] + dm[e]; }
         return; }
       const st = S.corpi[q], w = rampa(Math.hypot(b.c[0] - centro[0], b.c[1] - centro[1], b.c[2] - centro[2])); if (w <= 0) return;
-      const d = valore(st.d, tau, [0, 0, 0]), th = st.th ? valore(st.th, tau, [0, 0, 0]) : [0, 0, 0], qq = qPer(qDa(th.map((x) => w * x)), b.q);
+      const d = st.volo ? valoreVolo(st.volo, (k) => serie(M.indirizzo, `moto/gas cella ${c.ch}/finestra ${k}`), st.base, IMPOSTAZIONI_MW.finestraFs, tau, [0, 0, 0]) : valore(st.d, tau, [0, 0, 0]), th = st.th ? valore(st.th, tau, [0, 0, 0]) : [0, 0, 0], qq = qPer(qDa(th.map((x) => w * x)), b.q);
       for (let a = 0; a < b.n; a++) { const p = ruota(qq, b.b[3 * a], b.b[3 * a + 1], b.b[3 * a + 2]), A = b.primo + a; P[3 * A] = b.c[0] + w * d[0] + p[0]; P[3 * A + 1] = b.c[1] + w * d[1] + p[1]; P[3 * A + 2] = b.c[2] + w * d[2] + p[2]; } });
     for (let a = 0; a < S.nS; a++) { const A = c.n - S.nS + a, w = rampa(Math.hypot(P[3 * A] - centro[0], P[3 * A + 1] - centro[1], P[3 * A + 2] - centro[2])); if (w <= 0) continue; valore(S.u[a], tau, tmp); for (let e = 0; e < 3; e++) P[3 * A + e] += w * tmp[e]; }
     uscita.push({ ch: c.ch, pos: P }); trasferiti.push(P.buffer);

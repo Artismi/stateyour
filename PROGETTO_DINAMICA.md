@@ -63,7 +63,7 @@ Ramo `claude/dinamica-reversibile`, che parte da `fb89165` di `claude/nice-galil
 
        **Restano a mano:**
        - la librazione fuori dall'acqua liquida (0,35 rad); nell'acqua liquida ora σθ = √(kT/(I·ω_L²)) con I medio vero e ω_L = 486 cm⁻¹ (arXiv:1909.10632; la banda è larga, fino a ~665 cm⁻¹ in altre letture: σθ fra 0,12 e 0,16 rad);
-       - i gas (σ = 3 Å, 1/500 fs);
+       - nei gas, la media semplice di σ ed ε nelle miscele (dichiarata); le specie senza costanti critiche tengono i valori di prima (σ = 3 Å, 1/500 fs);
        - gli altri liquidi e le reti (0,3 e 0,12 Å);
        - θ_E dei solidi;
        - per i soluti nell'acqua uso la stessa Ω₀ e lo stesso γ dell'acqua.
@@ -86,3 +86,10 @@ Ramo `claude/dinamica-reversibile`, che parte da `fb89165` di `claude/nice-galil
 4. **Grani e frane** con un motore rigido deterministico (Box2D v3, Box3D o Jolt in WebAssembly). Prova: l'angolo di riposo deve uscire dall'attrito misurato.
 5. **Materia continua su GPU:** MPM con atomiche intere (deterministico).
 6. **Raccordo tra le scale (HMM):** viscosità e diffusione misurate dal bagno e passate ai pori.
+
+### Il volo libero dei gas (`src/dinamica/volo_gas.js`, prova `test/test_volo_gas.mjs` e caso «aria» in `test/test_tempo_bagno.mjs`)
+- Al posto della gabbia di 3 Å e dell'attrito di 1/(500 fs): tratti rettilinei alla velocità di Maxwell–Boltzmann, interrotti da urti con tempo medio τc = m·D/(kT).
+- D è la diffusione di Chapman ed Enskog, con l'integrale d'urto di Neufeld, Janzen e Aziz (1972). σ ed ε vengono dalle costanti critiche già nel progetto: σ = 2,44·(Tc/Pc)^(1/3), ε/k = 0,77·Tc (Bird, Stewart e Lightfoot 1960). La densità è quella vera della fase.
+- Azoto a 298 K e 1 atm: D = 0,188 cm²/s, contro circa 0,2 misurati [a memoria]; τc ≈ 212 ps, libero cammino ≈ 1100 Å, cubo della molecola a = 34 Å.
+- Funzione pura del tempo: stesse finestre della dinamica (20 ps), ognuna parte da una posizione d'equilibrio; lo spostamento si ripiega nel cubo a = n^(−1/3).
+- Limiti dichiarati: salti al ripiegamento e all'inizio di ogni finestra; le molecole non si urtano fra loro né con le pareti; i tempi fra gli urti sono quelli medi della legge.

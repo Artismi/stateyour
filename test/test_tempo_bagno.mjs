@@ -9,17 +9,18 @@
 //  5. TUTTE le celle del moto (anche quelle fuori dalla dinamica: agitazione in forma chiusa) sono uguali avanti-indietro
 //     (oltre il rilassamento della cella in dinamica: tornare dentro il rilassamento fa ricominciare la finestra, e lo stato
 //     insegue τ a passiPerFotogramma per fotogramma);
+//  7. nell'aria il volo libero dei gas torna identico avanti e indietro, anche oltre il confine di una finestra.
 //  6. il moto in forma chiusa ha la varianza dichiarata: ⟨d²⟩ per asse = σ² entro 3 deviazioni della sua stima.
 import { contesti } from '../prove/bagno_molecolare/contesti.mjs';
 import { IMPOSTAZIONI_MW } from '../src/dinamica/bagno_mw.js';
 
 let ko = 0; const ok = (c, m) => { console.log(`${c ? 'ok ' : 'NO '} ${m}`); if (!c) ko++; };
 const luogo = contesti().find((x) => x.nome === 'mare');
-async function filo(nome) {
+async function filo(nome, lu = luogo) {
   const uscita = []; globalThis.self = { postMessage: (m) => uscita.push(m) };
   await import(`../src/molecole_pdb/bagno_pieno.worker.js?${nome}`); const h = self.onmessage, mio = self;
   const manda = async (data) => { globalThis.self = mio; await h({ data }); };
-  await manda({ tipo: 'luogo', luogo }); const L = uscita[0].descr.L, lista = [];
+  await manda({ tipo: 'luogo', luogo: lu }); const L = uscita[0].descr.L, lista = [];
   for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) lista.push([i, j, k]);
   await manda({ tipo: 'moto', lista, centro: [1.5 * L, 1.5 * L, 1.5 * L], raggio: 30 });
   const tutto = async (tau) => { await manda({ tipo: 'passo', tau }); return uscita.filter((x) => x.tipo === 'moto').pop().celle; };
@@ -46,4 +47,8 @@ ok(!uguali(lontano, casa), `un salto di tre finestre: le molecole in dinamica to
   let s2 = 0, n = 0; const sigma = 0.3; for (let q = 0; q < 400; q++) { const P = gabbia(caso(serie('prova moto chiuso', `corpo ${q}`), 0), sigma, 0.01, 0.01); const v = valore(P, 12345); for (const x of v) { s2 += x * x; n++; } }
   const stima = s2 / n, err = sigma * sigma * Math.sqrt(2 / n);
   ok(Math.abs(stima - sigma * sigma) < 3 * err, `agitazione in forma chiusa: ⟨d²⟩ = ${stima.toFixed(4)} Å² (σ² = ${(sigma * sigma).toFixed(4)}, 3 dev. = ${(3 * err).toFixed(4)})`); }
+{ // 7. l'aria: il volo libero dei gas (dinamica/volo_gas.js), avanti e indietro e attraverso le finestre
+  const G = await filo('g', contesti().find((x) => x.nome === 'aria')), t1 = IMPOSTAZIONI_MW.finestraFs - 600, prima = Float32Array.from(await G.a(t1));
+  for (let k = 1; k <= 20; k++) await G.a(t1 + 60 * k); const mosso = !uguali(await G.a(t1 + 1200), prima); for (let k = 19; k >= 0; k--) await G.a(t1 + 60 * k);
+  ok(mosso && uguali(await G.a(t1), prima), `aria: le molecole volano e, avanti oltre il confine di finestra e indietro, lo stesso disegno`); }
 if (ko) { console.log(`${ko} prove non passano`); process.exit(1); } else console.log('tutte le prove passano');
