@@ -62,7 +62,7 @@ Ramo `claude/dinamica-reversibile`, che parte da `fb89165` di `claude/nice-galil
        - σ = v_termica/Ω₀ = 0,15 Å, contro gli 0,3 Å messi a mano prima.
 
        **Restano a mano:**
-       - la librazione (0,35 rad);
+       - la librazione fuori dall'acqua liquida (0,35 rad); nell'acqua liquida ora σθ = √(kT/(I·ω_L²)) con I medio vero e ω_L = 486 cm⁻¹ (Xu et al. 2019, arXiv:1909.10632; la banda è larga, fino a ~665 cm⁻¹ in altre letture: σθ fra 0,12 e 0,16 rad);
        - i gas (σ = 3 Å, 1/500 fs);
        - gli altri liquidi e le reti (0,3 e 0,12 Å);
        - θ_E dei solidi;

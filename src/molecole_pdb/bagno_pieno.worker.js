@@ -18,6 +18,10 @@ import { preparaCellaMW, portaA, spostamenti, orientamenti, IMPOSTAZIONI_MW } fr
 import { DT } from '../dinamica/mw_reversibile.js';
 import { caso, gabbia, rotore, einstein, valore } from '../dinamica/moto_chiuso.js';
 import { MOTO_ACQUA } from '../dinamica/moto_acqua.js';
+// la banda di librazione dell'acqua liquida nell'infrarosso: 486 cm⁻¹ (il dato sperimentale citato da Xu et al. 2019,
+// arXiv:1909.10632; altre letture della banda, larga, danno fino a ~665 cm⁻¹: σθ cambierebbe da 0,16 a 0,12 rad)
+const OMEGA_LIBRAZIONE = 2 * Math.PI * 2.99792458e10 * 486 * 1e-15; // rad/fs
+const MASSE_ATOMI = { H: 1.008, C: 12.011, N: 14.007, O: 15.999, F: 18.998, NA: 22.99, MG: 24.305, AL: 26.982, SI: 28.085, P: 30.974, S: 32.06, CL: 35.45, AR: 39.948, K: 39.098, CA: 40.078, FE: 55.845, NE: 20.18, HE: 4.0026 };
 // LA DINAMICA VERA DELL'ACQUA (dinamica/bagno_mw.js, PROGETTO_DINAMICA.md): nelle celle col centro entro 0,6 del raggio del
 // moto (più mezza cella) le molecole d'acqua liquida si muovono con le forze di mW, un passo di 10 fs per fotogramma,
 // e il loro spostamento sostituisce quello dell'agitazione qui sotto (per intero, senza la rampa: la cella è un blocco solo).
@@ -57,8 +61,15 @@ function muovi() {
     const c = cella(M, i, j, k); let S = stati.get(c.ch);
     if (!S) { // il moto in forma chiusa (dinamica/moto_chiuso.js): gli stessi σ, ω₀ = v_termica/σ e attriti di prima
       const s = serie(M.indirizzo, `moto/cella ${c.ch}`);
-      S = { corpi: c.corpi.map((b, q) => { const r = caso(s, 100 * q), F = M.fasi[b.fase], gas = F.stato === 'gas', sv = Math.sqrt((KB * T) / (b.m * UMA)) * 1e-5; let r2 = 0; for (let a = 0; a < b.n; a++) r2 += b.b[3 * a] ** 2 + b.b[3 * a + 1] ** 2 + b.b[3 * a + 2] ** 2; r2 = b.n > 1 ? r2 / b.n : 1;
-        const sw = b.n > 1 ? Math.sqrt((KB * T) / (b.m * UMA * r2 * 1e-20)) * 1e-15 : 0, sigmaT = gas ? Infinity : 0.35;
+      S = { corpi: c.corpi.map((b, q) => { const r = caso(s, 100 * q), F = M.fasi[b.fase], gas = F.stato === 'gas', sv = Math.sqrt((KB * T) / (b.m * UMA)) * 1e-5;
+        // il momento d'inerzia medio attorno al baricentro, I = (2/3)·Σ mₐ|rₐ|² (amu·Å²), dagli atomi veri del corpo
+        let I = 0; if (b.n > 1) { const ma = Array.from({ length: b.n }, (_, a) => MASSE_ATOMI[c.el[b.primo + a]] ?? 12), mt = ma.reduce((x, y) => x + y, 0), g0 = [0, 1, 2].map((e) => ma.reduce((x, m, a) => x + m * b.b[3 * a + e], 0) / mt);
+          for (let a = 0; a < b.n; a++) I += ma[a] * ((b.b[3 * a] - g0[0]) ** 2 + (b.b[3 * a + 1] - g0[1]) ** 2 + (b.b[3 * a + 2] - g0[2]) ** 2); I *= 2 / 3; }
+        const sw = I > 0 ? Math.sqrt((KB * T) / (I * UMA * 1e-20)) * 1e-15 : 0; // rad/fs per asse
+        const acqua = b.n === 3 && c.el[b.primo] === 'O' && c.el[b.primo + 1] === 'H' && c.el[b.primo + 2] === 'H';
+        // la LIBRAZIONE dell'acqua liquida: un pozzo armonico alla frequenza della banda di librazione misurata (ω_L, sotto),
+        // quindi σθ = √(kT/(I·ω_L²)) = v_angolare/ω_L per equipartizione; altrove 0,35 rad (A MANO)
+        const sigmaT = gas ? Infinity : acqua && F.stato === 'liquido' && sw ? sw / OMEGA_LIBRAZIONE : 0.35;
         // nei liquidi d'acqua la gabbia e l'attrito MISURATI dalla dinamica di mW (dinamica/moto_acqua.js): ω₀ = Ω₀ (la
         // frequenza di Einstein del liquido), σ = v_termica/Ω₀, γ = kT/(m_acqua·D); altrove i valori di prima (A MANO)
         const inAcqua = F.stato === 'liquido' && F.specie?.some((x) => x.nome === 'H2O');
