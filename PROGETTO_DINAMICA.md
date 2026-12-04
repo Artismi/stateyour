@@ -105,3 +105,11 @@ Ramo `claude/dinamica-reversibile`, che parte da `fb89165` di `claude/nice-galil
 - Lo stato è funzione di (luogo, cella, secondo, τ): chi entra nello stesso luogo allo stesso istante vede le stesse molecole. Ogni secondo ha i suoi casi; il secondo 0 («adesso») ha i nomi di prima, quindi nulla cambia per chi non passa un tempo.
 - Entrando si parte da `opzioni.tempoMondo()` (secondi da oggi, come `N.tempo.t`; 0 se manca); `orologio.t()` dà l'istante del mondo, per tornare.
 - Limiti dichiarati: un secondo di mondo sono 10¹⁵ fs, quindi al confine fra due secondi i casi cambiano (non lo si raggiunge mai scorrendo); il laboratorio non passa ancora un orologio del mondo.
+
+### Velocità della dinamica (stessi bit; prova 10 di `test/test_tempo_bagno.mjs`)
+- **Liste dei vicini:** le vicine fra particelle ferme si cercano una volta sola; a ogni nuova lista si cercano solo quelle delle mobili (231 su 1804 nella cella di mare).
+- **Ordine canonico:** ogni lista è in ordine crescente d'indice. Prima l'ordine dipendeva dal momento in cui la lista era stata fatta, e avanti e indietro potevano farla in momenti diversi: in casi rari si sarebbe persa la reversibilità bit per bit. Ora l'ordine delle somme dipende solo dalle posizioni.
+- **Gambe fra ferme:** calcolate una volta e poi lette; il passo intero tocca solo le mobili.
+- **Più fili del moto:** le celle sono divise fra fino a 4 fili (`nMoto`, impostazione di calcolo dichiarata). La prova controlla che due fili diano gli stessi bit di uno.
+- Misura: passo di una cella di mare da 2,7 a 2,1 ms in un filo (misure rumorose in questa macchina), più il parallelismo fra i fili. Non misurato nel navigatore né in Electron.
+- Prossimo passo possibile: le forze in WebAssembly, con un'esponenziale scritta nel progetto, uguale in JS e WASM.

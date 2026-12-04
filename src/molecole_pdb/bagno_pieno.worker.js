@@ -43,8 +43,12 @@ let tau = 0, tauPrima = null, secondo = 0;
 const KB = 1.380649e-23, UMA = 1.66053907e-27, HBAR = 1.054571817e-34;
 let M = null, coda = [], gen = 0, inCorso = false, vicine = [], centro = [0, 0, 0], raggio = 30, passo = 0;
 const stati = new Map();
+// LA PARTE DEL MOTO (solo calcolo): con più fili del moto, ognuno muove le celle (i,j,k) per cui mia() vale; ogni cella è una
+// funzione pura di (luogo, cella, secondo, τ), quindi dividerle fra fili non cambia un bit.
+let parte = [0, 1];
+const mia = (i, j, k) => parte[1] === 1 || ((((i * 73856093) ^ (j * 19349663) ^ (k * 83492791)) >>> 0) % parte[1]) === parte[0];
 self.onmessage = async ({ data }) => {
-  if (data.tipo === 'luogo') { M = await preparaMezzo(data.luogo, data.opz || {}); stati.clear(); self.postMessage({ tipo: 'pronto', descr: descrivi(M), tavolozza: data.coloreSopra ? tavolozzaOttica(M, data.coloreSopra) : null }); avanti(); return; }
+  if (data.tipo === 'luogo') { parte = Array.isArray(data.parte) ? data.parte : [0, 1]; M = await preparaMezzo(data.luogo, data.opz || {}); stati.clear(); self.postMessage({ tipo: 'pronto', descr: descrivi(M), tavolozza: data.coloreSopra ? tavolozzaOttica(M, data.coloreSopra) : null }); avanti(); return; }
   if (data.tipo === 'celle') { coda = data.lista.slice(); gen = data.gen; avanti(); return; }
   if (data.tipo === 'moto') { vicine = data.lista; centro = data.centro; raggio = data.raggio; return; }
   if (data.tipo === 'passo') { const sec = Number.isFinite(data.secondo) ? data.secondo : secondo; if (sec !== secondo) { secondo = sec; stati.clear(); tauPrima = null; } tau = Number.isFinite(data.tau) ? data.tau : tau + DT; muovi(); tauPrima = tau; return; } // (un passo per fotogramma disegnato: chi disegna non resta indietro)
@@ -65,6 +69,7 @@ function muovi() {
   const tutte = new Set(vicine.map((v) => v.join(','))), circondata = (i, j, k) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let d = -1; d <= 1; d++) if (!tutte.has(`${i + a},${j + b},${k + d}`)) return false; return true; };
   const rampa = (d) => { const t = Math.min(1, Math.max(0, (raggio - d) / (0.4 * raggio))); return t * t * (3 - 2 * t); }, uscita = [], trasferiti = [], tmp = [0, 0, 0];
   for (const [i, j, k] of vicine) {
+    if (!mia(i, j, k)) continue;
     const c = cella(M, i, j, k); let S = stati.get(c.ch);
     if (!S) { // il moto in forma chiusa (dinamica/moto_chiuso.js): gli stessi σ, ω₀ = v_termica/σ e attriti di prima
       const s = serie(M.indirizzo, `moto/cella ${c.ch}${secondo ? ` secondo ${secondo}` : ''}`);

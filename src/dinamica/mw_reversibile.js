@@ -45,15 +45,12 @@ export function creaStato(posAng, L, T, r, { mobili = null, tipi = null } = {}) 
 // dipendono dalla lista (ogni coppia è controllata con r < rc), quindi la pelle non cambia un bit del risultato: serve
 // solo alla velocità, e avanti e indietro restano l'uno l'inverso dell'altro.
 const PELLE = 1; // Å (solo velocità, nessun effetto sui risultati)
-function vicini(S, pos) {
-  if (S.liste && S.rif) {
-    let m2 = 0; const L = S.L;
-    for (let i = 0; i < S.N; i++) { let x = pos[3 * i] - S.rif[3 * i], y = pos[3 * i + 1] - S.rif[3 * i + 1], z = pos[3 * i + 2] - S.rif[3 * i + 2];
-      if (L > 0) { x -= L * Math.round(x / L); y -= L * Math.round(y / L); z -= L * Math.round(z / L); } m2 = Math.max(m2, x * x + y * y + z * z); }
-    if (Math.sqrt(m2) < PELLE / 2) return S.liste;
-  }
-  const { N } = S, R = rc + PELLE; let L = S.L, o = [0, 0, 0];
-  const per = L > 0;
+// L'ORDINE CANONICO: ogni lista è in ordine crescente d'indice, così l'ordine delle somme delle forze dipende solo dalle
+// posizioni d'ora e non da quando la lista è stata fatta (avanti e indietro possono rifarla in momenti diversi).
+// LE FERME NON SI MUOVONO: le loro vicine ferme si cercano una volta sola; a ogni nuova lista si cercano solo le vicine delle
+// mobili, e alle ferme si aggiungono le mobili che le hanno fra le vicine (la distanza è simmetrica).
+function griglia(pos, N, R, per, L0) {
+  let L = L0, o = [0, 0, 0];
   if (!per) { // spazio aperto: una scatola che contiene tutti
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < N; i++) for (let e = 0; e < 3; e++) { lo[e] = Math.min(lo[e], pos[3 * i + e]); hi[e] = Math.max(hi[e], pos[3 * i + e]); }
@@ -62,19 +59,36 @@ function vicini(S, pos) {
   const nc = Math.max(per ? 3 : 1, Math.floor(L / R)), cel = L / nc, testa = new Int32Array(nc ** 3).fill(-1), dopo = new Int32Array(N);
   const ci = (x, e) => Math.min(nc - 1, Math.max(0, Math.floor((x - o[e]) / cel)));
   for (let i = N - 1; i >= 0; i--) { const k = (ci(pos[3 * i + 2], 2) * nc + ci(pos[3 * i + 1], 1)) * nc + ci(pos[3 * i], 0); dopo[i] = testa[k]; testa[k] = i; }
-  const lista = new Array(N), R2 = R * R;
-  for (let i = 0; i < N; i++) {
+  const R2 = R * R;
+  // le vicine di i fra quelle per cui vale filtro(j)
+  return (i, filtro) => {
     const a = ci(pos[3 * i], 0), b = ci(pos[3 * i + 1], 1), c = ci(pos[3 * i + 2], 2), l = [];
     for (let dc = -1; dc <= 1; dc++) for (let db = -1; db <= 1; db++) for (let da = -1; da <= 1; da++) {
       let A = a + da, B = b + db, C = c + dc;
       if (per) { A = (A + nc) % nc; B = (B + nc) % nc; C = (C + nc) % nc; } else if (A < 0 || B < 0 || C < 0 || A >= nc || B >= nc || C >= nc) continue;
-      for (let j = testa[(C * nc + B) * nc + A]; j >= 0; j = dopo[j]) { if (j === i) continue;
+      for (let j = testa[(C * nc + B) * nc + A]; j >= 0; j = dopo[j]) { if (j === i || !filtro(j)) continue;
         let x = pos[3 * j] - pos[3 * i], y = pos[3 * j + 1] - pos[3 * i + 1], z = pos[3 * j + 2] - pos[3 * i + 2];
         if (per) { x -= L * Math.round(x / L); y -= L * Math.round(y / L); z -= L * Math.round(z / L); }
         if (x * x + y * y + z * z < R2) l.push(j); }
     }
-    lista[i] = l;
+    return l.sort((x, y) => x - y);
+  };
+}
+function vicini(S, pos) {
+  const { N, mob } = S, per = S.L > 0, R = rc + PELLE;
+  if (!S._mobIdx) S._mobIdx = Int32Array.from(Array.from(mob.keys()).filter((i) => mob[i]));
+  const MI = S._mobIdx;
+  if (S.liste && S.rif) {
+    let m2 = 0; const L = S.L;
+    for (const i of MI) { let x = pos[3 * i] - S.rif[3 * i], y = pos[3 * i + 1] - S.rif[3 * i + 1], z = pos[3 * i + 2] - S.rif[3 * i + 2];
+      if (L > 0) { x -= L * Math.round(x / L); y -= L * Math.round(y / L); z -= L * Math.round(z / L); } m2 = Math.max(m2, x * x + y * y + z * z); }
+    if (Math.sqrt(m2) < PELLE / 2) return S.liste;
   }
+  const cerca = griglia(pos, N, R, per, S.L);
+  if (!S._ferme) { const fisse = (j) => !mob[j]; S._ferme = new Array(N); for (let i = 0; i < N; i++) if (!mob[i]) S._ferme[i] = cerca(i, fisse); }
+  const lista = new Array(N), agg = new Map(), tutte = () => true;
+  for (const i of MI) { const l = cerca(i, tutte); lista[i] = l; for (const j of l) if (!mob[j]) { let a = agg.get(j); if (!a) agg.set(j, (a = [])); a.push(i); } }
+  for (let i = 0; i < N; i++) { if (mob[i]) continue; const a = agg.get(i); lista[i] = a ? S._ferme[i].concat(a).sort((x, y) => x - y) : S._ferme[i]; }
   S.liste = lista; S.rif = Float64Array.from(pos);
   return lista;
 }
@@ -83,27 +97,46 @@ function vicini(S, pos) {
  *  Stillinger–Weber per coppie e triplette con i parametri di mw_legge.js (acqua mW e ioni di DeMille e Molinero 2009),
  *  più la Yukawa fra ioni dello stesso segno. Solo i termini con almeno una particella mobile. */
 export function forze(S) {
-  const { N, L, u, X, F, mob, tipo } = S, pos = new Float64Array(3 * N);
-  for (let i = 0; i < 3 * N; i++) pos[i] = X[i] * u;
+  const { N, L, u, X, F, mob, tipo } = S;
+  let pos = S._pos;
+  if (!pos || !S._mobIdx) { pos = S._pos = new Float64Array(3 * N); for (let i = 0; i < 3 * N; i++) pos[i] = X[i] * u; }
+  else for (const i of S._mobIdx) for (let k = 3 * i; k < 3 * i + 3; k++) pos[k] = X[k] * u; // (le ferme non si muovono)
   F.fill(0);
   const lista = vicini(S, pos), { A, B, a: aSW, gamma } = MW;
+  // LA CACHE DELLE LISTE (solo calcolo, gli stessi bit): a ogni nuova lista, (1) le particelle che entrano in qualche termine
+  // (mobili, o ferme con una mobile vicina); (2) le GAMBE di ognuna, una per vicina con parametri di coppia, nell'ordine della
+  // lista; le gambe fra due ferme, che non cambiano mai, calcolate subito (con le stesse espressioni) e poi solo lette.
+  if (S._liste !== lista) {
+    if (!S._fisse) S._fisse = new Map(); // (le gambe fra ferme restano valide fra una lista e l'altra)
+    const att = [], off = [0], gj = [], fissa = [];
+    for (let i = 0; i < N; i++) { if (!(mob[i] || lista[i].some((j) => mob[j]))) continue; att.push(i);
+      for (const j of lista[i]) if (COPPIE[tipo[i]][tipo[j]]) { gj.push(j); fissa.push(!mob[i] && !mob[j] ? 1 : 0); }
+      off.push(gj.length); }
+    const ng = gj.length, gv = new Float64Array(6 * ng), ok = new Uint8Array(ng);
+    for (let ii = 0; ii < att.length; ii++) { const i = att[ii]; for (let k = off[ii]; k < off[ii + 1]; k++) { if (!fissa[k]) continue; const j = gj[k], ch = i * N + j; let c = S._fisse.get(ch);
+      if (c === undefined) { const P = COPPIE[tipo[i]][tipo[j]];
+        let x = pos[3 * j] - pos[3 * i], y = pos[3 * j + 1] - pos[3 * i + 1], z = pos[3 * j + 2] - pos[3 * i + 2];
+        if (L > 0) { x -= L * Math.round(x / L); y -= L * Math.round(y / L); z -= L * Math.round(z / L); }
+        const r = Math.sqrt(x * x + y * y + z * z), rcij = aSW * P.sigma;
+        if (r >= rcij) c = null; else { const d = r - rcij, e3 = Math.exp((gamma * P.sigma) / d); c = [x, y, z, r, e3, (e3 * -gamma * P.sigma) / (d * d)]; }
+        S._fisse.set(ch, c); }
+      if (c) { ok[k] = 1; for (let e = 0; e < 6; e++) gv[6 * k + e] = c[e]; } } }
+    S._liste = lista; S._att = Int32Array.from(att); S._off = Int32Array.from(off); S._gj = Int32Array.from(gj); S._fissa = Uint8Array.from(fissa); S._gv = gv; S._ok = ok;
+  }
+  const att = S._att, off = S._off, gj = S._gj, gv = S._gv, ok = S._ok, fissa = S._fissa;
   let E = 0;
-  const vic = new Array(N);
-  for (let i = 0; i < N; i++) {
-    const vi = [];
-    vic[i] = vi;
-    if (!mob[i] && !lista[i].some((j) => mob[j])) continue; // una ferma lontana dalle mobili non entra in nessun termine
-    const ti = tipo[i];
-    for (const j of lista[i]) {
-      const P = COPPIE[ti][tipo[j]];
-      if (!P) continue;
+  for (let ii = 0; ii < att.length; ii++) {
+    const i = att[ii], ti = tipo[i];
+    for (let k = off[ii]; k < off[ii + 1]; k++) {
+      if (fissa[k]) continue;
+      const j = gj[k], P = COPPIE[ti][tipo[j]];
       let x = pos[3 * j] - pos[3 * i], y = pos[3 * j + 1] - pos[3 * i + 1], z = pos[3 * j + 2] - pos[3 * i + 2];
       if (L > 0) { x -= L * Math.round(x / L); y -= L * Math.round(y / L); z -= L * Math.round(z / L); }
       const r = Math.sqrt(x * x + y * y + z * z), rcij = aSW * P.sigma;
-      if (r >= rcij) continue;
+      if (r >= rcij) { ok[k] = 0; continue; }
       const d = r - rcij, ex = Math.exp(P.sigma / d), e3 = Math.exp((gamma * P.sigma) / d);
-      vi.push({ j, x, y, z, r, e3, de3: (e3 * -gamma * P.sigma) / (d * d) });
-      if (j > i && (mob[i] || mob[j])) { // (fra due ferme non serve: nessuna delle due si muove)
+      ok[k] = 1; gv[6 * k] = x; gv[6 * k + 1] = y; gv[6 * k + 2] = z; gv[6 * k + 3] = r; gv[6 * k + 4] = e3; gv[6 * k + 5] = (e3 * -gamma * P.sigma) / (d * d);
+      if (j > i) { // (fra due ferme non serve: nessuna delle due si muove)
         const s4 = (P.sigma / r) ** 4, phi = A * P.eps * (B * s4 - 1) * ex;
         const dphi = A * P.eps * ((-4 * B * s4) / r) * ex + phi * (-P.sigma / (d * d));
         E += phi;
@@ -113,25 +146,28 @@ export function forze(S) {
       }
     }
   }
-  for (let i = 0; i < N; i++) {
-    const vi = vic[i], Ti = TRIPLETTE[tipo[i]];
-    for (let p = 0; p < vi.length; p++) for (let q = p + 1; q < vi.length; q++) {
-      const a = vi[p], b = vi[q];
-      if (!mob[i] && !mob[a.j] && !mob[b.j]) continue;
-      const P3 = Ti[tipo[a.j]][tipo[b.j]];
+  for (let ii = 0; ii < att.length; ii++) {
+    const i = att[ii], Ti = TRIPLETTE[tipo[i]], k0 = off[ii], k1 = off[ii + 1], mi = mob[i];
+    for (let ka = k0; ka < k1; ka++) { if (!ok[ka]) continue; for (let kb = ka + 1; kb < k1; kb++) {
+      if (!ok[kb]) continue;
+      const aj = gj[ka], bj = gj[kb];
+      if (!mi && !mob[aj] && !mob[bj]) continue;
+      const P3 = Ti[tipo[aj]][tipo[bj]];
       if (!P3) continue;
-      const le = P3.lambda * P3.eps, ab = a.r * b.r, c = (a.x * b.x + a.y * b.y + a.z * b.z) / ab, dc = c - P3.cos0;
-      const h = le * dc * dc * a.e3 * b.e3;
+      const ax0 = gv[6 * ka], ay0 = gv[6 * ka + 1], az0 = gv[6 * ka + 2], ar = gv[6 * ka + 3], ae3 = gv[6 * ka + 4], ade3 = gv[6 * ka + 5];
+      const bx0 = gv[6 * kb], by0 = gv[6 * kb + 1], bz0 = gv[6 * kb + 2], br = gv[6 * kb + 3], be3 = gv[6 * kb + 4], bde3 = gv[6 * kb + 5];
+      const le = P3.lambda * P3.eps, ab = ar * br, c = (ax0 * bx0 + ay0 * by0 + az0 * bz0) / ab, dc = c - P3.cos0;
+      const h = le * dc * dc * ae3 * be3;
       E += h;
-      const g = 2 * le * dc * a.e3 * b.e3;                   // ∂h/∂c
-      const ga = (le * dc * dc * a.de3 * b.e3) / a.r, gb = (le * dc * dc * a.e3 * b.de3) / b.r;
+      const g = 2 * le * dc * ae3 * be3;                     // ∂h/∂c
+      const ga = (le * dc * dc * ade3 * be3) / ar, gb = (le * dc * dc * ae3 * bde3) / br;
       // ∂h/∂a e ∂h/∂b (a = r_j − r_i, b = r_k − r_i)
-      const ax = g * (b.x / ab - (c * a.x) / (a.r * a.r)) + ga * a.x, ay = g * (b.y / ab - (c * a.y) / (a.r * a.r)) + ga * a.y, az = g * (b.z / ab - (c * a.z) / (a.r * a.r)) + ga * a.z;
-      const bx = g * (a.x / ab - (c * b.x) / (b.r * b.r)) + gb * b.x, by = g * (a.y / ab - (c * b.y) / (b.r * b.r)) + gb * b.y, bz = g * (a.z / ab - (c * b.z) / (b.r * b.r)) + gb * b.z;
-      F[3 * a.j] -= ax; F[3 * a.j + 1] -= ay; F[3 * a.j + 2] -= az;
-      F[3 * b.j] -= bx; F[3 * b.j + 1] -= by; F[3 * b.j + 2] -= bz;
+      const ax = g * (bx0 / ab - (c * ax0) / (ar * ar)) + ga * ax0, ay = g * (by0 / ab - (c * ay0) / (ar * ar)) + ga * ay0, az = g * (bz0 / ab - (c * az0) / (ar * ar)) + ga * az0;
+      const bx = g * (ax0 / ab - (c * bx0) / (br * br)) + gb * bx0, by = g * (ay0 / ab - (c * by0) / (br * br)) + gb * by0, bz = g * (az0 / ab - (c * bz0) / (br * br)) + gb * bz0;
+      F[3 * aj] -= ax; F[3 * aj + 1] -= ay; F[3 * aj + 2] -= az;
+      F[3 * bj] -= bx; F[3 * bj + 1] -= by; F[3 * bj + 2] -= bz;
       F[3 * i] += ax + bx; F[3 * i + 1] += ay + by; F[3 * i + 2] += az + bz;
-    }
+    } }
   }
   // la Yukawa fra ioni dello stesso segno (pochi: tutte le coppie)
   const I = S.ioni;
@@ -157,15 +193,17 @@ const giro = (S, x) => (S.L > 0 ? ((x % U) + U) % U : x);
 /** Un passo avanti. */
 export function avanti(S) {
   forze(S);
-  for (let k = 0; k < 3 * S.N; k++) { S.V[k] += incremento(S, k); S.X[k] = giro(S, S.X[k] + S.V[k]); }
+  // (solo le mobili: le ferme hanno V = 0 e incremento 0, quindi X non cambia; gli stessi bit)
+  for (const i of S._mobIdx) for (let k = 3 * i; k < 3 * i + 3; k++) { S.V[k] += incremento(S, k); S.X[k] = giro(S, S.X[k] + S.V[k]); }
   S.n++;
   return S;
 }
 /** Un passo indietro: l'inverso esatto di avanti(). */
 export function indietro(S) {
-  for (let k = 0; k < 3 * S.N; k++) S.X[k] = giro(S, S.X[k] - S.V[k]);
+  if (!S._mobIdx) forze(S); // (la prima volta: gli indici delle mobili)
+  for (const i of S._mobIdx) for (let k = 3 * i; k < 3 * i + 3; k++) S.X[k] = giro(S, S.X[k] - S.V[k]);
   forze(S);
-  for (let k = 0; k < 3 * S.N; k++) S.V[k] -= incremento(S, k);
+  for (const i of S._mobIdx) for (let k = 3 * i; k < 3 * i + 3; k++) S.V[k] -= incremento(S, k);
   S.n--;
   return S;
 }

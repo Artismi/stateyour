@@ -59,8 +59,8 @@ export function passoCellaMW(D) {
 }
 /** Lo spostamento di ogni molecola mobile dalla sua casa (Å), per corpo. */
 export function spostamenti(D) {
-  const P = posizioni(D.S), sp = new Map();
-  D.mobili.forEach((q, m) => sp.set(q, [P[3 * m] - D.casa[3 * m], P[3 * m + 1] - D.casa[3 * m + 1], P[3 * m + 2] - D.casa[3 * m + 2]]));
+  const X = D.S.X, u = D.S.u, sp = new Map(); // (le mobili sono le prime: solo le loro posizioni, come posizioni() le darebbe)
+  D.mobili.forEach((q, m) => sp.set(q, [X[3 * m] * u - D.casa[3 * m], X[3 * m + 1] * u - D.casa[3 * m + 1], X[3 * m + 2] * u - D.casa[3 * m + 2]]));
   return sp;
 }
 /** Porta la cella verso il passo `obiettivo` della sua finestra, al più `massimo` passi: avanti, o indietro esattamente

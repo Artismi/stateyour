@@ -16,11 +16,11 @@ import { IMPOSTAZIONI_MW } from '../src/dinamica/bagno_mw.js';
 
 let ko = 0; const ok = (c, m) => { console.log(`${c ? 'ok ' : 'NO '} ${m}`); if (!c) ko++; };
 const luogo = contesti().find((x) => x.nome === 'mare');
-async function filo(nome, lu = luogo, secondo = 0) {
+async function filo(nome, lu = luogo, secondo = 0, parte = undefined) {
   const uscita = []; globalThis.self = { postMessage: (m) => uscita.push(m) };
   await import(`../src/molecole_pdb/bagno_pieno.worker.js?${nome}`); const h = self.onmessage, mio = self;
   const manda = async (data) => { globalThis.self = mio; await h({ data }); };
-  await manda({ tipo: 'luogo', luogo: lu }); const L = uscita[0].descr.L, lista = [];
+  await manda({ tipo: 'luogo', luogo: lu, parte }); const L = uscita[0].descr.L, lista = [];
   for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) lista.push([i, j, k]);
   await manda({ tipo: 'moto', lista, centro: [1.5 * L, 1.5 * L, 1.5 * L], raggio: 30 });
   const tutto = async (tau) => { await manda({ tipo: 'passo', tau, secondo }); return uscita.filter((x) => x.tipo === 'moto').pop().celle; };
@@ -58,4 +58,9 @@ ok(!uguali(lontano, casa), `un salto di tre finestre: le molecole in dinamica to
   const S1 = await filo('s1', luogo, 86400), S2 = await filo('s2', luogo, 86400), S3 = await filo('s3', luogo, 86401);
   const a1 = Float32Array.from(await S1.a(500)), a2 = await S2.a(500), a3 = await S3.a(500);
   ok(uguali(a2, a1) && !uguali(a3, a1), 'tempo del mondo: lo stesso istante, lo stesso disegno; un altro secondo, un altro'); }
+{ // 10. le celle divise fra due fili: insieme danno esattamente le celle di un filo solo
+  const U = await filo('u'), P0 = await filo('p0', luogo, 0, [0, 2]), P1 = await filo('p1', luogo, 0, [1, 2]); let tutte, divise;
+  for (let t = 0; t <= 600; t += 60) { tutte = await U.tutto(t); divise = [...(await P0.tutto(t)), ...(await P1.tutto(t))]; }
+  const per = new Map(divise.map((c) => [c.ch, c.pos])), nP0 = (await P0.tutto(600)).length;
+  ok(divise.length === tutte.length && nP0 > 0 && nP0 < tutte.length && tutte.every((c) => per.has(c.ch) && uguali(per.get(c.ch), c.pos)), `due fili del moto (${nP0} + ${divise.length - nP0} celle): gli stessi bit di uno solo`); }
 if (ko) { console.log(`${ko} prove non passano`); process.exit(1); } else console.log('tutte le prove passano');
