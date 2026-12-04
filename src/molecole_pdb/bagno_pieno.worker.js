@@ -5,7 +5,7 @@
 //     la posizione della cella: Langevin con una molla che tiene ⟨d²⟩ = σ² per asse (nei liquidi σ = 0,3 Å: la gabbia delle
 //     vicine; nei gas il volo libero di dinamica/volo_gas.js; nelle reti amorfe 0,12 Å) e la stessa cosa per l'orientamento (librazione di 0,35 rad nei
 //     liquidi, rotazione libera nei gas); velocità di Maxwell–Boltzmann alla T del luogo (bagno_moto.js), attrito 1/(100 fs)
-//     nei liquidi e 1/(500 fs) nei gas. Gli atomi dei solidi oscillano come oscillatori di Einstein (θ_E = 0,8·500 K,
+//     nei liquidi e 1/(500 fs) nei gas. Gli atomi dei solidi oscillano come oscillatori di Einstein (θ_E dall'elasticità del minerale, dinamica/debye_minerali.js; 0,8·500 K dove mancano i moduli,
 //     bagno_moto.js). Lo spostamento disegnato è w·(stato − casa), con w = 1 entro 0,6 del raggio del moto e 0 al raggio,
 //     liscio in mezzo: chi entra o esce dal moto non salta. Fuori dal raggio le celle restano ferme (il modo economico).
 //     ORA IN FORMA CHIUSA (dinamica/moto_chiuso.js): gli stessi σ, attriti e θ_E, ma come funzioni pure del tempo fine τ
@@ -20,6 +20,8 @@ import { caso, gabbia, rotore, einstein, valore } from '../dinamica/moto_chiuso.
 import { MOTO_ACQUA } from '../dinamica/moto_acqua.js';
 import { urtoGas, voloGas, valoreVolo } from '../dinamica/volo_gas.js';
 import { CRITICI } from './bagno.js';
+import { thetaDebye, thetaEinstein } from '../dinamica/debye_minerali.js';
+import { CELLE, SINONIMI } from './minerali_celle.js';
 // la banda di librazione dell'acqua liquida nell'infrarosso: 486 cm⁻¹ (il dato sperimentale citato in
 // arXiv:1909.10632; altre letture della banda, larga, danno fino a ~665 cm⁻¹: σθ cambierebbe da 0,16 a 0,12 rad)
 const OMEGA_LIBRAZIONE = 2 * Math.PI * 2.99792458e10 * 486 * 1e-15; // rad/fs
@@ -81,7 +83,10 @@ function muovi() {
         const d = inAcqua ? gabbia(r, sv / MOTO_ACQUA.Omega0, MOTO_ACQUA.Omega0, MOTO_ACQUA.gamma) : (() => { const sigma = gas ? 3 : b.rete ? 0.12 : 0.3; return gabbia(r, sigma, sv / sigma, gas ? 1 / 500 : 1 / 100); })(), g = inAcqua ? MOTO_ACQUA.gamma : gas ? 1 / 500 : 1 / 100;
         return { d, th: !sw ? null : isFinite(sigmaT) ? gabbia(r, sigmaT, sw / sigmaT, g) : rotore(r, sw) }; }) };
       const nS = c.n - (c.corpi.length ? c.corpi[c.corpi.length - 1].primo + c.corpi[c.corpi.length - 1].n : 0); S.nS = nS; S.u = [];
-      const om = (KB * 0.8 * 500) / HBAR; // (θ_E = 0,8·500 K come prima, bagno_moto.js)
+      // θ_E dall'elasticità misurata del minerale (dinamica/debye_minerali.js: Debye da K, G, ρ, poi θ_D/√3); se manca, 0,8·500 K (A MANO)
+      const fS = M.solido >= 0 ? M.fasi[M.solido] : null, nomeS = fS ? M.luogo.fasi.filter((x) => x.volume > 0)[M.solido]?.minerale : null;
+      const thD = nomeS ? thetaDebye(CELLE[nomeS] ? nomeS : SINONIMI[nomeS], fS.atomiPerA3) : null;
+      const om = (KB * (thD ? thetaEinstein(thD) : 0.8 * 500)) / HBAR;
       for (let a = 0; a < nS; a++) { const e = c.el[c.n - nS + a], m = { H: 1.008, O: 16, SI: 28.09, FE: 55.85, MG: 24.3, CA: 40.08, NA: 22.99, CL: 35.45, AL: 26.98, K: 39.1, C: 12.01, S: 32.06 }[e] || 30;
         S.u.push(einstein(caso(s, 1e6 + 20 * a), Math.sqrt((KB * T) / (m * UMA * om * om)) * 1e10, om * 1e-15)); }
       stati.set(c.ch, S); }

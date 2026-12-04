@@ -65,7 +65,7 @@ Ramo `claude/dinamica-reversibile`, che parte da `fb89165` di `claude/nice-galil
        - la librazione fuori dall'acqua liquida (0,35 rad); nell'acqua liquida ora σθ = √(kT/(I·ω_L²)) con I medio vero e ω_L = 486 cm⁻¹ (arXiv:1909.10632; la banda è larga, fino a ~665 cm⁻¹ in altre letture: σθ fra 0,12 e 0,16 rad);
        - nei gas, la media semplice di σ ed ε nelle miscele (dichiarata); le specie senza costanti critiche tengono i valori di prima (σ = 3 Å, 1/500 fs);
        - gli altri liquidi e le reti (0,3 e 0,12 Å);
-       - θ_E dei solidi;
+       - θ_E dei solidi senza moduli elastici in tabella (quarzo, feldspati, ossidi di ferro, carbonati diversi dalla calcite, ghiaccio, argille): 0,8·500 K;
        - per i soluti nell'acqua uso la stessa Ω₀ e lo stesso γ dell'acqua.
 
        Inoltre Ω₀ e D sono misurati a 298 K e applicati a ogni temperatura.
@@ -93,3 +93,9 @@ Ramo `claude/dinamica-reversibile`, che parte da `fb89165` di `claude/nice-galil
 - Azoto a 298 K e 1 atm: D = 0,188 cm²/s, contro circa 0,2 misurati [a memoria]; τc ≈ 212 ps, libero cammino ≈ 1100 Å, cubo della molecola a = 34 Å.
 - Funzione pura del tempo: stesse finestre della dinamica (20 ps), ognuna parte da una posizione d'equilibrio; lo spostamento si ripiega nel cubo a = n^(−1/3).
 - Limiti dichiarati: salti al ripiegamento e all'inizio di ogni finestra; le molecole non si urtano fra loro né con le pareti; i tempi fra gli urti sono quelli medi della legge.
+
+### La vibrazione dei solidi dall'elasticità (`src/dinamica/debye_minerali.js`, prova `test/test_debye_minerali.mjs` e caso «roccia» in `test/test_tempo_bagno.mjs`)
+- θ_D dai moduli misurati K, G e dalla densità (Anderson 1963); poi l'oscillatore di Einstein che dà lo stesso spostamento quadratico classico: θ_E = θ_D/√3.
+- Moduli: Duffy e Anderson 1989 (olivina, pirosseno, periclasio; tabella 18.2 di D. L. Anderson, *New Theory of the Earth*, 2007, letta nel PDF); Mavko e altri, *Rock Physics Handbook* (salgemma, calcite, anidrite, pirite; letti solo nella sintesi di una ricerca: da confermare sul libro).
+- Risultati: periclasio 942 K (pubblicato 946 [a memoria]); olivina 764; pirosseno 673; salgemma 308; calcite 497; pirite 717.
+- Limiti dichiarati: ogni atomo vibra come se il cristallo fosse fatto di atomi della sua massa; i minerali senza moduli restano a 0,8·500 K.

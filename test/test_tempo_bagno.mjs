@@ -51,4 +51,7 @@ ok(!uguali(lontano, casa), `un salto di tre finestre: le molecole in dinamica to
   const G = await filo('g', contesti().find((x) => x.nome === 'aria')), t1 = IMPOSTAZIONI_MW.finestraFs - 600, prima = Float32Array.from(await G.a(t1));
   for (let k = 1; k <= 20; k++) await G.a(t1 + 60 * k); const mosso = !uguali(await G.a(t1 + 1200), prima); for (let k = 19; k >= 0; k--) await G.a(t1 + 60 * k);
   ok(mosso && uguali(await G.a(t1), prima), `aria: le molecole volano e, avanti oltre il confine di finestra e indietro, lo stesso disegno`); }
+{ // 8. la roccia (pirosseno): gli atomi del solido vibrano con θ_E dall'elasticità del minerale, avanti e indietro uguali
+  const R = await filo('r', contesti().find((x) => x.nome === 'roccia')), p0 = Float32Array.from(await R.a(1000)), p1 = Float32Array.from(await R.a(1100));
+  ok(!uguali(p0, p1) && uguali(await R.a(1000), p0), 'roccia: il solido vibra e torna identico a τ uguale'); }
 if (ko) { console.log(`${ko} prove non passano`); process.exit(1); } else console.log('tutte le prove passano');
