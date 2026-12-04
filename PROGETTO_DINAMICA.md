@@ -37,7 +37,12 @@ Ramo `claude/dinamica-reversibile`, che parte da `fb89165` di `claude/nice-galil
    - **Costo.** Il filo del moto passa da circa 37 a circa 85 ms per fotogramma, con fino a 19 celle in dinamica. Il disegno non rallenta, perché è un altro filo, ma il moto si aggiorna circa 12 volte al secondo invece di circa 27.
 
    **Limiti dichiarati:**
-   - Gli ioni e le altre molecole non entrano nella dinamica: mW non ha ancora gli ioni (DeMille e Molinero 2009 sarebbe la fonte).
+   - **Ioni Na⁺ e Cl⁻: fatti.** Usano il modello senza cariche di DeMille e Molinero 2009, con i parametri letti nella Tabella 1 di Fatemi e Foroutan 2016, che lo riporta. La lettura della tabella è dichiarata in `mw_legge.js`.
+     - Prova: `test/test_ioni_mw.mjs`. Controlla gradiente, reversibilità ed energia.
+     - Primo picco Cl–acqua: 3,25 Å, contro i 3,2 Å misurati (Ohtaki e Radnai 1993).
+     - Primo picco Na–acqua: 2,25 Å, contro i 2,4 Å misurati: da capire se è il modello o la lettura della tabella.
+     - Nel mare la cella resta a 279,9 K, contro i 277,9 K del luogo.
+     - Le altre specie disciolte (bicarbonato, Mg²⁺, SO₄²⁻, i gas) non entrano ancora.
    - L'orientamento resta l'agitazione di prima.
    - **Regime B, fatto.** I centri delle molecole dei liquidi d'acqua ora sono i siti della scatola d'equilibrio di mW (`acqua_mw.js`), ripetuta in tutto lo spazio come un reticolo, con uno scarto del luogo e scalata alla densità della fase (`bagno_pieno.js`, `sitiAcqua`). Nel mare la cella resta a 282 K contro i 278 K del luogo; prima era 310 K, poi 292 K. Il rilassamento resta, perché l'impacchettamento sposta un poco i centri per far posto agli ioni e alle pareti. `test_bagno_pieno` passa. Limite: la scatola si ripete ogni circa 3 nm.
    - Fra due celle il bordo è il contorno fermo dell'altra.

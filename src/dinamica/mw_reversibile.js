@@ -12,32 +12,32 @@
 // errore (< 2⁵³). Il passo Δt = 10 fs è quello usato da Molinero e Moore 2009 per mW.
 // Lo stato iniziale: le posizioni d'equilibrio (Monte Carlo, src/camera/acqua_mw.js) e le velocità di Maxwell–Boltzmann
 // alla T del luogo, dal suo nome di eventi. Così lo stato al passo n è una funzione pura di (luogo, T, n).
-import { MW } from './mw_legge.js';
+import { MW, MASSE, COPPIE, TRIPLETTE, YUKAWA, RC_SW } from './mw_legge.js';
 
 const KCAL = 0.0019872041;            // costante dei gas, kcal/mol/K
 const CONV = 4.184e-4;                // (kcal/mol/Å)/(g/mol) → Å/fs²
 export const MASSA = 18.015;          // g/mol (IUPAC)
 export const DT = 10;                 // fs (Molinero e Moore 2009)
 const U = 2 ** 32;                    // unità intere per lato
-const rc = MW.a * MW.sigma;
+const rc = RC_SW;
 
 const U_APERTO = 2 ** -24;            // Å per unità intera nello spazio aperto (interi esatti fino a ±5·10⁸ Å)
 
 /** Crea lo stato: posizioni in Å (Float64Array), T in K, r() esiti in (0,1).
  *  L > 0: scatola periodica di lato L (Å). L = 0: spazio aperto; allora `mobili` (Uint8Array, 1 = si muove) dice chi è
  *  fermo: i fermi fanno da contorno (esercitano forze, non si muovono) e non hanno velocità. */
-export function creaStato(posAng, L, T, r, { mobili = null } = {}) {
+export function creaStato(posAng, L, T, r, { mobili = null, tipi = null } = {}) {
   const N = posAng.length / 3, u = L > 0 ? L / U : U_APERTO, X = new Float64Array(3 * N), V = new Float64Array(3 * N);
-  const mob = mobili || new Uint8Array(N).fill(1), nMob = mob.reduce((a, b) => a + b, 0);
+  const mob = mobili || new Uint8Array(N).fill(1), nMob = mob.reduce((a, b) => a + b, 0), tipo = tipi || new Uint8Array(N), massa = Float64Array.from(tipo, (t) => MASSE[t]);
   for (let i = 0; i < 3 * N; i++) X[i] = L > 0 ? ((Math.round(posAng[i] / u) % U) + U) % U : Math.round(posAng[i] / u);
-  const sv = Math.sqrt((KCAL * T * CONV) / MASSA);           // Å/fs per asse
   const gauss = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r());
   const vel = new Float64Array(3 * N);
-  for (let i = 0; i < 3 * N; i++) vel[i] = mob[Math.floor(i / 3)] ? sv * gauss() : 0;
+  for (let i = 0; i < 3 * N; i++) { const a = Math.floor(i / 3); vel[i] = mob[a] ? Math.sqrt((KCAL * T * CONV) / massa[a]) * gauss() : 0; } // Å/fs per asse
   // quantità di moto totale nulla (il gruppo non trasla)
-  for (let e = 0; e < 3; e++) { let m = 0; for (let i = 0; i < N; i++) m += vel[3 * i + e]; m /= nMob; for (let i = 0; i < N; i++) if (mob[i]) vel[3 * i + e] -= m; }
+  { let Mt = 0; for (let i = 0; i < N; i++) if (mob[i]) Mt += massa[i];
+    for (let e = 0; e < 3; e++) { let p = 0; for (let i = 0; i < N; i++) p += massa[i] * vel[3 * i + e]; p /= Mt; for (let i = 0; i < N; i++) if (mob[i]) vel[3 * i + e] -= p; } }
   for (let i = 0; i < 3 * N; i++) V[i] = Math.round((vel[i] * DT) / u);
-  return { N, L, u, X, V, mob, nMob, n: 0, F: new Float64Array(3 * N), E: 0 };
+  return { N, L, u, X, V, mob, nMob, tipo, massa, ioni: Array.from(tipo.keys()).filter((i) => tipo[i] > 0), n: 0, F: new Float64Array(3 * N), E: 0 };
 }
 
 // LE LISTE DEI VICINI (Verlet 1967): chi sta entro rc + pelle. Si rifanno quando qualcuno si è spostato più di metà
@@ -79,28 +79,33 @@ function vicini(S, pos) {
   return lista;
 }
 
-/** Forze (kcal/mol/Å) ed energia potenziale per molecola (kcal/mol) nelle posizioni intere attuali. */
+/** Forze (kcal/mol/Å) ed energia potenziale per particella mobile (kcal/mol) nelle posizioni intere attuali.
+ *  Stillinger–Weber per coppie e triplette con i parametri di mw_legge.js (acqua mW e ioni di DeMille e Molinero 2009),
+ *  più la Yukawa fra ioni dello stesso segno. Solo i termini con almeno una particella mobile. */
 export function forze(S) {
-  const { N, L, u, X, F, mob } = S, pos = new Float64Array(3 * N);
+  const { N, L, u, X, F, mob, tipo } = S, pos = new Float64Array(3 * N);
   for (let i = 0; i < 3 * N; i++) pos[i] = X[i] * u;
   F.fill(0);
-  const lista = vicini(S, pos), { eps, sigma, A, B, lambda, gamma, cos0 } = MW;
+  const lista = vicini(S, pos), { A, B, a: aSW, gamma } = MW;
   let E = 0;
   const vic = new Array(N);
   for (let i = 0; i < N; i++) {
     const vi = [];
     vic[i] = vi;
     if (!mob[i] && !lista[i].some((j) => mob[j])) continue; // una ferma lontana dalle mobili non entra in nessun termine
+    const ti = tipo[i];
     for (const j of lista[i]) {
+      const P = COPPIE[ti][tipo[j]];
+      if (!P) continue;
       let x = pos[3 * j] - pos[3 * i], y = pos[3 * j + 1] - pos[3 * i + 1], z = pos[3 * j + 2] - pos[3 * i + 2];
       if (L > 0) { x -= L * Math.round(x / L); y -= L * Math.round(y / L); z -= L * Math.round(z / L); }
-      const r = Math.sqrt(x * x + y * y + z * z);
-      if (r >= rc) continue;
-      const d = r - rc, ex = Math.exp(sigma / d), e3 = Math.exp((gamma * sigma) / d);
-      vi.push({ j, x, y, z, r, e3, de3: (e3 * -gamma * sigma) / (d * d) });
+      const r = Math.sqrt(x * x + y * y + z * z), rcij = aSW * P.sigma;
+      if (r >= rcij) continue;
+      const d = r - rcij, ex = Math.exp(P.sigma / d), e3 = Math.exp((gamma * P.sigma) / d);
+      vi.push({ j, x, y, z, r, e3, de3: (e3 * -gamma * P.sigma) / (d * d) });
       if (j > i && (mob[i] || mob[j])) { // (fra due ferme non serve: nessuna delle due si muove)
-        const s4 = (sigma / r) ** 4, phi = A * eps * (B * s4 - 1) * ex;
-        const dphi = A * eps * ((-4 * B * s4) / r) * ex + phi * (-sigma / (d * d));
+        const s4 = (P.sigma / r) ** 4, phi = A * P.eps * (B * s4 - 1) * ex;
+        const dphi = A * P.eps * ((-4 * B * s4) / r) * ex + phi * (-P.sigma / (d * d));
         E += phi;
         const f = -dphi / r;                                  // forza su j lungo (x,y,z)
         F[3 * j] += f * x; F[3 * j + 1] += f * y; F[3 * j + 2] += f * z;
@@ -108,13 +113,14 @@ export function forze(S) {
       }
     }
   }
-  const le = lambda * eps;
   for (let i = 0; i < N; i++) {
-    const vi = vic[i];
+    const vi = vic[i], Ti = TRIPLETTE[tipo[i]];
     for (let p = 0; p < vi.length; p++) for (let q = p + 1; q < vi.length; q++) {
       const a = vi[p], b = vi[q];
       if (!mob[i] && !mob[a.j] && !mob[b.j]) continue;
-      const ab = a.r * b.r, c = (a.x * b.x + a.y * b.y + a.z * b.z) / ab, dc = c - cos0;
+      const P3 = Ti[tipo[a.j]][tipo[b.j]];
+      if (!P3) continue;
+      const le = P3.lambda * P3.eps, ab = a.r * b.r, c = (a.x * b.x + a.y * b.y + a.z * b.z) / ab, dc = c - P3.cos0;
       const h = le * dc * dc * a.e3 * b.e3;
       E += h;
       const g = 2 * le * dc * a.e3 * b.e3;                   // ∂h/∂c
@@ -127,11 +133,25 @@ export function forze(S) {
       F[3 * i] += ax + bx; F[3 * i + 1] += ay + by; F[3 * i + 2] += az + bz;
     }
   }
-  S.E = E / S.nMob; // (nello spazio aperto conta anche l'energia coi fermi: è per molecola mobile)
+  // la Yukawa fra ioni dello stesso segno (pochi: tutte le coppie)
+  const I = S.ioni;
+  for (let p = 0; p < I.length; p++) for (let q = p + 1; q < I.length; q++) {
+    const i = I[p], j = I[q], Y = YUKAWA[tipo[i]][tipo[j]];
+    if (!Y || (!mob[i] && !mob[j])) continue;
+    let x = pos[3 * j] - pos[3 * i], y = pos[3 * j + 1] - pos[3 * i + 1], z = pos[3 * j + 2] - pos[3 * i + 2];
+    if (L > 0) { x -= L * Math.round(x / L); y -= L * Math.round(y / L); z -= L * Math.round(z / L); }
+    const r = Math.sqrt(x * x + y * y + z * z);
+    if (r >= Y.rc) continue;
+    const e = (Y.A * Math.exp(-Y.k * r)) / r, f = (e * (Y.k + 1 / r)) / r; // −dE/dr / r
+    E += e;
+    F[3 * j] += f * x; F[3 * j + 1] += f * y; F[3 * j + 2] += f * z;
+    F[3 * i] -= f * x; F[3 * i + 1] -= f * y; F[3 * i + 2] -= f * z;
+  }
+  S.E = E / S.nMob; // (nello spazio aperto conta anche l'energia coi fermi: è per particella mobile)
   return S;
 }
 
-const incremento = (S, k) => (S.mob[(k / 3) | 0] ? Math.round((S.F[k] * CONV * DT * DT) / (MASSA * S.u)) : 0);
+const incremento = (S, k) => (S.mob[(k / 3) | 0] ? Math.round((S.F[k] * CONV * DT * DT) / (S.massa[(k / 3) | 0] * S.u)) : 0);
 const giro = (S, x) => (S.L > 0 ? ((x % U) + U) % U : x);
 
 /** Un passo avanti. */
@@ -153,8 +173,8 @@ export function indietro(S) {
 const gradi = (S) => 3 * S.nMob - 3;
 /** Temperatura cinetica (K) dalla velocità a metà passo, con 3N − 3 gradi di libertà (N le mobili). */
 export function temperatura(S) {
-  let s = 0; for (let k = 0; k < 3 * S.N; k++) { const v = (S.V[k] * S.u) / DT; s += v * v; }
-  return (MASSA * s) / (CONV * KCAL * gradi(S));
+  let s = 0; for (let k = 0; k < 3 * S.N; k++) { const v = (S.V[k] * S.u) / DT; s += S.massa[(k / 3) | 0] * v * v; }
+  return s / (CONV * KCAL * gradi(S));
 }
 /** Energia cinetica per molecola mobile (kcal/mol), stessa stima. */
 export function cinetica(S) { return (1.5 * KCAL * temperatura(S) * gradi(S)) / (3 * S.nMob); }
