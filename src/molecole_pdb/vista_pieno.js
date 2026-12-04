@@ -152,7 +152,12 @@ export function creaVistaPieno(tela, opzioni = {}) {
   // luogo; lo stato delle molecole in dinamica è una funzione di τ. velocita: fs di bagno per secondo vero (300: 10 fs, un
   // passo, ogni fotogramma del moto); negativa: all'indietro, esattamente. Tasti: p pausa, «.» più veloce, «,» più lento
   // (oltre il più lento si passa all'indietro).
-  const orologio = { tau: 0, velocita: 300, pausa: false };
+  // IL LEGAME COL MONDO: il bagno vive nel tempo assoluto del mondo, (secondo, τ): secondo è il secondo intero del mondo
+  // (secondi da oggi, come N.tempo.t; opzioni.tempoMondo() lo dà, se chi monta il bagno ha un orologio del mondo, altrimenti
+  // 0 = adesso, regola 11) e τ i femtosecondi dentro quel secondo. Entrando si parte dall'istante del mondo; orologio.t() lo
+  // restituisce, per chi torna al mondo. Un secondo di mondo sono 10¹⁵ fs: il bagno lo scorre al rallentatore.
+  const orologio = { secondo: 0, tau: 0, velocita: 300, pausa: false, t: () => orologio.secondo + orologio.tau * 1e-15 };
+  const FS_SECONDO = 1e15, normalizza = () => { while (orologio.tau < 0) { orologio.tau += FS_SECONDO; orologio.secondo--; } while (orologio.tau >= FS_SECONDO) { orologio.tau -= FS_SECONDO; orologio.secondo++; } };
   const VELOCITA_BAGNO = [-3000, -300, -30, -3, 3, 30, 300, 3000];
   function moto(d) { motoPronto = d; motoInCorso = false; sporco = true; }
   function applicaMoto() {
@@ -179,8 +184,8 @@ export function creaVistaPieno(tela, opzioni = {}) {
     giro = vivo ? requestAnimationFrame(passo) : 0; if (!M) return;
     if (t - ultimaScelta > 150 && camCambiata) { camCambiata = false; ultimaScelta = t; scegli(); }
     if (sporco || ricostruisci) { disegna(); tempi.push(t); if (tempi.length > 60) tempi.shift(); }
-    if (O.moto !== false && filoMoto && !motoInCorso && t - ultimoMoto > 33) { motoInCorso = true; ultimoMoto = t; filoMoto.postMessage({ tipo: 'passo', tau: orologio.tau }); }
-    if (tOrologio !== null && !orologio.pausa) orologio.tau += ((t - tOrologio) / 1000) * orologio.velocita; tOrologio = t;
+    if (O.moto !== false && filoMoto && !motoInCorso && t - ultimoMoto > 33) { motoInCorso = true; ultimoMoto = t; filoMoto.postMessage({ tipo: 'passo', tau: orologio.tau, secondo: orologio.secondo }); }
+    if (tOrologio !== null && !orologio.pausa) { orologio.tau += ((t - tOrologio) / 1000) * orologio.velocita; normalizza(); } tOrologio = t;
   }
   let camCambiata = true; const cambia = () => { camCambiata = true; sporco = true; };
   // ---------- l'interazione: rotella, trascinamento (girare), maiuscolo o destro (spostare)
@@ -198,7 +203,8 @@ export function creaVistaPieno(tela, opzioni = {}) {
 
   // ---------- il luogo
   function caricaLuogo(luogo) {
-    orologio.tau = 0; for (const f of fili) f.terminate(); filoMoto?.terminate(); fili.length = 0; celle.clear(); richieste.clear(); M = null; n = 0; ricostruisci = true;
+    { const tm = Number(opzioni.tempoMondo?.() ?? 0) || 0; orologio.secondo = Math.floor(tm); orologio.tau = Math.round((tm - orologio.secondo) * FS_SECONDO / 10) * 10; normalizza(); }
+    for (const f of fili) f.terminate(); filoMoto?.terminate(); fili.length = 0; celle.clear(); richieste.clear(); M = null; n = 0; ricostruisci = true;
     fondo = (luogo.coloreSopra || [128, 128, 128]).map((v) => Math.round(v)); const nuovo = () => new Worker(new URL('./bagno_pieno.worker.js', import.meta.url), { type: 'module' });
     const opz = { tettoAtomi: O.tettoAtomi, atomiPerCella: O.atomiPerCella, poroA: O.poroA, granoA: O.granoA };
     for (let q = 0; q < nGen; q++) { const f = nuovo(); f.onmessage = ({ data }) => { if (data.tipo === 'pronto' && q === 0) { M = data.descr; tav = data.tavolozza; cambia(); } else if (data.tipo === 'cella') riceviCella(data); }; f.onerror = (e) => console.warn('bagno_pieno.worker:', e.message); f.postMessage({ tipo: 'luogo', luogo, opz, coloreSopra: q === 0 ? fondo : null }); fili.push(f); }

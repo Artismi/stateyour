@@ -33,9 +33,9 @@ export const IMPOSTAZIONI_MW = {
   passiPerFotogramma: 6, // A MANO, dichiarato: al più tanti passi per cella per fotogramma; se il tempo corre di più, lo stato insegue
 };
 
-/** Prepara la dinamica di una cella per la finestra `finestra`. cellaDi(i,j,k) dà la cella finita (bagno_pieno.js, cella).
+/** Prepara la dinamica di una cella per la finestra `finestra` del secondo `secondo` del mondo (0: il primo, i nomi di prima). cellaDi(i,j,k) dà la cella finita (bagno_pieno.js, cella).
  *  null se non c'è acqua liquida. */
-export function preparaCellaMW(M, c, cellaDi, finestra = 0) {
+export function preparaCellaMW(M, c, cellaDi, finestra = 0, secondo = 0) {
   const mobili = [], posM = [], tipi = [];
   c.corpi.forEach((b, q) => { const t = tipoDi(c, b); if (t >= 0 && liquido(M, b)) { mobili.push(q); tipi.push(t); posM.push(c.pos[3 * b.primo], c.pos[3 * b.primo + 1], c.pos[3 * b.primo + 2]); } });
   if (!tipi.some((t) => t === 0) || mobili.length < 2) return null;
@@ -45,7 +45,7 @@ export function preparaCellaMW(M, c, cellaDi, finestra = 0) {
     for (const x of V.corpi) { const t = tipoDi(V, x); if (t < 0 || !liquido(M, x)) continue; const p = [V.pos[3 * x.primo], V.pos[3 * x.primo + 1], V.pos[3 * x.primo + 2]];
       if (p.every((v, e) => v > lo[e] && v < hi[e])) { posF.push(...p); tipi.push(t); } } }
   const n = mobili.length, mob = new Uint8Array(n + posF.length / 3); mob.fill(1, 0, n);
-  const s = serie(M.indirizzo, finestra ? `dinamica/cella ${c.ch}/finestra ${finestra}` : `dinamica/cella ${c.ch}`); let q = 0; const r = () => Math.min(1 - 1e-12, Math.max(1e-12, s(q++)));
+  const s = serie(M.indirizzo, `dinamica/cella ${c.ch}${secondo ? ` secondo ${secondo}` : ''}${finestra ? `/finestra ${finestra}` : ''}`); let q = 0; const r = () => Math.min(1 - 1e-12, Math.max(1e-12, s(q++)));
   const S = creaStato(Float64Array.from([...posM, ...posF]), 0, M.T, r, { mobili: mob, tipi: Uint8Array.from(tipi) });
   return { S, T: M.T, mobili, casa: Float64Array.from(posM), R: nuovoRilassamento(), passiRilassamento: null, passi: 0, finestra };
 }

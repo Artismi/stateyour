@@ -35,7 +35,10 @@ const MASSE_ATOMI = { H: 1.008, C: 12.011, N: 14.007, O: 15.999, F: 18.998, NA: 
 // IL TEMPO: chi disegna manda il tempo fine del bagno τ (fs); lo stato delle celle in dinamica è quello a τ (bagno_mw.js:
 // finestra e passo dentro la finestra, avanti o indietro). Se fra un fotogramma e l'altro τ salta più di una finestra il
 // moto è troppo veloce per l'occhio: si disegna lo stato d'equilibrio (la casa), senza dinamica.
-let tau = 0, tauPrima = null;
+let tau = 0, tauPrima = null, secondo = 0;
+// IL TEMPO ASSOLUTO: (secondo del mondo, τ in fs dentro quel secondo). Lo stato è funzione di (luogo, cella, secondo, τ): chi entra
+// nello stesso luogo allo stesso istante del mondo vede le stesse molecole. Ogni secondo ha i suoi casi (le serie portano
+// «secondo S»; il secondo 0 ha i nomi di prima). Un secondo di mondo sono 10¹⁵ fs: a 300 fs al secondo non si attraversa mai.
 
 const KB = 1.380649e-23, UMA = 1.66053907e-27, HBAR = 1.054571817e-34;
 let M = null, coda = [], gen = 0, inCorso = false, vicine = [], centro = [0, 0, 0], raggio = 30, passo = 0;
@@ -44,7 +47,7 @@ self.onmessage = async ({ data }) => {
   if (data.tipo === 'luogo') { M = await preparaMezzo(data.luogo, data.opz || {}); stati.clear(); self.postMessage({ tipo: 'pronto', descr: descrivi(M), tavolozza: data.coloreSopra ? tavolozzaOttica(M, data.coloreSopra) : null }); avanti(); return; }
   if (data.tipo === 'celle') { coda = data.lista.slice(); gen = data.gen; avanti(); return; }
   if (data.tipo === 'moto') { vicine = data.lista; centro = data.centro; raggio = data.raggio; return; }
-  if (data.tipo === 'passo') { tau = Number.isFinite(data.tau) ? data.tau : tau + DT; muovi(); tauPrima = tau; return; } // (un passo per fotogramma disegnato: chi disegna non resta indietro)
+  if (data.tipo === 'passo') { const sec = Number.isFinite(data.secondo) ? data.secondo : secondo; if (sec !== secondo) { secondo = sec; stati.clear(); tauPrima = null; } tau = Number.isFinite(data.tau) ? data.tau : tau + DT; muovi(); tauPrima = tau; return; } // (un passo per fotogramma disegnato: chi disegna non resta indietro)
 };
 function avanti() { if (inCorso || !M || !coda.length) return; inCorso = true; setTimeout(() => { inCorso = false; lavora(); avanti(); }, 0); }
 function lavora() {
@@ -64,7 +67,7 @@ function muovi() {
   for (const [i, j, k] of vicine) {
     const c = cella(M, i, j, k); let S = stati.get(c.ch);
     if (!S) { // il moto in forma chiusa (dinamica/moto_chiuso.js): gli stessi σ, ω₀ = v_termica/σ e attriti di prima
-      const s = serie(M.indirizzo, `moto/cella ${c.ch}`);
+      const s = serie(M.indirizzo, `moto/cella ${c.ch}${secondo ? ` secondo ${secondo}` : ''}`);
       S = { corpi: c.corpi.map((b, q) => { const r = caso(s, 100 * q), F = M.fasi[b.fase], gas = F.stato === 'gas', sv = Math.sqrt((KB * T) / (b.m * UMA)) * 1e-5;
         // il momento d'inerzia medio attorno al baricentro, I = (2/3)·Σ mₐ|rₐ|² (amu·Å²), dagli atomi veri del corpo
         let I = 0; if (b.n > 1) { const ma = Array.from({ length: b.n }, (_, a) => MASSE_ATOMI[c.el[b.primo + a]] ?? 12), mt = ma.reduce((x, y) => x + y, 0), g0 = [0, 1, 2].map((e) => ma.reduce((x, m, a) => x + m * b.b[3 * a + e], 0) / mt);
@@ -92,10 +95,10 @@ function muovi() {
       stati.set(c.ch, S); }
     const W = IMPOSTAZIONI_MW.finestraFs, fin = Math.floor(tau / W), obiettivo = Math.floor((tau - fin * W) / DT), lento = tauPrima === null || Math.abs(tau - tauPrima) <= W;
     if (S.md === undefined && circondata(i, j, k) && Math.hypot((i + 0.5) * M.L - centro[0], (j + 0.5) * M.L - centro[1], (k + 0.5) * M.L - centro[2]) < 0.6 * raggio + 0.5 * M.L)
-      S.md = preparaCellaMW(M, c, (a, b, d) => cella(M, a, b, d), fin);
+      S.md = preparaCellaMW(M, c, (a, b, d) => cella(M, a, b, d), fin, secondo);
     let spMD = null;
     if (S.md && lento) {
-      if (S.md.finestra !== fin || !portaA(S.md, obiettivo, IMPOSTAZIONI_MW.passiPerFotogramma)) { S.md = preparaCellaMW(M, c, (a, b, d) => cella(M, a, b, d), fin); portaA(S.md, obiettivo, IMPOSTAZIONI_MW.passiPerFotogramma); }
+      if (S.md.finestra !== fin || !portaA(S.md, obiettivo, IMPOSTAZIONI_MW.passiPerFotogramma)) { S.md = preparaCellaMW(M, c, (a, b, d) => cella(M, a, b, d), fin, secondo); portaA(S.md, obiettivo, IMPOSTAZIONI_MW.passiPerFotogramma); }
       spMD = spostamenti(S.md);
     } else if (S.md) spMD = new Map(S.md.mobili.map((q) => [q, [0, 0, 0]]));
     const rotMD = S.md && lento ? orientamenti(S.md, c.corpi) : null;
@@ -109,7 +112,7 @@ function muovi() {
           else for (let e = 0; e < 3; e++) P[3 * A + e] = c.pos[3 * A + e] + dm[e]; }
         return; }
       const st = S.corpi[q], w = rampa(Math.hypot(b.c[0] - centro[0], b.c[1] - centro[1], b.c[2] - centro[2])); if (w <= 0) return;
-      const d = st.volo ? valoreVolo(st.volo, (k) => serie(M.indirizzo, `moto/gas cella ${c.ch}/finestra ${k}`), st.base, IMPOSTAZIONI_MW.finestraFs, tau, [0, 0, 0]) : valore(st.d, tau, [0, 0, 0]), th = st.th ? valore(st.th, tau, [0, 0, 0]) : [0, 0, 0], qq = qPer(qDa(th.map((x) => w * x)), b.q);
+      const d = st.volo ? valoreVolo(st.volo, (k) => serie(M.indirizzo, `moto/gas cella ${c.ch}${secondo ? ` secondo ${secondo}` : ''}/finestra ${k}`), st.base, IMPOSTAZIONI_MW.finestraFs, tau, [0, 0, 0]) : valore(st.d, tau, [0, 0, 0]), th = st.th ? valore(st.th, tau, [0, 0, 0]) : [0, 0, 0], qq = qPer(qDa(th.map((x) => w * x)), b.q);
       for (let a = 0; a < b.n; a++) { const p = ruota(qq, b.b[3 * a], b.b[3 * a + 1], b.b[3 * a + 2]), A = b.primo + a; P[3 * A] = b.c[0] + w * d[0] + p[0]; P[3 * A + 1] = b.c[1] + w * d[1] + p[1]; P[3 * A + 2] = b.c[2] + w * d[2] + p[2]; } });
     for (let a = 0; a < S.nS; a++) { const A = c.n - S.nS + a, w = rampa(Math.hypot(P[3 * A] - centro[0], P[3 * A + 1] - centro[1], P[3 * A + 2] - centro[2])); if (w <= 0) continue; valore(S.u[a], tau, tmp); for (let e = 0; e < 3; e++) P[3 * A + e] += w * tmp[e]; }
     uscita.push({ ch: c.ch, pos: P }); trasferiti.push(P.buffer);

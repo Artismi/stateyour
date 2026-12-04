@@ -16,14 +16,14 @@ import { IMPOSTAZIONI_MW } from '../src/dinamica/bagno_mw.js';
 
 let ko = 0; const ok = (c, m) => { console.log(`${c ? 'ok ' : 'NO '} ${m}`); if (!c) ko++; };
 const luogo = contesti().find((x) => x.nome === 'mare');
-async function filo(nome, lu = luogo) {
+async function filo(nome, lu = luogo, secondo = 0) {
   const uscita = []; globalThis.self = { postMessage: (m) => uscita.push(m) };
   await import(`../src/molecole_pdb/bagno_pieno.worker.js?${nome}`); const h = self.onmessage, mio = self;
   const manda = async (data) => { globalThis.self = mio; await h({ data }); };
   await manda({ tipo: 'luogo', luogo: lu }); const L = uscita[0].descr.L, lista = [];
   for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) lista.push([i, j, k]);
   await manda({ tipo: 'moto', lista, centro: [1.5 * L, 1.5 * L, 1.5 * L], raggio: 30 });
-  const tutto = async (tau) => { await manda({ tipo: 'passo', tau }); return uscita.filter((x) => x.tipo === 'moto').pop().celle; };
+  const tutto = async (tau) => { await manda({ tipo: 'passo', tau, secondo }); return uscita.filter((x) => x.tipo === 'moto').pop().celle; };
   return { tutto, a: async (tau) => (await tutto(tau)).find((c) => c.ch === '1,1,1').pos };
 }
 const uguali = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -54,4 +54,8 @@ ok(!uguali(lontano, casa), `un salto di tre finestre: le molecole in dinamica to
 { // 8. la roccia (pirosseno): gli atomi del solido vibrano con θ_E dall'elasticità del minerale, avanti e indietro uguali
   const R = await filo('r', contesti().find((x) => x.nome === 'roccia')), p0 = Float32Array.from(await R.a(1000)), p1 = Float32Array.from(await R.a(1100));
   ok(!uguali(p0, p1) && uguali(await R.a(1000), p0), 'roccia: il solido vibra e torna identico a τ uguale'); }
+{ // 9. il tempo assoluto del mondo: lo stesso secondo dà lo stesso disegno a chiunque; un altro secondo, altri casi
+  const S1 = await filo('s1', luogo, 86400), S2 = await filo('s2', luogo, 86400), S3 = await filo('s3', luogo, 86401);
+  const a1 = Float32Array.from(await S1.a(500)), a2 = await S2.a(500), a3 = await S3.a(500);
+  ok(uguali(a2, a1) && !uguali(a3, a1), 'tempo del mondo: lo stesso istante, lo stesso disegno; un altro secondo, un altro'); }
 if (ko) { console.log(`${ko} prove non passano`); process.exit(1); } else console.log('tutte le prove passano');
