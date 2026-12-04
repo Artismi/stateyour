@@ -18,7 +18,7 @@ import { preparaCellaMW, portaA, spostamenti, orientamenti, IMPOSTAZIONI_MW } fr
 import { DT } from '../dinamica/mw_reversibile.js';
 import { caso, gabbia, rotore, einstein, valore } from '../dinamica/moto_chiuso.js';
 import { MOTO_ACQUA } from '../dinamica/moto_acqua.js';
-// la banda di librazione dell'acqua liquida nell'infrarosso: 486 cm⁻¹ (il dato sperimentale citato da Xu et al. 2019,
+// la banda di librazione dell'acqua liquida nell'infrarosso: 486 cm⁻¹ (il dato sperimentale citato in
 // arXiv:1909.10632; altre letture della banda, larga, danno fino a ~665 cm⁻¹: σθ cambierebbe da 0,16 a 0,12 rad)
 const OMEGA_LIBRAZIONE = 2 * Math.PI * 2.99792458e10 * 486 * 1e-15; // rad/fs
 const MASSE_ATOMI = { H: 1.008, C: 12.011, N: 14.007, O: 15.999, F: 18.998, NA: 22.99, MG: 24.305, AL: 26.982, SI: 28.085, P: 30.974, S: 32.06, CL: 35.45, AR: 39.948, K: 39.098, CA: 40.078, FE: 55.845, NE: 20.18, HE: 4.0026 };
