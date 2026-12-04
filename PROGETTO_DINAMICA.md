@@ -32,14 +32,14 @@ Ramo `claude/dinamica-reversibile`, che parte da `fb89165` di `claude/nice-galil
    **Collegato all'app.** I file sono `src/dinamica/bagno_mw.js` e `src/molecole_pdb/bagno_pieno.worker.js`.
    - **Dove si muove.** Nelle celle col centro entro 0,6 del raggio del moto più mezza cella, e con tutte le 26 vicine già caricate, l'acqua liquida segue le forze di mW: un passo di 10 fs per fotogramma.
    - **Il contorno.** È fatto dalle molecole d'acqua delle celle vicine, ferme nella loro casa. Lo stato di una cella dopo k passi è una funzione pura di (luogo, cella, k).
-   - **Il rilassamento.** Le molecole impacchettate da `bagno_pieno.js` non sono nella struttura dell'acqua: accesa la dinamica, la cella si scalderebbe a circa 1700 K. Prima della dinamica reversibile c'è quindi un rilassamento deterministico (termostato isocinetico, Woodcock 1971), che si ferma quando l'energia smette di scendere: circa 70 passi, 0,2 s. Si fa al più una cella nuova per fotogramma.
+   - **Il rilassamento.** Le molecole impacchettate da `bagno_pieno.js` non sono nella struttura dell'acqua: accesa la dinamica, la cella si scalderebbe a circa 1700 K. Prima della dinamica reversibile c'è quindi un rilassamento deterministico (termostato isocinetico, Woodcock 1971), a blocchi di 1 ps, che si ferma quando l'energia smette di scendere oltre il suo errore: nel mare circa 400 passi. Si fa un passo per fotogramma: si vede l'acqua che si assesta, e il filo non si ferma mai.
    - **Prova:** `test/test_bagno_mw.mjs`, nel mare della prova del bagno. Controlla stessi bit, reversibilità dopo il rilassamento, temperatura entro 3σ e nessuna molecola troppo vicina.
    - **Costo.** Il filo del moto passa da circa 37 a circa 85 ms per fotogramma, con fino a 19 celle in dinamica. Il disegno non rallenta, perché è un altro filo, ma il moto si aggiorna circa 12 volte al secondo invece di circa 27.
 
    **Limiti dichiarati:**
    - Gli ioni e le altre molecole non entrano nella dinamica: mW non ha ancora gli ioni (DeMille e Molinero 2009 sarebbe la fonte).
    - L'orientamento resta l'agitazione di prima.
-   - La cella resta un po' calda: 310 K contro i 278 K del luogo, dentro le 3σ ma sistematicamente sopra. Il rilassamento si ferma presto, oppure il contorno fermo libera energia.
+   - La cella resta un po' calda: 292 K contro i 278 K del luogo, dentro le 3σ (45 K). Prima del rilassamento a blocchi di 1 ps era 310 K: la struttura impacchettata si riordina nella rete dell'acqua in circa 10 ps. La cura vera è il regime B, cioè molecole iniziali prese già dall'equilibrio di mW (`acqua_mw.js`) invece che impacchettate.
    - Fra due celle il bordo è il contorno fermo dell'altra.
    - Il resto del moto del bagno (gas, solidi, ioni) è ancora quello con i numeri a mano.
 

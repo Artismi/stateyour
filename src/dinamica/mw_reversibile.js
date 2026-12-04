@@ -169,24 +169,25 @@ export function scatolaMW(T) {
 }
 
 /** IL RILASSAMENTO (prima della dinamica reversibile): uno stato iniziale che non è all'equilibrio di mW (le molecole
- *  impacchettate di bagno_pieno.js) libera energia e si scalda. Si porta all'equilibrio a T con il termostato isocinetico
- *  (Woodcock 1971: a ogni passo le velocità si riscalano alla T voluta), finché l'energia potenziale smette di scendere:
- *  la media di un blocco non è più bassa di quella del blocco prima oltre la sua fluttuazione. Il blocco è il tempo in
- *  cui una molecola fa una vibrazione nella sua gabbia (≈ 100 fs = 10 passi, Molinero e Moore 2009: lo spettro di mW).
- *  Deterministico: lo stesso stato di partenza dà lo stesso stato rilassato. Restituisce i passi fatti. */
-export function rilassa(S, T, { massimo = 2000, blocco = 10 } = {}) {
-  let prima = null, n = 0;
-  while (n < massimo) {
-    const E = [];
-    for (let b = 0; b < blocco; b++, n++) {
-      avanti(S); const Tk = temperatura(S), f = Tk > 0 ? Math.sqrt(T / Tk) : 1;
-      for (let k = 0; k < 3 * S.N; k++) S.V[k] = Math.round(S.V[k] * f);
-      E.push(S.E);
-    }
-    const m = E.reduce((a, x) => a + x, 0) / blocco, d = Math.sqrt(E.reduce((a, x) => a + (x - m) ** 2, 0) / blocco);
-    if (prima !== null && m > prima - d) break;
-    prima = m;
+ *  impacchettate di bagno_pieno.js) libera energia mentre si riordina nella rete tetraedrica, e si scalda: misurato nel mare
+ *  della prova, ~1700 K senza rilassamento, ancora +30 K dopo 70 passi, all'equilibrio dopo ~1000 passi (10 ps). Si porta
+ *  all'equilibrio a T col termostato isocinetico (Woodcock 1971: dopo ogni passo le velocità si riscalano alla T voluta),
+ *  finché l'energia potenziale smette di scendere: la media di un blocco non è più bassa di quella del blocco prima oltre
+ *  il suo errore (deviazione/√n). Il blocco è 1 ps (100 passi): il tempo di rilassamento della struttura dell'acqua liquida
+ *  (Molinero e Moore 2009, la diffusione di mW: una molecola esce dalla gabbia delle vicine in ~1–3 ps).
+ *  Si fa un passo alla volta (passoRilassamento) così chi disegna non si ferma: lo stato resta una funzione pura dei passi. */
+export function nuovoRilassamento({ blocco = 100, massimo = 5000 } = {}) { return { blocco, massimo, E: [], prima: null, n: 0, finito: false }; }
+export function passoRilassamento(S, T, R) {
+  avanti(S); const Tk = temperatura(S), f = Tk > 0 ? Math.sqrt(T / Tk) : 1;
+  for (let k = 0; k < 3 * S.N; k++) S.V[k] = Math.round(S.V[k] * f);
+  R.E.push(S.E); R.n++;
+  if (R.E.length === R.blocco) {
+    const m = R.E.reduce((a, x) => a + x, 0) / R.blocco, d = Math.sqrt(R.E.reduce((a, x) => a + (x - m) ** 2, 0) / R.blocco) / Math.sqrt(R.blocco);
+    if (R.prima !== null && m > R.prima - d) R.finito = true;
+    R.prima = m; R.E = [];
   }
-  S.n = 0;
-  return n;
+  if (R.n >= R.massimo) R.finito = true;
+  return R.finito;
 }
+/** Tutto il rilassamento d'un fiato (per le prove). Restituisce i passi fatti. */
+export function rilassa(S, T, opz) { const R = nuovoRilassamento(opz); while (!passoRilassamento(S, T, R)); S.n = 0; return R.n; }

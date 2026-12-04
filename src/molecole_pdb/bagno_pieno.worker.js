@@ -18,7 +18,7 @@ import { preparaCellaMW, passoCellaMW } from '../dinamica/bagno_mw.js';
 // e il loro spostamento sostituisce quello dell'agitazione qui sotto (per intero, senza la rampa: la cella è un blocco solo).
 // Una cella che ha cominciato la dinamica la tiene finché resta fra le vicine. Gli ioni, i gas e i solidi: come prima.
 // Per non fermare il filo: la dinamica parte solo in celle con tutte le 26 vicine già fra le celle del moto (il contorno
-// c'è già, nessuna cella in più da generare) e al più UNA cella nuova per fotogramma (il rilassamento costa ~0,2 s).
+// c'è già, nessuna cella in più da generare); il rilassamento si fa un passo per fotogramma, come il resto.
 
 const KB = 1.380649e-23, UMA = 1.66053907e-27, HBAR = 1.054571817e-34;
 let M = null, coda = [], gen = 0, inCorso = false, vicine = [], centro = [0, 0, 0], raggio = 30, passo = 0;
@@ -43,7 +43,6 @@ function muovi() {
   if (!M || !vicine.length) { self.postMessage({ tipo: 'moto', celle: [], passo }); return; }
   const T = M.T, u0 = serie(M.indirizzo, `moto/passo ${passo++}`)(0), r = mulberry(Math.floor(u0 * 4294967296)), gauss = () => Math.sqrt(-2 * Math.log(Math.max(1e-12, r()))) * Math.cos(2 * Math.PI * r());
   const tutte = new Set(vicine.map((v) => v.join(','))), circondata = (i, j, k) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let d = -1; d <= 1; d++) if (!tutte.has(`${i + a},${j + b},${k + d}`)) return false; return true; };
-  let nuoveMD = 0;
   const dt = 2, sotto = 3, rampa = (d) => { const t = Math.min(1, Math.max(0, (raggio - d) / (0.4 * raggio))); return t * t * (3 - 2 * t); }, uscita = [], trasferiti = [];
   for (const [i, j, k] of vicine) {
     const c = cella(M, i, j, k); let S = stati.get(c.ch);
@@ -52,8 +51,8 @@ function muovi() {
       const nS = c.n - (c.corpi.length ? c.corpi[c.corpi.length - 1].primo + c.corpi[c.corpi.length - 1].n : 0); S.nS = nS; S.u = new Float64Array(3 * nS); S.su = new Float64Array(nS);
       for (let a = 0; a < nS; a++) { const e = c.el[c.n - nS + a], m = { H: 1.008, O: 16, SI: 28.09, FE: 55.85, MG: 24.3, CA: 40.08, NA: 22.99, CL: 35.45, AL: 26.98, K: 39.1, C: 12.01, S: 32.06 }[e] || 30, om = (KB * 0.8 * 500) / HBAR; S.su[a] = Math.sqrt((KB * T) / (m * UMA * om * om)) * 1e10; }
       stati.set(c.ch, S); }
-    if (S.md === undefined && nuoveMD === 0 && circondata(i, j, k) && Math.hypot((i + 0.5) * M.L - centro[0], (j + 0.5) * M.L - centro[1], (k + 0.5) * M.L - centro[2]) < 0.6 * raggio + 0.5 * M.L)
-      { S.md = preparaCellaMW(M, c, (a, b, d) => cella(M, a, b, d)); nuoveMD++; }
+    if (S.md === undefined && circondata(i, j, k) && Math.hypot((i + 0.5) * M.L - centro[0], (j + 0.5) * M.L - centro[1], (k + 0.5) * M.L - centro[2]) < 0.6 * raggio + 0.5 * M.L)
+      S.md = preparaCellaMW(M, c, (a, b, d) => cella(M, a, b, d));
     const spMD = S.md ? passoCellaMW(S.md) : null;
     for (let s = 0; s < sotto; s++) for (const b of S.corpi) { const e1 = Math.exp(-b.g * dt), e2 = Math.sqrt(1 - e1 * e1), om2 = (b.sv / b.sigma) ** 2;
       for (let e = 0; e < 3; e++) { b.v[e] = b.v[e] * e1 + e2 * b.sv * gauss() - om2 * b.d[e] * dt; b.d[e] += b.v[e] * dt; }
