@@ -17,7 +17,7 @@ import { ruota } from './bagno_moto.js';
 import { preparaCellaMW, portaA, spostamenti, orientamenti, IMPOSTAZIONI_MW } from '../dinamica/bagno_mw.js';
 import { DT } from '../dinamica/mw_reversibile.js';
 import { caso, gabbia, rotore, einstein, valore } from '../dinamica/moto_chiuso.js';
-import { MOTO_ACQUA } from '../dinamica/moto_acqua.js';
+import { motoAcqua } from '../dinamica/moto_acqua.js';
 import { urtoGas, voloGas, valoreVolo } from '../dinamica/volo_gas.js';
 import { CRITICI } from './bagno.js';
 import { thetaDebye, thetaEinstein } from '../dinamica/debye_minerali.js';
@@ -73,6 +73,7 @@ function muovi() {
     const c = cella(M, i, j, k); let S = stati.get(c.ch);
     if (!S) { // il moto in forma chiusa (dinamica/moto_chiuso.js): gli stessi σ, ω₀ = v_termica/σ e attriti di prima
       const s = serie(M.indirizzo, `moto/cella ${c.ch}${secondo ? ` secondo ${secondo}` : ''}`);
+      const AQ = motoAcqua(T); // la gabbia e l'attrito dell'acqua alla T del luogo (misurati con mW a più temperature)
       S = { corpi: c.corpi.map((b, q) => { const r = caso(s, 100 * q), F = M.fasi[b.fase], gas = F.stato === 'gas', sv = Math.sqrt((KB * T) / (b.m * UMA)) * 1e-5;
         // il momento d'inerzia medio attorno al baricentro, I = (2/3)·Σ mₐ|rₐ|² (amu·Å²), dagli atomi veri del corpo
         let I = 0; if (b.n > 1) { const ma = Array.from({ length: b.n }, (_, a) => MASSE_ATOMI[c.el[b.primo + a]] ?? 12), mt = ma.reduce((x, y) => x + y, 0), g0 = [0, 1, 2].map((e) => ma.reduce((x, m, a) => x + m * b.b[3 * a + e], 0) / mt);
@@ -82,13 +83,13 @@ function muovi() {
         // la LIBRAZIONE dell'acqua liquida: un pozzo armonico alla frequenza della banda di librazione misurata (ω_L, sotto),
         // quindi σθ = √(kT/(I·ω_L²)) = v_angolare/ω_L per equipartizione; altrove 0,35 rad (A MANO)
         const sigmaT = gas ? Infinity : acqua && F.stato === 'liquido' && sw ? sw / OMEGA_LIBRAZIONE : 0.35;
-        // nei liquidi d'acqua la gabbia e l'attrito MISURATI dalla dinamica di mW (dinamica/moto_acqua.js): ω₀ = Ω₀ (la
+        // nei liquidi d'acqua la gabbia e l'attrito MISURATI dalla dinamica di mW (dinamica/moto_acqua.js, alla T del luogo): ω₀ = Ω₀ (la
         // frequenza di Einstein del liquido), σ = v_termica/Ω₀, γ = kT/(m_acqua·D); altrove i valori di prima (A MANO)
         const inAcqua = F.stato === 'liquido' && F.specie?.some((x) => x.nome === 'H2O');
         // nei gas il VOLO LIBERO fra un urto e l'altro (dinamica/volo_gas.js: Chapman–Enskog con σ, ε dalle costanti critiche)
         const ug = gas ? urtoGas(F, CRITICI) : null;
         if (ug) return { volo: voloGas(ug, b.m, F.n, T), base: 100 * q, th: sw ? rotore(r, sw) : null };
-        const d = inAcqua ? gabbia(r, sv / MOTO_ACQUA.Omega0, MOTO_ACQUA.Omega0, MOTO_ACQUA.gamma) : (() => { const sigma = gas ? 3 : b.rete ? 0.12 : 0.3; return gabbia(r, sigma, sv / sigma, gas ? 1 / 500 : 1 / 100); })(), g = inAcqua ? MOTO_ACQUA.gamma : gas ? 1 / 500 : 1 / 100;
+        const d = inAcqua ? gabbia(r, sv / AQ.Omega0, AQ.Omega0, AQ.gamma) : (() => { const sigma = gas ? 3 : b.rete ? 0.12 : 0.3; return gabbia(r, sigma, sv / sigma, gas ? 1 / 500 : 1 / 100); })(), g = inAcqua ? AQ.gamma : gas ? 1 / 500 : 1 / 100;
         return { d, th: !sw ? null : isFinite(sigmaT) ? gabbia(r, sigmaT, sw / sigmaT, g) : rotore(r, sw) }; }) };
       const nS = c.n - (c.corpi.length ? c.corpi[c.corpi.length - 1].primo + c.corpi[c.corpi.length - 1].n : 0); S.nS = nS; S.u = [];
       // θ_E dall'elasticità misurata del minerale (dinamica/debye_minerali.js: Debye da K, G, ρ, poi θ_D/√3); se manca, 0,8·500 K (A MANO)

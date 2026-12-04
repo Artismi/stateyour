@@ -68,7 +68,7 @@ Ramo `claude/dinamica-reversibile`, che parte da `fb89165` di `claude/nice-galil
        - θ_E dei solidi senza moduli elastici in tabella (quarzo, feldspati, ossidi di ferro, carbonati diversi dalla calcite, ghiaccio, argille): 0,8·500 K;
        - per i soluti nell'acqua uso la stessa Ω₀ e lo stesso γ dell'acqua.
 
-       Inoltre Ω₀ e D sono misurati a 298 K e applicati a ogni temperatura.
+       Ω₀ e D ora dipendono da T: misurati con mW a sette temperature (260–380 K, 30 ps ciascuna, volume di 298 K) e adattati con ln D = a − b/T e Ω₀ lineare in T (`strumenti/moto_acqua.mjs`, `motoAcqua(T)`); energia d'attivazione di mW 8,7 kJ/mol; fuori da 260–380 K si tiene il capo.
      - **Agitazione nella gabbia.** Le molecole fuori dalla dinamica seguono il processo stazionario dell'oscillatore di Langevin, scritto col metodo spettrale di Rice (1944): 4 componenti, con la varianza esatta.
      - **Gas.** Rotazione libera, con velocità angolare di Maxwell–Boltzmann.
      - **Solidi.** Oscillatori di Einstein.
