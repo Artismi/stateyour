@@ -52,6 +52,7 @@
 // · LA PROFONDITÀ DI CAMPO (facoltativa, Impostazioni → «profondità di campo»): una sfocatura leggera dalla mipmap, a fuoco
 //   il bersaglio, cerchio di confusione 6·|1 − z_f/z| pixel (A MANO).
 import { IMPOSTAZIONI, geometriaLeggera, grano, poro } from './bagno_pieno.js';
+import { creaOrologio } from '../dinamica/orologio_bagno.js';
 import { ELEMENTI as EL } from '../camera/elementi.js';
 import { densitaElemento, tabellaRadiale, TABELLA, raggioCovalente, numeroAtomico } from './densita_resa.js';
 
@@ -276,7 +277,9 @@ export function creaVistaPieno(tela, opzioni = {}) {
   let dof = O.profondita ?? (() => { try { return localStorage.getItem('sy-profondita') === '1'; } catch { return false; } })();
   const celle = new Map(), richieste = new Set(), vicineMoto = new Set(); let volute = [], orizzonteVero = 0, ultimaScelta = 0, tempi = [], ascoltatore = null;
   const fili = [], nGen = Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency || 4) - 2));
-  let filoMoto = null;
+  // I FILI DEL MOTO: le celle del moto divise fra nMoto fili (bagno_pieno.worker.js, mia()); nMoto è un'impostazione di
+  // calcolo (A MANO, dichiarata: quanti core usare), non cambia il risultato.
+  let filiMoto = [], attesi = 0; const codaMoto = [], nMoto = Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency || 4) - 2));
 
   const parametri = (t, filtro = gl.NEAREST) => { for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, filtro], [gl.TEXTURE_MAG_FILTER, filtro === gl.NEAREST ? gl.NEAREST : gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, p, v); return t; };
   function dimensiona() {
@@ -328,7 +331,7 @@ export function creaVistaPieno(tela, opzioni = {}) {
     // il moto: le celle che toccano la sfera del moto attorno al bersaglio
     const R = O.raggioMoto, mo = []; for (const c of volute) { const d = Math.hypot((c[0] + 0.5) * L - B.b[0], (c[1] + 0.5) * L - B.b[1], (c[2] + 0.5) * L - B.b[2]); if (d < R + rc) mo.push(c.slice(0, 3)); }
     const nuove = new Set(mo.map((c) => c.join(','))); for (const ch of vicineMoto) if (!nuove.has(ch)) { const C = celle.get(ch); if (C) { C.pos = C.casa.slice(); ricostruisci = true; } } vicineMoto.clear(); for (const ch of nuove) vicineMoto.add(ch);
-    filoMoto?.postMessage({ tipo: 'moto', lista: mo, centro: B.b, raggio: R });
+    for (const f of filiMoto) f.postMessage({ tipo: 'moto', lista: mo, centro: B.b, raggio: R });
   }
   // il colore di ogni atomo: la tavolozza (fase|elemento) con un piccolo scarto di chiarezza e di tono da molecola a molecola
   // (±8 % e ±3 %, media nulla: si colgono le singole molecole e la media non cambia); le molecole d'acqua del primo guscio di
@@ -366,11 +369,12 @@ export function creaVistaPieno(tela, opzioni = {}) {
     gl.bindBuffer(gl.ARRAY_BUFFER, bufRif); gl.bufferData(gl.ARRAY_BUFFER, Rf, gl.STATIC_DRAW);
     n = N; ricostruisci = false; sporco = true;
   }
-  let motoPronto = null, motoInCorso = false, ultimoMoto = 0;
-  function moto(d) { motoPronto = d; motoInCorso = false; sporco = true; }
+  let ultimoMoto = 0;
+  const orologio = creaOrologio(); // (AGGANCIO della dinamica: dinamica/orologio_bagno.js, il tempo (secondo, τ) del bagno)
+  function moto(d) { codaMoto.push(d); attesi = Math.max(0, attesi - 1); sporco = true; }
   function applicaMoto() {
-    const d = motoPronto; motoPronto = null; if (!d) return; gl.bindBuffer(gl.ARRAY_BUFFER, bufP);
-    for (const m of d.celle) { const c = celle.get(m.ch); if (!c || !vicineMoto.has(m.ch) || m.pos.length !== c.pos.length) continue; c.pos = m.pos; const o = offset.get(m.ch); if (o != null && !ricostruisci) gl.bufferSubData(gl.ARRAY_BUFFER, 12 * o, m.pos); }
+    if (!codaMoto.length) return; gl.bindBuffer(gl.ARRAY_BUFFER, bufP);
+    for (const d of codaMoto.splice(0)) for (const m of d.celle) { const c = celle.get(m.ch); if (!c || !vicineMoto.has(m.ch) || m.pos.length !== c.pos.length) continue; c.pos = m.pos; const o = offset.get(m.ch); if (o != null && !ricostruisci) gl.bufferSubData(gl.ARRAY_BUFFER, 12 * o, m.pos); }
   }
   const liscio = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const tex32 = (dati, w, h) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, h, 0, gl.RGBA, gl.FLOAT, dati); return parametri(t); };
@@ -495,7 +499,8 @@ export function creaVistaPieno(tela, opzioni = {}) {
     giro = vivo ? requestAnimationFrame(passo) : 0; if (!M) return;
     if (t - ultimaScelta > 150 && camCambiata) { camCambiata = false; ultimaScelta = t; scegli(); }
     if (sporco || ricostruisci) { disegna(); tempi.push(t); if (tempi.length > 60) tempi.shift(); }
-    if (O.moto !== false && filoMoto && !motoInCorso && t - ultimoMoto > 33) { motoInCorso = true; ultimoMoto = t; filoMoto.postMessage({ tipo: 'passo' }); }
+    if (O.moto !== false && filiMoto.length && !attesi && t - ultimoMoto > 33) { attesi = filiMoto.length; ultimoMoto = t; for (const f of filiMoto) f.postMessage({ tipo: 'passo', tau: orologio.tau, secondo: orologio.secondo }); }
+    orologio.avanza(t);
   }
   let camCambiata = true; const cambia = () => { camCambiata = true; sporco = true; };
   // ---------- l'interazione: rotella, trascinamento (girare), maiuscolo o destro (spostare)
@@ -516,14 +521,16 @@ export function creaVistaPieno(tela, opzioni = {}) {
     if (tr.sposta) { const B = base(), m = (2 * cam.dist * Math.tan(cam.fov / 2)) / Math.max(1, tela.clientHeight); for (let i = 0; i < 3; i++) cam.bersaglio[i] += m * (-dx * B.dx[i] + dy * B.su[i]); }
     else { cam.yaw -= dx * 0.006; cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch - dy * 0.006)); } cambia(); });
   ascolta(tela, 'pointerup', () => { tr = null; }); ascolta(tela, 'contextmenu', (e) => e.preventDefault());
+  ascolta(window, 'keydown', (e) => { if (!vivo || e.target?.tagName === 'INPUT') return; orologio.tasto(e.key); }); // (AGGANCIO: i tasti dell'orologio)
 
   // ---------- il luogo
   function caricaLuogo(luogo) {
-    for (const f of fili) f.terminate(); filoMoto?.terminate(); fili.length = 0; celle.clear(); richieste.clear(); M = null; n = 0; ricostruisci = true; preparaCampo(null); geo = null; chiaveGeo = '';
+    orologio.parti(opzioni.tempoMondo?.()); // (l'istante del mondo da cui parte il bagno; 0 = adesso)
+    for (const f of fili) f.terminate(); for (const f of filiMoto) f.terminate(); filiMoto = []; attesi = 0; codaMoto.length = 0; fili.length = 0; celle.clear(); richieste.clear(); M = null; n = 0; ricostruisci = true; preparaCampo(null); geo = null; chiaveGeo = '';
     fondo = (luogo.coloreSopra || [128, 128, 128]).map((v) => Math.round(v)); const nuovo = () => new Worker(new URL('./bagno_pieno.worker.js', import.meta.url), { type: 'module' });
     const opz = { tettoAtomi: O.tettoAtomi, atomiPerCella: O.atomiPerCella, poroA: O.poroA, granoA: O.granoA };
     for (let q = 0; q < nGen; q++) { const f = nuovo(); f.onmessage = ({ data }) => { if (data.tipo === 'pronto' && q === 0) { M = data.descr; tav = data.tavolozza; geo = M.geometria ? { ...geometriaLeggera(M.geometria), A: M.geometria.A } : null; chiaveGeo = ''; preparaCampo(data.fourier); cambia(); } else if (data.tipo === 'cella') riceviCella(data); }; f.onerror = (e) => console.warn('bagno_pieno.worker:', e.message); f.postMessage({ tipo: 'luogo', luogo, opz, coloreSopra: q === 0 ? fondo : null }); fili.push(f); }
-    filoMoto = nuovo(); filoMoto.onmessage = ({ data }) => { if (data.tipo === 'moto') moto(data); }; filoMoto.postMessage({ tipo: 'luogo', luogo, opz });
+    for (let q = 0; q < nMoto; q++) { const f = nuovo(); f.onmessage = ({ data }) => { if (data.tipo === 'moto') moto(data); }; f.postMessage({ tipo: 'luogo', luogo, opz, parte: [q, nMoto] }); filiMoto.push(f); }
     return new Promise((ok) => { const guarda = () => (M ? ok(M) : setTimeout(guarda, 50)); guarda(); });
   }
   if (opzioni.luogo) caricaLuogo(opzioni.luogo);
@@ -573,6 +580,7 @@ export function creaVistaPieno(tela, opzioni = {}) {
   ascolta(window, 'sy-scheda', (e) => accendiEtichette(e.detail)); ascolta(tela, 'pointermove', mostra); ascolta(tela, 'pointerleave', () => { punta.style.display = 'none'; });
   via.push(() => strato.remove());
   return {
+    orologio,
     camera: cam, opzioni: O, gl,
     carica: caricaLuogo,
     avvia: () => { vivo = true; if (!giro) giro = requestAnimationFrame(passo); },
@@ -587,7 +595,7 @@ export function creaVistaPieno(tela, opzioni = {}) {
     profondita: (si) => { dof = !!si; cambia(); },
     etichette: accendiEtichette, sotto,
     suAtomo: (f) => { ascoltatore = f || null; },
-    libera: () => { vivo = false; if (giro) cancelAnimationFrame(giro); for (const f of fili) f.terminate(); filoMoto?.terminate(); for (const v of via) v(); gl.getExtension('WEBGL_lose_context')?.loseContext(); },
+    libera: () => { vivo = false; if (giro) cancelAnimationFrame(giro); for (const f of fili) f.terminate(); for (const f of filiMoto) f.terminate(); filiMoto = []; attesi = 0; codaMoto.length = 0; for (const v of via) v(); gl.getExtension('WEBGL_lose_context')?.loseContext(); },
     // quanto si è pronti: celle chieste ancora in arrivo
     get inAttesa() { return richieste.size; }, get mezzo() { return M; }, get tavolozza() { return tav; }, get fondo() { return fondo; },
     statistiche: () => ({ atomi: n, celle: celle.size, inAttesa: richieste.size, orizzonteNm: orizzonteVero / 10, fps: tempi.length > 5 ? (1000 * (tempi.length - 1)) / (tempi[tempi.length - 1] - tempi[0]) : 0, msCella: tempiCella.length ? tempiCella.reduce((a, b) => a + b, 0) / tempiCella.length : 0, latoCellaNm: M ? M.L / 10 : 0 }),

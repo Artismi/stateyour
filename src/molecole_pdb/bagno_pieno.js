@@ -30,6 +30,7 @@ import { ELEMENTI as EL } from '../camera/elementi.js';
 import { BANDE, ACQUA_PURA } from '../camera/colore_acqua.js';
 import { densitaAtomo, AU } from '../camera/quanti.js';
 import { fourierCristallo } from './densita_resa.js';
+import { conAcqua, sitiAcqua } from '../dinamica/siti_acqua.js'; // (AGGANCIO della dinamica: i siti d'equilibrio dell'acqua, regime B)
 
 const NA = 6.02214076e23;
 const massa = (e) => EL[e[0] + e.slice(1).toLowerCase()]?.massa ?? { H: 1.008 }[e] ?? 12;
@@ -208,6 +209,10 @@ export function cellaIniziale(M, i, j, k) {
   const conta = new Map(), G = 6; for (let a = 0; a < G; a++) for (let b = 0; b < G; b++) for (let c = 0; c < G; c++) { const f = faseIn(M, b0[0] + ((a + 0.5) * L) / G, b0[1] + ((b + 0.5) * L) / G, b0[2] + ((c + 0.5) * L) / G); conta.set(f, (conta.get(f) || 0) + 1); }
   let tiro = 100;
   for (const [f, nc] of conta) { const F = M.fasi[f]; if (!F.specie) continue;
+    if (conAcqua(F)) { const siti = sitiAcqua(M, f, b0, b1, faseIn); // (il numero è quello dei siti: in media n·V esatto)
+      for (const p of siti) { const u = s(2e6 + tiro), sp = F.specie.find((x) => u < x.cum) || F.specie[F.specie.length - 1];
+        C.mol.push({ fase: f, sp: sp.sp, c: p, q: quaternioneCaso(s(3e6 + 3 * tiro), s(3e6 + 3 * tiro + 1), s(3e6 + 3 * tiro + 2)), m: sp.m, rete: !!F.rete, pr: s(4e6 + tiro) }); tiro++; }
+      C.attese = (C.attese || 0) + F.n * L ** 3 * (nc / G ** 3); continue; }
     const E = F.n * L ** 3 * (nc / G ** 3), N = Math.floor(E) + (s(10 + f) < E - Math.floor(E) ? 1 : 0), m = Math.max(1, Math.ceil(Math.cbrt(F.n * L ** 3) * 1.08)), passo = L / m;
     const siti = []; for (let a = 0; a < m; a++) for (let b = 0; b < m; b++) for (let c = 0; c < m; c++) { const r = 3 * (siti.length + 1) + 1000 * f, p = [b0[0] + (a + 0.5 + 0.6 * (s(r) - 0.5)) * passo, b0[1] + (b + 0.5 + 0.6 * (s(r + 1) - 0.5)) * passo, b0[2] + (c + 0.5 + 0.6 * (s(r + 2) - 0.5)) * passo];
       if (faseIn(M, ...p) === f) siti.push(p); }
