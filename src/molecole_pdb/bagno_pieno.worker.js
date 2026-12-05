@@ -25,8 +25,8 @@ self.onmessage = async ({ data }) => {
 function avanti() { if (inCorso || !M || !coda.length) return; inCorso = true; setTimeout(() => { inCorso = false; lavora(); avanti(); }, 0); }
 function lavora() {
   const [i, j, k] = coda.shift(), t0 = performance.now(), c = cella(M, i, j, k);
-  const pos = c.pos.slice(), r = c.raggio.slice(), f = c.fase.slice(), co = c.corpo.slice();
-  self.postMessage({ tipo: 'cella', gen, ch: c.ch, i, j, k, n: c.n, pos, el: c.el, raggio: r, fase: f, corpo: co, ms: performance.now() - t0 }, [pos.buffer, r.buffer, f.buffer, co.buffer]);
+  const pos = c.pos.slice(), r = c.visto.slice(), f = c.fase.slice(), co = c.corpo.slice(); // (il raggio disegnato: bagno_pieno.js raggioVisto)
+  self.postMessage({ tipo: 'cella', gen, ch: c.ch, i, j, k, n: c.n, pos, el: c.el, raggio: r, fase: f, corpo: co, nomi: c.corpi.map((b) => b.nome), ms: performance.now() - t0 }, [pos.buffer, r.buffer, f.buffer, co.buffer]);
 }
 // il moto
 const mulberry = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };

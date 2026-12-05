@@ -28,6 +28,7 @@ import { impacchetta, quaternioneCaso, ruota } from './bagno_moto.js';
 import { serie } from '../camera/eredita.js';
 import { ELEMENTI as EL } from '../camera/elementi.js';
 import { BANDE, ACQUA_PURA } from '../camera/colore_acqua.js';
+import { densitaAtomo, AU } from '../camera/quanti.js';
 
 const NA = 6.02214076e23;
 const massa = (e) => EL[e[0] + e.slice(1).toLowerCase()]?.massa ?? { H: 1.008 }[e] ?? 12;
@@ -80,7 +81,26 @@ export async function preparaMezzo(luogo, opz = {}) {
   return M;
 }
 // la densità media di atomi (per Å³) e il lato della cella, per chi sceglie le celle
-export const descrivi = (M) => ({ L: M.L, rho: M.rho, phi: M.phi, sat: M.sat, rp: M.rp, fasi: M.fasi.map((f) => ({ nome: f.nome, stato: f.stato, legge: f.legge, struttura: f.struttura, n: f.n })) });
+export const descrivi = (M) => ({ L: M.L, rho: M.rho, phi: M.phi, sat: M.sat, rp: M.rp, fasi: M.fasi.map((f) => ({ nome: f.nome, stato: f.stato, legge: f.legge, struttura: f.struttura, n: f.n, reticolo: !!f.reticolo })) });
+// IL RAGGIO DISEGNATO (non quello dell'impacchettamento, che resta RAGGIO di bagno.js): nei cristalli ionici (reticolo vero,
+// non il ghiaccio) i raggi ionici di Shannon (1976, coordinazione VI; O²⁻ 1,40 Å): gli ossigeni si toccano e mostrano i loro
+// piani compatti, i cationi stanno nei buchi (al minimo 0,6 Å, A MANO, perché si vedano). Gli ioni sciolti (corpi di un atomo
+// in un liquido) col raggio ionico: Na⁺ è piccolo (1,02 Å) e Cl⁻ grande (1,81), e attorno resta la distanza vera del guscio.
+// Tutto il resto col raggio di van der Waals (Bondi 1964; H 1,10 di Rowland e Taylor 1996).
+// Gli ioni sciolti: il raggio è la SUPERFICIE A 0,001 u.a. della densità elettronica dello ione libero (Bader, Carroll,
+// Cheeseman e Chang 1987; research_notes/…/fisica_atomica_particelle.md: «la superficie a 0,001 u.a. dà il raggio di
+// contatto con cui si disegna»), calcolata con la stessa densità di Slater della scala sotto (quanti.js densitaAtomo): la
+// sfera che si vede qui è la superficie che si ritrova scendendo nella densità. Na⁺ 1,11 Å, Cl⁻ 2,02, K⁺ 1,62, Mg²⁺ 1,00,
+// Ca²⁺ 1,48. (Nei cristalli no: le superfici degli ioni liberi si compenetrano, e la densità del solido non è la loro somma
+// sferica; lì i raggi di Shannon. Per H e O legati nell'acqua la superficie dell'atomo libero è troppo larga, H 1,52 Å:
+// è quella della molecola intera che dà i raggi di van der Waals.)
+const IONICO = { O: 1.40, F: 1.33, S: 1.84, CL: 1.81, FE: 0.645, MG: 0.72, CA: 1.00, NA: 1.02, K: 1.38, AL: 0.535, SI: 0.40, TI: 0.605, MN: 0.83, C: 0.6, ZN: 0.74, CU: 0.73, NI: 0.69 };
+const CARICA = { NA: [11, 1], K: [19, 1], MG: [12, 2], CA: [20, 2], CL: [17, -1], BR: [35, -1], FE: [26, 2], MN: [25, 2], ZN: [30, 2], CU: [29, 2], F: [9, -1] };
+const SCIOLTI = Object.fromEntries(Object.entries(CARICA).map(([e, [Z, q]]) => [e, densitaAtomo(Z, q).rIso(0.001) * AU.a0 * 1e10]));
+export function raggioVisto(M, f, E, solo) {
+  const F = M.fasi[f]; if (F?.reticolo && !F.reticolo.ghiaccio) return Math.max(0.6, IONICO[E] ?? raggioDi(E));
+  if (solo && F?.stato === 'liquido' && SCIOLTI[E]) return SCIOLTI[E]; return raggioDi(E);
+}
 
 // ---------- 2. la geometria: pori, grani, fasi
 function poro(M, a, b, c) {
@@ -207,9 +227,10 @@ export function cella(M, i, j, k) {
     return ok; });
   const mol = C.mol.filter((_, q) => tieni[q]), nS = C.solidi ? C.solidi.el.length : 0; let n = nS; for (const m of mol) n += m.sp.n;
   const out = { ch, i, j, k, n, pos: new Float32Array(3 * n), el: new Array(n), raggio: new Float32Array(n), fase: new Uint8Array(n), corpo: new Int32Array(n), corpi: [], tolte: C.mol.length - mol.length, molecole: mol.length, attese: C.attese || 0 };
-  let a = 0; mol.forEach((m, q) => { out.corpi.push({ primo: a, n: m.sp.n, c: m.c, q: m.q, b: Array.from(m.sp.b), m: m.m, fase: m.fase, rete: m.rete });
+  let a = 0; mol.forEach((m, q) => { out.corpi.push({ primo: a, n: m.sp.n, c: m.c, q: m.q, b: Array.from(m.sp.b), m: m.m, fase: m.fase, rete: m.rete, nome: m.sp.nome });
     atomiDi(m, (x, y, z, r, t) => { out.pos[3 * a] = x; out.pos[3 * a + 1] = y; out.pos[3 * a + 2] = z; out.el[a] = m.sp.el[t]; out.raggio[a] = m.rete ? raggioDi(m.sp.el[t]) : r; out.fase[a] = m.fase; out.corpo[a] = q; a++; }); });
   for (let q = 0; q < nS; q++, a++) { out.pos[3 * a] = C.solidi.x[q]; out.pos[3 * a + 1] = C.solidi.y[q]; out.pos[3 * a + 2] = C.solidi.z[q]; out.el[a] = C.solidi.el[q]; out.raggio[a] = raggioDi(C.solidi.el[q]); out.fase[a] = M.solido; out.corpo[a] = -1; }
+  out.visto = new Float32Array(n); for (let q = 0; q < n; q++) out.visto[q] = raggioVisto(M, out.fase[q], out.el[q], out.corpo[q] >= 0 && out.corpi[out.corpo[q]].n === 1);
   if (M.finite.size > 2000) M.finite.clear(); M.finite.set(ch, out); return out;
 }
 
@@ -228,18 +249,52 @@ const ACQUA_RGB = (() => { const a = [650, 550, 450].map(bandaA), m = Math.max(.
 export const ASSORBE = { FE: [0.12, 0.62, 0.92], MN: [0.3, 0.6, 0.45], CU: [0.75, 0.25, 0.35], NI: [0.45, 0.2, 0.5], CR: [0.5, 0.2, 0.6], TI: [0.1, 0.15, 0.35], S: [0.0, 0.05, 0.4] };
 export const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
 export const srgb = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
-export function tavolozzaOttica(M, coloreSopra) {
-  const voci = [], tot = M.fasi.reduce((a, f) => a + f.volume, 0);
-  M.fasi.forEach((F, f) => { const acqua = F.specie?.some((s) => s.nome === 'H2O');
-    for (const [e, n] of Object.entries(F.composizione || {})) { const E = e.toUpperCase(), a = acqua && E === 'O' ? ACQUA_RGB : acqua && E === 'H' ? ACQUA_RGB.map((v) => 0.4 * v) : ASSORBE[E] || [0, 0, 0];
-      voci.push({ chiave: `${f}|${E}`, w: (F.volume / tot) * n * raggioDi(E) ** 2, c: a.map((v) => 1 - 0.7 * v) }); } });
-  const W = voci.reduce((a, v) => a + v.w, 0) || 1, meta = coloreSopra.map(lin), out = {};
+// L'IDENTITÀ DEGLI ELEMENTI. Il colore ottico da solo dà quasi la stessa tinta a tutti (chi non assorbe prende il colore
+// medio): da vicino non si distinguerebbero l'ossigeno dall'idrogeno, né uno ione dall'acqua. Allora, come nelle
+// illustrazioni di Goodsell, ogni elemento ha un tono e una chiarezza suoi (una tavolozza vicina ai colori CPK: O rosso, H
+// chiarissimo, Na viola, Cl verde, Fe ruggine, Si sabbia…), e ci si sposta ATTORNO al colore ottico di quanto l'elemento
+// si scosta dalla media della tavolozza (in L*a*b*: la chiarezza per 0,8, il tono per 0,38, A MANO). Nei luoghi con un
+// solido e i suoi pori, i fluidi si schiariscono e si spengono (l'acqua +8 di chiarezza, il gas +14, il tono a 0,6): il
+// minerale resta compatto e saturo. Poi lo stesso guadagno per canale di prima riporta la media pesata ESATTAMENTE al
+// colore di sopra: da lontano non cambia niente.
+// LA REGOLA DEL FIGLIO (reports/Generatore multiscala più emergente e fluido.md, «il figlio è il padre più una correzione a
+// media nulla»): gli scarti d'identità si sommano al colore ottico, poi una correzione comune rende la media esattamente il
+// colore di sopra. La correzione è additiva nel LOGARITMO della luce (un guadagno per canale): la luce, come l'assorbimento,
+// si compone per prodotto, e un guadagno non porta mai un canale sotto zero. (PROVATO E NON TENUTO: la correzione additiva
+// in luce lineare manda a zero il verde e il blu dell'ematite, che perde il chiaroscuro.)
+// Gli IONI SCIOLTI hanno il tono pieno (1 invece di 0,38) e l'acqua attorno resta il fondo: come nelle illustrazioni di
+// Goodsell, i soluti si staccano e il solvente è presente ma sommesso (research_notes/Navigazione e resa per stateyour/
+// resa_da_vicino.md §3, Johnson e Goodsell 2007: «subdued to near invisibility»).
+const IDENTITA = { H: [246, 246, 240], O: [225, 62, 52], C: [110, 110, 110], N: [60, 95, 225], S: [235, 200, 45], NA: [150, 85, 235], K: [120, 60, 200], MG: [80, 200, 70],
+  CA: [60, 175, 130], CL: [50, 205, 95], FE: [150, 72, 22], SI: [235, 185, 95], AL: [195, 165, 200], AR: [95, 205, 225], F: [150, 225, 90], MN: [165, 85, 165], TI: [175, 175, 190], BR: [150, 40, 30] };
+const lab = (c) => { const [r, g, b] = c.map(lin), X = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, Y = 0.2126 * r + 0.7152 * g + 0.0722 * b, Z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
+  const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116); return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))]; };
+const daLab = ([L, A, B]) => { const fy = (L + 16) / 116, fx = fy + A / 500, fz = fy - B / 200, g = (t) => (t ** 3 > 0.008856 ? t ** 3 : (t - 16 / 116) / 7.787), X = 0.95047 * g(fx), Y = g(fy), Z = 1.08883 * g(fz);
+  return [3.2406 * X - 1.5372 * Y - 0.4986 * Z, -0.9689 * X + 1.8758 * Y + 0.0415 * Z, 0.0557 * X - 0.204 * Y + 1.057 * Z].map((v) => Math.min(1, Math.max(0, v))); }; // (luce lineare)
+function guadagno(voci, meta, W) { // il guadagno per canale che porta la media pesata a «meta» (luce lineare); chi satura esce
   for (let ch = 0; ch < 3; ch++) { let liberi = voci.slice(), resto = meta[ch] * W;
-    for (let giro = 0; giro < 6 && liberi.length; giro++) { const s = liberi.reduce((a, v) => a + v.w * v.c[ch], 0), g = s > 0 ? resto / s : 0, pieni = liberi.filter((v) => v.c[ch] * g > 1);
+    for (let giro = 0; giro < 8 && liberi.length; giro++) { const s = liberi.reduce((a, v) => a + v.w * v.c[ch], 0), g = s > 0 ? resto / s : 0, pieni = liberi.filter((v) => v.c[ch] * g > 1);
       if (!pieni.length) { for (const v of liberi) v[ch] = v.c[ch] * g; break; } for (const v of pieni) { v[ch] = 1; resto -= v.w; } liberi = liberi.filter((v) => !pieni.includes(v)); } }
+}
+export function tavolozzaOttica(M, coloreSopra) {
+  const voci = [], tot = M.fasi.reduce((a, f) => a + f.volume, 0), conSolido = M.solido >= 0;
+  M.fasi.forEach((F, f) => { const acqua = F.specie?.some((s) => s.nome === 'H2O'), peso = {};
+    // il peso di ogni elemento: la sua sezione disegnata (n·r², col raggio visto), per specie (gli ioni sciolti col raggio ionico)
+    if (F.specie) for (const s of F.specie) s.sp.el.forEach((e) => { peso[e] = (peso[e] || 0) + F.n * s.y * raggioVisto(M, f, e, s.sp.n === 1) ** 2; });
+    else for (const [e, n] of Object.entries(F.composizione || {})) peso[e.toUpperCase()] = n * raggioVisto(M, f, e.toUpperCase(), false) ** 2;
+    for (const [E, p] of Object.entries(peso)) { const a = acqua && E === 'O' ? ACQUA_RGB : acqua && E === 'H' ? ACQUA_RGB.map((v) => 0.4 * v) : ASSORBE[E] || [0, 0, 0];
+      voci.push({ chiave: `${f}|${E}`, E, f, w: (F.volume / tot) * p, c: a.map((v) => 1 - 0.7 * v), ione: F.stato === 'liquido' && !!F.specie?.some((s) => s.sp.n === 1 && s.sp.el[0] === E) }); } });
+  const W = voci.reduce((a, v) => a + v.w, 0) || 1, meta = coloreSopra.map(lin), out = {};
+  guadagno(voci, meta, W); // 1. il colore ottico
+  const id = voci.map((v) => lab(IDENTITA[v.E] || [190, 190, 190])), idm = [0, 1, 2].map((q) => voci.reduce((a, v, i) => a + v.w * id[i][q], 0) / W);
+  voci.forEach((v, i) => { const o = lab([0, 1, 2].map((ch) => srgb(v[ch] ?? 0))), F = M.fasi[v.f], fluido = conSolido && v.f !== M.solido;
+    const kt = v.ione ? 1 : 0.38; let L = o[0] + 0.8 * (id[i][0] - idm[0]), A = o[1] + kt * (id[i][1] - idm[1]), B = o[2] + kt * (id[i][2] - idm[2]);
+    if (fluido) { L += F.stato === 'gas' ? 14 : 8; A *= 0.6; B *= 0.6; }
+    v.c = daLab([Math.min(96, Math.max(6, L)), A, B]); });
+  guadagno(voci, meta, W); // 2. l'identità, riportata alla media esatta
   for (const v of voci) out[v.chiave] = [0, 1, 2].map((ch) => Math.round(srgb(v[ch] ?? 0)));
   const media = [0, 1, 2].map((ch) => srgb(voci.reduce((a, v) => a + v.w * lin(out[v.chiave][ch]), 0) / W));
-  return { colori: out, media, sopra: coloreSopra };
+  return { colori: out, media, sopra: coloreSopra, fasi: M.fasi.map((F) => F.nome) };
 }
 // la differenza percepita (CIE ΔE 1976 in L*a*b*, D65) tra due colori sRGB 0–255
 export function deltaE(c1, c2) {

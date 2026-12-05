@@ -164,6 +164,7 @@ function costruisci() {
   function scheda(apri = elScheda.hidden) {
     elScheda.hidden = !apri; schermo.classList.toggle('con-scheda', apri); st.chiave = ''; if (apri) { pop.hidden = true; disegnaScheda(); }
     for (const b of radice.querySelectorAll('[data-v-tasto="scheda"]')) b.classList.toggle('on', apri);
+    window.dispatchEvent(new CustomEvent('sy-scheda', { detail: apri })); // (le etichette del bagno molecolare: vista_pieno.js)
   }
   azioni.scheda = (forza) => scheda(forza === true ? true : elScheda.hidden);
   function testa(liv, nome, identita) {

@@ -101,15 +101,8 @@ Le prove si lanciano col motore dell'app, cioè il V8 di Electron: `node strumen
   - la scena dei nanometri è funzione del luogo: fasi, composizione, densità, minerali, pori, moto termico;
   - è generata a celle per indirizzo, senza scatola;
   - il colore è preso dal materiale sopra, con ΔE uguale a 0 da lontano.
-- **Il problema aperto, segnalato dall'utente:** la resa non è comprensibile né realistica. Il mare è un blu piatto e la roccia sono dischi uniformi, perché il colore del materiale è stato dato uguale a tutti gli atomi.
-  - **Lavoro iniziato e interrotto per esaurimento dei token:** `lavori_in_sospeso/resa_molecole/modifiche.diff`, con le foto in `bagno_resa/`.
-  - **L'obiettivo,** nello stile di Goodsell e iJEP Studio:
-    - la media del colore resta quella del materiale sopra (ΔE < 2), ma gli elementi si distinguono per tono e chiarezza;
-    - le molecole sono riconoscibili (H₂O, ioni idratati, reticolo dell'ematite);
-    - luce principale, AO forte, contorni per molecola, nebbia di profondità;
-    - il poro è leggibile;
-    - etichette e legenda col tasto I.
-  - **Prova:** foto prima e dopo; il test del bagno resta verde.
+- **La resa (fatta):** ogni elemento ha tono e chiarezza suoi attorno al colore del materiale sopra (la media resta esatta, guadagno per canale); taglio per molecola; chiaroscuro, AO dallo schermo normalizzata, contorni alla Illustrate per molecola, nebbia; ioni in risalto col guscio d'idratazione tinto; raggi degli ioni sciolti dalla superficie a 0,001 u.a. (`quanti.js densitaAtomo`), Shannon nei cristalli; etichette e legenda col tasto I. Foto prima/dopo in `prove/bagno_resa/`.
+  - **Da fare:** la somma di Fourier del reticolo filtrata al pixel per le frange a 10–30 nm (mineralogia_materia_condensata.md §4); la densità della promolecola in ray-marching sotto ~300 pm al posto delle sfere (fisica_atomica_particelle.md, gradino 0); legami a bastoncino e profondità di campo (facoltativi); gli ioni del mare hanno Na⁺ > Cl⁻ in frazione molare, da controllare nel luogo.
 
 ### Il tempo come coordinata (decisione dell'utente)
 Il tempo diventa una coordinata come lo spazio, e così le realtà alternative: la vista diventa f(indirizzo, zoom, t, ramo).

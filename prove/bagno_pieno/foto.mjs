@@ -4,7 +4,8 @@
 // dall'universo). L'app si apre all'avvio; il bagno si monta con window.__camera.montaBagno(luogo), la stessa funzione che
 // usa la discesa. Misura: i fotogrammi al secondo, il colore medio visto da lontano contro la finestra di sopra (ΔE) e il
 // salto del colore medio a ogni scatto di rotella attraverso il passaggio (dist da 1 a 300 nm, scatti di deltaY 100).
-// Uso: node strumenti/nodo.cjs prove/bagno_pieno/foto.mjs
+// Uso: node strumenti/nodo.cjs prove/bagno_pieno/foto.mjs   (SOLO=mare|roccia_poro; USCITA=cartella delle foto; SENZA_FOTO=1 e
+// DA_NM=250: la sola misura del colore da lontano)
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { join, extname, dirname } from 'node:path';
@@ -37,11 +38,11 @@ const media = (page) => page.evaluate(() => { const v = window.__camera.vistaAto
 const fps = (page) => page.evaluate(async () => { const v = window.__camera.vistaAtomi; let n = 0; const t0 = performance.now(); while (performance.now() - t0 < 8000 || n < 3) { v.camera.yaw += 0.004; v.cambia(); await new Promise((ok) => requestAnimationFrame(ok)); n++; } return { fps: (1000 * n) / (performance.now() - t0), ...v.statistiche() }; });
 const monta = (page, l, b, d, opz = {}) => page.evaluate(([l, b, d, opz]) => { window.__camera.montaBagno(l, { distNm: d, ...opz }); const v = window.__camera.vistaAtomi; v.camera.bersaglio = b; v.camera.pitch = 0.25; v.camera.yaw = 0.3; v.cambia(); }, [l, b, d, opz]);
 for (const [nome, l, bers, dist] of [['mare', mare, [0, 0, 0], 4], ['roccia_poro', roccia, parete, 9]].filter((x) => !process.env.SOLO || x[0] === process.env.SOLO)) {
-  await monta(grande, l, bers, dist); await pronta(grande); const st = await fps(grande);
-  await grande.screenshot({ path: join(QUI, `${nome}.png`), timeout: 300000 });
-  console.log(nome, `${st.fps.toFixed(2)} fotogrammi al secondo (swiftshader, 2560×1600), ${st.atomi} atomi in ${st.celle} celle, orizzonte ${st.orizzonteNm.toFixed(1)} nm, ${st.msCella.toFixed(0)} ms per cella`);
+  if (!process.env.SENZA_FOTO) { await monta(grande, l, bers, dist); await pronta(grande); const st = await fps(grande);
+  await grande.screenshot({ path: join(process.env.USCITA || QUI, `${nome}.png`), timeout: 300000 });
+  console.log(nome, `${st.fps.toFixed(2)} fotogrammi al secondo (swiftshader, 2560×1600), ${st.atomi} atomi in ${st.celle} celle, orizzonte ${st.orizzonteNm.toFixed(1)} nm, ${st.msCella.toFixed(0)} ms per cella`); }
   // il passaggio: da 1 a 300 nm a scatti di rotella (deltaY 100 = ×1,127, la rotella di vista_pieno.js), il colore medio a ogni scatto
-  await monta(piccola, l, bers, 1, { tettoAtomi: 60000 }); await piccola.evaluate(() => { const v = window.__camera.vistaAtomi; v.camera.yaw = 0; v.camera.pitch = 0; v.cambia(); }); await pronta(piccola);
+  await monta(piccola, l, bers, +(process.env.DA_NM || 1), { tettoAtomi: 60000 }); // (DA_NM: il passaggio da più lontano, per la sola misura) await piccola.evaluate(() => { const v = window.__camera.vistaAtomi; v.camera.yaw = 0; v.camera.pitch = 0; v.cambia(); }); await pronta(piccola);
   const sp = await fps(piccola); console.log(nome, `pagina piccola: ${sp.fps.toFixed(1)} fotogrammi al secondo (480×300, ${sp.atomi} atomi)`);
   let prima = await media(piccola), salto = 0, n = 0, dove = 0;
   while (true) { const d = await piccola.evaluate(() => { const v = window.__camera.vistaAtomi; v.camera.dist *= Math.exp(100 * 0.0012); v.cambia(); return v.camera.dist; }); await new Promise((ok) => setTimeout(ok, 300)); await pronta(piccola); await new Promise((ok) => setTimeout(ok, 300));
