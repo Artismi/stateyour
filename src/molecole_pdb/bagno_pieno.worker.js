@@ -9,7 +9,7 @@
 //     bagno_moto.js). Lo spostamento disegnato è w·(stato − casa), con w = 1 entro 0,6 del raggio del moto e 0 al raggio,
 //     liscio in mezzo: chi entra o esce dal moto non salta. Fuori dal raggio le celle restano ferme (il modo economico).
 //     Il caso del moto: un numero di serie(indirizzo, «moto/passo n») per passo semina un generatore svelto (mulberry32).
-import { preparaMezzo, cella, tavolozzaOttica, descrivi } from './bagno_pieno.js';
+import { preparaMezzo, cella, tavolozzaOttica, descrivi, datiFourier } from './bagno_pieno.js';
 import { serie } from '../camera/eredita.js';
 import { ruota } from './bagno_moto.js';
 
@@ -17,7 +17,7 @@ const KB = 1.380649e-23, UMA = 1.66053907e-27, HBAR = 1.054571817e-34;
 let M = null, coda = [], gen = 0, inCorso = false, vicine = [], centro = [0, 0, 0], raggio = 30, passo = 0;
 const stati = new Map();
 self.onmessage = async ({ data }) => {
-  if (data.tipo === 'luogo') { M = await preparaMezzo(data.luogo, data.opz || {}); stati.clear(); self.postMessage({ tipo: 'pronto', descr: descrivi(M), tavolozza: data.coloreSopra ? tavolozzaOttica(M, data.coloreSopra) : null }); avanti(); return; }
+  if (data.tipo === 'luogo') { M = await preparaMezzo(data.luogo, data.opz || {}); stati.clear(); const tav = data.coloreSopra ? tavolozzaOttica(M, data.coloreSopra) : null; self.postMessage({ tipo: 'pronto', descr: descrivi(M), tavolozza: tav, fourier: datiFourier(M, tav) }); avanti(); return; }
   if (data.tipo === 'celle') { coda = data.lista.slice(); gen = data.gen; avanti(); return; }
   if (data.tipo === 'moto') { vicine = data.lista; centro = data.centro; raggio = data.raggio; return; }
   if (data.tipo === 'passo') { muovi(); return; } // (un passo per fotogramma disegnato: chi disegna non resta indietro)

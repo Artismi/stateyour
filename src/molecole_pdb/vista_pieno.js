@@ -19,64 +19,176 @@
 //   per area in luce lineare (niente scintillio).
 // · LE ETICHETTE solo a richiesta (tasto I): la specie sotto il cursore e la legenda dei colori.
 // · LE CELLE le fanno i fili (bagno_pieno.worker.js), le più vicine prima; il moto termico un filo a parte, solo nelle vicine.
-import { IMPOSTAZIONI } from './bagno_pieno.js';
+//
+// LE SCALE (una catena sola, ogni passaggio una fusione per grandezza a schermo con la luce conservata):
+// · IL SOLIDO COME CAMPO (da lontano fino ai nanometri). Il cristallo non è più solo sfere: nel punto del piano di taglio si
+//   valuta la sua densità come somma di Fourier sul reticolo reciproco (densita_resa.js fourierCristallo: i fattori di forma
+//   dalla densità di quanti.js), nel sistema del grano del punto (grani e pori di bagno_pieno.js, gli stessi delle sfere), e
+//   ogni termine si attenua di exp(−|g⊥|²σ²/2) (σ: mezzo pixel nel piano di taglio, il filtro del pixel) e di 1/(1 − i g∥ℓ):
+//   l'integrale della luce lungo il raggio con uno spessore guardato ℓ (e^(−s/ℓ) dietro il taglio). ℓ è l'8 % dell'altezza
+//   del campo (A MANO, come la profondità di campo di un obiettivo, che cresce col campo; almeno 1,5 Å): così da lontano
+//   resta solo g = 0, il colore medio; quando il passo del reticolo supera il pixel compaiono i piani di bassi indici che
+//   stanno di taglio (le frange, come in HRTEM: mineralogia_materia_condensata.md §4 e §6, frange a 10–30 nm); più vicino
+//   gli atomi. Il colore è la media dei colori degli elementi pesata coi loro campi (Σ cₑWₑPₑ / Σ WₑPₑ, pesi della sezione
+//   come la tavolozza: la media è il colore della fase), la luce è √D (D = Σ WₑPₑ, media 1). Ai confini di grano il
+//   reticolo cambia orientamento. Le sfere del solido prendono il posto del campo quando gli atomi sono grandi sullo
+//   schermo: peso del campo 1 fino a un diametro di 20 pixel della pagina, 0 da 60 (A MANO: la banda «atomi singoli»
+//   di §6, 1–3 nm, a schermo pieno).
+// · I LEGAMI A BASTONCINO (attorno ai 2 nm di schermo): fra atomi della stessa molecola, e fra cationi e anioni del solido, a
+//   meno di 1,2 volte la somma dei raggi covalenti (Cordero e altri 2008): le lunghezze sono quelle vere della scena. Da 6 a
+//   2 nm (un’ottava e mezza: a ogni scatto di rotella il raggio delle sfere cambia al più del 12 %) i bastoncini crescono da 0 a 0,16 Å di raggio e le sfere scendono a 0,25 del loro raggio (palla e bastoncino).
+// · LA DENSITÀ ELETTRONICA (sotto ~300 pm di schermo): da 400 a 250 pm le sfere diventano la densità vera, la somma delle
+//   densità di quanti.js degli atomi vicini (densita_resa.js, la promolecola), nel piano del bersaglio, con la stessa luce
+//   della scala quantistica (laboratorio.js densitaQuanti: fasce per decade di log ρ e la superficie a 0,001 u.a.), il
+//   colore di ogni punto quello dell'atomo che vi pesa di più. Avvicinandosi la camera va verso l'atomo più vicino al
+//   bersaglio (lo scarto si riduce col quadrato della distanza sotto 1 nm): la scala quantistica, sotto, si apre centrata
+//   proprio su quell'atomo, e la sua densità è la stessa.
+// · LA LUCE CONSERVATA: ogni passo scrive anche un'immagine di riferimento (il colore piatto di ciò che si vede, senza luce,
+//   ombra, contorni, fasce; da lontano la media della fase); le due immagini si riducono a un pixel (mipmap, poi la media di un livello di 32–63 texel) e un guadagno
+//   per canale riporta la media dello schermo a quella del riferimento: la luce, l'ombra, i contorni e i passaggi di scala
+//   sono correzioni a media nulla (la regola del figlio, «Generatore multiscala», §4 d). Il peso della media di fase λ va
+//   da 0 a 3 nm a 1 da 8 nm di schermo (A MANO: sopra, sullo schermo ci sono migliaia di atomi; sotto, pochi, e ognuno
+//   tiene il suo colore).
+// · LA PROFONDITÀ DI CAMPO (facoltativa, Impostazioni → «profondità di campo»): una sfocatura leggera dalla mipmap, a fuoco
+//   il bersaglio, cerchio di confusione 6·|1 − z_f/z| pixel (A MANO).
+import { IMPOSTAZIONI, geometriaLeggera, grano, poro } from './bagno_pieno.js';
 import { ELEMENTI as EL } from '../camera/elementi.js';
+import { densitaElemento, tabellaRadiale, TABELLA, raggioCovalente, numeroAtomico } from './densita_resa.js';
 
+const LIN_GLSL = `vec3 lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+vec3 enc(vec3 c) { c = max(c, vec3(0.0)); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }`;
 const VS = `#version 300 es
-layout(location=0) in vec2 angolo; layout(location=1) in vec3 centro; layout(location=2) in float raggio; layout(location=3) in vec4 colore; layout(location=4) in vec3 ancora;
-uniform mat4 vista, proiezione; uniform float fpx, taglio; uniform vec3 fondo;
-out vec3 vCentro, vPunto, vColore; out float vRaggio, vId;
-vec3 lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+layout(location=0) in vec2 angolo; layout(location=1) in vec3 centro; layout(location=2) in float raggio; layout(location=3) in vec4 colore; layout(location=4) in vec3 ancora; layout(location=5) in vec4 rif;
+uniform mat4 vista, proiezione; uniform float fpx, taglio, palla, lambda, nascondiSolido; uniform vec3 fondo;
+out vec3 vCentro, vPunto, vColore, vRif; out float vRaggio, vId;
+${LIN_GLSL}
 float peso(float r) { if (r <= 0.0) return 0.0; float t = clamp(log2(r) + 0.5, 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 void main() {
+  if (rif.a > 0.5 && nascondiSolido > 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } // (il solido è tutto campo)
   vec4 c = vista * vec4(centro, 1.0); float z = -c.z, za = -(vista * vec4(centro + ancora, 1.0)).z;
   // il taglio per MOLECOLA (per atomo nei solidi): chi ha il centro davanti al taglio non c'è; entro 0,6 Å dietro la
   // molecola intera si rimpicciolisce attorno al suo centro (niente salti, niente sezioni piatte di mezze molecole)
-  float f = smoothstep(taglio, taglio + 0.6, za), r = raggio * f;
+  float f = smoothstep(taglio, taglio + 0.6, za), r = raggio * f * palla;
   if (f <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   c.xyz += (1.0 - f) * (vista * vec4(ancora, 0.0)).xyz; z = -c.z;
   float d = length(c.xyz), k = r * d / sqrt(max(d * d - r * r, 1e-4)) * 1.12;
   vec3 p = c.xyz + vec3(angolo * k, 0.0);
   float w = peso(2.0 * r * fpx / max(z, 1e-3));            // pesoDiscreto della grandezza a schermo (soglia 1 pixel, un'ottava)
   vCentro = c.xyz; vPunto = p; vRaggio = r; vColore = mix(lin(fondo), lin(colore.rgb), w); vId = colore.a;
+  vRif = mix(vColore, mix(lin(fondo), lin(rif.rgb), w), lambda);
   gl_Position = proiezione * vec4(p, 1.0);
 }`;
 const FS = `#version 300 es
 precision highp float;
-in vec3 vCentro, vPunto, vColore; in float vRaggio, vId;
+in vec3 vCentro, vPunto, vColore, vRif; in float vRaggio, vId;
 uniform mat4 proiezione; uniform vec3 luce, fondo; uniform float taglio, orizzonte;
-out vec4 frag;
-vec3 lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
-vec3 enc(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+layout(location=0) out vec4 frag; layout(location=1) out vec4 fragR;
+${LIN_GLSL}
 void main() {
   vec3 dir = normalize(vPunto);
   float b = dot(dir, vCentro), h = b * b - dot(vCentro, vCentro) + vRaggio * vRaggio;
   if (h < 0.0) discard;
   vec3 p = dir * (b - sqrt(h)), n = (p - vCentro) / vRaggio;
-  // la luce: chiaroscuro con media 1 su ogni disco (la media di n·l sul disco è ⅔·l_z), più forte di prima
+  if (p.z > -1e-3) discard; // (l'occhio dentro la sfera: niente)
+  // la luce: chiaroscuro con media 1 su ogni disco (la media di n·l sul disco è ⅔·l_z)
   float s = max(0.08, 1.0 + 0.75 * (dot(n, luce) - 0.6667 * luce.z));
   vec4 clip = proiezione * vec4(p, 1.0); gl_FragDepth = clip.z / clip.w * 0.5 + 0.5;
   float t = clamp((-p.z - taglio) / max(orizzonte - taglio, 1e-3), 0.0, 1.0), trasp = (1.0 - t) * exp(-3.0 * t);
   frag = vec4(enc(mix(lin(fondo), vColore * s, trasp)), vId);
+  fragR = vec4(enc(mix(lin(fondo), vRif, trasp)), 1.0);
+}`;
+// I BASTONCINI: cilindri impostore (il raggio contro il cilindro, profondità esatta), metà col colore di ciascun atomo
+const VS_L = `#version 300 es
+layout(location=0) in vec2 angolo; layout(location=1) in vec3 pa; layout(location=2) in vec3 pb; layout(location=3) in float raggio; layout(location=4) in vec4 ca; layout(location=5) in vec4 cb;
+uniform mat4 vista, proiezione;
+out vec3 vA, vB, vPunto; out float vR; flat out vec4 vCa, vCb;
+void main() {
+  vec3 A = (vista * vec4(pa, 1.0)).xyz, B = (vista * vec4(pb, 1.0)).xyz; float r = raggio;
+  vec3 u = B - A; float L = length(u);
+  if (r <= 0.0 || L < 1e-4) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  u /= L; vec3 M = 0.5 * (A + B), v = cross(u, M); if (dot(v, v) < 1e-10) v = cross(u, vec3(0.0, 1.0, 0.0)); v = normalize(v);
+  vec3 p = M + u * angolo.x * (0.5 * L + r) + v * angolo.y * r * 1.6 - normalize(M) * r;
+  vA = A; vB = B; vPunto = p; vR = r; vCa = ca; vCb = cb;
+  gl_Position = proiezione * vec4(p, 1.0);
+}`;
+const FS_L = `#version 300 es
+precision highp float;
+in vec3 vA, vB, vPunto; in float vR; flat in vec4 vCa, vCb;
+uniform mat4 proiezione; uniform vec3 luce, fondo; uniform float taglio, orizzonte;
+layout(location=0) out vec4 frag; layout(location=1) out vec4 fragR;
+${LIN_GLSL}
+void main() {
+  vec3 d = normalize(vPunto), u = vB - vA; float L = length(u); u /= L;
+  vec3 w = -vA, dp = d - dot(d, u) * u, wp = w - dot(w, u) * u;
+  float a = dot(dp, dp), b = 2.0 * dot(dp, wp), c = dot(wp, wp) - vR * vR, h = b * b - 4.0 * a * c;
+  if (h < 0.0 || a < 1e-12) discard;
+  float t = (-b - sqrt(h)) / (2.0 * a); vec3 p = t * d; float s = dot(p - vA, u);
+  if (t <= 0.0 || s < 0.0 || s > L) discard;
+  vec3 n = normalize((p - vA) - s * u);
+  float sh = max(0.08, 1.0 + 0.75 * (dot(n, luce) - 0.6667 * luce.z));
+  vec4 cc = s < 0.5 * L ? vCa : vCb;
+  vec4 clip = proiezione * vec4(p, 1.0); gl_FragDepth = clip.z / clip.w * 0.5 + 0.5;
+  float tt = clamp((-p.z - taglio) / max(orizzonte - taglio, 1e-3), 0.0, 1.0), trasp = (1.0 - tt) * exp(-3.0 * tt);
+  frag = vec4(enc(mix(lin(fondo), lin(cc.rgb) * sh, trasp)), cc.a);
+  fragR = vec4(enc(mix(lin(fondo), lin(cc.rgb), trasp)), 0.0);
 }`;
 const VS_PIENO = `#version 300 es
 void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
-// IL PASSO DOPO: la media per area (luce lineare); l'OMBRA AMBIENTALE dallo schermo (24 campioni fissi su una spirale di
-// 5,5 Å: niente rumore, stabile da un fotogramma all'altro; occlude chi sta davanti da 0,3 a 8 Å), normalizzata perché la
-// media resti quella (le parti esposte un po' più chiare, le tasche scure); i CONTORNI neri per molecola (l'indice della
-// molecola nell'alfa: la linea sta sul bordo della molecola davanti) e ai salti di profondità di oltre 3 Å. Ombra e
-// contorni crescono con la grandezza degli atomi a schermo (da 4 a 14 pixel) e sfumano con la nebbia: da lontano nulla cambia.
-const FS_DOPO = `#version 300 es
-precision highp float;
-uniform sampler2D colore, prof; uniform int k; uniform float vicino, lontano, fpx, taglio, orizzonte, spessore; uniform vec3 fondo;
+// IL SOLIDO COME CAMPO (vedi in cima): nel punto del piano di taglio, il grano (il seme più vicino fra i 27 della griglia
+// dei grani), il poro (se il punto è nel poro, qui non c'è solido), la somma di Fourier nel sistema del grano.
+const MAXG = 160;
+const FS_FOURIER = `#version 300 es
+precision highp float; precision highp sampler2D;
+uniform vec2 schermo; uniform vec3 occhio, dx, su, ind; uniform float tx, ty, taglio, sigma, ell;
+uniform sampler2D grani, pori, coeff; uniform ivec3 gOrig, gDim, pOrig, pDim; uniform float Lg, Lp, rp; uniform int nG;
+uniform vec3 cEl[4]; uniform vec4 Wel; uniform int conPori;
 out vec4 frag;
-vec3 lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
-vec3 enc(vec3 c) { return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
-float zDi(ivec2 q) { float d = texelFetch(prof, q, 0).r; if (d >= 1.0) return 1e9; float z = d * 2.0 - 1.0; return 2.0 * vicino * lontano / (lontano + vicino - z * (lontano - vicino)); }
+vec4 grano(int i, int t) { int q = 4 * i + t; return texelFetch(grani, ivec2(q % 1024, q / 1024), 0); }
 void main() {
-  ivec2 o = ivec2(gl_FragCoord.xy) * k; vec3 m = vec3(0.0); float zmin = 1e9;
-  for (int y = 0; y < k; y++) for (int x = 0; x < k; x++) { ivec2 q = o + ivec2(x, y); m += lin(texelFetch(colore, q, 0).rgb); zmin = min(zmin, zDi(q)); }
-  m /= float(k * k);
+  vec2 ndc = gl_FragCoord.xy / schermo * 2.0 - 1.0;
+  vec3 d = normalize(-ind + ndc.x * tx * dx + ndc.y * ty * su); float t = taglio / dot(d, -ind); vec3 x0 = occhio + t * d;
+  if (conPori == 1) { ivec3 c = ivec3(floor(x0 / Lp)) - pOrig; float m = 1e30;
+    for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) for (int e = -1; e <= 1; e++) { ivec3 q = c + ivec3(a, b, e); if (any(lessThan(q, ivec3(0))) || any(greaterThanEqual(q, pDim))) continue;
+      int i = (q.z * pDim.y + q.y) * pDim.x + q.x; vec3 p = texelFetch(pori, ivec2(i % 1024, i / 1024), 0).xyz - x0; m = min(m, dot(p, p)); }
+    if (m < rp * rp) { frag = vec4(0.0); return; } }
+  ivec3 c = ivec3(floor(x0 / Lg)) - gOrig; float m = 1e30; int best = -1;
+  for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) for (int e = -1; e <= 1; e++) { ivec3 q = c + ivec3(a, b, e); if (any(lessThan(q, ivec3(0))) || any(greaterThanEqual(q, gDim))) continue;
+    int i = (q.z * gDim.y + q.y) * gDim.x + q.x; vec3 p = grano(i, 0).xyz - x0; float dd = dot(p, p); if (dd < m) { m = dd; best = i; } }
+  if (best < 0) { frag = vec4(0.0); return; }
+  vec3 seme = grano(best, 0).xyz; vec4 r0 = grano(best, 1), r1 = grano(best, 2), r2 = grano(best, 3);
+  vec3 v = x0 - seme, u = r0.xyz * v.x + r1.xyz * v.y + r2.xyz * v.z + vec3(r0.w, r1.w, r2.w), dl = r0.xyz * d.x + r1.xyz * d.y + r2.xyz * d.z;
+  vec4 P = Wel;
+  for (int k = 0; k < ${MAXG}; k++) { if (k >= nG) break;
+    vec3 g = texelFetch(coeff, ivec2(k, 0), 0).xyz; vec4 re = texelFetch(coeff, ivec2(k, 1), 0), im = texelFetch(coeff, ivec2(k, 2), 0);
+    float gp = dot(g, dl), g2 = dot(g, g), att = exp(-0.5 * max(g2 - gp * gp, 0.0) * sigma * sigma); if (att < 1e-4) continue;
+    float gam = gp * ell, den = 1.0 + gam * gam, kr = att / den, ki = att * gam / den, ph = dot(g, u), cs = cos(ph), sn = sin(ph);
+    P += 2.0 * ((re * kr - im * ki) * cs - (re * ki + im * kr) * sn); }
+  float D = P.x + P.y + P.z + P.w; vec4 Pp = max(P, vec4(0.0)); float Dp = Pp.x + Pp.y + Pp.z + Pp.w;
+  vec3 C = Dp > 1e-6 ? (cEl[0] * Pp.x + cEl[1] * Pp.y + cEl[2] * Pp.z + cEl[3] * Pp.w) / Dp : (cEl[0] * Wel.x + cEl[1] * Wel.y + cEl[2] * Wel.z + cEl[3] * Wel.w);
+  frag = vec4(C, clamp(sqrt(max(D, 0.0)), 0.06, 2.4));
+}`;
+// IL PASSO DOPO: la media per area (luce lineare); l'OMBRA AMBIENTALE dallo schermo (24 campioni fissi su una spirale di
+// 5,5 Å: niente rumore, stabile da un fotogramma all'altro; occlude chi sta davanti da 0,3 a 8 Å); i CONTORNI neri per
+// molecola (l'indice della molecola nell'alfa: la linea sta sul bordo della molecola davanti; il solido è una molecola sola)
+// e ai salti di profondità di oltre 3 Å. Ombra e contorni crescono con la grandezza degli atomi a schermo (da 4 a 14 pixel)
+// e sfumano con la nebbia. Poi il campo del solido (fusione wF) e la densità elettronica (fusione wRho). Due uscite: il
+// colore e il riferimento (luce lineare), che il passo finale confronta sulle loro medie.
+const MAXA = 48;
+const FS_DOPO = `#version 300 es
+precision highp float; precision highp sampler2D;
+uniform sampler2D colore, rifer, prof, campo, tab; uniform int k, conCampo, nAt, nTab, codifica; uniform float vicino, lontano, fpx, taglio, orizzonte, spessore, wF, lambda, wRho, zPiano, tx, ty, tl0, tl1;
+uniform vec3 fondo, mediaSolido; uniform vec2 schermo; uniform vec3 atP[${MAXA}], atC[${MAXA}]; uniform float atT[${MAXA}];
+layout(location=0) out vec4 fragC; layout(location=1) out vec4 fragR;
+${LIN_GLSL}
+float zDi(ivec2 q) { float d = texelFetch(prof, q, 0).r; if (d >= 1.0) return 1e9; float z = d * 2.0 - 1.0; return 2.0 * vicino * lontano / (lontano + vicino - z * (lontano - vicino)); }
+float log10rho(int riga, float r) { float u = (log2(max(r, 1e-6)) - tl0) / (tl1 - tl0) * 255.0; if (u >= 255.0) return -40.0; u = max(u, 0.0); int i = int(floor(u)); float f = u - float(i);
+  return mix(texelFetch(tab, ivec2(i, riga), 0).r, texelFetch(tab, ivec2(min(i + 1, 255), riga), 0).r, f); }
+// la luce della scala quantistica (laboratorio.js densitaQuanti), ρ in e/Å³: fasce per decade e la superficie a 0,001 u.a.
+float luceQ(float L) { float x = (L - 27.8292) / (44.2041 - 27.8292); if (x < -0.15) return 0.0; return clamp(0.12 + 0.5 * x, 0.0, 1.0) * (0.82 + 0.18 * cos(6.2831853 * L)); }
+void main() {
+  ivec2 o = ivec2(gl_FragCoord.xy) * k; vec3 m = vec3(0.0), mr = vec3(0.0); float zmin = 1e9;
+  for (int y = 0; y < k; y++) for (int x = 0; x < k; x++) { ivec2 q = o + ivec2(x, y); m += lin(texelFetch(colore, q, 0).rgb); mr += lin(texelFetch(rifer, q, 0).rgb); zmin = min(zmin, zDi(q)); }
+  m /= float(k * k); mr /= float(k * k);
   ivec2 c0 = o + ivec2(k / 2); float z0 = zDi(c0), id0 = texelFetch(colore, c0, 0).a;
   float apx = 3.0 * fpx / max(zmin, 1e-3), grande = smoothstep(4.0, 14.0, apx), t = clamp((zmin - taglio) / max(orizzonte - taglio, 1e-3), 0.0, 1.0), trasp = zmin > 1e8 ? 0.0 : (1.0 - t) * exp(-3.0 * t);
   // i contorni alla Illustrate (Goodsell, Autin e Olson 2019, Structure 27:1716; resa_da_vicino.md §3): si CONTANO i vicini
@@ -86,13 +198,54 @@ void main() {
   for (int i = 0; i < 16; i++) { float a = float(i) * 0.785398 + (i < 8 ? 0.0 : 0.3927); ivec2 q = c0 + ivec2(round(vec2(cos(a), sin(a)) * spessore * (i < 8 ? 1.0 : 2.0))); float zq = zDi(q), idq = texelFetch(colore, q, 0).a;
     conta += max(step(3.0, zq - z0), (abs(idq - id0) > 0.002 && zq > z0 - 0.4) ? 1.0 : 0.0); }
   float linea = clamp((conta - 2.0) / 5.0, 0.0, 1.0);
-  // l'ombra ambientale
   float occ = 0.0, R = clamp(5.5 * fpx / max(z0, 1e-3), 1.0, 90.0 * float(k));
   if (z0 < 1e8) for (int i = 0; i < 24; i++) { float u = (float(i) + 0.5) / 24.0, a = float(i) * 2.39996; ivec2 q = c0 + ivec2(round(vec2(cos(a), sin(a)) * sqrt(u) * R));
     float dz = z0 - zDi(q); occ += step(0.3, dz) * (1.0 - smoothstep(4.0, 8.0, dz)); }
-  occ /= 24.0; float forza = 1.0 * grande * trasp, ao = (1.0 - forza * occ) / (1.0 - forza * 0.3);
-  vec3 c = m * ao;
-  frag = vec4(enc(mix(c, c * 0.12, 0.85 * linea * grande * trasp)), 1.0);
+  occ /= 24.0; float forza = grande * trasp, ao = (1.0 - forza * occ) / (1.0 - forza * 0.3);
+  vec3 c = m * ao; c = mix(c, c * 0.12, 0.85 * linea * grande * trasp); vec3 r = mr;
+  // il solido come campo, dove il punto del taglio è nel solido e davanti non c'è una molecola del fluido
+  if (conCampo == 1 && wF > 0.0) { vec4 F = texelFetch(campo, ivec2(gl_FragCoord.xy), 0);
+    if (F.a > 0.0) { bool fluido = id0 > 1.5 / 255.0 && z0 < 1e8; // (una molecola del fluido sul bordo di un poro)
+      float a = fluido ? 0.0 : wF; c = mix(c, F.rgb * F.a, a); r = mix(r, mix(F.rgb, mediaSolido, lambda), a); } }
+  // la densità elettronica nel piano del bersaglio
+  if (wRho > 0.0 && nAt > 0) { vec2 ndc = gl_FragCoord.xy / schermo * 2.0 - 1.0; vec3 p = vec3(ndc.x * tx * zPiano, ndc.y * ty * zPiano, -zPiano);
+    float rho = 0.0; vec3 cr = vec3(0.0);
+    for (int i = 0; i < ${MAXA}; i++) { if (i >= nAt) break; float l = log10rho(int(atT[i]), length(p - atP[i])); if (l < -12.0) continue; float q = pow(10.0, l); rho += q; cr += atC[i] * q; }
+    vec3 cd = rho > 0.0 ? cr / rho : fondo; float L = log2(max(rho, 1e-30)) * 0.30103 + 30.0, e = luceQ(L) + 0.35 * exp(-pow(rho / 0.0067483 - 1.0, 2.0) / 0.02);
+    c = mix(c, 4.0 * cd * e, wRho); r = mix(r, cd, wRho); } // (×4: la luce media delle fasce è ~¼; la scala la rifà il guadagno, che così resta vicino a 1 e non tocca il suo limite di ×3)
+  if (codifica == 1) { c = enc(c); r = enc(r); }
+  fragC = vec4(c, zmin); fragR = vec4(r, 1.0);
+}`;
+// LA MEDIA dello schermo e del riferimento: la media di tutti i texel di un livello delle mipmap di 32–63 texel di lato
+// (la cima 1×1 non basta: con i lati dispari ogni dimezzamento lascia fuori l'ultima riga o colonna, e da 3×3 a 1×1 la
+// media copre solo i 4/9 dello schermo in alto a sinistra; a 32–63 texel quello che resta fuori è sotto il 2 %).
+const FS_MEDIA = `#version 300 es
+precision highp float;
+uniform sampler2D fin, rif; uniform int liv, codifica;
+layout(location=0) out vec4 fragF; layout(location=1) out vec4 fragR;
+${LIN_GLSL}
+void main() {
+  ivec2 s = textureSize(fin, liv); vec3 mf = vec3(0.0), mr = vec3(0.0);
+  for (int y = 0; y < 64; y++) { if (y >= s.y) break; for (int x = 0; x < 64; x++) { if (x >= s.x) break;
+    vec3 f = texelFetch(fin, ivec2(x, y), liv).rgb, r = texelFetch(rif, ivec2(x, y), liv).rgb; if (codifica == 1) { f = lin(f); r = lin(r); } mf += f; mr += r; } }
+  float n = float(s.x * s.y); mf /= n; mr /= n; if (codifica == 1) { mf = enc(mf); mr = enc(mr); }
+  fragF = vec4(mf, 1.0); fragR = vec4(mr, 1.0);
+}`;
+// IL PASSO FINALE: il guadagno per canale (media del riferimento / media del colore, dal passo della media) e, se chiesta,
+// la profondità di campo; poi sRGB.
+const FS_FINE = `#version 300 es
+precision highp float;
+uniform sampler2D fin, medF, medR; uniform int codifica, dof; uniform vec2 schermo; uniform float zFuoco, cerchio;
+out vec4 frag;
+${LIN_GLSL}
+vec3 dec(vec3 c) { return codifica == 1 ? lin(c) : c; }
+void main() {
+  ivec2 q = ivec2(gl_FragCoord.xy); vec3 mf = dec(texelFetch(medF, ivec2(0), 0).rgb), mr = dec(texelFetch(medR, ivec2(0), 0).rgb);
+  vec3 g = clamp(mr / max(mf, vec3(1e-5)), vec3(1.0 / 3.0), vec3(3.0)); if (mf.r + mf.g + mf.b < 3e-5) g = vec3(1.0);
+  vec4 c0 = texelFetch(fin, q, 0); vec3 c = dec(c0.rgb);
+  if (dof == 1 && codifica == 0) { float z = c0.a, coc = cerchio * abs(1.0 - zFuoco / max(z, 1e-3)); if (z > 1e8) coc = cerchio;
+    float lod = clamp(log2(max(coc, 1.0)), 0.0, 4.0); if (lod > 0.0) c = textureLod(fin, gl_FragCoord.xy / schermo, lod).rgb; }
+  frag = vec4(enc(c * g), 1.0);
 }`;
 function programma(gl, vs, fs) {
   const p = gl.createProgram();
@@ -106,24 +259,43 @@ const ZDI = (e) => EL[e[0] + e.slice(1).toLowerCase()]?.Z ?? 0;
 export function creaVistaPieno(tela, opzioni = {}) {
   const O = { ...IMPOSTAZIONI, ...opzioni }, gl = tela.getContext('webgl2', { antialias: false, alpha: false, depth: false, preserveDrawingBuffer: !!O.conserva });
   if (!gl) throw new Error('vista_pieno: WebGL2 non c\'è');
-  const S = programma(gl, VS, FS), D = programma(gl, VS_PIENO, FS_DOPO);
-  const vao = gl.createVertexArray(), bufQ = gl.createBuffer(), bufP = gl.createBuffer(), bufR = gl.createBuffer(), bufC = gl.createBuffer(), bufA = gl.createBuffer();
+  // (i bersagli a virgola mobile servono alle medie esatte e al campo del solido; senza, i colori in 8 bit codificati sRGB e niente campo)
+  const flot = !!gl.getExtension('EXT_color_buffer_float');
+  const S = programma(gl, VS, FS), D = programma(gl, VS_PIENO, FS_DOPO), Fo = programma(gl, VS_PIENO, FS_FOURIER), Fi = programma(gl, VS_PIENO, FS_FINE), Le = programma(gl, VS_L, FS_L), Me = programma(gl, VS_PIENO, FS_MEDIA);
+  const vao = gl.createVertexArray(), bufQ = gl.createBuffer(), bufP = gl.createBuffer(), bufR = gl.createBuffer(), bufC = gl.createBuffer(), bufA = gl.createBuffer(), bufRif = gl.createBuffer();
   gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, bufQ); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  const ist = (l, b, n, t, nm) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, t, nm, 0, 0); gl.vertexAttribDivisor(l, 1); };
-  ist(1, bufP, 3, gl.FLOAT, false); ist(2, bufR, 1, gl.FLOAT, false); ist(3, bufC, 4, gl.UNSIGNED_BYTE, true); ist(4, bufA, 3, gl.FLOAT, false); gl.bindVertexArray(null);
+  const ist = (l, b, n, t, nm, passo = 0, off = 0) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, t, nm, passo, off); gl.vertexAttribDivisor(l, 1); };
+  ist(1, bufP, 3, gl.FLOAT, false); ist(2, bufR, 1, gl.FLOAT, false); ist(3, bufC, 4, gl.UNSIGNED_BYTE, true); ist(4, bufA, 3, gl.FLOAT, false); ist(5, bufRif, 4, gl.UNSIGNED_BYTE, true); gl.bindVertexArray(null);
+  // i bastoncini: per istanza a (3), b (3), raggio (1) in Float32 e i due colori in byte
+  const vaoL = gl.createVertexArray(), bufLf = gl.createBuffer(), bufLc = gl.createBuffer();
+  gl.bindVertexArray(vaoL); gl.bindBuffer(gl.ARRAY_BUFFER, bufQ); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  ist(1, bufLf, 3, gl.FLOAT, false, 28, 0); ist(2, bufLf, 3, gl.FLOAT, false, 28, 12); ist(3, bufLf, 1, gl.FLOAT, false, 28, 24); ist(4, bufLc, 4, gl.UNSIGNED_BYTE, true, 8, 0); ist(5, bufLc, 4, gl.UNSIGNED_BYTE, true, 8, 4); gl.bindVertexArray(null);
   const cam = { yaw: 0, pitch: 0, dist: 10, bersaglio: [0, 0, 0], fov: 0.6 };
-  let W = 0, H = 0, k = 1, fbo = null, texC = null, texD = null, n = 0, M = null, fondo = [128, 128, 128], tav = null, gen = 0, sporco = true, ricostruisci = false, giro = 0, vivo = true;
+  let W = 0, H = 0, k = 1, fbo = null, texC = null, texR = null, texD = null, fboF = null, texF = null, fboP = null, texFin = null, texRif = null, fboM = null, texMF = null, texMR = null, livelli = 1, n = 0, M = null, fondo = [128, 128, 128], tav = null, gen = 0, sporco = true, ricostruisci = false, giro = 0, vivo = true;
+  let fou = null, geo = null, texCoeff = null, texGrani = null, texPori = null, chiaveGeo = '', infoGeo = null, texTab = null, righeTab = new Map(), nLegami = 0, ultimiPesi = {};
+  let dof = O.profondita ?? (() => { try { return localStorage.getItem('sy-profondita') === '1'; } catch { return false; } })();
   const celle = new Map(), richieste = new Set(), vicineMoto = new Set(); let volute = [], orizzonteVero = 0, ultimaScelta = 0, tempi = [], ascoltatore = null;
   const fili = [], nGen = Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency || 4) - 2));
   let filoMoto = null;
 
+  const parametri = (t, filtro = gl.NEAREST) => { for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, filtro], [gl.TEXTURE_MAG_FILTER, filtro === gl.NEAREST ? gl.NEAREST : gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, p, v); return t; };
   function dimensiona() {
     const dpr = Math.min(window.devicePixelRatio || 1, 3), w = Math.max(1, Math.round(tela.clientWidth * dpr)), h = Math.max(1, Math.round(tela.clientHeight * dpr)), kk = Math.max(1, Math.round(2 / dpr));
     if (w === W && h === H && kk === k && fbo) return; W = w; H = h; k = kk; tela.width = w; tela.height = h;
-    if (fbo) { gl.deleteFramebuffer(fbo); gl.deleteTexture(texC); gl.deleteTexture(texD); }
-    const tex = (fi, f, t) => { const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x); gl.texImage2D(gl.TEXTURE_2D, 0, fi, w * k, h * k, 0, f, t, null); for (const [p, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, p, v); return x; };
-    texC = tex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE); texD = tex(gl.DEPTH_COMPONENT32F, gl.DEPTH_COMPONENT, gl.FLOAT);
-    fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texC, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, texD, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); sporco = true;
+    for (const t of [texC, texR, texD, texF, texFin, texRif, texMF, texMR]) if (t) gl.deleteTexture(t); for (const f of [fbo, fboF, fboP, fboM]) if (f) gl.deleteFramebuffer(f);
+    const tex = (fi, f, t, ww, hh) => { const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x); gl.texImage2D(gl.TEXTURE_2D, 0, fi, ww, hh, 0, f, t, null); return parametri(x); };
+    texC = tex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, w * k, h * k); texR = tex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, w * k, h * k); texD = tex(gl.DEPTH_COMPONENT32F, gl.DEPTH_COMPONENT, gl.FLOAT, w * k, h * k);
+    fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texC, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, texR, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, texD, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    if (flot) { texF = tex(gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, w, h); fboF = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fboF); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texF, 0); }
+    // il colore e il riferimento a mipmap (per la media e la profondità di campo) e le loro medie 1×1
+    livelli = Math.floor(Math.log2(Math.max(w, h))) + 1;
+    const conMip = () => { const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x); gl.texStorage2D(gl.TEXTURE_2D, livelli, flot ? gl.RGBA16F : gl.RGBA8, w, h); return parametri(x, gl.LINEAR_MIPMAP_LINEAR); };
+    texFin = conMip(); texRif = conMip();
+    fboP = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fboP); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texFin, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, texRif, 0); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    texMF = flot ? tex(gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, 1, 1) : tex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 1, 1); texMR = flot ? tex(gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, 1, 1) : tex(gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 1, 1);
+    fboM = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fboM); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texMF, 0); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, texMR, 0); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); sporco = true;
   }
   // la base della camera: righe = destra, su, indietro (in Å); l'occhio
   function base() {
@@ -167,7 +339,7 @@ export function creaVistaPieno(tela, opzioni = {}) {
   const mescola = (x) => { x = Math.imul(x ^ (x >>> 16), 0x45d9f3b); x = Math.imul(x ^ (x >>> 16), 0x45d9f3b); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
   function riceviCella(d) {
     if (!richieste.has(d.ch)) return; richieste.delete(d.ch);
-    const N = d.n, nc = d.nomi.length, col = new Uint8Array(4 * N), anc = new Float32Array(3 * N), cx = new Float64Array(3 * nc), cn = new Uint32Array(nc), P = d.pos;
+    const N = d.n, nc = d.nomi.length, col = new Uint8Array(4 * N), rif = new Uint8Array(4 * N), anc = new Float32Array(3 * N), cx = new Float64Array(3 * nc), cn = new Uint32Array(nc), P = d.pos;
     for (let a = 0; a < N; a++) { const q = d.corpo[a]; if (q < 0) continue; cx[3 * q] += P[3 * a]; cx[3 * q + 1] += P[3 * a + 1]; cx[3 * q + 2] += P[3 * a + 2]; cn[q]++; }
     const guscio = new Map();
     for (let a = 0; a < N; a++) { const q = d.corpo[a], e = d.el[a]; if (q < 0 || cn[q] !== 1 || M?.fasi[d.fase[a]]?.stato !== 'liquido' || !(CATIONI.has(e) || ANIONI.has(e))) continue;
@@ -178,16 +350,20 @@ export function creaVistaPieno(tela, opzioni = {}) {
     for (let a = 0; a < N; a++) { const q = d.corpo[a], base = tav?.colori[`${d.fase[a]}|${d.el[a]}`] || fondo, u = mescola(sale ^ (q >= 0 ? q * 2654435761 : (a + 1) * 40503)), v = mescola((u * 4294967296) ^ 0x9e3779b9);
       const g = guscio.get(q), f = q >= 0 ? 1 + 0.16 * (u - 0.5) : 1, tono = q >= 0 ? 0.06 * (v - 0.5) : 0;
       for (let e = 0; e < 3; e++) { const c = g ? 0.65 * base[e] + 0.35 * g[e] : base[e]; col[4 * a + e] = Math.max(0, Math.min(255, Math.round(c * f * (1 + (e === 0 ? tono : e === 2 ? -tono : 0))))); }
-      col[4 * a + 3] = 1 + Math.floor(u * 254);
+      // l'indice per i contorni: 1 per tutto il solido (una molecola sola: i contorni solo ai salti di profondità), 2–254 per le molecole
+      col[4 * a + 3] = q >= 0 ? 2 + Math.floor(u * 253) : 1;
+      // il riferimento: la media della fase (tavolozzaOttica medie), e se l'atomo è del reticolo (il campo del solido lo sostituisce)
+      const mf = tav?.medie?.[d.fase[a]] || fondo; for (let e = 0; e < 3; e++) rif[4 * a + e] = mf[e]; rif[4 * a + 3] = q < 0 ? 255 : 0;
       if (q >= 0) for (let e = 0; e < 3; e++) anc[3 * a + e] = cx[3 * q + e] / cn[q] - P[3 * a + e]; }
-    celle.set(d.ch, { ...d, casa: d.pos, pos: d.pos.slice(), col, anc }); ricostruisci = true; tempiCella.push(d.ms);
+    celle.set(d.ch, { ...d, casa: d.pos, pos: d.pos.slice(), col, rif, anc, nAtomi: cn }); ricostruisci = true; tempiCella.push(d.ms);
   }
   const tempiCella = [];
   let offset = new Map();
   function carica() { // i buffer delle istanze: tutte le celle in fila
-    let N = 0; for (const c of celle.values()) N += c.n; const P = new Float32Array(3 * N), R = new Float32Array(N), C = new Uint8Array(4 * N), A = new Float32Array(3 * N); let a = 0; offset = new Map();
-    for (const [ch, c] of celle) { offset.set(ch, a); P.set(c.pos, 3 * a); R.set(c.raggio, a); C.set(c.col, 4 * a); A.set(c.anc, 3 * a); a += c.n; }
+    let N = 0; for (const c of celle.values()) N += c.n; const P = new Float32Array(3 * N), R = new Float32Array(N), C = new Uint8Array(4 * N), A = new Float32Array(3 * N), Rf = new Uint8Array(4 * N); let a = 0; offset = new Map();
+    for (const [ch, c] of celle) { offset.set(ch, a); P.set(c.pos, 3 * a); R.set(c.raggio, a); C.set(c.col, 4 * a); A.set(c.anc, 3 * a); Rf.set(c.rif, 4 * a); a += c.n; }
     gl.bindBuffer(gl.ARRAY_BUFFER, bufP); gl.bufferData(gl.ARRAY_BUFFER, P, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, bufR); gl.bufferData(gl.ARRAY_BUFFER, R, gl.STATIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, bufC); gl.bufferData(gl.ARRAY_BUFFER, C, gl.STATIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, bufA); gl.bufferData(gl.ARRAY_BUFFER, A, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufRif); gl.bufferData(gl.ARRAY_BUFFER, Rf, gl.STATIC_DRAW);
     n = N; ricostruisci = false; sporco = true;
   }
   let motoPronto = null, motoInCorso = false, ultimoMoto = 0;
@@ -196,20 +372,123 @@ export function creaVistaPieno(tela, opzioni = {}) {
     const d = motoPronto; motoPronto = null; if (!d) return; gl.bindBuffer(gl.ARRAY_BUFFER, bufP);
     for (const m of d.celle) { const c = celle.get(m.ch); if (!c || !vicineMoto.has(m.ch) || m.pos.length !== c.pos.length) continue; c.pos = m.pos; const o = offset.get(m.ch); if (o != null && !ricostruisci) gl.bufferSubData(gl.ARRAY_BUFFER, 12 * o, m.pos); }
   }
+  const liscio = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const tex32 = (dati, w, h) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, w, h, 0, gl.RGBA, gl.FLOAT, dati); return parametri(t); };
+  // ---------- il campo del solido: i coefficienti (una volta per luogo), i grani e i pori attorno al piano di taglio
+  function preparaCampo(F) {
+    if (texCoeff) gl.deleteTexture(texCoeff); texCoeff = null; fou = F; if (!F || !flot) return;
+    const nG = Math.min(F.n, MAXG), d = new Float32Array(4 * nG * 3);
+    for (let q = 0; q < nG; q++) { d.set([F.g[3 * q], F.g[3 * q + 1], F.g[3 * q + 2], 0], 4 * q); d.set(F.re.slice(4 * q, 4 * q + 4), 4 * (nG + q)); d.set(F.im.slice(4 * q, 4 * q + 4), 4 * (2 * nG + q)); }
+    texCoeff = tex32(d, nG, 3); fou.nG = nG; fou.cLin = [0, 1, 2, 3].map((q) => (F.colori[q] || [0, 0, 0]).map((v) => lin8(v))); fou.mLin = F.media.map(lin8);
+  }
+  const lin8 = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  // la scatola delle celle (di lato L) attorno ai punti, più una cella: → { o (origine), n (dimensioni) }
+  const scatola = (punti, L) => { const lo = [0, 1, 2].map((e) => Math.floor(Math.min(...punti.map((p) => p[e])) / L) - 1), hi = [0, 1, 2].map((e) => Math.floor(Math.max(...punti.map((p) => p[e])) / L) + 1); return { o: lo, n: hi.map((h, e) => h - lo[e] + 1) }; };
+  function aggiornaGeometria(B, z0, tx, ty) {
+    if (!fou || !geo) return false;
+    const ang = []; for (const sx of [-1, 1]) for (const sy of [-1, 1]) { const d = [0, 1, 2].map((e) => -B.ind[e] + sx * tx * B.dx[e] + sy * ty * B.su[e]), dn = Math.hypot(...d), t = z0 / (-(d[0] * B.ind[0] + d[1] * B.ind[1] + d[2] * B.ind[2]) / dn); ang.push([0, 1, 2].map((e) => B.occhio[e] + (t * d[e]) / dn)); }
+    const sg = scatola(ang, geo.Lg), sp = geo.rp > 0 ? scatola(ang, geo.Lp) : null, ng = sg.n[0] * sg.n[1] * sg.n[2], np = sp ? sp.n[0] * sp.n[1] * sp.n[2] : 0;
+    if (ng > 60000 || np > 60000) return false; // (troppe celle: il campo si spegne, restano le sfere)
+    const ch = `${sg.o}|${sg.n}|${sp?.o}|${sp?.n}`; if (ch === chiaveGeo) return true; chiaveGeo = ch;
+    const A = geo.A, righe = Math.ceil((4 * ng) / 1024), dg = new Float32Array(4 * 1024 * righe);
+    for (let c = 0; c < sg.n[2]; c++) for (let b = 0; b < sg.n[1]; b++) for (let a = 0; a < sg.n[0]; a++) { const i = (c * sg.n[1] + b) * sg.n[0] + a, G = grano(geo, sg.o[0] + a, sg.o[1] + b, sg.o[2] + c), oc = [0, 1, 2].map((r) => A[r][0] * G.off[0] + A[r][1] * G.off[1] + A[r][2] * G.off[2]);
+      dg.set([G.seme[0], G.seme[1], G.seme[2], 0, G.R[0][0], G.R[0][1], G.R[0][2], oc[0], G.R[1][0], G.R[1][1], G.R[1][2], oc[1], G.R[2][0], G.R[2][1], G.R[2][2], oc[2]], 16 * i); }
+    if (texGrani) gl.deleteTexture(texGrani); texGrani = tex32(dg, 1024, righe);
+    if (texPori) gl.deleteTexture(texPori); texPori = null;
+    if (sp) { const rp = Math.max(1, Math.ceil(np / 1024)), dp = new Float32Array(4 * 1024 * rp);
+      for (let c = 0; c < sp.n[2]; c++) for (let b = 0; b < sp.n[1]; b++) for (let a = 0; a < sp.n[0]; a++) { const i = (c * sp.n[1] + b) * sp.n[0] + a, P = poro(geo, sp.o[0] + a, sp.o[1] + b, sp.o[2] + c); dp.set([P[0], P[1], P[2], 0], 4 * i); }
+      texPori = tex32(dp, 1024, rp); }
+    infoGeo = { sg, sp }; return true;
+  }
+  // ---------- la densità: le righe della tabella radiale (una per elemento e carica) e gli atomi attorno al bersaglio
+  const IONE = /^([A-Z][a-z]?)(\d*)([+-])$/;
+  function rigaDi(E, q) {
+    const ch = `${E}|${q}`; if (righeTab.has(ch)) return righeTab.get(ch);
+    const r = righeTab.size; righeTab.set(ch, r); const tutte = [...righeTab.keys()], dati = new Float32Array(4 * TABELLA.n * tutte.length);
+    tutte.forEach((x, i) => { const [e, c] = x.split('|'), T = tabellaRadiale(densitaElemento(numeroAtomico(e) || 8, +c)); for (let j = 0; j < TABELLA.n; j++) dati[4 * (i * TABELLA.n + j)] = T[j]; });
+    if (texTab) gl.deleteTexture(texTab); gl.activeTexture(gl.TEXTURE7); texTab = tex32(dati, TABELLA.n, tutte.length); return r;
+  }
+  function atomiVicini(Bc, R, max) {
+    const out = []; if (!M) return out; const L = M.L;
+    for (const c of celle.values()) { const m = [(c.i + 0.5) * L - Bc[0], (c.j + 0.5) * L - Bc[1], (c.k + 0.5) * L - Bc[2]]; if (Math.hypot(...m) > R + 0.87 * L) continue;
+      for (let a = 0; a < c.n; a++) { const d2 = (c.pos[3 * a] - Bc[0]) ** 2 + (c.pos[3 * a + 1] - Bc[1]) ** 2 + (c.pos[3 * a + 2] - Bc[2]) ** 2; if (d2 < R * R) out.push({ c, a, d2 }); } }
+    return out.sort((u, v) => u.d2 - v.d2).slice(0, max);
+  }
+  // ---------- i legami: atomi della stessa molecola, e cationi–anioni del solido, a meno di 1,2·(r₁ + r₂) covalenti
+  const NONMETALLI = new Set(['H', 'C', 'N', 'O', 'F', 'S', 'CL', 'BR', 'I', 'P', 'SE']);
+  function legami(B, z0, peso, raggioZona) {
+    const sel = []; const L = M.L, Bc = B.b;
+    for (const c of celle.values()) { const m = [(c.i + 0.5) * L - Bc[0], (c.j + 0.5) * L - Bc[1], (c.k + 0.5) * L - Bc[2]]; if (Math.hypot(...m) > raggioZona + 0.87 * L) continue;
+      for (let a = 0; a < c.n; a++) { const x = c.pos[3 * a], y = c.pos[3 * a + 1], z = c.pos[3 * a + 2]; if ((x - Bc[0]) ** 2 + (y - Bc[1]) ** 2 + (z - Bc[2]) ** 2 > raggioZona ** 2) continue; sel.push([c, a, x, y, z]); } }
+    const h = 3.2, griglia = new Map(), chiave = (x, y, z) => `${Math.floor(x / h)},${Math.floor(y / h)},${Math.floor(z / h)}`;
+    for (const p of sel) { const q = chiave(p[2], p[3], p[4]); if (!griglia.has(q)) griglia.set(q, []); griglia.get(q).push(p); }
+    const fl = [], cl = [], prof = (x, y, z, c, a) => -((x + c.anc[3 * a] - B.occhio[0]) * B.ind[0] + (y + c.anc[3 * a + 1] - B.occhio[1]) * B.ind[1] + (z + c.anc[3 * a + 2] - B.occhio[2]) * B.ind[2]);
+    for (const p of sel) { const [c, a, x, y, z] = p, q = c.corpo[a], Ea = c.el[a], [i0, j0, k0] = chiave(x, y, z).split(',').map(Number);
+      if (q >= 0 && c.nAtomi[q] === 1) continue; // (gli ioni sciolti non hanno legami)
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (let dk = -1; dk <= 1; dk++) for (const r of griglia.get(`${i0 + di},${j0 + dj},${k0 + dk}`) || []) {
+        const [c2, b] = r; if (c2 === c && b <= a) continue; if (c2 !== c && (c2.ch < c.ch)) continue;
+        const q2 = c2.corpo[b], Eb = c2.el[b];
+        if (q >= 0 ? !(c2 === c && q2 === q) : !(q2 < 0 && NONMETALLI.has(Ea) !== NONMETALLI.has(Eb))) continue;
+        const dd = Math.hypot(r[2] - x, r[3] - y, r[4] - z); if (dd > 1.2 * (raggioCovalente(Ea) + raggioCovalente(Eb)) || dd < 0.3) continue;
+        const f = Math.min(liscio(z0, z0 + 0.6, prof(x, y, z, c, a)), liscio(z0, z0 + 0.6, prof(r[2], r[3], r[4], c2, b))); if (f <= 0) continue;
+        fl.push(x, y, z, r[2], r[3], r[4], 0.16 * peso * f); for (let e = 0; e < 4; e++) cl.push(c.col[4 * a + e]); for (let e = 0; e < 4; e++) cl.push(c2.col[4 * b + e]); } }
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufLf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(fl), gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, bufLc); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(cl), gl.DYNAMIC_DRAW);
+    return fl.length / 7;
+  }
   function disegna() {
     dimensiona(); if (ricostruisci) carica(); applicaMoto();
     const B = base(), z0 = taglioDi(B.d), z1 = Math.max(z0 + 1, orizzonteVero || z0 + 50), vicino = Math.max(0.02, z0 - 4), lontano = z1 + 20, f = 1 / Math.tan(cam.fov / 2), asp = W / H;
     const pr = new Float32Array([f / asp, 0, 0, 0, 0, f, 0, 0, 0, 0, (lontano + vicino) / (vicino - lontano), -1, 0, 0, (2 * lontano * vicino) / (vicino - lontano), 0]);
     const t = [0, 1, 2].map((r) => -([B.dx, B.su, B.ind][r].reduce((a, v, e) => a + v * B.occhio[e], 0)));
     const vi = new Float32Array([B.dx[0], B.su[0], B.ind[0], 0, B.dx[1], B.su[1], B.ind[1], 0, B.dx[2], B.su[2], B.ind[2], 0, t[0], t[1], t[2], 1]);
-    const fo = fondo.map((v) => v / 255), fpx = (H * k) / (2 * Math.tan(cam.fov / 2));
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, W * k, H * k); gl.clearColor(fo[0], fo[1], fo[2], 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+    const fo = fondo.map((v) => v / 255), fpx = (H * k) / (2 * Math.tan(cam.fov / 2)), ty = Math.tan(cam.fov / 2), tx = ty * asp;
+    // LE SCALE: la larghezza dello schermo al bersaglio (nm), e da lì i pesi di ogni passaggio (vedi in cima)
+    const Wnm = (2 * B.d * ty * asp) / 10, lam = liscio(Math.log(3), Math.log(8), Math.log(Wnm)), wLeg = liscio(Math.log(6), Math.log(2), Math.log(Wnm)), wRho = liscio(Math.log(0.4), Math.log(0.25), Math.log(Wnm));
+    let wF = 0; if (fou && texCoeff && M) { const apx = (2 * fou.rRif * (tela.clientHeight / (2 * ty))) / z0; wF = 1 - liscio(Math.log2(20), Math.log2(60), Math.log2(Math.max(apx, 1e-6))); if (wF > 0 && !aggiornaGeometria(B, z0, tx, ty)) wF = 0; }
+    ultimiPesi = { Wnm, lambda: lam, campo: wF, legami: wLeg, densita: wRho };
+    const l = [-0.4, 0.55, 0.73], ll = Math.hypot(...l);
+    // 1. le sfere (e i bastoncini) a 2 pixel interni per pixel: il colore e il riferimento
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, W * k, H * k); gl.clearBufferfv(gl.COLOR, 0, [fo[0], fo[1], fo[2], 0]); gl.clearBufferfv(gl.COLOR, 1, [fo[0], fo[1], fo[2], 0]); gl.clearBufferfv(gl.DEPTH, 0, [1]); gl.enable(gl.DEPTH_TEST);
     gl.useProgram(S.p); gl.uniformMatrix4fv(S.u.vista, false, vi); gl.uniformMatrix4fv(S.u.proiezione, false, pr); gl.uniform1f(S.u.fpx, fpx); gl.uniform1f(S.u.taglio, z0); gl.uniform1f(S.u.orizzonte, z1);
-    gl.uniform3f(S.u.fondo, fo[0], fo[1], fo[2]); const l = [-0.4, 0.55, 0.73], ll = Math.hypot(...l); gl.uniform3f(S.u.luce, l[0] / ll, l[1] / ll, l[2] / ll);
+    gl.uniform1f(S.u.palla, 1 - 0.75 * wLeg); gl.uniform1f(S.u.lambda, lam); gl.uniform1f(S.u.nascondiSolido, wF >= 0.999 ? 1 : 0);
+    gl.uniform3f(S.u.fondo, fo[0], fo[1], fo[2]); gl.uniform3f(S.u.luce, l[0] / ll, l[1] / ll, l[2] / ll);
     if (n) { gl.bindVertexArray(vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); gl.bindVertexArray(null); }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.DEPTH_TEST); gl.viewport(0, 0, W, H); gl.useProgram(D.p);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texC); gl.uniform1i(D.u.colore, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texD); gl.uniform1i(D.u.prof, 1);
-    gl.uniform1i(D.u.k, k); gl.uniform1f(D.u.spessore, Math.max(1.3 * k, 1.1 * k * (W / Math.max(1, tela.clientWidth)))); gl.uniform1f(D.u.vicino, vicino); gl.uniform1f(D.u.lontano, lontano); gl.uniform1f(D.u.fpx, fpx); gl.uniform1f(D.u.taglio, z0); gl.uniform1f(D.u.orizzonte, z1); gl.uniform3f(D.u.fondo, fo[0], fo[1], fo[2]);
+    nLegami = 0; if (wLeg > 0 && M) { nLegami = legami(B, z0, wLeg, Math.min(60, 0.9 * Wnm * 10 + 8));
+      if (nLegami) { gl.useProgram(Le.p); gl.uniformMatrix4fv(Le.u.vista, false, vi); gl.uniformMatrix4fv(Le.u.proiezione, false, pr); gl.uniform1f(Le.u.taglio, z0); gl.uniform1f(Le.u.orizzonte, z1); gl.uniform3f(Le.u.fondo, fo[0], fo[1], fo[2]); gl.uniform3f(Le.u.luce, l[0] / ll, l[1] / ll, l[2] / ll);
+        gl.bindVertexArray(vaoL); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, nLegami); gl.bindVertexArray(null); } }
+    gl.disable(gl.DEPTH_TEST);
+    // 2. il campo del solido, ai pixel della pagina
+    if (wF > 0) { gl.bindFramebuffer(gl.FRAMEBUFFER, fboF); gl.viewport(0, 0, W, H); gl.useProgram(Fo.p); const u = Fo.u, G = infoGeo;
+      gl.uniform2f(u.schermo, W, H); gl.uniform3f(u.occhio, ...B.occhio); gl.uniform3f(u.dx, ...B.dx); gl.uniform3f(u.su, ...B.su); gl.uniform3f(u.ind, ...B.ind); gl.uniform1f(u.tx, tx); gl.uniform1f(u.ty, ty); gl.uniform1f(u.taglio, z0);
+      gl.uniform1f(u.sigma, 0.5 * (2 * ty * z0) / H); gl.uniform1f(u.ell, Math.max(1.5, 0.08 * 2 * ty * z0));
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texGrani); gl.uniform1i(u.grani, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texPori || texGrani); gl.uniform1i(u.pori, 1); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, texCoeff); gl.uniform1i(u.coeff, 2);
+      gl.uniform3i(u.gOrig, ...G.sg.o); gl.uniform3i(u.gDim, ...G.sg.n); gl.uniform3i(u.pOrig, ...(G.sp?.o || [0, 0, 0])); gl.uniform3i(u.pDim, ...(G.sp?.n || [0, 0, 0])); gl.uniform1f(u.Lg, geo.Lg); gl.uniform1f(u.Lp, geo.Lp); gl.uniform1f(u.rp, geo.rp || 0); gl.uniform1i(u.conPori, G.sp ? 1 : 0);
+      gl.uniform1i(u.nG, fou.nG); gl.uniform3fv(u['cEl[0]'], fou.cLin.flat()); gl.uniform4f(u.Wel, ...fou.W);
+      gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    // 3. il passo dopo: media, ombra, contorni, campo, densità → colore e riferimento (a mipmap)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fboP); gl.viewport(0, 0, W, H); gl.useProgram(D.p); const u = D.u;
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texC); gl.uniform1i(u.colore, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texD); gl.uniform1i(u.prof, 1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, texR); gl.uniform1i(u.rifer, 2); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, texF || texR); gl.uniform1i(u.campo, 3);
+    gl.uniform1i(u.k, k); gl.uniform1f(u.spessore, Math.max(1.3 * k, 1.1 * k * (W / Math.max(1, tela.clientWidth)))); gl.uniform1f(u.vicino, vicino); gl.uniform1f(u.lontano, lontano); gl.uniform1f(u.fpx, fpx); gl.uniform1f(u.taglio, z0); gl.uniform1f(u.orizzonte, z1); gl.uniform3f(u.fondo, fo[0], fo[1], fo[2]);
+    gl.uniform1i(u.conCampo, wF > 0 ? 1 : 0); gl.uniform1f(u.wF, wF); gl.uniform1f(u.lambda, lam); gl.uniform3f(u.mediaSolido, ...(fou?.mLin || [0, 0, 0])); gl.uniform2f(u.schermo, W, H); gl.uniform1i(u.codifica, flot ? 0 : 1);
+    let nAt = 0;
+    if (wRho > 0 && M) { const vic = atomiVicini(B.b, 7, MAXA), P = [], C = [], T = [];
+      for (const { c, a } of vic) { const x = c.pos[3 * a] - B.occhio[0], y = c.pos[3 * a + 1] - B.occhio[1], z = c.pos[3 * a + 2] - B.occhio[2]; P.push(x * B.dx[0] + y * B.dx[1] + z * B.dx[2], x * B.su[0] + y * B.su[1] + z * B.su[2], x * B.ind[0] + y * B.ind[1] + z * B.ind[2]);
+        for (let e = 0; e < 3; e++) C.push(lin8(c.col[4 * a + e]));
+        const q = c.corpo[a], m = q >= 0 ? IONE.exec(c.nomi[q]) : null, carica = m ? (m[3] === '+' ? 1 : -1) * (+m[2] || 1) : 0; T.push(rigaDi(c.el[a], carica)); } // (gli ioni sciolti con la loro carica, come i loro raggi)
+      nAt = vic.length; if (nAt) { gl.uniform3fv(u['atP[0]'], P); gl.uniform3fv(u['atC[0]'], C); gl.uniform1fv(u['atT[0]'], T); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, texTab); gl.uniform1i(u.tab, 4); } }
+    if (!texTab) { gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, texR); gl.uniform1i(u.tab, 4); }
+    ultimiPesi.atomiDensita = nAt; gl.uniform1i(u.nAt, nAt); gl.uniform1f(u.wRho, nAt ? wRho : 0); gl.uniform1f(u.zPiano, B.d); gl.uniform1f(u.tx, tx); gl.uniform1f(u.ty, ty); gl.uniform1f(u.tl0, TABELLA.l0); gl.uniform1f(u.tl1, TABELLA.l1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindTexture(gl.TEXTURE_2D, texFin); gl.generateMipmap(gl.TEXTURE_2D); gl.bindTexture(gl.TEXTURE_2D, texRif); gl.generateMipmap(gl.TEXTURE_2D);
+    // 4. la media dello schermo e del riferimento (1×1)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fboM); gl.viewport(0, 0, 1, 1); gl.useProgram(Me.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texFin); gl.uniform1i(Me.u.fin, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texRif); gl.uniform1i(Me.u.rif, 1);
+    gl.uniform1i(Me.u.liv, Math.max(0, livelli - 6)); gl.uniform1i(Me.u.codifica, flot ? 0 : 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // 5. il guadagno della luce conservata, la profondità di campo, sRGB
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.useProgram(Fi.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texFin); gl.uniform1i(Fi.u.fin, 0); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texMF); gl.uniform1i(Fi.u.medF, 1); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, texMR); gl.uniform1i(Fi.u.medR, 2);
+    gl.uniform1i(Fi.u.codifica, flot ? 0 : 1); gl.uniform1i(Fi.u.dof, dof ? 1 : 0); gl.uniform2f(Fi.u.schermo, W, H); gl.uniform1f(Fi.u.zFuoco, B.d); gl.uniform1f(Fi.u.cerchio, 6 * (W / Math.max(1, tela.clientWidth)));
     gl.drawArrays(gl.TRIANGLES, 0, 3); sporco = false;
   }
   function passo(t) {
@@ -222,7 +501,16 @@ export function creaVistaPieno(tela, opzioni = {}) {
   // ---------- l'interazione: rotella, trascinamento (girare), maiuscolo o destro (spostare)
   const via = []; const ascolta = (t, e, f, o) => { t.addEventListener(e, f, o); via.push(() => t.removeEventListener(e, f, o)); };
   let tr = null;
-  ascolta(tela, 'wheel', (e) => { e.preventDefault(); cam.dist = Math.max(0.02, Math.min(1e4, cam.dist * Math.exp(e.deltaY * 0.0012))); cambia(); }, { passive: false });
+  // la rotella; avvicinandosi sotto 1 nm il bersaglio va verso l'atomo più vicino (lo scarto scala col quadrato della distanza:
+  // a 0,1 nm, dove si apre la scala quantistica centrata su quell'atomo, ne resta un centesimo)
+  function rotella(dy) {
+    const d0 = cam.dist, d1 = Math.max(0.02, Math.min(1e4, d0 * Math.exp(dy * 0.0012)));
+    if (d1 < d0 && d1 < 1 && M) { const b = cam.bersaglio.map((v) => v * 10), v = atomiVicini(b, 6, 1)[0];
+      if (v) { const p = [0, 1, 2].map((e) => v.c.pos[3 * v.a + e]), kk = (Math.min(d1, 1) / Math.min(d0, 1)) ** 2; cam.bersaglio = [0, 1, 2].map((e) => (p[e] + (b[e] - p[e]) * kk) / 10); } }
+    cam.dist = d1; cambia();
+  }
+  ascolta(tela, 'wheel', (e) => { e.preventDefault(); rotella(e.deltaY); }, { passive: false });
+  ascolta(window, 'sy-profondita', (e) => { dof = !!e.detail; cambia(); });
   ascolta(tela, 'pointerdown', (e) => { tr = { x: e.clientX, y: e.clientY, sposta: e.shiftKey || e.button !== 0 }; try { tela.setPointerCapture(e.pointerId); } catch { /* niente */ } });
   ascolta(tela, 'pointermove', (e) => { if (!tr) return; const dx = e.clientX - tr.x, dy = e.clientY - tr.y; tr.x = e.clientX; tr.y = e.clientY;
     if (tr.sposta) { const B = base(), m = (2 * cam.dist * Math.tan(cam.fov / 2)) / Math.max(1, tela.clientHeight); for (let i = 0; i < 3; i++) cam.bersaglio[i] += m * (-dx * B.dx[i] + dy * B.su[i]); }
@@ -231,10 +519,10 @@ export function creaVistaPieno(tela, opzioni = {}) {
 
   // ---------- il luogo
   function caricaLuogo(luogo) {
-    for (const f of fili) f.terminate(); filoMoto?.terminate(); fili.length = 0; celle.clear(); richieste.clear(); M = null; n = 0; ricostruisci = true;
+    for (const f of fili) f.terminate(); filoMoto?.terminate(); fili.length = 0; celle.clear(); richieste.clear(); M = null; n = 0; ricostruisci = true; preparaCampo(null); geo = null; chiaveGeo = '';
     fondo = (luogo.coloreSopra || [128, 128, 128]).map((v) => Math.round(v)); const nuovo = () => new Worker(new URL('./bagno_pieno.worker.js', import.meta.url), { type: 'module' });
     const opz = { tettoAtomi: O.tettoAtomi, atomiPerCella: O.atomiPerCella, poroA: O.poroA, granoA: O.granoA };
-    for (let q = 0; q < nGen; q++) { const f = nuovo(); f.onmessage = ({ data }) => { if (data.tipo === 'pronto' && q === 0) { M = data.descr; tav = data.tavolozza; cambia(); } else if (data.tipo === 'cella') riceviCella(data); }; f.onerror = (e) => console.warn('bagno_pieno.worker:', e.message); f.postMessage({ tipo: 'luogo', luogo, opz, coloreSopra: q === 0 ? fondo : null }); fili.push(f); }
+    for (let q = 0; q < nGen; q++) { const f = nuovo(); f.onmessage = ({ data }) => { if (data.tipo === 'pronto' && q === 0) { M = data.descr; tav = data.tavolozza; geo = M.geometria ? { ...geometriaLeggera(M.geometria), A: M.geometria.A } : null; chiaveGeo = ''; preparaCampo(data.fourier); cambia(); } else if (data.tipo === 'cella') riceviCella(data); }; f.onerror = (e) => console.warn('bagno_pieno.worker:', e.message); f.postMessage({ tipo: 'luogo', luogo, opz, coloreSopra: q === 0 ? fondo : null }); fili.push(f); }
     filoMoto = nuovo(); filoMoto.onmessage = ({ data }) => { if (data.tipo === 'moto') moto(data); }; filoMoto.postMessage({ tipo: 'luogo', luogo, opz });
     return new Promise((ok) => { const guarda = () => (M ? ok(M) : setTimeout(guarda, 50)); guarda(); });
   }
@@ -290,7 +578,13 @@ export function creaVistaPieno(tela, opzioni = {}) {
     avvia: () => { vivo = true; if (!giro) giro = requestAnimationFrame(passo); },
     ferma: () => { vivo = false; if (giro) cancelAnimationFrame(giro); giro = 0; },
     ridimensiona: () => { dimensiona(); cambia(); },
-    cambia,
+    cambia, rotella,
+    // (per le prove: le medie in luce lineare del colore e del riferimento, dal passo della media)
+    medie() { if (!flot || !fboP) return null; const f = gl.createFramebuffer(), out = []; gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      for (const t of [texMF, texMR]) { gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); const px = new Float32Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, px); out.push(Array.from(px.slice(0, 3))); }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); return { colore: out[0], riferimento: out[1] }; },
+    get pesi() { return { ...ultimiPesi, legamiDisegnati: nLegami, galleggianti: flot, campoPronto: !!texCoeff }; },
+    profondita: (si) => { dof = !!si; cambia(); },
     etichette: accendiEtichette, sotto,
     suAtomo: (f) => { ascoltatore = f || null; },
     libera: () => { vivo = false; if (giro) cancelAnimationFrame(giro); for (const f of fili) f.terminate(); filoMoto?.terminate(); for (const v of via) v(); gl.getExtension('WEBGL_lose_context')?.loseContext(); },

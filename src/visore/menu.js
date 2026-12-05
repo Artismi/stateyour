@@ -73,6 +73,7 @@ export function creaMenu(schermo, { azioni, hud }) {
       <h4>Il visore</h4>
       <label class="inter">Le etichette nello spazio<input type="checkbox" data-v-imp="etichette" ${document.body.classList.contains('v-senza-etichette') ? '' : 'checked'}></label>
       <label class="inter">Schermo pieno<input type="checkbox" data-v-imp="schermo" ${document.fullscreenElement ? 'checked' : ''}></label>
+      <label class="inter">La profondità di campo (le molecole)<input type="checkbox" data-v-imp="profondita" ${(() => { try { return localStorage.getItem('sy-profondita') === '1'; } catch { return false; } })() ? 'checked' : ''}></label>
       <div class="riga-d"><span>Le unità</span><b>metri (SI), anni luce, UA</b></div>`;
   }
   function paginaDiagnostica() {
@@ -118,6 +119,7 @@ export function creaMenu(schermo, { azioni, hud }) {
     const k = e.target.dataset.vImp; if (!k) return;
     if (k === 'etichette') document.body.classList.toggle('v-senza-etichette', !e.target.checked);
     if (k === 'schermo') azioni.schermoPieno();
+    if (k === 'profondita') { try { localStorage.setItem('sy-profondita', e.target.checked ? '1' : '0'); } catch { /* niente */ } window.dispatchEvent(new CustomEvent('sy-profondita', { detail: e.target.checked })); } // (vista_pieno.js: una sfocatura leggera, a fuoco il bersaglio)
   });
   menu.addEventListener('change', (e) => { const id = e.target.dataset.vStrumento; if (id) { accendi(id, e.target.checked); disegnaPagina(); } });
   ascolta(() => { if (st.aperto && st.pagina === 'strumenti') disegnaPagina(); }); // (anche quando lo si accende col tasto)
