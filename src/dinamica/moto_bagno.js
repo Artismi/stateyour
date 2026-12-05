@@ -13,7 +13,7 @@ import { preparaCellaMW, portaA, spostamenti, orientamenti, IMPOSTAZIONI_MW } fr
 import { DT } from './mw_reversibile.js';
 import { caso, gabbia, rotore, einstein, valore } from './moto_chiuso.js';
 import { motoAcqua } from './moto_acqua.js';
-import { urtoGas, voloGas, valoreVolo } from './volo_gas.js';
+import { urtoGas, voloGas, valoreVolo, finestraGas } from './volo_gas.js';
 import { CRITICI } from '../molecole_pdb/bagno.js';
 import { thetaDebye, thetaEinstein } from './debye_minerali.js';
 import { CELLE, SINONIMI } from '../molecole_pdb/minerali_celle.js';
@@ -102,7 +102,7 @@ export function creaMotoBagno() {
             else for (let e = 0; e < 3; e++) P[3 * A + e] = c.pos[3 * A + e] + dm[e]; }
           return; }
         const st = S.corpi[q], w = rampa(Math.hypot(b.c[0] - centro[0], b.c[1] - centro[1], b.c[2] - centro[2])); if (w <= 0) return;
-        const d = st.volo ? valoreVolo(st.volo, (k) => serie(M.indirizzo, `moto/gas cella ${c.ch}${secondo ? ` secondo ${secondo}` : ''}/finestra ${k}`), st.base, IMPOSTAZIONI_MW.finestraFs, tau, [0, 0, 0]) : valore(st.d, tau, [0, 0, 0]), th = st.th ? valore(st.th, tau, [0, 0, 0]) : [0, 0, 0], qq = qPer(qDa(th.map((x) => w * x)), b.q);
+        const d = st.volo ? valoreVolo(st.volo, (k) => serie(M.indirizzo, `moto/gas cella ${c.ch}${secondo ? ` secondo ${secondo}` : ''}/finestra ${k}`), st.base, finestraGas(st.volo), tau, [0, 0, 0]) : valore(st.d, tau, [0, 0, 0]), th = st.th ? valore(st.th, tau, [0, 0, 0]) : [0, 0, 0], qq = qPer(qDa(th.map((x) => w * x)), b.q);
         for (let a = 0; a < b.n; a++) { const p = ruota(qq, b.b[3 * a], b.b[3 * a + 1], b.b[3 * a + 2]), A = b.primo + a; P[3 * A] = b.c[0] + w * d[0] + p[0]; P[3 * A + 1] = b.c[1] + w * d[1] + p[1]; P[3 * A + 2] = b.c[2] + w * d[2] + p[2]; } });
       for (let a = 0; a < S.nS; a++) { const A = c.n - S.nS + a, w = rampa(Math.hypot(P[3 * A] - centro[0], P[3 * A + 1] - centro[1], P[3 * A + 2] - centro[2])); if (w <= 0) continue; valore(S.u[a], tau, tmp); for (let e = 0; e < 3; e++) P[3 * A + e] += w * tmp[e]; }
       uscita.push({ ch: c.ch, pos: P }); trasferiti.push(P.buffer);
