@@ -143,3 +143,24 @@ Il tempo diventa una coordinata come lo spazio, e così le realtà alternative: 
 
 ### Ricerche fatte in quest'ultimo tratto
 - `research_notes/Tecnologie del sito ijep studio/`: iJEP Studio è uno studio di animazione molecolare (Boston). Il sito è un semplice Squarespace, senza WebGL. Il riferimento utile sono i loro video: strutture vere dal PDB rese in modo cinematografico.
+
+## Stato in corso (5 dicembre 2026, prima del compact)
+- **Ramo principale:** `claude/nice-galileo-diiwk4`. L'ultima resa delle molecole è il commit 9af7cf6: elementi distinguibili, raggi a 0,001 u.a., luce, AO, contorni, nebbia, etichette col tasto I.
+- **Agente in corso, copia `/home/user/sy-mol2`, ramo locale `sy-mol2`.** Sta facendo:
+  - frange del reticolo da 10 a 30 nm con la somma di Fourier filtrata al pixel;
+  - densità elettronica sotto ~300 pm;
+  - legami a bastoncino sotto 2 nm e profondità di campo facoltativa;
+  - correzione del rapporto Na⁺/Cl⁻ nel mare.
+
+  Le foto vanno in `prove/bagno_resa2/`.
+- **Da unire dopo quell'agente: la consegna 0 dell'altra chat.** Ramo `claude/dinamica-reversibile`, commit 195d02f e dab6034. Va unita nel ramo principale.
+  - Il suo ramo non contiene 9af7cf6.
+  - Conflitti attesi in `bagno_pieno.js`, `bagno_pieno.worker.js` e `vista_pieno.js`: tenere la resa del principale e la dinamica dietro agganci minimi in `src/dinamica/`.
+  - Poi prove col motore dell'app: `node strumenti/nodo.cjs`, le 45 più le 9 della dinamica.
+  - Poi dire all'altra chat che può rifare il rebase.
+- **L'altra chat** (un altro account dell'utente, avanguardia di ricerca e sviluppo) segue `INCARICO_RICERCA_SVILUPPO.md`, con il metodo in profondità e un dossier in `research_notes/Ricerca e sviluppo/`. Ora fa il compito 1, il tempo come coordinata, in `src/dinamica/` e `src/tempo/`. Non tocca i tre file del bagno finché non le consegno il principale aggiornato.
+- **Preferenze dell'utente:**
+  - pochi token: niente prove ridondanti, rapporti brevi;
+  - ricerca profonda e dettagliata, non generica;
+  - zip solo a giro pulito;
+  - le soglie si cambiano solo con il suo consenso esplicito.
