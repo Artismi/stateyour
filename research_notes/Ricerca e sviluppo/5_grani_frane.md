@@ -108,3 +108,86 @@ Un fallimento di P3 o P4 sarà un risultato da riportare, non un motivo per camb
 - le pareti del mucchio a destra e a sinistra della cima.
 
 Fuori finestra restano il piede, che si raccorda al pavimento, e la punta, che è arrotondata e sta sotto la bocca.
+
+## 3. MPM su GPU con atomici interi: soglie, fissate prima di misurare
+
+Questa sezione è stata committata prima delle misure di §4.
+
+**Prova di funzionamento già fatta (dichiarata):** una corsa a a = 1 con risoluzione 8, φ = 30° e E = 10⁶ Pa, durata
+4 s. Ha dato (L∞ − L0)/L0 = 1,67 e H∞/L0 = 0,48, con zero saturazioni. Quei valori di E e φ non sono quelli della serie
+qui sotto.
+
+**Dove gira.** Nel contenitore non c'è una GPU. WebGPU gira nel Chromium di Playwright con l'adattatore SwiftShader
+(Vulkan in software, `strumenti/gpu_banco.mjs`), lo stesso codice WGSL che girerebbe su una GPU vera. Questo chiude
+anche la lacuna "WebGPU non provabile" del compito 3.
+
+**Leggi:**
+
+- MLS-MPM con APIC: Hu et al. 2018, ACM TOG 37(4):150 [a memoria].
+- Sabbia di Drucker–Prager nella deformazione di Hencky, con il ritorno di Klár et al. 2016, ACM TOG 35(4):103 §5
+  [a memoria, confrontato con l'esempio sand di Taichi]:
+  - α = √(2/3) · 2 sin φ/(3 − sin φ);
+  - in trazione (tr ε > 0) → ε = 0;
+  - se δγ = ‖ε̂‖ + (2λ + 2μ)/(2μ) · tr ε · α > 0 → ε ← ε − δγ ε̂/‖ε̂‖.
+- Senza incrudimento e senza correzione di volume (dichiarato).
+- Attrito di Coulomb tan φ sulla base e sulla parete.
+
+**Atomici interi.** La massa e la quantità di moto si sommano sulla griglia con `atomicAdd` su i32 in virgola fissa.
+
+- Scale: 2³¹/(4·(3·ppc)²·m) per la massa e 2³¹/(4·(3·ppc)²·m·v_max) per la quantità di moto, con v_max = dx/dt (CFL).
+- La somma intera è associativa: il risultato non dipende dall'ordine dei fili né da quello delle particelle.
+- Non garantito: l'uguaglianza fra GPU diverse, perché WGSL non impone log, exp e sqrt arrotondati correttamente.
+
+**Il riferimento** [letto: Staron e Hinch 2005, arXiv physics/0501022, §III–IV]. Per la colonna quasi-2D che crolla
+contro una parete (Lube, Huppert, Sparks, Freundt 2005, Phys. Rev. E 72, 041301, come riportata da Staron e Hinch):
+
+- (L∞ − L0)/L0 = 1,2 a per a ≲ 2,3;
+- (L∞ − L0)/L0 = 1,9 a^(2/3) per a ≳ 2,3.
+
+Le simulazioni DEM di Staron e Hinch danno 2,5 a e 3,25 a^(2/3), con la transizione verso a ≈ 2–2,5. Il prefattore
+dipende dal materiale (Balmforth e Kerswell 2005); la forma della legge (lineare, poi esponente 2/3) no.
+
+**Parametri:**
+
+- Colonna di larghezza L0 = 0,1 m, ρ = 1500 kg/m³, ν = 0,3 [a memoria, valore tipico per la sabbia], 2×2 particelle
+  per cella.
+- φ = θ_B(pentagoni, μ = 0,6) misurato in §2, arrotondato al decimo di grado: la frizione macroscopica del materiale
+  presa dai grani di Box2D. La base e la parete hanno tan φ.
+- E = ρ g (8 L0)²/(L0/16), cioè il cedimento elastico della colonna più alta, alla risoluzione 16, vale mezza cella.
+- dt = dx/(3c), con c = √((λ + 2μ)/ρ).
+- Durata T = 40 √(max(H0, L0)/g).
+- La corsa si misura dal fronte, la x massima delle particelle.
+
+**Serie:**
+
+- a ∈ {0,5; 1; 1,5; 2; 3; 4; 6; 8} alla risoluzione 16 (L0 = 16 celle);
+- a = 2 anche alle risoluzioni 8 e 32;
+- a = 2 anche con E ×4.
+
+### Soglie
+
+**M1 — Determinismo.**
+
+- Due corse uguali (a = 1, risoluzione 8) danno la stessa impronta FNV-1a dello stato finale.
+- La stessa corsa con l'ordine delle particelle mescolato (semi 1 e 2), riportata all'ordine originale, dà la stessa
+  impronta.
+- Soglia: uguaglianza bit per bit.
+
+**M2 — Aritmetica intera.** Zero saturazioni della virgola fissa e zero tagli di v_max in ogni corsa della serie.
+
+**M3 — Forma della legge.** Si confrontano due modelli che passano per l'origine, k₁ a e k₂ a^(2/3), con i minimi
+quadrati e senza soglie numeriche:
+
+- per a ≤ 1,5 il modello lineare ha lo scarto quadratico medio minore;
+- per a ≥ 3 lo ha il modello con esponente 2/3.
+
+**M4 — Fronte fermo.** In ogni corsa il fronte si sposta meno di ½ cella nell'ultimo quarto della durata.
+
+**Confronti** (riportati, non prove superate o fallite):
+
+- k₁ contro [1,2 di Lube; 2,5 di Staron e Hinch];
+- k₂ contro [1,9; 3,25];
+- la transizione a* = (k₂/k₁)³ contro 2,3;
+- l'esponente libero del fit a ≥ 3 contro 2/3;
+- la convergenza in risoluzione (8, 16, 32) con la stima di Richardson;
+- la sensibilità a E ×4.
