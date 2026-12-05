@@ -8,7 +8,7 @@ import { caricaGranelli } from '../src/dinamica/granelli.js';
 import { mucchio, impronta } from '../src/dinamica/mucchio.js';
 let ok = true; const prova = (nome, c, info = '') => { console.log(`${c ? 'ok ' : 'NO '} ${nome} ${info}`); if (!c) ok = false; };
 const byte = readFileSync(new URL('../src/dinamica/wasm/granelli/granelli.wasm', import.meta.url));
-const IMPRONTA = '27ebd98d' // misurata (V8 di Electron e Node di sistema);
+const IMPRONTA = '2cc048f1' // misurata (V8 di Electron e Node di sistema);
 
 // P1 — due motori distinti, la stessa scena (60 pentagoni versati, 2 s), stessi byte.
 const corsa = () => { const g = caricaGranelli(byte); mucchio(g, { nAng: 5, mu: 0.6, seme: 7, N: 60, T: 2 }); return impronta(g.leggi()); };

@@ -191,3 +191,26 @@ quadrati e senza soglie numeriche:
 - l'esponente libero del fit a ≥ 3 contro 2/3;
 - la convergenza in risoluzione (8, 16, 32) con la stima di Richardson;
 - la sensibilità a E ×4.
+
+## 2. Misure Box2D
+
+### 2.0 Correzione dichiarata (dopo la prima serie, prima della seconda)
+
+**Cosa è successo.** La prima serie (40 corse, `strumenti/misure/mucchio_n1000_bocca6.jsonl`) usava una bocca della
+tramoggia di 6 d. Era un numero scelto a mano, non derivato. In 9 corse su 40 (8 delle 15 a μ ≥ 0,5 con 5–6 vertici, e
+una a 7 vertici) la tramoggia si è intasata per archi: è il blocco noto delle tramogge 2D con bocca di pochi diametri
+(To, Lai e Pak 2001, Phys. Rev. Lett. 86, 71 [a memoria]). Il "grano più alto" era allora un grano rimasto in
+tramoggia (h = 9–15 m invece di ≈ 4 m), e il fit dei fianchi era vuoto o assurdo.
+
+C'era anche un difetto dell'analisi: i fit vuoti (NaN, scritti `null` nel JSON) entravano nelle medie come 0. Da qui
+le deviazioni standard di 10–20° a μ ≥ 0,5.
+
+**Correzioni:**
+
+- bocca a 12 d;
+- una corsa è valida solo se, alla fine, nessun grano è sopra la bocca meno un diametro (`intasati` = 0, contati da
+  `angoloFianchi`);
+- l'analisi scarta i fianchi senza fit.
+
+**Restano uguali:** le soglie P1–P4, la finestra del fit, N, T e i semi. La serie grezza resta nel repository; il suo
+esito, con i difetti, è in §2.2.

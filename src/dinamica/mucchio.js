@@ -16,7 +16,8 @@ export function mucchio(g, { nAng = 5, mu = 0.6, seme = 1, N = 1000, T = 60, all
   const Atot = (N * Math.PI * d * d) / 4 / 0.8, tanMin = Math.tan((15 * Math.PI) / 180);
   const hMax = Math.sqrt(Atot * Math.tan((35 * Math.PI) / 180));
   const mezza = Math.sqrt(Atot / tanMin) * 1.25, L = 2 * mezza;
-  const bocca = 6 * d, yBocca = hMax * 1.3 + 2 * d, pend = Math.tan((60 * Math.PI) / 180);
+  // Bocca 12 d (correzione dichiarata nel dossier §2: con 6 d la tramoggia si intasava per archi, To, Lai e Pak 2001).
+  const bocca = 12 * d, yBocca = hMax * 1.3 + 2 * d, pend = Math.tan((60 * Math.PI) / 180);
   g.mondo({ gy: -9.81 });
   g.segmento(-mezza, 0, mezza, 0, mu);
   g.segmento(-mezza, 0, -mezza, 1e4, mu);
@@ -47,10 +48,12 @@ export function mucchio(g, { nAng = 5, mu = 0.6, seme = 1, N = 1000, T = 60, all
 
 /** Angolo dei due fianchi: per ogni tratto di ½ d il grano più alto; fit lineare dei tratti con altezza fra il 20 e
  *  l'80 % della cima (fuori il piede che si appiattisce sul pavimento e la punta tonda), §0 del dossier. */
-export function angoloFianchi(S, { d, mezza, primo }) {
+export function angoloFianchi(S, { d, mezza, primo, yBocca }) {
+  let intasati = 0;
   const n = S.length / 7, w = d / 2, nb = Math.ceil((2 * mezza) / w), alto = new Float64Array(nb).fill(-1), xs = new Float64Array(nb);
   for (let i = primo; i < n; i++) {
-    const x = S[7 * i], y = S[7 * i + 1]; if (y > 0.9 * 1e4 || y < 0) continue;
+    const x = S[7 * i], y = S[7 * i + 1]; if (y < 0) continue;
+    if (y > yBocca - d) { intasati++; continue; } // ancora nella tramoggia: la corsa non è valida
     const b = Math.min(nb - 1, Math.max(0, Math.floor((x + mezza) / w)));
     if (y > alto[b]) { alto[b] = y; xs[b] = x; }
   }
@@ -68,7 +71,7 @@ export function angoloFianchi(S, { d, mezza, primo }) {
     const ep = Math.sqrt(Math.max(0, res / (m - 2)) / (sxx - sx * sx / m));
     return { gradi: (Math.atan(Math.abs(pend)) * 180) / Math.PI, errore: (ep / (1 + pend * pend)) * 180 / Math.PI, punti: m };
   };
-  return { sinistro: fit(bc, -1), destro: fit(bc, nb), h: +h.toFixed(3), cima: +xs[bc].toFixed(3) };
+  return { sinistro: fit(bc, -1), destro: fit(bc, nb), h: +h.toFixed(3), cima: +xs[bc].toFixed(3), intasati };
 }
 
 /** FNV-1a a 32 bit dei byte dello stato: un'impronta per confrontare due corse bit per bit. */
