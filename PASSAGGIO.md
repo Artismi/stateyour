@@ -79,3 +79,74 @@ Questa pagina serve a chi riprende il progetto da zero, persona o agente. Dice d
 6. **Mare e crosta della Terra di prova:** fiumi circa 8 volte poveri di sali, continenti circa 1,4 volte il vero.
 7. **Ellittiche:** il centro è troppo ricco di metalli.
 8. **Numeri a mano:** circa 5.600, da togliere a gruppi secondo il rapporto.
+
+## Aggiornamento del 5 dicembre 2026
+
+### Il pianeta d'avvio
+Il pianeta d'avvio è il **309721**: galassia 0, stella 1613, pianeta 2. Il criterio, scritto in `src/camera/laboratorio.js`, chiede anche una massa tra 0,5 e 2 volte la Terra.
+
+### Le prove
+Le prove si lanciano col motore dell'app, cioè il V8 di Electron: `node strumenti/nodo.cjs …`. Tutte e 45 passavano sul commit c7b67c9, con `npm test`, `npm run vista` e `npm run test:lenti` per gli anelli.
+
+### La scala molecolare (ramo `claude/nice-galileo-diiwk4`)
+- **Atlante molecolare**, in `src/molecole_pdb/`, dal menu ≡ → Lo spazio:
+  - `pdb.js` legge mmCIF e PDB;
+  - `resa.js` disegna sfere impostore con ombra ambientale (AO);
+  - `anm.js` calcola i moti della rete elastica;
+  - `costruttore.js` costruisce il 3D di qualunque grafo, con openchemlib (BSD) e MMFF94s;
+  - `fonti.js` apre PubChem, PDB, CCD, COD, AlphaFold DB, ESMFold e un motore locale (Boltz o ColabFold);
+  - `sequenza.js` costruisce proteine e B-DNA da una sequenza;
+  - il pulsante «specie dell'universo» elenca le molecole della rete chimica del punto.
+- **Bagno molecolare pieno**, `bagno*.js`, `vista_pieno.js`, `minerali_celle.js`:
+  - la scena dei nanometri è funzione del luogo: fasi, composizione, densità, minerali, pori, moto termico;
+  - è generata a celle per indirizzo, senza scatola;
+  - il colore è preso dal materiale sopra, con ΔE uguale a 0 da lontano.
+- **Il problema aperto, segnalato dall'utente:** la resa non è comprensibile né realistica. Il mare è un blu piatto e la roccia sono dischi uniformi, perché il colore del materiale è stato dato uguale a tutti gli atomi.
+  - **Lavoro iniziato e interrotto per esaurimento dei token:** `lavori_in_sospeso/resa_molecole/modifiche.diff`, con le foto in `bagno_resa/`.
+  - **L'obiettivo,** nello stile di Goodsell e iJEP Studio:
+    - la media del colore resta quella del materiale sopra (ΔE < 2), ma gli elementi si distinguono per tono e chiarezza;
+    - le molecole sono riconoscibili (H₂O, ioni idratati, reticolo dell'ematite);
+    - luce principale, AO forte, contorni per molecola, nebbia di profondità;
+    - il poro è leggibile;
+    - etichette e legenda col tasto I.
+  - **Prova:** foto prima e dopo; il test del bagno resta verde.
+
+### Il tempo come coordinata (decisione dell'utente)
+Il tempo diventa una coordinata come lo spazio, e così le realtà alternative: la vista diventa f(indirizzo, zoom, t, ramo).
+- **Ogni istante si raggiunge saltandoci,** fotogramma per fotogramma. L'animazione resta attivabile, ma costa.
+- **Il visore avrà** un righello del tempo e un selettore del ramo, cioè le realtà alternative, usando i «pianeti paralleli» e le bolle che ci sono già.
+
+### Il ramo `claude/dinamica-reversibile` (lavoro di un'altra chat, nato da fb89165)
+- **Documento di riferimento:** `PROGETTO_DINAMICA.md`, nella radice di quel ramo.
+- **Le note di ricerca** sono in `research_notes/Piste della simulazione fisica/`.
+- **I tre regimi del tempo:**
+  - A, forma chiusa in t: orbite, maree, onde, agitazione termica;
+  - B, campione dell'equilibrio per indirizzo ed epoca: il bagno, i grani, la turbolenza da spettro;
+  - C, dinamica locale reversibile a finestre, con un integratore a interi (Levesque e Verlet 1993).
+- **Già fatto su quel ramo:**
+  - acqua mW con ioni Na⁺ e Cl⁻ in dinamica vera, reversibile bit per bit;
+  - il bagno come funzione del tempo τ, con tasti per pausa, velocità e marcia indietro;
+  - moto in forma chiusa (Rice 1944; Uhlenbeck e Ornstein);
+  - gas da Chapman–Enskog;
+  - solidi da Debye elastico (Anderson 1963).
+
+  Le sue prove passano in node 22; quella col V8 di Electron non è ancora fatta.
+- **Conflitti possibili nell'unione** con questo ramo: `bagno_pieno.js`, `bagno_pieno.worker.js`, `vista_pieno.js`. Gli stessi file li tocca anche il lavoro sospeso sulla resa: conviene **unire prima il ramo della dinamica**, poi rifare la resa sopra.
+- **Le sue questioni aperte:**
+  - salti visibili ai confini delle finestre di 20 ps e nei gas al bordo del cubo;
+  - gli altri ioni del mare (manca una fonte mW);
+  - forze in WebAssembly;
+  - collegare `tempoMondo`;
+  - grani e frane con un motore deterministico (Box2D v3 o Jolt in WASM);
+  - MPM su GPU con atomiche intere;
+  - raccordo fra scale con HMM.
+- **La vita:** chimica → reti autocatalitiche (RAF) → protocellule. Lenia e Particle Life sono escluse.
+
+### Ordine consigliato per ripartire
+1. Unire `claude/dinamica-reversibile` in `claude/nice-galileo-diiwk4`. Risolvere i 3 conflitti e far girare le prove col motore dell'app.
+2. Finire la **resa comprensibile del bagno**, partendo dal diff sospeso e dall'obiettivo sopra.
+3. Collegare il **tempo come coordinata** all'app: righello del tempo, salti tra istanti, regimi A, B e C, ramo delle realtà alternative.
+4. Poi la navigazione reversibile e la nitidezza (lavori aperti 1 e 2 sopra), che l'utente ha segnalato come problemi principali dopo la prova su Windows.
+
+### Ricerche fatte in quest'ultimo tratto
+- `research_notes/Tecnologie del sito ijep studio/`: iJEP Studio è uno studio di animazione molecolare (Boston). Il sito è un semplice Squarespace, senza WebGL. Il riferimento utile sono i loro video: strutture vere dal PDB rese in modo cinematografico.
