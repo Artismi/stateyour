@@ -12,6 +12,7 @@
 // errore (< 2⁵³). Il passo Δt = 10 fs è quello usato da Molinero e Moore 2009 per mW.
 // Lo stato iniziale: le posizioni d'equilibrio (Monte Carlo, src/camera/acqua_mw.js) e le velocità di Maxwell–Boltzmann
 // alla T del luogo, dal suo nome di eventi. Così lo stato al passo n è una funzione pura di (luogo, T, n).
+import { esp, ln, cosen } from './mate.js'; // (le trascendenti scritte nel progetto: gli stessi bit su ogni motore)
 import { MW, MASSE, COPPIE, TRIPLETTE, YUKAWA, RC_SW } from './mw_legge.js';
 
 const KCAL = 0.0019872041;            // costante dei gas, kcal/mol/K
@@ -30,7 +31,7 @@ export function creaStato(posAng, L, T, r, { mobili = null, tipi = null } = {}) 
   const N = posAng.length / 3, u = L > 0 ? L / U : U_APERTO, X = new Float64Array(3 * N), V = new Float64Array(3 * N);
   const mob = mobili || new Uint8Array(N).fill(1), nMob = mob.reduce((a, b) => a + b, 0), tipo = tipi || new Uint8Array(N), massa = Float64Array.from(tipo, (t) => MASSE[t]);
   for (let i = 0; i < 3 * N; i++) X[i] = L > 0 ? ((Math.round(posAng[i] / u) % U) + U) % U : Math.round(posAng[i] / u);
-  const gauss = () => Math.sqrt(-2 * Math.log(r())) * Math.cos(2 * Math.PI * r());
+  const gauss = () => Math.sqrt(-2 * ln(r())) * cosen(2 * Math.PI * r());
   const vel = new Float64Array(3 * N);
   for (let i = 0; i < 3 * N; i++) { const a = Math.floor(i / 3); vel[i] = mob[a] ? Math.sqrt((KCAL * T * CONV) / massa[a]) * gauss() : 0; } // Å/fs per asse
   // quantità di moto totale nulla (il gruppo non trasla)
@@ -118,7 +119,7 @@ export function forze(S) {
         let x = pos[3 * j] - pos[3 * i], y = pos[3 * j + 1] - pos[3 * i + 1], z = pos[3 * j + 2] - pos[3 * i + 2];
         if (L > 0) { x -= L * Math.round(x / L); y -= L * Math.round(y / L); z -= L * Math.round(z / L); }
         const r = Math.sqrt(x * x + y * y + z * z), rcij = aSW * P.sigma;
-        if (r >= rcij) c = null; else { const d = r - rcij, e3 = Math.exp((gamma * P.sigma) / d); c = [x, y, z, r, e3, (e3 * -gamma * P.sigma) / (d * d)]; }
+        if (r >= rcij) c = null; else { const d = r - rcij, e3 = esp((gamma * P.sigma) / d); c = [x, y, z, r, e3, (e3 * -gamma * P.sigma) / (d * d)]; }
         S._fisse.set(ch, c); }
       if (c) { ok[k] = 1; for (let e = 0; e < 6; e++) gv[6 * k + e] = c[e]; } } }
     S._liste = lista; S._att = Int32Array.from(att); S._off = Int32Array.from(off); S._gj = Int32Array.from(gj); S._fissa = Uint8Array.from(fissa); S._gv = gv; S._ok = ok;
@@ -134,10 +135,10 @@ export function forze(S) {
       if (L > 0) { x -= L * Math.round(x / L); y -= L * Math.round(y / L); z -= L * Math.round(z / L); }
       const r = Math.sqrt(x * x + y * y + z * z), rcij = aSW * P.sigma;
       if (r >= rcij) { ok[k] = 0; continue; }
-      const d = r - rcij, ex = Math.exp(P.sigma / d), e3 = Math.exp((gamma * P.sigma) / d);
+      const d = r - rcij, ex = esp(P.sigma / d), e3 = esp((gamma * P.sigma) / d);
       ok[k] = 1; gv[6 * k] = x; gv[6 * k + 1] = y; gv[6 * k + 2] = z; gv[6 * k + 3] = r; gv[6 * k + 4] = e3; gv[6 * k + 5] = (e3 * -gamma * P.sigma) / (d * d);
       if (j > i) { // (fra due ferme non serve: nessuna delle due si muove)
-        const s4 = (P.sigma / r) ** 4, phi = A * P.eps * (B * s4 - 1) * ex;
+        const s2 = (P.sigma / r) * (P.sigma / r), s4 = s2 * s2, phi = A * P.eps * (B * s4 - 1) * ex;
         const dphi = A * P.eps * ((-4 * B * s4) / r) * ex + phi * (-P.sigma / (d * d));
         E += phi;
         const f = -dphi / r;                                  // forza su j lungo (x,y,z)
@@ -178,7 +179,7 @@ export function forze(S) {
     if (L > 0) { x -= L * Math.round(x / L); y -= L * Math.round(y / L); z -= L * Math.round(z / L); }
     const r = Math.sqrt(x * x + y * y + z * z);
     if (r >= Y.rc) continue;
-    const e = (Y.A * Math.exp(-Y.k * r)) / r, f = (e * (Y.k + 1 / r)) / r; // −dE/dr / r
+    const e = (Y.A * esp(-Y.k * r)) / r, f = (e * (Y.k + 1 / r)) / r; // −dE/dr / r
     E += e;
     F[3 * j] += f * x; F[3 * j + 1] += f * y; F[3 * j + 2] += f * z;
     F[3 * i] -= f * x; F[3 * i + 1] -= f * y; F[3 * i + 2] -= f * z;
@@ -240,7 +241,7 @@ export function passoRilassamento(S, T, R) {
   for (let k = 0; k < 3 * S.N; k++) S.V[k] = Math.round(S.V[k] * f);
   R.E.push(S.E); R.n++;
   if (R.E.length === R.blocco) {
-    const m = R.E.reduce((a, x) => a + x, 0) / R.blocco, d = Math.sqrt(R.E.reduce((a, x) => a + (x - m) ** 2, 0) / R.blocco) / Math.sqrt(R.blocco);
+    const m = R.E.reduce((a, x) => a + x, 0) / R.blocco, d = Math.sqrt(R.E.reduce((a, x) => a + (x - m) * (x - m), 0) / R.blocco) / Math.sqrt(R.blocco);
     if (R.prima !== null && m > R.prima - d) R.finito = true;
     R.prima = m; R.E = [];
   }

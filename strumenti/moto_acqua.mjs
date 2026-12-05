@@ -48,6 +48,7 @@ const testo = `// moto_acqua.js — GENERATO da strumenti/moto_acqua.mjs (non si
 //   Ω₀ = √(⟨F²⟩/(3mkT)), la frequenza di Einstein del liquido; D dallo spostamento quadratico medio (Molinero e Moore 2009:
 //   6,5·10⁻⁵ cm²/s a 298 K); γ = kT/(mD); σ = v_termica/Ω₀ per asse. T è la temperatura misurata della corsa.
 //   ${righe.map((r) => `${r.T.toFixed(1)} K: ${(r.Omega0 / (2 * Math.PI * 2.99792458e-5)).toFixed(0)} cm⁻¹, D = ${(r.D * 0.1).toExponential(3)} cm²/s`).join('\n//   ')}
+import { esp } from './mate.js'; // (gli stessi bit su ogni motore)
 export const TABELLA_ACQUA = ${JSON.stringify(righe.map(({ T, Omega0, D }) => ({ T, Omega0, D })))};
 export const MOTO_ACQUA = { T: ${a298.T}, Omega0: ${a298.Omega0}, D: ${a298.D}, gamma: ${a298.gamma}, sigma: ${a298.sigma} };
 const KCAL = 0.0019872041, CONV = 4.184e-4, MASSA = ${MASSA};
@@ -57,7 +58,7 @@ const KCAL = 0.0019872041, CONV = 4.184e-4, MASSA = ${MASSA};
  *  si tiene il capo oltre (DICHIARATO). */
 export const LEGGE_ACQUA = ${JSON.stringify(legge)};
 export function motoAcqua(T) {
-  const Tc = Math.min(LEGGE_ACQUA.Tmax, Math.max(LEGGE_ACQUA.Tmin, T)), Omega0 = LEGGE_ACQUA.c + LEGGE_ACQUA.d * Tc, D = Math.exp(LEGGE_ACQUA.a - LEGGE_ACQUA.b / Tc);
+  const Tc = Math.min(LEGGE_ACQUA.Tmax, Math.max(LEGGE_ACQUA.Tmin, T)), Omega0 = LEGGE_ACQUA.c + LEGGE_ACQUA.d * Tc, D = esp(LEGGE_ACQUA.a - LEGGE_ACQUA.b / Tc);
   return { T, Omega0, D, gamma: (KCAL * T * CONV) / MASSA / D };
 }
 `;

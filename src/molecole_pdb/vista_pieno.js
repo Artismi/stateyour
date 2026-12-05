@@ -15,6 +15,7 @@
 //   per area in luce lineare (niente scintillio); nessuna ombra a rumore (niente grana in movimento); i contorni alla
 //   Illustrate solo quando gli atomi sono grandi (≥ 6 px), sfumati con la profondità.
 // · LE CELLE le fanno i fili (bagno_pieno.worker.js), le più vicine prima; il moto termico un filo a parte, solo nelle vicine.
+import { creaOrologio } from '../dinamica/orologio_bagno.js';
 import { IMPOSTAZIONI } from './bagno_pieno.js';
 import { ELEMENTI as EL } from '../camera/elementi.js';
 
@@ -149,18 +150,8 @@ export function creaVistaPieno(tela, opzioni = {}) {
     gl.bindBuffer(gl.ARRAY_BUFFER, bufP); gl.bufferData(gl.ARRAY_BUFFER, P, gl.DYNAMIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, bufR); gl.bufferData(gl.ARRAY_BUFFER, R, gl.STATIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, bufC); gl.bufferData(gl.ARRAY_BUFFER, C, gl.STATIC_DRAW);
     n = N; ricostruisci = false; sporco = true;
   }
-  let ultimoMoto = 0, tOrologio = null;
-  // L'OROLOGIO DEL BAGNO (dinamica/bagno_mw.js, PROGETTO_DINAMICA.md): il tempo fine τ in femtosecondi da quando si entra nel
-  // luogo; lo stato delle molecole in dinamica è una funzione di τ. velocita: fs di bagno per secondo vero (300: 10 fs, un
-  // passo, ogni fotogramma del moto); negativa: all'indietro, esattamente. Tasti: p pausa, «.» più veloce, «,» più lento
-  // (oltre il più lento si passa all'indietro).
-  // IL LEGAME COL MONDO: il bagno vive nel tempo assoluto del mondo, (secondo, τ): secondo è il secondo intero del mondo
-  // (secondi da oggi, come N.tempo.t; opzioni.tempoMondo() lo dà, se chi monta il bagno ha un orologio del mondo, altrimenti
-  // 0 = adesso, regola 11) e τ i femtosecondi dentro quel secondo. Entrando si parte dall'istante del mondo; orologio.t() lo
-  // restituisce, per chi torna al mondo. Un secondo di mondo sono 10¹⁵ fs: il bagno lo scorre al rallentatore.
-  const orologio = { secondo: 0, tau: 0, velocita: 300, pausa: false, t: () => orologio.secondo + orologio.tau * 1e-15 };
-  const FS_SECONDO = 1e15, normalizza = () => { while (orologio.tau < 0) { orologio.tau += FS_SECONDO; orologio.secondo--; } while (orologio.tau >= FS_SECONDO) { orologio.tau -= FS_SECONDO; orologio.secondo++; } };
-  const VELOCITA_BAGNO = [-3000, -300, -30, -3, 3, 30, 300, 3000];
+  let ultimoMoto = 0;
+  const orologio = creaOrologio(); // (AGGANCIO della dinamica: dinamica/orologio_bagno.js, il tempo (secondo, τ) del bagno)
   function moto(d) { codaMoto.push(d); attesi = Math.max(0, attesi - 1); sporco = true; }
   function applicaMoto() {
     if (!codaMoto.length) return; gl.bindBuffer(gl.ARRAY_BUFFER, bufP);
@@ -187,7 +178,7 @@ export function creaVistaPieno(tela, opzioni = {}) {
     if (t - ultimaScelta > 150 && camCambiata) { camCambiata = false; ultimaScelta = t; scegli(); }
     if (sporco || ricostruisci) { disegna(); tempi.push(t); if (tempi.length > 60) tempi.shift(); }
     if (O.moto !== false && filiMoto.length && !attesi && t - ultimoMoto > 33) { attesi = filiMoto.length; ultimoMoto = t; for (const f of filiMoto) f.postMessage({ tipo: 'passo', tau: orologio.tau, secondo: orologio.secondo }); }
-    if (tOrologio !== null && !orologio.pausa) { orologio.tau += ((t - tOrologio) / 1000) * orologio.velocita; normalizza(); } tOrologio = t;
+    orologio.avanza(t);
   }
   let camCambiata = true; const cambia = () => { camCambiata = true; sporco = true; };
   // ---------- l'interazione: rotella, trascinamento (girare), maiuscolo o destro (spostare)
@@ -198,14 +189,12 @@ export function creaVistaPieno(tela, opzioni = {}) {
   ascolta(tela, 'pointermove', (e) => { if (!tr) return; const dx = e.clientX - tr.x, dy = e.clientY - tr.y; tr.x = e.clientX; tr.y = e.clientY;
     if (tr.sposta) { const B = base(), m = (2 * cam.dist * Math.tan(cam.fov / 2)) / Math.max(1, tela.clientHeight); for (let i = 0; i < 3; i++) cam.bersaglio[i] += m * (-dx * B.dx[i] + dy * B.su[i]); }
     else { cam.yaw -= dx * 0.006; cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch - dy * 0.006)); } cambia(); });
-  ascolta(window, 'keydown', (e) => { if (!vivo || e.target?.tagName === 'INPUT') return;
-    if (e.key === 'p') orologio.pausa = !orologio.pausa;
-    else if (e.key === '.' || e.key === ',') { const q = VELOCITA_BAGNO.findIndex((v) => v >= orologio.velocita); orologio.velocita = VELOCITA_BAGNO[Math.max(0, Math.min(VELOCITA_BAGNO.length - 1, (q < 0 ? VELOCITA_BAGNO.length - 1 : q) + (e.key === '.' ? 1 : -1)))]; } });
   ascolta(tela, 'pointerup', () => { tr = null; }); ascolta(tela, 'contextmenu', (e) => e.preventDefault());
+  ascolta(window, 'keydown', (e) => { if (!vivo || e.target?.tagName === 'INPUT') return; orologio.tasto(e.key); }); // (AGGANCIO: i tasti dell'orologio)
 
   // ---------- il luogo
   function caricaLuogo(luogo) {
-    { const tm = Number(opzioni.tempoMondo?.() ?? 0) || 0; orologio.secondo = Math.floor(tm); orologio.tau = Math.round((tm - orologio.secondo) * FS_SECONDO / 10) * 10; normalizza(); }
+    orologio.parti(opzioni.tempoMondo?.()); // (l'istante del mondo da cui parte il bagno; 0 = adesso)
     for (const f of fili) f.terminate(); for (const f of filiMoto) f.terminate(); filiMoto = []; attesi = 0; codaMoto.length = 0; fili.length = 0; celle.clear(); richieste.clear(); M = null; n = 0; ricostruisci = true;
     fondo = (luogo.coloreSopra || [128, 128, 128]).map((v) => Math.round(v)); const nuovo = () => new Worker(new URL('./bagno_pieno.worker.js', import.meta.url), { type: 'module' });
     const opz = { tettoAtomi: O.tettoAtomi, atomiPerCella: O.atomiPerCella, poroA: O.poroA, granoA: O.granoA };

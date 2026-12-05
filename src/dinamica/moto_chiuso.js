@@ -8,14 +8,15 @@
 //   · LA ROTAZIONE LIBERA (gas): il vettore di rotazione cresce come ω·τ, ω di Maxwell–Boltzmann per asse.
 //   · GLI ATOMI DEI SOLIDI: oscillatori di Einstein, a cos ωτ + b sin ωτ con a, b gaussiane di varianza ⟨u²⟩ per asse.
 // Il caso viene da serie(indirizzo, nome): la stessa cella ha sempre lo stesso moto.
+import { esp, ln, sen, cosen } from './mate.js'; // (le trascendenti del progetto: gli stessi bit su ogni motore)
 export const K_SPETTRO = 4;
 
 const tabelle = new Map();
 // la funzione di ripartizione dello spettro in x = ω/ω₀, per q = γ/ω₀ (griglia logaritmica, trapezi)
 function tabella(q) {
   const ch = q.toPrecision(4); let t = tabelle.get(ch); if (t) return t;
-  const n = 2048, x = new Float64Array(n), F = new Float64Array(n), S = (v) => 1 / ((1 - v * v) ** 2 + q * q * v * v);
-  for (let i = 0; i < n; i++) x[i] = Math.exp(Math.log(1e-3) + (i / (n - 1)) * (Math.log(1e3) - Math.log(1e-3)));
+  const n = 2048, x = new Float64Array(n), F = new Float64Array(n), S = (v) => 1 / ((1 - v * v) * (1 - v * v) + q * q * v * v);
+  for (let i = 0; i < n; i++) x[i] = esp(ln(1e-3) + (i / (n - 1)) * (ln(1e3) - ln(1e-3)));
   for (let i = 1; i < n; i++) F[i] = F[i - 1] + 0.5 * (S(x[i]) + S(x[i - 1])) * (x[i] - x[i - 1]);
   for (let i = 0; i < n; i++) F[i] /= F[n - 1];
   t = { x, F }; if (tabelle.size > 200) tabelle.clear(); tabelle.set(ch, t); return t;
@@ -24,7 +25,7 @@ function inversa(t, u) { let lo = 0, hi = t.F.length - 1; while (hi - lo > 1) { 
   const f = (u - t.F[lo]) / Math.max(1e-300, t.F[hi] - t.F[lo]); return t.x[lo] + f * (t.x[hi] - t.x[lo]); }
 
 /** Un generatore di numeri da una serie: uniformi in (0,1) e gaussiane (Box–Muller), in ordine. */
-export function caso(s, base) { let i = base; const u = () => Math.min(1 - 1e-12, Math.max(1e-12, s(i++))); return { u, g: () => Math.sqrt(-2 * Math.log(u())) * Math.cos(2 * Math.PI * u()) }; }
+export function caso(s, base) { let i = base; const u = () => Math.min(1 - 1e-12, Math.max(1e-12, s(i++))); return { u, g: () => Math.sqrt(-2 * ln(u())) * cosen(2 * Math.PI * u()) }; }
 
 /** L'agitazione nella gabbia: tre assi, varianza σ² per asse, ω₀ e γ in 1/fs. */
 export function gabbia(r, sigma, omega0, gamma) {
@@ -40,7 +41,7 @@ export const einstein = (r, su, om) => ({ om, a: [su * r.g(), su * r.g(), su * r
 /** Il valore al tempo τ (fs) in out[0..2]. */
 export function valore(P, tau, out = [0, 0, 0]) {
   if (P.w) { for (let e = 0; e < 3; e++) out[e] = P.w[e] * tau; return out; }
-  if (typeof P.om === 'number') { const c = Math.cos(P.om * tau), s = Math.sin(P.om * tau); for (let e = 0; e < 3; e++) out[e] = P.a[e] * c + P.b[e] * s; return out; }
-  for (let e = 0; e < 3; e++) { let v = 0; for (let k = 0; k < K_SPETTRO; k++) { const j = e * K_SPETTRO + k; v += P.a[j] * Math.cos(P.om[j] * tau) + P.b[j] * Math.sin(P.om[j] * tau); } out[e] = v; }
+  if (typeof P.om === 'number') { const c = cosen(P.om * tau), s = sen(P.om * tau); for (let e = 0; e < 3; e++) out[e] = P.a[e] * c + P.b[e] * s; return out; }
+  for (let e = 0; e < 3; e++) { let v = 0; for (let k = 0; k < K_SPETTRO; k++) { const j = e * K_SPETTRO + k; v += P.a[j] * cosen(P.om[j] * tau) + P.b[j] * sen(P.om[j] * tau); } out[e] = v; }
   return out;
 }
