@@ -210,6 +210,13 @@ export function cellaIniziale(M, i, j, k) {
   let tiro = 100;
   for (const [f, nc] of conta) { const F = M.fasi[f]; if (!F.specie) continue;
     if (conAcqua(F)) { const siti = sitiAcqua(M, f, b0, b1, faseIn); // (il numero è quello dei siti: in media n·V esatto)
+      if (F.unita) { // (a unità neutre anche sui siti dell'acqua: unitaNeutre; i siti in ordine a caso, gli avanzi all'unità neutra di una molecola più frequente)
+        const ord = siti.map((p, q) => [s(5e5 + 1000 * f + q), p]).sort((u, v) => u[0] - v[0]).map((x) => x[1]);
+        const sola = F.unita.filter((U) => U.specie.length === 1).sort((u, v) => v.y - u.y)[0]; let q = 0, k = 0;
+        const metti = (i) => { const sp = F.specie[i]; C.mol.push({ fase: f, sp: sp.sp, c: ord[q++], q: quaternioneCaso(s(3e6 + 3 * tiro), s(3e6 + 3 * tiro + 1), s(3e6 + 3 * tiro + 2)), m: sp.m, rete: !!F.rete, pr: s(4e6 + tiro) }); tiro++; };
+        while (q < ord.length) { const u = s(2e6 + 7919 * (f + 1) + k++), U = F.unita.find((x) => u < x.cum) || F.unita[F.unita.length - 1];
+          if (q + U.specie.length > ord.length) { if (!sola) break; while (q < ord.length) metti(sola.specie[0]); break; } for (const i of U.specie) metti(i); }
+        C.attese = (C.attese || 0) + F.n * L ** 3 * (nc / G ** 3); continue; }
       for (const p of siti) { const u = s(2e6 + tiro), sp = F.specie.find((x) => u < x.cum) || F.specie[F.specie.length - 1];
         C.mol.push({ fase: f, sp: sp.sp, c: p, q: quaternioneCaso(s(3e6 + 3 * tiro), s(3e6 + 3 * tiro + 1), s(3e6 + 3 * tiro + 2)), m: sp.m, rete: !!F.rete, pr: s(4e6 + tiro) }); tiro++; }
       C.attese = (C.attese || 0) + F.n * L ** 3 * (nc / G ** 3); continue; }

@@ -69,6 +69,7 @@ async function mostra(i) {
 }
 async function nano() {
   libera(); const sc = fondo && MP.scenaAtomi(fondo, m); if (!sc) return null;
+  if (!sc.crea) { scrivi(sc.che); return { che: sc.che, chiave: sc.chiave, msCrea: 0, atomi: 0 }; } // (la scena dei nanometri ora è il bagno pieno, vista_pieno.js: le sue foto le fa test_bagno_pieno)
   const tela = nuovaTela(); let t0 = performance.now(); const s = sc.crea(), crea = performance.now() - t0; VA = creaVista3D(tela, { conserva: true }); VA.carica(s); VA.avvia?.();
   await new Promise((r) => setTimeout(r, 1500)); scrivi(sc.che); return { che: sc.che, chiave: sc.chiave, msCrea: crea, atomi: s.atomi.elemento.length };
 }

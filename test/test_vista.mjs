@@ -169,7 +169,7 @@ console.log('F. il suolo a ogni distanza (src/tre/prove/suolo.html: la terra)');
     console.log(`      su in ${z.su.passi} passi (${num(z.su.ms)} ms): ${z.su.livelli.join(' → ')}; scarto più grande dei pixel per metro dal passo ${num(z.peggio, 2)} (tolleranza 10⁻¹²)`);
     assert.ok(z.peggio <= 1e-12, `salto di scala ${z.peggio}`);
     for (const L of ['1 m', '10 cm', '1 cm', '1 mm', '100 µm', '10 µm']) assert.ok(z.giu.livelli.includes(`suolo ${L}`), `manca la finestra di ${L}`);
-    assert.equal(z.giu.livelli[z.giu.livelli.length - 1], 'roccia, passo 3'); assert.ok(z.giu.scena && z.giu.scena.chiave.includes('|pori3d|'), 'in fondo non c\'è la scena dei pori'); assert.equal(z.su.fine, 'suolo 10 m');
+    assert.equal(z.giu.livelli[z.giu.livelli.length - 1], 'roccia, passo 3'); assert.ok(z.giu.scena && z.giu.scena.chiave.includes('|pieno|'), 'in fondo non c\'è la scena dei pori'); assert.equal(z.su.fine, 'suolo 10 m');
     const nomi = ['app_1_1m', 'app_2_10cm', 'app_3_1cm', 'app_4_1mm', 'app_5_100um', 'app_6_10um', 'app_7_reticolo30nm', 'app_8_atomi3nm'];
     for (let i = 0; i < nomi.length; i++) { await pS.evaluate((i) => window.prova.mostra(i), i); await scatta(nomi[i]); }
     const n = await pS.evaluate(() => window.prova.nano()); await scatta('app_9_pori6nm'); console.log(`      la scena dei nanometri: ${n.atomi} atomi, creata in ${num(n.msCrea)} ms`);
