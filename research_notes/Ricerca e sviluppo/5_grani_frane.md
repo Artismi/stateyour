@@ -214,3 +214,128 @@ le deviazioni standard di 10–20° a μ ≥ 0,5.
 
 **Restano uguali:** le soglie P1–P4, la finestra del fit, N, T e i semi. La serie grezza resta nel repository; il suo
 esito, con i difetti, è in §2.2.
+
+### 2.1 P1 e P2 [misurato] (`test/test_granelli.mjs`)
+
+**P1 — passa.**
+
+- Due motori distinti nello stesso processo danno la stessa impronta.
+- L'impronta della scena fissa (60 pentagoni, 2 s) è `2cc048f1` sia nel V8 di Electron sia in Node 22.
+- Dopo la correzione della bocca l'impronta è cambiata, da `27ebd98d`: la scena era diversa.
+
+**P2 — passa.**
+
+| Inclinazione | Risultato | Soglia |
+|---|---|---|
+| θc − 0,5° | \|v\| = 9,1·10⁻⁹ m/s | 9,75·10⁻⁹ |
+| θc + 0,5° | errore relativo su a = 1,4·10⁻⁶ | 1,1·10⁻⁴ |
+| θc + 2° | errore relativo su a = 2,3·10⁻⁵ | 1,1·10⁻⁴ |
+
+Box2D riproduce Coulomb: l'attrito è applicato sull'impulso, con la stessa soglia statica e dinamica.
+
+### 2.2 Angolo di riposo [misurato] (N = 1000, 5 semi, 10 fianchi per riga)
+
+Per ogni riga, θ_M ± barra è il valore di Matuttis e la soglia P3 è 2√(σ_B² + σ_M² + 0,3²).
+
+| Vertici | μ | θ_M | Serie 1: bocca 6 d (solo le corse non intasate) | Serie 2: bocca 12 d (ufficiale) | Soglia P3 (serie 2) | P3 (serie 2) |
+|---|---|---|---|---|---|---|
+| 5 | 0,2 | 19,0 ± 1,55 | 13,1 ± 0,4 | 0,8 ± 0,3 | 3,2 | no |
+| 5 | 0,3 | 23,0 ± 1,1 | 23,0 ± 0,5 | 9,5 ± 0,4 | 2,4 | no |
+| 5 | 0,4 | 26,4 ± 0,2 | 25,1 ± 1,4 | 21,3 ± 0,6 | 1,5 | no |
+| 5 | 0,5 | 27,1 ± 0,75 | 27,8 ± 0,9 (4 fianchi) | 21,6 ± 0,7 | 2,1 | no |
+| 5 | 0,6 | 26,7 ± 0,7 | 29,0 ± 1,8 (4 fianchi) | 21,3 ± 0,9 | 2,3 | no |
+| 6 | 0,6 | 24,8 ± 0,5 | 28,1 ± 1,3 (6 fianchi) | 20,8 ± 0,5 | 1,6 | no |
+| 7 | 0,6 | 20,3 ± 0,9 | 25,2 ± 1,3 (8 fianchi) | 18,4 ± 0,9 | 2,7 | sì |
+| 8 | 0,6 | 16,9 ± 1,3 | 23,3 ± 0,9 | 17,6 ± 0,8 | 3,1 | sì |
+
+**P4, serie 2 — passano tutte e tre:**
+
+- (a) crescita: θ(0,4) − θ(0,2) = 20,5 ± 0,7;
+- (b) saturazione: |θ(0,6) − θ(0,5)| = 0,3 ± 1,1;
+- (c) calo con i vertici: θ(5) − θ(8) = 3,7 ± 1,2.
+
+**Esito: P3 fallisce in 6 righe su 8.** Le due serie insieme dicono il perché.
+
+- L'angolo misurato dipende dalla **portata** della tramoggia, cioè da come il mucchio si prepara.
+  - Con la bocca larga la tramoggia si svuota in 7–12 s e il mucchio si forma per scarico e spandimento: a μ = 0,2 resta uno strato quasi piatto, alto 1,5 m su una base di circa 30 m.
+  - Con la bocca stretta la tramoggia si svuota in 14–30 s, il mucchio cresce per valanghe sulla superficie, come in Matuttis ("the buildup of the heaps takes only place via avalanches"), e per μ = 0,3–0,6 i pentagoni tornano sui loro valori. Ma la tramoggia si intasa.
+- L'articolo non dà la larghezza della bocca, quindi la portata di riferimento non è nota. Il confronto quantitativo resta aperto.
+- La forma della dipendenza (crescita poi saturazione con μ, calo con il numero di vertici) è riprodotta in entrambe le serie.
+- In nessuna delle due serie si riproduce il valore a μ = 0,2: Box2D è più basso. Una spiegazione possibile [ipotesi]: Box2D usa un unico μ per attrito statico e dinamico e non ha resistenza al rotolamento.
+
+**Esperimento successivo (non fatto):** l'angolo contro la bocca (6, 8, 10 d) a μ = 0,6, con le corse intasate scartate, oppure un versamento a portata fissa (un grano ogni Δt da una sorgente puntiforme), che non si intasa. Le soglie vanno fissate prima.
+
+## 4. Misure MPM [misurato] (φ = 21,3°, E = 1,51 MPa, dt = 5,7·10⁻⁵ s, SwiftShader)
+
+**M1 — passa.**
+
+- Due corse (a = 1, risoluzione 8) e due con l'ordine delle particelle mescolato (semi 1 e 2) danno lo stesso stato finale bit per bit: impronta `a86d0c13`.
+- La somma intera è indipendente dall'ordine anche in pratica, non solo per costruzione.
+
+**M2 — passa:** zero saturazioni e zero tagli di v_max in tutte le 15 corse.
+
+**M4 — passa:** il fronte è fermo nell'ultimo quarto in tutte le corse.
+
+| a | (L∞ − L0)/L0 | H∞/L0 | Particelle | Tempo di calcolo |
+|---|---|---|---|---|
+| 0,5 | 1,38 | 0,30 | 512 | 39 s |
+| 1 | 3,16 | 0,41 | 1024 | 57 s |
+| 1,5 | 4,84 | 0,47 | 1536 | 97 s |
+| 2 | 6,53 | 0,54 | 2048 | 140 s |
+| 3 | 10,49 | 0,59 | 3072 | 246 s |
+| 4 | 13,65 | 0,63 | 4096 | 418 s |
+| 6 | 19,06 | 0,63 | 6144 | 761 s |
+| 8 | 23,72 | 0,63 | 8192 | 1137 s |
+
+**M3 — passa, ma di misura per a ≥ 3:**
+
+- per a ≤ 1,5 il lineare scarta meno (rms 0,13 contro 0,51);
+- per a ≥ 3 vince a^(2/3) (rms 0,90 contro 1,04).
+
+**Confronti:**
+
+| Grandezza | MPM | Riferimento |
+|---|---|---|
+| k₁ | 3,17 | 1,2 (Lube); 2,5 (Staron e Hinch) |
+| k₂ | 5,70 | 1,9; 3,25 |
+| a* = (k₂/k₁)³ | 5,8 | 2,3 |
+| esponente libero per a ≥ 3 | 0,83 ± 0,02 | 2/3 |
+| E ×4 a a = 2 | −3,6 % sulla corsa | — |
+| H∞/L0 per a ≥ 4 | ≈ 0,63, costante | — |
+
+- k₁ e k₂ stanno sopra entrambi i riferimenti. È atteso con φ = 21,3°, più basso dei materiali di laboratorio, e con il fronte preso come x massima.
+- La costanza di H∞/L0 per a ≥ 4 è il comportamento noto: la cima non sente la colonna sopra circa 2,5 L0 (Staron e Hinch §V).
+
+**Convergenza: NON c'è.** A a = 2 le risoluzioni 8, 16 e 32 danno 5,79, 6,53 e 7,70: la corsa cresce con la risoluzione, l'ordine osservato è negativo e Richardson non si applica.
+
+- Causa probabile: il fronte è la x massima di una particella. Un continuo di Drucker–Prager senza coesione si assottiglia in una lingua spessa una particella, che a risoluzione più fine arriva più lontano.
+- Una definizione del fronte a spessore finito (dove l'altezza scende sotto un decimo di L0, per esempio) va fissata prima di rimisurare.
+- Il numero della corsa MPM quindi non è ancora una grandezza convergente; la forma della legge sì, nei limiti di M3.
+
+## 5. Lacune
+
+**Box2D:**
+
+- il confronto quantitativo dell'angolo di riposo dipende dalla portata, che il riferimento non dà (§2.2);
+- non si possono provare 10 e 15 vertici (al massimo 8);
+- manca l'attrito statico distinto da quello dinamico.
+
+**MPM:**
+
+- la corsa non converge in risoluzione con il fronte come x massima (§4);
+- manca l'incrudimento e la correzione di volume di Klár;
+- φ viene dalla serie Box2D, con le riserve di §2.2;
+- l'uguaglianza fra GPU diverse non è garantita: è provata solo su SwiftShader;
+- la velocità su una GPU vera non è misurata.
+
+## 6. Collegamenti
+
+- **Ganci dichiarati, non fatti:**
+  - una vista che voglia frane a grani crea il mondo con `caricaGranelli(byte)` e a ogni fotogramma chiama `passo(1/120, 4)` e `leggi()`;
+  - la sabbia continua passa per `creaMPM(device, parametriMPM(…), pos)` con un `GPUDevice`.
+- Nessun file esistente è toccato; i tre file della resa restano intatti.
+- `src/camera/geologia.js` dichiara "niente frane": qui c'è il motore, l'aggancio alla geologia spetta al coordinatore.
+- **Provare:**
+  - `node strumenti/nodo.cjs test/test_granelli.mjs`, circa 5 s;
+  - `node test/test_mpm_gpu.mjs`, circa 1 min, con Chromium di Playwright.
+- **Ricostruire:** `strumenti/costruisci_granelli.sh` scarica Box2D al commit fissato.
