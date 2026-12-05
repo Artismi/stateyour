@@ -9,7 +9,7 @@
 //   · ascolta(f): chi dipende dal tempo è avvisato a ogni cambio, con il motivo ('passo' | 'salto' | 'ramo').
 // Determinismo: l'istante dipende solo dalla sequenza di (Δt vero, velocità, salti): due viste che ricevono gli stessi eventi
 // hanno lo stesso istante, bit per bit. Il passo dal tempo vero al tempo del mondo è l'unico arrotondamento (a 1 fs).
-import { OGGI, piuSecondi, confronta } from './istante.js';
+import { OGGI, piuSecondi, confronta, daSecondi, inSecondi } from './istante.js';
 
 export function creaOrologioMondo({ istante = OGGI, ramo = {}, velocita = 1, animazione = false } = {}) {
   const o = { istante, ramo: Object.freeze({ ...ramo }), velocita, pausa: false, animazione, ultimo: null };
@@ -25,5 +25,24 @@ export function creaOrologioMondo({ istante = OGGI, ramo = {}, velocita = 1, ani
   /** Cambia realtà: un altro ramo dell'indirizzo, allo stesso istante. */
   o.nelRamo = (rami) => { o.ramo = Object.freeze({ ...rami }); avvisa('ramo'); };
   o.ascolta = (f) => { chi.add(f); return () => chi.delete(f); };
+  o.avvisa = avvisa;
+  return o;
+}
+
+/** IL TEMPO DELLA VISTA 3D (aggancio 1 del compito 1, nucleo.js): l'orologio del mondo con, in più, `t` (Number, secondi da
+ *  oggi) e `ritmo` (dτ/dt di chi guarda), come il vecchio `N.tempo = { t, velocita, pausa, ritmo }`.
+ *  REGOLA: identico per chi non usa l'istante. `t` resta il double di prima, sommato con la stessa espressione (scorri), quindi
+ *  gli stessi bit e gli stessi fotogrammi; `istante` cammina accanto, esatto (somme intere). Chi scrive `t` (un salto: bolle,
+ *  universo.js) sposta anche l'istante a daSecondi(t); chi salta con `salta(I)` sposta t a inSecondi(I).
+ *  (Dichiarato: dopo molti passi t e inSecondi(istante) differiscono per l'accumulo d'arrotondamenti del double; quello
+ *  giusto è l'istante. I moduli passeranno a leggerlo uno per volta.) */
+export function tempoDelNucleo(t0 = 0) {
+  let tNum = t0;
+  const o = creaOrologioMondo({ istante: daSecondi(t0), animazione: true }), salta = o.salta;
+  o.ritmo = 1;
+  Object.defineProperty(o, 't', { enumerable: true, get: () => tNum, set: (x) => { tNum = x; if (Number.isFinite(x)) salta(daSecondi(x)); } });
+  /** Un passo del fotogramma: dt secondi di mondo (Number). */
+  o.scorri = (dt) => { tNum += dt; if (dt !== 0 && Number.isFinite(dt)) { o.istante = piuSecondi(o.istante, dt); o.avvisa('passo'); } };
+  o.salta = (I) => { tNum = inSecondi(I); salta(I); };
   return o;
 }

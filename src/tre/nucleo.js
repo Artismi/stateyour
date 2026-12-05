@@ -49,6 +49,7 @@
 //   tanX, tanY, fuoco (pixel), camera, versoCorpo(corpo, out) (occhio → centro, metri, doppia precisione), visione (l'occhio
 //   di Ferwerda e gli strumenti: { LA, G, Lscena, Lmedia, Lmax, sottoSoglia }),
 //   assetto(corpo) (3×3), stella (il corpo che illumina), versoStella (unitario), E0, LA, adattamento, quota (dal suolo) }.
+import { tempoDelNucleo } from '../tempo/orologio.js'; // l'orologio del mondo (compito 1, aggancio 1)
 
 // ---------- piccola algebra, in doppia precisione (vettori [x, y, z], matrici 3×3 per righe)
 export const V = {
@@ -270,7 +271,8 @@ export function creaNucleo(tela, opzioni = {}) {
   }
 
   // ---------- il tempo del mondo
-  const tempo = { t: O.t0 || 0, velocita: 1, pausa: false, ritmo: 1 };
+  // (l'orologio del mondo, src/tempo/orologio.js: `t` e il resto come prima, bit per bit; in più `istante` esatto, salti, ramo)
+  const tempo = tempoDelNucleo(O.t0 || 0);
   // LO STATO DELLA VISTA. `cono`: ciò che si vede è il passato — ogni cosa lontana è disegnata dov'era quando è partita
   // la luce che arriva adesso (t − distanza/c); false: la sezione «adesso», tutto allo stesso istante (per confrontare).
   // `passi`: quanti campioni per raggio nei volumi attraversati dallo sguardo (volumi.js); `riduzione`: di quanto è più
@@ -666,7 +668,7 @@ export function creaNucleo(tela, opzioni = {}) {
     const t0 = performance.now(), dtVero = Math.min(0.1, ultimoMs ? (ms - ultimoMs) / 1000 : 0), dtOcchio = Math.min(1, ultimoMs ? (ms - ultimoMs) / 1000 : 0); ultimoMs = ms; // (l'occhio vive nel tempo di chi guarda, anche a pochi fotogrammi al secondo)
     // (il tempo che scorre è quello di chi guarda: dove il suo orologio va più piano — vicino a un buco nero — nello stesso
     // suo secondo il mondo ne fa di più. Chi lo sa lo dice a ogni fotogramma in `tempo.ritmo` = dτ/dt ≤ 1; lontano vale 1.)
-    if (!tempo.pausa) tempo.t += (dtVero * tempo.velocita) / (tempo.ritmo > 0 ? tempo.ritmo : 1);
+    if (!tempo.pausa) tempo.scorri((dtVero * tempo.velocita) / (tempo.ritmo > 0 ? tempo.ritmo : 1));
     tempo.ritmo = 1;
     // i tasti del volo: W A S D (o le frecce) avanti e di lato, R e F su e giù, Q ed E girano la testa; maiuscolo: più in fretta
     if (tasti.size && dtVero > 0) {
