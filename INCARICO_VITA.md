@@ -17,7 +17,7 @@ Questa chat lavora sotto il coordinamento della chat principale, che lavora sul 
    - validazione numerica, con la tolleranza fissata prima;
    - alternative;
    - aggancio a stateyour.
-3. Il lavoro già fatto qui sulla vita: `reports/Regole per la vita in potenza.md`, le sue note in `research_notes/Regole per la vita in potenza/` e il codice in `src/vita/`. Riparti da quello, non da zero.
+3. Il lavoro già fatto qui sulla vita: `reports/Regole per la vita in potenza.md` e le sue note in `research_notes/Regole per la vita in potenza/`. Riparti da quello, non da zero.
 4. `research_notes/Vita/compendio_da_verificare.md`. È un compendio incollato dall'utente. Usalo come elenco di piste, non come fonte. Ha punti dubbi o sbagliati da controllare, per esempio:
    - il Bombardamento Tardivo è oggi contestato;
    - la formula dell'Assembly è riportata male: Sharma et al. 2023 danno A = Σ e^{aᵢ}(nᵢ−1)/N_T;
