@@ -45,7 +45,7 @@ export function creaStato(posAng, L, T, r, { mobili = null, tipi = null } = {}) 
 // della pelle dall'ultima volta: fino ad allora la lista contiene di sicuro tutte le coppie entro rc. Le forze non
 // dipendono dalla lista (ogni coppia è controllata con r < rc), quindi la pelle non cambia un bit del risultato: serve
 // solo alla velocità, e avanti e indietro restano l'uno l'inverso dell'altro.
-const PELLE = 1; // Å (solo velocità, nessun effetto sui risultati)
+const PELLE = 1; // Å (solo velocità, nessun effetto sui risultati); S.pelle la cambia per uno stato (compito 3: banco_forze.mjs)
 // L'ORDINE CANONICO: ogni lista è in ordine crescente d'indice, così l'ordine delle somme delle forze dipende solo dalle
 // posizioni d'ora e non da quando la lista è stata fatta (avanti e indietro possono rifarla in momenti diversi).
 // LE FERME NON SI MUOVONO: le loro vicine ferme si cercano una volta sola; a ogni nuova lista si cercano solo le vicine delle
@@ -76,14 +76,14 @@ function griglia(pos, N, R, per, L0) {
   };
 }
 function vicini(S, pos) {
-  const { N, mob } = S, per = S.L > 0, R = rc + PELLE;
+  const { N, mob } = S, per = S.L > 0, pelle = S.pelle || PELLE, R = rc + pelle;
   if (!S._mobIdx) S._mobIdx = Int32Array.from(Array.from(mob.keys()).filter((i) => mob[i]));
   const MI = S._mobIdx;
   if (S.liste && S.rif) {
     let m2 = 0; const L = S.L;
     for (const i of MI) { let x = pos[3 * i] - S.rif[3 * i], y = pos[3 * i + 1] - S.rif[3 * i + 1], z = pos[3 * i + 2] - S.rif[3 * i + 2];
       if (L > 0) { x -= L * Math.round(x / L); y -= L * Math.round(y / L); z -= L * Math.round(z / L); } m2 = Math.max(m2, x * x + y * y + z * z); }
-    if (Math.sqrt(m2) < PELLE / 2) return S.liste;
+    if (Math.sqrt(m2) < pelle / 2) return S.liste;
   }
   const cerca = griglia(pos, N, R, per, S.L);
   if (!S._ferme) { const fisse = (j) => !mob[j]; S._ferme = new Array(N); for (let i = 0; i < N; i++) if (!mob[i]) S._ferme[i] = cerca(i, fisse); }
@@ -94,6 +94,10 @@ function vicini(S, pos) {
   return lista;
 }
 
+// IL NUCLEO DELLE FORZE (compito 3): null = i cicli in JavaScript qui sotto; altrimenti quello di forze_wasm.js (WebAssembly,
+// la stessa aritmetica nello stesso ordine: gli stessi bit, test/test_forze_wasm.mjs). Chi lo vuole lo carica e chiama usaNucleo.
+let NUCLEO = null;
+export const usaNucleo = (n) => { NUCLEO = n; };
 /** Forze (kcal/mol/Å) ed energia potenziale per particella mobile (kcal/mol) nelle posizioni intere attuali.
  *  Stillinger–Weber per coppie e triplette con i parametri di mw_legge.js (acqua mW e ioni di DeMille e Molinero 2009),
  *  più la Yukawa fra ioni dello stesso segno. Solo i termini con almeno una particella mobile. */
@@ -126,6 +130,8 @@ export function forze(S) {
   }
   const att = S._att, off = S._off, gj = S._gj, gv = S._gv, ok = S._ok, fissa = S._fissa;
   let E = 0;
+  if (NUCLEO) E = NUCLEO.sw(S, pos); // (il nucleo in WebAssembly, forze_wasm.js: gli stessi bit; compito 3)
+  else {
   for (let ii = 0; ii < att.length; ii++) {
     const i = att[ii], ti = tipo[i];
     for (let k = off[ii]; k < off[ii + 1]; k++) {
@@ -169,6 +175,7 @@ export function forze(S) {
       F[3 * bj] -= bx; F[3 * bj + 1] -= by; F[3 * bj + 2] -= bz;
       F[3 * i] += ax + bx; F[3 * i + 1] += ay + by; F[3 * i + 2] += az + bz;
     } }
+  }
   }
   // la Yukawa fra ioni dello stesso segno (pochi: tutte le coppie)
   const I = S.ioni;
