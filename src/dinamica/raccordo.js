@@ -57,6 +57,30 @@ export function accoppia(A, XA, XB) {
   return p;
 }
 
+/** L'accoppiamento OTTIMO (dossier §2.3, strada 2): fra le mobili dello stesso tipo, la permutazione che rende minima la somma
+ *  dei quadrati delle distanze (immagine minima). Metodo ungherese con i potenziali (Kuhn 1955; Munkres 1957; la forma
+ *  O(n³) di Edmonds e Karp 1972 [a memoria]): deterministico, a pari costo vince l'indice più basso. */
+export function accoppiaOttimo(A, XA, XB) {
+  const per = A.L > 0, p = new Int32Array(A.N); for (let i = 0; i < A.N; i++) p[i] = i;
+  const mob = Array.from(A._mobIdx || A.mob.reduce((a, m, i) => (m && a.push(i), a), []));
+  for (const t of new Set(mob.map((i) => A.tipo[i]))) {
+    const ids = mob.filter((i) => A.tipo[i] === t), n = ids.length, C = new Float64Array(n * n);
+    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) { let d2 = 0; for (let e = 0; e < 3; e++) { let d = XA[3 * ids[a] + e] - XB[3 * ids[b] + e]; if (per) d -= U * Math.round(d / U); d *= A.u; d2 += d * d; } C[a * n + b] = d2; }
+    // (indici da 1; riga 0 e colonna 0 fittizie)
+    const u = new Float64Array(n + 1), v = new Float64Array(n + 1), pj = new Int32Array(n + 1), via = new Int32Array(n + 1), minv = new Float64Array(n + 1), usata = new Uint8Array(n + 1);
+    for (let i = 1; i <= n; i++) {
+      pj[0] = i; let j0 = 0; minv.fill(Infinity); usata.fill(0);
+      do { usata[j0] = 1; const i0 = pj[j0]; let delta = Infinity, j1 = 0;
+        for (let j = 1; j <= n; j++) if (!usata[j]) { const c = C[(i0 - 1) * n + (j - 1)] - u[i0] - v[j]; if (c < minv[j]) { minv[j] = c; via[j] = j0; } if (minv[j] < delta) { delta = minv[j]; j1 = j; } }
+        for (let j = 0; j <= n; j++) if (usata[j]) { u[pj[j]] += delta; v[j] -= delta; } else minv[j] -= delta;
+        j0 = j1; } while (pj[j0] !== 0);
+      do { const j1 = via[j0]; pj[j0] = pj[j1]; j0 = j1; } while (j0);
+    }
+    for (let j = 1; j <= n; j++) p[ids[pj[j] - 1]] = ids[j - 1];
+  }
+  return p;
+}
+
 const gradi = (S) => 3 * S.nMob - 3;
 /** La temperatura cinetica (K) delle velocità di Y fra due istanti (posizioni intere Ya − Yb), come temperatura() di S. */
 export function temperaturaY(S, Ya, Yb) {
@@ -65,11 +89,11 @@ export function temperaturaY(S, Ya, Yb) {
   return s / (CONV * KCAL * gradi(S));
 }
 /** Un passo guidato verso Y: Yn, Yn1 le posizioni intere di Y a questo istante e al passo prima (la sua velocità è
- *  Yn − Yn1), kappa (kcal/mol/Å²), p l'accoppiamento, TY la temperatura cinetica di Y dopo il passo (K). */
+ *  Yn − Yn1), kappa (kcal/mol/Å²; un numero, o uno per particella), p l'accoppiamento, TY la temperatura cinetica di Y dopo il passo (K). */
 export function passoGuidato(S, Yn, Yn1, kappa, p, TY) {
   forze(S);
   const per = S.L > 0, ig = (k, i) => (p ? 3 * p[i] + (k - 3 * i) : k), mr = (d) => (per ? d - U * Math.round(d / U) : d);
-  for (const i of S._mobIdx) { const w2 = (kappa * CONV) / S.massa[i], gam = Math.min(1, 2 * Math.sqrt(w2) * DT);
+  for (const i of S._mobIdx) { const w2 = ((typeof kappa === 'number' ? kappa : kappa[i]) * CONV) / S.massa[i], gam = Math.min(1, 2 * Math.sqrt(w2) * DT);
     for (let k = 3 * i; k < 3 * i + 3; k++) { const j = ig(k, i), d = mr(S.X[k] - Yn[j]), dv = S.V[k] - mr(Yn[j] - Yn1[j]);
       S.V[k] += Math.round((S.F[k] * CONV * DT * DT) / (S.massa[i] * S.u) - w2 * DT * DT * d - gam * dv);
       S.X[k] = per ? (((S.X[k] + S.V[k]) % U) + U) % U : S.X[k] + S.V[k]; } }
@@ -83,9 +107,22 @@ export function passoGuidato(S, Yn, Yn1, kappa, p, TY) {
 /** Il raccordo intero: da A (lo stato della finestra k a b − T_x) verso B (lo stato S_{k+1} a b), in `passi` passi.
  *  ogni(j, S) è chiamata dopo ogni passo j = 1…passi con lo stato guidato (per chi disegna o misura). Restituisce
  *  { S: lo stato guidato alla fine, p: l'accoppiamento (la molecola i di A diventa la p[i] di B) } (A non cambia). */
-export function raccorda(A, B, passi, kappaMax, ogni = null) {
-  const { Y } = traiettoriaIndietro(B, passi + 1), S = copiaStato(A); forze(S); const p = accoppia(S, S.X, Y[passi]);
+export function raccorda(A, B, passi, kappaMax, ogni = null, { ottimo = true, fronte = 0, sincronia = 0, lambda = 7.035e-3, massa = 18.015 } = {}) {
+  const { Y } = traiettoriaIndietro(B, passi + 1), S = copiaStato(A); forze(S); const p = (ottimo ? accoppiaOttimo : accoppia)(S, S.X, Y[passi]);
+  // IL FRONTE (dossier §2.3, strada 1): con fronte > 0 passi, ogni molecola si sincronizza in `fronte` passi, a partire da un
+  // passo che cresce con la sua coordinata x all'inizio: un piano che attraversa la cella in passi − fronte passi, così in
+  // ogni istante si deforma solo lo strato del fronte.
+  let kap = null, inizio = null;
+  if (fronte > 0) { kap = new Float64Array(S.N); inizio = new Float64Array(S.N); let lo = Infinity, hi = -Infinity; for (const i of S._mobIdx) { lo = Math.min(lo, S.X[3 * i]); hi = Math.max(hi, S.X[3 * i]); }
+    for (const i of S._mobIdx) inizio[i] = Math.round(((S.X[3 * i] - lo) / Math.max(1, hi - lo)) * (passi - fronte)); }
   // (il passo j porta S dall'istante b − (passi − j + 1)Δt al successivo: la forza si calcola con Y allo stesso istante di S)
-  for (let j = 1; j <= passi; j++) { const m = passi - j + 1; passoGuidato(S, Y[m], Y[m + 1], kappaMax * peso((j - 1) / passi), p, temperaturaY(S, Y[m - 1], Y[m])); if (ogni) ogni(j, S); }
+  // LA SINCRONIA LENTA (sincronia = c > 1): la molla sale in un quarto del raccordo a κ_s, con ω_s = c·λ (λ l'esponente di
+  // Ljapunov, 1/fs: la molla minima che sincronizza è ω ≳ λ), e lì resta: la differenza si spegne piano (~(ω_s − λ)) su tutto
+  // T_x invece che tutta insieme; nell'ultimo decimo sale a κ_max.
+  const kS = sincronia > 0 ? ((sincronia * lambda) ** 2 * massa) / CONV : 0;
+  const kDi = (u) => (sincronia > 0 ? Math.max(kS * peso(4 * u), kappaMax * peso((u - 0.9) / 0.1)) : kappaMax * peso(u));
+  for (let j = 1; j <= passi; j++) { const m = passi - j + 1;
+    if (kap) for (const i of S._mobIdx) kap[i] = kappaMax * peso((j - 1 - inizio[i]) / fronte);
+    passoGuidato(S, Y[m], Y[m + 1], kap || kDi((j - 1) / passi), p, temperaturaY(S, Y[m - 1], Y[m])); if (ogni) ogni(j, S); }
   return { S, p };
 }

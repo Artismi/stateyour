@@ -12,6 +12,8 @@ import { serie } from '../src/camera/eredita.js';
 import { copiaStato, raccorda, kappaMassima, omegaDt } from '../src/dinamica/raccordo.js';
 const T = 298.15, PF = 6, DOPO = 10, { pos, L } = scatolaMW(TEMPLATE_MW), N = pos.length / 3;
 const TX = (process.argv[2] || '1,2,4,8,16').split(',').map(Number);
+// argv[4]: «avido» (l'accoppiamento di prima), «fronte=F» (F in ps), «sincronia=c»: le strade del dossier §2.3
+const ARG = process.argv[4] || '', OPZ = { ottimo: !ARG.includes('avido'), fronte: /fronte=([\d.]+)/.test(ARG) ? Math.round((Number(ARG.match(/fronte=([\d.]+)/)[1]) * 1000) / DT) : 0, sincronia: /sincronia=([\d.]+)/.test(ARG) ? Number(ARG.match(/sincronia=([\d.]+)/)[1]) : 0 };
 const stato = (nome) => { const s = serie('salto finestre mW', nome); let q = 0; const S = creaStato(pos, L, T, () => Math.min(1 - 1e-12, Math.max(1e-12, s(q++)))); for (let k = 0; k < 500; k++) avanti(S); return S; };
 const A0 = stato('finestra k'), B0 = stato('finestra k+1');
 const foto = (S) => { forze(S); return { x: Float64Array.from(S.X, (v) => v * S.u), U: S.E }; };
@@ -31,10 +33,10 @@ const dopo = (S, fs) => { const C = copiaStato(S); for (let f = 0; f < DOPO; f++
   giudica('il salto di oggi (fine della finestra k → S_{k+1})', misure(fs), inviluppo(10 * Fr)); }
 const dMin = inviluppo(mLib.length)[0][0]; // (§0.4: il più piccolo spostamento medio d'un fotogramma libero)
 for (const tx of TX) {
-  const passi = Math.round((tx * 1000) / DT), Fr = Math.ceil(passi / PF) + 1 + DOPO, env = inviluppo(10 * Fr), d = env[0][0], kap = process.argv[3] ? Number(process.argv[3]) : kappaMassima(T, d); // (argv[3]: κ_max per lo studio del §2.2, non la regola)
+  const passi = Math.round((tx * 1000) / DT), Fr = Math.ceil(passi / PF) + 1 + DOPO, env = inviluppo(10 * Fr), d = env[0][0], kap = process.argv[3] && process.argv[3] !== '-' ? Number(process.argv[3]) : kappaMassima(T, d); // (argv[3]: κ_max per lo studio del §2.2, non la regola)
   const fs = [], quando = new Set(); for (let m = Math.floor(passi / PF); m >= 1; m--) quando.add(passi - PF * m);
   if (quando.has(0)) fs.push(foto(copiaStato(A0)));
-  const { p } = raccorda(A0, B0, passi, kap, (j, S) => { if (quando.has(j)) fs.push(foto(copiaStato(S))); });
+  const { p } = raccorda(A0, B0, passi, kap, (j, S) => { if (quando.has(j)) fs.push(foto(copiaStato(S))); }, OPZ);
   // (dal cambio in poi il posto i mostra la molecola p[i] di S_{k+1}: è la stessa immagine dell'indice i, le molecole sono
   // indistinguibili; così m1 e m2 misurano lo spostamento di ogni molecola disegnata)
   const nb = fs.length; fs.push(foto(copiaStato(B0))); dopo(B0, fs);

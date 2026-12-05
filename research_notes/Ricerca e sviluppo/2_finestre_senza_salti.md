@@ -132,6 +132,21 @@ il salto di oggi **FALLISCE** (m1 = 5,4 Å nel fotogramma del cambio, contro ≤
 | d. c. + rumore di fluttuazione–dissipazione | U fino a −9,41 (8 ps) | la sincronizzazione riesce, ma il lavoro delle molle scalda (T fino a 400 K) |
 | **e. c. + termostato isocinetico alla T istantanea di Y (oggi in raccordo.js)** | **m3 U ∈ [−10,19; −9,69]: 70 fotogrammi fuori; m1, m2, m4 quasi dentro** | vedi sotto |
 
+**Seguito (le strade 1 e 2 del §2.3, provate dopo):**
+
+| metodo | T_x = 8 ps | T_x = 16 ps |
+|---|---|---|
+| f. e. con l'**accoppiamento ottimo** (metodo ungherese; tragitto medio 1,65 Å, quadratico medio 1,75, massimo 3,5 contro 1,84, 2,33 e 18,1 dell'avido) | U ∈ [−10,17; −9,66]; **m2 passa** | U ∈ [−10,18; −9,79]; m2 passa |
+| g. f. con il **fronte** (ogni molecola si sincronizza in 2 ps, un piano attraversa la cella) | peggio: U fino a −9,54, m2 fuori in 46 | peggio: U fino a −9,42 |
+| h. f. con la **sincronia lenta** (molla tenuta a ω = c·λ, c = 1,2 o 1,5, poi κ_max nell'ultimo decimo) | U fino a −9,64/−9,74 | U fino a −9,76/−9,77 |
+
+Le due finestre libere hanno inviluppi simili (U ∈ [−10,11; −10,01] e [−10,13; −10,02]): quel che esce è proprio del
+raccordo. Con f., l'eccesso di U resta **~+0,2–0,3 kcal/mol** (più ~−0,07 sotto, dal termostato con le molle) e non scende
+più allungando T_x. Il fronte peggiora, perché lo strato fra la parte sincronizzata e il resto resta deformato per tutto il
+raccordo. La sincronia lenta non cambia nulla: la convergenza avviene comunque quando ω supera λ. **Conclusione:** il
+raccordo con le molle ha raggiunto il suo limite: ~5 volte la mezza larghezza dell'inviluppo. Il predefinito di
+`raccorda` è ora l'accoppiamento ottimo, che sta meglio in tutte le grandezze; il raccordo resta non agganciato.
+
 Che cosa funziona del metodo e.:
 - **la sincronizzazione**: la copia guidata diventa la traiettoria vera Y, molecola per molecola. Lo scarto finale è
   ≤ 6 unità intere ≈ 4·10⁻⁸ Å, il rumore d'arrotondamento (`test_raccordo.mjs`, soglia derivata 1/(ωΔt)² = 25 unità);
@@ -155,12 +170,21 @@ accoppiano solo col proprio tipo.
 1. **Un fronte che avanza.** Sincronizzare la cella un pezzo alla volta, con un fronte che la attraversa, invece che
    tutta insieme. In ogni fotogramma si deforma solo lo strato del fronte, quindi l'eccesso di U medio scala come
    superficie/volume. Il costo è lo stesso.
-2. **L'accoppiamento ottimo** (Hungarian o asta di Bertsekas al posto dell'avido): accorcia il tragitto medio. Va misurato
-   di quanto.
+2. ~~L'accoppiamento ottimo~~: provato, è la riga f. sopra (migliora m2, non U); il fronte (strada 1) è la riga g.
 3. **Finestre più corte, che la fisica permette** (W ≈ t_dec + T_x, §1): non tolgono il salto, ma cambiano il bilancio
    costo/salto.
 4. **Il criterio per cella.** Le celle del bagno hanno ~10²–10³ molecole e l'inviluppo si allarga come 1/√N. È lecito
    solo se il visore mostra una cella alla volta: da decidere col coordinamento. Non abbasso la soglia da solo.
+
+### 2.4 Che cosa resta da decidere per l'acqua
+
+Senza abbassare la soglia, restano due vie:
+- **la strada 3**: finestre corte (~2 ps + T_x) con il salto dichiarato. Il salto resta, ma ogni finestra mostra già un
+  rilassamento completo;
+- **la strada 4**: il criterio per cella, con la decisione del coordinamento.
+
+Ci sarebbe anche una terza via, fuori dalle molle: mostrare nel visore, durante T_x, una dissolvenza fra le due finestre
+(ogni strato disegnato è dinamica vera). Tocca però la resa, che non è mia.
 
 ## 3. Che cosa si aggancia, che cosa no
 
