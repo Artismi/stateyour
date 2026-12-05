@@ -1,0 +1,110 @@
+# 5 — Grani e frane: Box2D v3 in WebAssembly, convalidato sull'angolo di riposo
+
+Ramo `claude/dinamica-reversibile`. Codice: `src/dinamica/granelli.js`, `src/dinamica/mucchio.js`,
+`src/dinamica/wasm/granelli/` (involucro C e libc minima), `strumenti/costruisci_granelli.sh`, `strumenti/mucchio.mjs`.
+
+## 0. Soglie, fissate prima di misurare
+
+Questa sezione è stata scritta e committata prima delle misure di §2. Prima di scriverla ho fatto solo due prove di
+funzionamento, dichiarate qui perché ho visto dei numeri:
+
+- il blocco sul piano inclinato con μ = 0,5 e θ = θc ± 0,5° e ± 2°. Sotto θc resta fermo (|v| ≈ 10⁻⁸ m/s); sopra,
+  l'accelerazione coincide con la teoria in tutte le 5 cifre stampate;
+- un mucchio di 300 pentagoni con μ = 0,6 e seme 1, con fianchi di 20,5° ± 4,0° e 24,6° ± 3,2°. Poi altre due corse
+  (N = 1000 e N = 3000) solo per misurare i tempi, senza leggere gli angoli: N = 1000 si ferma in 30 s simulati
+  (16 s di calcolo); N = 3000 non si ferma in 60 s.
+
+Scelta di conseguenza: N = 1000 grani e T massimo = 120 s simulati. Una corsa che allo scadere ha ancora corpi svegli
+è scartata e dichiarata, non misurata.
+
+### Riferimento
+
+El Shourbagy e Matuttis 2005, RIMS Kokyuroku 1413, pp. 75–83 [letto], si trova su
+https://www.kurims.kyoto-u.ac.jp/~kyodo/kokyuroku/contents/pdf/1413-10.pdf.
+
+**Le loro simulazioni:**
+
+- poligoni 2D "quasi regolari" inscritti in un cerchio;
+- aree distribuite in modo quasi uniforme fra circa 4,5 e circa 10,3 (in unità di 10⁻⁵ m², Fig. 5);
+- forze proporzionali all'area di sovrapposizione, con restituzione < 1 e Coulomb μ;
+- integratore di Gear (BDF);
+- grani versati da una tramoggia su un pavimento liscio con lo stesso μ.
+
+**La loro misura:** fit ai minimi quadrati dei centri di massa dei grani più alti in tratti di ≈ ½ diametro. Le barre
+di errore sono calcolate su 6 fianchi, cioè 3 configurazioni con 2 lati ciascuna.
+
+**I numeri stanno solo nelle figure;** li ho letti io [misurato dalla figura]. L'errore di lettura è ±0,3°: con
+36 px/° a 200 dpi è circa 10 px.
+
+| Figura | Forma | μ | θ_M (°) | barra (°) |
+|---|---|---|---|---|
+| 7 | pentagoni | 0,2 | 19,0 | ±1,55 |
+| 7 | pentagoni | 0,3 | 23,0 | ±1,1 |
+| 7 | pentagoni | 0,4 | 26,4 | ±0,2 |
+| 7 | pentagoni | 0,5 | 27,1 | ±0,75 |
+| 7 | pentagoni | 0,6 | 26,7 | ±0,7 |
+| 8 | 5 vertici | 0,6 | 26,7 | ±1,2 |
+| 8 | 6 vertici | 0,6 | 24,8 | ±0,5 |
+| 8 | 7 vertici | 0,6 | 20,3 | ±0,9 |
+| 8 | 8 vertici | 0,6 | 16,9 | ±1,3 |
+
+Nella Fig. 8 i casi a 10 e 15 vertici (16,7 e 16,6) restano fuori: Box2D ha al massimo 8 vertici per poligono
+(`B2_MAX_POLYGON_VERTICES`).
+
+### Prove e soglie
+
+**P1 — Determinismo.**
+
+- La stessa scena con lo stesso seme, ripetuta due volte nello stesso processo e in due processi, deve dare la stessa
+  impronta FNV-1a dei byte dello stato.
+- L'impronta di una scena fissa è scritta nel test come valore misurato. Se cambia su un'altra macchina o con un altro
+  V8, la prova fallisce.
+- Soglia: uguaglianza bit per bit.
+
+**P2 — Coulomb sul piano inclinato.** Il blocco quadrato ha lato 0,2 m e μ = 0,5; il piano è inclinato ruotando la
+gravità.
+
+- A θ = θc − 0,5°, dopo 3 s il blocco deve avere |v| ≤ g·Δt·ε₃₂ per passo, cioè fermo entro un arrotondamento di
+  float.
+- A θ = θc + 0,5° e θc + 2°, l'accelerazione misurata fra 1 e 3 s deve coincidere con g(sin θ − μ cos θ) entro
+  l'errore relativo dell'accumulo di n passi in float32: n · sotto · ε₃₂ = 240 · 4 · 1,19·10⁻⁷ = 1,1·10⁻⁴.
+- Nota: i valori di P2 li ho già visti, quindi questa prova è una conferma, non una scoperta.
+
+**P3 — Angolo di riposo.** Per ognuna delle 9 righe della tabella si fanno 5 semi, cioè 10 fianchi.
+
+- θ_B è la media dei 10 fianchi e σ_B il suo errore standard (deviazione standard/√10).
+- La prova passa se
+
+  |θ_B − θ_M| ≤ 2 √(σ_B² + σ_M² + 0,3²)
+
+  dove σ_M è la barra di Matuttis presa come errore della media (l'articolo non dice se sia deviazione o errore; la
+  lettura come errore della media è la più severa per noi).
+
+**P4 — Gli andamenti** (con σ dello scarto = √ della somma dei quadrati dei due σ_B):
+
+- (a) crescita: θ_B(0,4) − θ_B(0,2) > 2σ;
+- (b) saturazione: |θ_B(0,6) − θ_B(0,5)| ≤ 2σ;
+- (c) calo con il numero di vertici: θ_B(5) − θ_B(8) > 2σ.
+
+Le differenze di modello, dichiarate, sono queste:
+
+- **Contatto.** Box2D ha corpi rigidi con contatto "soft step" (Catto 2024: molla-smorzatore sulla compenetrazione,
+  30 Hz, rapporto di smorzamento 10), un attrito di Coulomb sull'impulso e la media geometrica √(μ₁μ₂) per l'attrito
+  (qui uguale per tutti i corpi, quindi μ). Matuttis ha corpi morbidi con forza ∝ area di sovrapposizione.
+- **Restituzione:** 0 contro "< 1".
+- **N:** 1000 contro circa 3000.
+- **Diametro medio:** 0,2 m (Box2D lavora fra 0,1 e 10 m; l'angolo non dipende dalla scala per grani rigidi senza
+  coesione).
+- **Tramoggia:** pareti a 60° per svuotarla del tutto. Nella loro Fig. 6 pareti più dolci trattengono uno strato di
+  grani.
+
+Un fallimento di P3 o P4 sarà un risultato da riportare, non un motivo per cambiare la scena dopo.
+
+**Finestra del fit (fissata qui):**
+
+- tratti di ½ d;
+- per ogni tratto il grano più alto;
+- solo i tratti con altezza fra il 20 % e l'80 % della cima, dove la cima è il tratto più alto;
+- le pareti del mucchio a destra e a sinistra della cima.
+
+Fuori finestra restano il piede, che si raccorda al pavimento, e la punta, che è arrotondata e sta sotto la bocca.
