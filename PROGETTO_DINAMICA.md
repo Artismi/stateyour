@@ -113,3 +113,13 @@ Ramo `claude/dinamica-reversibile`, che parte da `fb89165` di `claude/nice-galil
 - **Più fili del moto:** le celle sono divise fra fino a 4 fili (`nMoto`, impostazione di calcolo dichiarata). La prova controlla che due fili diano gli stessi bit di uno.
 - Misura: passo di una cella di mare da 2,7 a 2,1 ms in un filo (misure rumorose in questa macchina), più il parallelismo fra i fili. Non misurato nel navigatore né in Electron.
 - Prossimo passo possibile: le forze in WebAssembly, con un'esponenziale scritta nel progetto, uguale in JS e WASM.
+
+### Consegna 0 (5 dicembre): stessi bit su ogni motore e agganci minimi
+- Il dossier è `research_notes/Ricerca e sviluppo/0_stessi_bit.md`.
+- **Trascendenti scritte nel progetto:** `src/dinamica/mate.js` (fdlibm 5.3) al posto di `Math.exp`, `log`, `sin`, `cos`, `cbrt` e `**` nella dinamica. La dinamica dà gli stessi bit su Electron 45 e node 22 (`test_stessi_bit`). `test_mate` controlla che le funzioni stiano entro 1 ulp da `Math`.
+- **Codice spostato in `src/dinamica/`:**
+  - il moto del bagno, in `moto_bagno.js`;
+  - l'orologio, in `orologio_bagno.js`;
+  - i siti d'acqua, in `siti_acqua.js`.
+
+  Nei file della resa restano solo agganci di poche righe.
