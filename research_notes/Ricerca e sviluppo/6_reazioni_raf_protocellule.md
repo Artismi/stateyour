@@ -331,3 +331,17 @@ difetto di progetto della soglia, da correggere nelle prove future (quantile t a
 - se la media su 50 semi resta fuori di 2σ, la distorsione è reale e si passa alla prova con s = ϱ/64.
 
 File: `reazioni_bagno_R2_diagnosi.jsonl`.
+
+### a.4 Esito della diagnosi di R2 intermedio [misurato] (`reazioni_bagno_R2_diagnosi.jsonl`)
+
+| campione | ⟨n_C⟩ | esatta | scarto |
+|---|---|---|---|
+| 40 semi nuovi (11–50) | 10,102 ± 0,066 | 10,113 | −0,2σ |
+| tutti i 50 semi (con i 10 di v2) | 10,061 ± 0,057 | 10,113 | −0,9σ |
+
+**Conclusione:** nessuna distorsione misurabile. Lo scarto di v2, −2,2σ con 10 semi, è compatibile con il caso: con
+t₉ succede in circa il 6–8 % delle prove. La prova con s = ϱ/64 non serve.
+
+L'esito ufficiale di R2 intermedio v2 resta "non passa", come registrato.
+
+**Per le prove future** la soglia con pochi semi usa il quantile t di Student, non 2.
