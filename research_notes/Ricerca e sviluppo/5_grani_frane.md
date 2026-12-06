@@ -425,3 +425,15 @@ Solo come confronto, non come prova:
 
 Il prossimo passo sarebbe Q ∈ {2,5; 1,25}, con una P5 riscritta che chieda due coppie consecutive compatibili. La
 nuova regola va fissata prima della nuova serie.
+
+### 7.4 Seconda serie: portate più basse e P5 più severa (regola fissata PRIMA della serie)
+
+**Portate aggiunte:** Q ∈ {2,5; 1,25} grani/s. Righe, semi, N e T sono gli stessi di §7.1. I dati di Q ∈ {40, 20, 10, 5}
+si riusano.
+
+**P5′.** Q* è la portata più alta tale che **entrambe** le coppie consecutive (Q*, Q*/2) e (Q*/2, Q*/4) soddisfano
+|Δθ| ≤ 2σ, con σ come in P5. Due coppie consecutive compatibili escludono la convergenza spuria di §7.3, dove una sola
+coppia ad alta portata, con σ larga, bastava.
+
+**P3 e P4** si applicano a θ(Q*/4), cioè al valore più lento della terna. Se nessuna terna converge, la riga resta
+dichiarata non convergente.

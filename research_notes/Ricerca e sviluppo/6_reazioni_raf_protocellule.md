@@ -288,3 +288,27 @@ e due. Le soglie non cambiano.
 | intercetta | 1,0715 | 1,0970 |
 
 La pendenza differisce di 1,2σ: il campione regge la crescita lineare ma non distingue le due pendenze.
+
+### a.3 Esiti di R2 dopo le correzioni [misurato] (`reazioni_bagno_R2_v2.jsonl`, 10 semi)
+
+| caso | ⟨n_C⟩ | esatta | soglia (2σ) | esito |
+|---|---|---|---|---|
+| λ = ∞ (Smoluchowski) | 10,079 ± 0,141 | 10,113 | 0,282 | **passa** |
+| λ intermedio | 9,900 ± 0,097 | 10,113 | 0,194 | **non passa** (scarto −0,213) |
+
+**Lettura del caso intermedio.** Con la nuova durata la corsa è più lunga e σ è scesa da 0,158 a 0,097. Lo scarto è
+negativo anche in v1 (−0,159). Può darsi che una piccola distorsione del 2 % circa fosse nascosta dal rumore.
+
+Ci sono due ipotesi, entrambe da verificare e non verificate:
+
+- **(1)** L'esclusione dei nati di §a.2 lascia diffondere un passo la coppia appena sciolta prima che possa riunirsi.
+  La distribuzione nella sfera non è più uniforme quando viene controllata, e questo abbassa n_C.
+- **(2)** È una distorsione già presente in v1, dovuta alla discretizzazione del moto (s = ϱ/32) nell'accettazione
+  per coppie.
+
+**Diagnosi proposta**, che NON è una ripetizione della prova:
+
+- stesso caso con s = ϱ/64: la distorsione (2) deve dimezzarsi o più;
+- stesso caso senza esclusione: la (1) deve sparire.
+
+L'esito ufficiale di R2 intermedio resta **non passa**.
