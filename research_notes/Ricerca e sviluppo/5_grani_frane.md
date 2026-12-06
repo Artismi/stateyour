@@ -475,3 +475,46 @@ Secondo la regola si sceglie il più piccolo h_f che converge: **h_f = 1/32**. L
 - ci vuole la reologia μ(I) di Jop, Forterre & Pouliquen 2006.
 
 Il passo successivo sarebbe μ(I) nell'MPM. Va nei prompt di indagine, non si improvvisa.
+
+## 8. Reologia μ(I) nell'MPM (soglie fissate prima di misurare)
+
+### 8.1 Fonte e metodo
+
+**Dunatunga & Kamrin 2015**, J Fluid Mech 779:483 (arXiv 1411.5447) [letto: §2–§4, Tab. 1 e 3].
+
+**La legge:**
+
+- μ(I) = μ_s + (μ₂ − μ_s)/(I₀/I + 1);
+- la proiezione implicita in forma chiusa delle eq. 3.11–3.16: x² − Bx + H = 0, con B = S₂ + τ̄ᵗʳ + α e
+  α = ξGΔt√p, prendendo la radice minore.
+- **H = S₂τ̄ᵗʳ + S₀α.** Nella resa HTML il termine α di H sembrava un refuso; rifacendo il conto da τ̄ = p·μ(I) e
+  γ̇ᵖ = (τ̄ᵗʳ − τ̄)/(GΔt) il termine c'è davvero.
+
+**I parametri** sono quelli della Tab. 1, cioè le sfere di vetro di Jop et al. 2006: μ_s = 0,3819, μ₂ = 0,6435,
+ξ = 1,1233 √(m/kg), ρ_c = 1500 kg/m³.
+
+**L'innesto nel nostro MPM:**
+
+- si sostituisce il cono di Drucker–Prager a φ fisso;
+- si lavora sul Kirchhoff di Hencky in 2D: τ̄ = √2·μ_L·|ê|, p = −(μ_L + λ)·tr e;
+- la trazione (tr e > 0) resta senza sforzo, come lo stato "disconnesso" della fonte;
+- l'attrito ai bordi è tan φ con φ = arctan μ_s = 20,9°.
+
+**Differenze dichiarate rispetto alla fonte:**
+
+- loro usano un'elasticità ipoelastica con E = 1 GPa, noi Hencky con l'E di §4;
+- G compare solo nel termine di velocità α ed entra in modo coerente nel passo implicito.
+
+### 8.2 Prove
+
+**Serie:** la serie di §4 (a = 0,5…8) a risoluzione 16, con fronte h_f = 1/32 (scelto in §7.5).
+
+**M3′:** gli stessi criteri di M3.
+
+- a ≤ 1,5: il lineare scarta meno di a^(2/3);
+- a ≥ 3: a^(2/3) scarta meno del lineare.
+
+**Confronto, senza soglia:** k₁ e k₂ contro l'MPM di Dunatunga & Kamrin (Tab. 3: 2,28·a per a ≲ 2,83 e 3,24·a^0,66
+per a ≳ 2,83), contro Lube (1,2 / 1,9) e contro Staron & Hinch (2,5 / 3,25).
+
+**M4:** come prima.

@@ -1,5 +1,5 @@
 // collasso_mpm.mjs — collasso di una colonna di sabbia contro una parete (quasi-2D, Lube et al. 2005; Staron e Hinch
-// 2005) con MLS-MPM Drucker–Prager su WebGPU. Uso: node strumenti/collasso_mpm.mjs a [risoluzione=16] [phi=..] [E=..]
+// 2005) con MLS-MPM Drucker–Prager su WebGPU. Uso: node strumenti/collasso_mpm.mjs a [risoluzione=16] [phi=..] [E=..] [muI=1 (μ(I) di Dunatunga & Kamrin 2015, Tab. 1)]
 // [permuta=0]. Stampa JSON: a, (L∞ − L0)/L0, H∞/L0, passi, tempo, saturazioni, impronta dello stato finale.
 import { conGPU } from './gpu_banco.mjs';
 const arg = Object.fromEntries(process.argv.slice(3).map((s) => s.split('=')).map(([k, v]) => [k, Number(v)]));
@@ -14,7 +14,7 @@ const r = await conGPU(async (o) => {
   // E: il cedimento elastico sotto il proprio peso della colonna più alta della serie (a = 8), ρ g H²/(2E), è mezza
   // cella alla risoluzione 16: E = ρ g (8 L0)² / (L0/16). Più rigido allunga solo il passo (CFL elastico).
   const E = o.E ?? 1500 * 9.81 * (8 * L0) ** 2 / (L0 / 16);
-  const par = parametriMPM({ dx, nx, ny, ppc, rho: 1500, E, nu: 0.3, phiGradi: o.phi });
+  const par = parametriMPM({ dx, nx, ny, ppc, rho: 1500, E, nu: 0.3, phiGradi: o.phi, muI: o.muI ? { mus: 0.3819, mu2: 0.6435, xi: 1.1233 } : null });
   const pos = [];
   for (let j = 0; j < Math.round(H0 / dx) * ppc; j++) for (let i = 0; i < n0 * ppc; i++) pos.push(bordo + (i + 0.5) * dx / ppc, bordo + (j + 0.5) * dx / ppc);
   let P = Float32Array.from(pos), perm = null;

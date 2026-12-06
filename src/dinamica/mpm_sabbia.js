@@ -16,6 +16,7 @@ struct Par {
   dx: f32, dt: f32, g: f32, vol: f32,
   massa: f32, mu: f32, lam: f32, alfa: f32,
   attrito: f32, scalaM: f32, scalaP: f32, vmax: f32,
+  mus: f32, mu2: f32, xi: f32, _q: f32,
 };
 @group(0) @binding(0) var<uniform> P: Par;
 @group(0) @binding(1) var<storage, read_write> part: array<f32>;      // 12 per particella: x y vx vy C(4) F(4)
@@ -143,9 +144,24 @@ fn coulomb(v: vec2<f32>, n: vec2<f32>) -> vec2<f32> {
   let te = e.x + e.y;
   let eh = e - vec2<f32>(0.5 * te);
   let nh = length(eh);
-  let dg = nh + (2.0 * P.lam + 2.0 * P.mu) / (2.0 * P.mu) * te * P.alfa;
   if (nh <= 0.0 || te > 0.0) { e = vec2<f32>(0.0); }
-  else if (dg > 0.0) { e = e - dg / nh * eh; }
+  else if (P.xi > 0.0) {
+    // μ(I) di Jop, Forterre & Pouliquen 2006 con la proiezione implicita in forma chiusa di Dunatunga & Kamrin 2015
+    // (eq. 3.11–3.16), sul Kirchhoff di Hencky in 2D: τ̄ = |dev τ|/√2 = √2 μ |ê|, p = −(μ + λ) tr e.
+    // x² − B x + H = 0, B = S₂ + τ̄ᵗʳ + α, H = S₂ τ̄ᵗʳ + S₀ α (H ricavata da τ̄ = p μ(I), γ̇ᵖ = (τ̄ᵗʳ − τ̄)/(GΔt)).
+    let tt = 1.41421356 * P.mu * nh;
+    let pp = -(P.mu + P.lam) * te;
+    let S0 = P.mus * pp;
+    if (tt > S0) {
+      let S2 = P.mu2 * pp; let al = P.xi * P.mu * P.dt * sqrt(pp);
+      let Bq = S2 + tt + al; let Hq = S2 * tt + S0 * al;
+      let x = 2.0 * Hq / (Bq + sqrt(max(Bq * Bq - 4.0 * Hq, 0.0)));
+      e = vec2<f32>(0.5 * te) + (x / tt) * eh;
+    }
+  } else {
+    let dg = nh + (2.0 * P.lam + 2.0 * P.mu) / (2.0 * P.mu) * te * P.alfa;
+    if (dg > 0.0) { e = e - dg / nh * eh; }
+  }
   let s = exp(e);
   F = D.U * mat2x2<f32>(vec2<f32>(s.x, 0.0), vec2<f32>(0.0, s.y)) * transpose(D.V);
   let o = 12u * i;
@@ -167,7 +183,10 @@ export function parametriMPM(o) {
   // massa·vmax più il termine affine, che a CFL resta dello stesso ordine: margine ×4. Così la somma resta < 2³¹.
   const nMax = (3 * ppc) ** 2, LIM = 2 ** 31;
   const scalaM = LIM / (4 * nMax * massa), scalaP = LIM / (4 * nMax * massa * vmax);
-  return { nx, ny, dx, dt, g, vol, massa, mu, lam, alfa, attrito: o.attrito ?? Math.tan((phiGradi * Math.PI) / 180), scalaM, scalaP, vmax, c };
+  // μ(I) (dossier 5 §8): se o.muI è dato, { mus, mu2, xi } di Dunatunga & Kamrin 2015 Tab. 1; altrimenti Drucker–Prager.
+  const mI = o.muI ?? null;
+  return { nx, ny, dx, dt, g, vol, massa, mu, lam, alfa, attrito: o.attrito ?? Math.tan((phiGradi * Math.PI) / 180), scalaM, scalaP, vmax, c,
+    mus: mI ? mI.mus : 0, mu2: mI ? mI.mu2 : 0, xi: mI ? mI.xi : 0 };
 }
 
 /** Crea la simulazione su un GPUDevice. pos: Float32Array [x0, y0, …] delle particelle (m). */
@@ -175,10 +194,10 @@ export function creaMPM(device, par, pos) {
   const n = pos.length / 2, nn = par.nx * par.ny;
   const U = GPUBufferUsage;
   const buf = (size, usage) => device.createBuffer({ size, usage });
-  const uni = buf(64, U.UNIFORM | U.COPY_DST);
-  const ab = new ArrayBuffer(64), u32 = new Uint32Array(ab), f32 = new Float32Array(ab);
+  const uni = buf(80, U.UNIFORM | U.COPY_DST);
+  const ab = new ArrayBuffer(80), u32 = new Uint32Array(ab), f32 = new Float32Array(ab);
   u32.set([n, par.nx, par.ny, 0]);
-  f32.set([par.dx, par.dt, par.g, par.vol, par.massa, par.mu, par.lam, par.alfa, par.attrito, par.scalaM, par.scalaP, par.vmax], 4);
+  f32.set([par.dx, par.dt, par.g, par.vol, par.massa, par.mu, par.lam, par.alfa, par.attrito, par.scalaM, par.scalaP, par.vmax, par.mus, par.mu2, par.xi, 0], 4);
   device.queue.writeBuffer(uni, 0, ab);
   const part = buf(48 * n, U.STORAGE | U.COPY_SRC | U.COPY_DST);
   const iniz = new Float32Array(12 * n);
