@@ -187,7 +187,7 @@ export function prestazione(o, gen, { sviluppo = 2, finestra = 10, dt = 2e-3 } =
   // GUARDIA FISICA: la potenza meccanica specifica del muscolo non supera ~250 W/kg (Weis-Fogh e Alexander 1977; tetto largo 500,
   // dichiarato); un corpo che la supera, o con un elemento oltre 10 m/s, è un'instabilità numerica: non vitale (causa da trovare)
   const Mtot = C.m.reduce((u, m) => u + m, 0); let vmaxEl = 0; for (let q = 0; q < C.n; q++) vmaxEl = Math.max(vmaxEl, Math.hypot(C.v[3 * q], C.v[3 * q + 1], C.v[3 * q + 2]));
-  if ((lav / finestra) * LEGGI.rendimentoMuscolo / Mtot > 500 || vmaxEl > 10) return null;
+  if ((lav / finestra) * LEGGI.rendimentoMuscolo / Mtot > 500 || vmaxEl > 10) { o.alNonVitale?.(gen, { potenzaSpecifica: (lav / finestra) * LEGGI.rendimentoMuscolo / Mtot, vmaxEl }); return null; }
   // bocche: forza del morso dai muscoli legati all'elemento-bocca (σ_muscolo·A·attivazione media), rigidità della bocca
   const A = Math.PI * W.s * W.s, bocche = [];
   for (let i = 0; i < C.n; i++) if (C.g[i][5] > 0) { let F = 0; C.legami.forEach((l, q) => { if (l.muscolo && (l.i === i || l.j === i)) F += LEGGI.sigmaMuscolo * A * attSomma[q]; }); bocche.push({ F, b: C.b[i], r: punta(W.s, C.b[i], C.g[i][7]) }); }
