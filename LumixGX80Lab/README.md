@@ -42,6 +42,11 @@ Ogni valore si tocca e si apre un solo pannello in basso, con una spiegazione de
 
 Esempio: E1 esposta per il cielo con *Tutto*; poi tempo più lungo e pennello morbido sul soggetto in primo piano; poi *Sfumatura* dall'alto con fusione *Scurisci* per recuperare il cielo.
 
+## Look e LUT (al salvataggio, sul telefono)
+Oltre ai film integrati (Kodachrome, Portra, Tri-X, Cianotipia, Negativo, Glitch), l'app include 8 look LUT `.cube` originali — Aerochrome (finto IR), Bleach Bypass, Teal & Orange, Gold 200, Tungsten 800, Faded, Blue Hour, Infrarosso B/N — applicati alla **foto vera** a piena risoluzione, non all'anteprima. Si scelgono nel pannello **SALVA**, con anteprima nel mirino.
+
+Puoi aggiungere le **tue LUT `.cube`**: copiale nella cartella `Android/data/com.gx80lab/files/LUTS` del telefono; compaiono nel selettore contrassegnate con “·”. Le LUT incluse sono creazioni originali (vedi `assets/luts/NOTICES.txt`); i nomi delle pellicole indicano solo lo stile approssimato e non implicano alcun marchio.
+
 ## Collegamento alla Fotocamera
 1. **GX80:** ghiera dei modi su **M** (tempo e apertura dall'app funzionano solo in M; la compensazione EV solo in P/A/S). MENU/SET → *Setup* (icona chiave inglese) → *Wi-Fi* → *Funzione Wi-Fi* → *Nuova connessione* → *Scatto e visione remoti* (in inglese *Remote Shooting & View*): compare il nome della rete (GX80-xxxxxx) e la password.
 2. **Telefono:** Impostazioni Wi-Fi → rete della GX80. Se Android avvisa "nessuna connessione a internet", scegli di **restare connesso**.

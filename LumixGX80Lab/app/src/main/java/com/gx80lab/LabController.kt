@@ -86,7 +86,7 @@ sealed interface LabAction {
     data object Expose : LabAction
     data object Undo : LabAction
     data object NewImage : LabAction
-    data class Save(val film: FilmProfile) : LabAction
+    data class Save(val lookId: String) : LabAction
     data class Slit(val start: Boolean) : LabAction
     data class SetSlitPosition(val x: Float) : LabAction
     data class SoundTrigger(val on: Boolean) : LabAction
@@ -161,7 +161,7 @@ class LabController(
             LabAction.Expose -> expose()
             LabAction.Undo -> undo()
             LabAction.NewImage -> newImage()
-            is LabAction.Save -> save(a.film)
+            is LabAction.Save -> save(a.lookId)
             is LabAction.Slit -> if (a.start) slitStart() else slitStop()
             is LabAction.SetSlitPosition -> set { copy(slitPosition = a.x) }
             is LabAction.SoundTrigger -> soundTrigger(a.on)
@@ -443,7 +443,7 @@ class LabController(
         }
     }
 
-    private fun save(film: FilmProfile) {
+    private fun save(lookId: String) {
         if (ui.saving) return
         if (composer.isEmpty()) { status("L'immagine è vuota: esponi almeno un'area", StatusLevel.INFO); return }
         set { copy(saving = true) }
@@ -452,7 +452,7 @@ class LabController(
             val r = withContext(render) {
                 runCatching {
                     val full = try { composer.renderFull(6000) } catch (e: OutOfMemoryError) { composer.renderFull(3000) }
-                    val out = FilmEmulationEngine.applyProfile(full, film)
+                    val out = Looks.apply(context, lookId, full)
                     saveJpeg(out)
                     "${out.width}×${out.height}"
                 }

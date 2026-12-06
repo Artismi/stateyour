@@ -75,6 +75,7 @@ class LabShots {
     @Test fun d_pickerEdge() = shot(midState(), "EDGE")
     @Test fun e_menu() = shot(midState().copy(log = listOf("setsetting&type=iso&value=400 → ok", "setsetting&type=shtrspeed&value=1536/256 → err_param")), "MENU")
     @Test fun f_save() = shot(midState(), "SAVE")
+    @Test fun j_lutLooks() = shot(midState(), "SAVE")
     @Test fun g_reuse() = shot(midState().copy(source = 2, hasPending = false, overlay = null))
 
     @Test fun h_engine() {

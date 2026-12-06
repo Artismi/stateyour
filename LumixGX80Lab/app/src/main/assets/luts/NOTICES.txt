@@ -1,0 +1,13 @@
+LUT .cube incluse in GX80 Lab
+=============================
+I file .cube in questa cartella sono creazioni originali di GX80 Lab
+(look generati matematicamente), rilasciati sotto la stessa licenza
+dell'app. Non derivano da pacchetti di terzi.
+
+I nomi delle pellicole (Gold 200, Tungsten 800, Aerochrome, ...) indicano
+soltanto lo stile che il look approssima. GX80 Lab non è affiliato né
+approvato da Kodak, Fujifilm, CineStill o altri titolari di marchi.
+
+Puoi aggiungere le tue LUT .cube copiandole nella cartella:
+  Android/data/com.gx80lab/files/LUTS
+Le ritrovi nel selettore al salvataggio, contrassegnate con "·".

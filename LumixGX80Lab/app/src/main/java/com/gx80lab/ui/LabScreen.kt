@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.withContext
 import com.gx80lab.*
 import com.gx80lab.camera.ExposureScale
 import com.gx80lab.camera.LiveCameraSettings
@@ -100,14 +101,14 @@ private val BLEND_HELP = mapOf(
 fun LabScreen(ui: LabUiState, dispatch: (LabAction) -> Unit, initialPanel: String? = null) {
     var picker by remember { mutableStateOf(Picker.entries.firstOrNull { it.name == initialPanel }) }
     var sheet by remember { mutableStateOf(Sheet.entries.firstOrNull { it.name == initialPanel }) }
-    var saveFilm by remember { mutableStateOf(FilmProfile.NONE) }
+    var saveLook by remember { mutableStateOf("film:NONE") }
 
     BackHandler(enabled = picker != null || sheet != null) { picker = null; sheet = null }
 
     Box(Modifier.fillMaxSize().background(Bg).systemBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
             StatusBar(ui) { sheet = Sheet.MENU; picker = null }
-            Viewer(ui, picker, if (sheet == Sheet.SAVE) saveFilm else null, dispatch)
+            Viewer(ui, picker, if (sheet == Sheet.SAVE) saveLook else null, dispatch)
             ViewRow(ui, dispatch)
             HorizontalDivider(color = Line)
             SourceStrip(ui, dispatch)
@@ -129,7 +130,7 @@ fun LabScreen(ui: LabUiState, dispatch: (LabAction) -> Unit, initialPanel: Strin
                 MenuContent(ui, dispatch)
             }
             Sheet.SAVE -> BottomPanel("SALVA L'IMMAGINE", onClose = { sheet = null }, Modifier.align(Alignment.BottomCenter)) {
-                SaveContent(ui, saveFilm, { saveFilm = it }) { dispatch(LabAction.Save(saveFilm)); sheet = null }
+                SaveContent(ui, saveLook, { saveLook = it }) { dispatch(LabAction.Save(saveLook)); sheet = null }
             }
             null -> Unit
         }
@@ -183,11 +184,30 @@ private fun DrawScope.drawFit(b: ImageBitmap, alpha: Float = 1f, filter: ColorFi
 }
 
 @Composable
-private fun Viewer(ui: LabUiState, picker: Picker?, filmPreview: FilmProfile?, dispatch: (LabAction) -> Unit) {
+private fun Viewer(ui: LabUiState, picker: Picker?, lookId: String?, dispatch: (LabAction) -> Unit) {
     var pointer by remember { mutableStateOf<Offset?>(null) }
     var dragStart by remember { mutableStateOf<Offset?>(null) }
     val gray = remember { grayDim() }
-    val film = remember(filmPreview) { filmPreview?.let { filmFilter(it) } }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val isLut = lookId != null && com.gx80lab.engine.Looks.isLut(lookId)
+    val film = remember(lookId) { if (lookId != null && !isLut) filmFilter(com.gx80lab.engine.Looks.filmProfile(lookId)) else null }
+    // anteprima LUT: resa una volta su una copia ridotta della foto vera
+    val lutPreview by androidx.compose.runtime.produceState<ImageBitmap?>(null, lookId, ui.image) {
+        value = null
+        val src = ui.image
+        if (isLut && src != null && lookId != null) {
+            value = withContext(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching {
+                    val long = maxOf(src.width, src.height)
+                    val scaled = if (long > 900) {
+                        val s = 900f / long
+                        android.graphics.Bitmap.createScaledBitmap(src, (src.width * s).roundToInt(), (src.height * s).roundToInt(), true)
+                    } else src
+                    com.gx80lab.engine.Looks.apply(context, lookId, scaled).asImageBitmap()
+                }.getOrNull()
+            }
+        }
+    }
     Box(Modifier.fillMaxWidth().background(Color.Black), contentAlignment = Alignment.Center) {
         Box(
             Modifier
@@ -212,7 +232,8 @@ private fun Viewer(ui: LabUiState, picker: Picker?, filmPreview: FilmProfile?, d
                     else -> {
                         // non esposto = live in grigio scuro; esposto = immagine vera
                         live?.let { drawFit(it, filter = gray) }
-                        ui.image?.let { drawImage(it.asImageBitmap(), dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), colorFilter = film) }
+                        val shown = if (isLut) lutPreview else ui.image?.asImageBitmap()
+                        shown?.let { drawImage(it, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), colorFilter = if (isLut) null else film) }
                         ui.overlay?.let {
                             drawImage(
                                 it.asImageBitmap(), dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
@@ -604,20 +625,22 @@ private fun MenuContent(ui: LabUiState, dispatch: (LabAction) -> Unit) {
 }
 
 @Composable
-private fun SaveContent(ui: LabUiState, film: FilmProfile, onFilm: (FilmProfile) -> Unit, onSave: () -> Unit) {
+private fun SaveContent(ui: LabUiState, lookId: String, onLook: (String) -> Unit, onSave: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val looks = remember { com.gx80lab.engine.Looks.all(context) }
     val first = ui.exposures.firstOrNull()
-    Hint("La pellicola si vede ora nel mirino. Il file viene ricalcolato dai JPEG originali" +
-        (first?.let { " a ${it.width}×${it.height}" } ?: "") + "; le parti mai esposte restano nere.")
+    Hint("Il look si vede ora nel mirino. Il file viene ricalcolato dai JPEG originali" +
+        (first?.let { " a ${it.width}×${it.height}" } ?: "") + "; le parti mai esposte restano nere. “·” = LUT; puoi aggiungere le tue in Android/data/com.gx80lab/files/LUTS.")
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FILMS.forEach { (f, name) ->
-            val sel = f == film
+        looks.forEach { item ->
+            val sel = item.id == lookId
             Box(
                 Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(4.dp))
                     .background(if (sel) Amber else Color.Transparent)
                     .border(1.dp, if (sel) Amber else Line, RoundedCornerShape(4.dp))
-                    .clickable { onFilm(f) }.padding(horizontal = 12.dp),
+                    .clickable { onLook(item.id) }.padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center
-            ) { T(name, color = if (sel) Color.Black else Fg, size = 13, bold = sel) }
+            ) { T(item.label, color = if (sel) Color.Black else Fg, size = 13, bold = sel) }
         }
     }
     Btn("SALVA IN GALLERIA", Modifier.fillMaxWidth(), primary = true, tall = true, enabled = !ui.saving, onClick = onSave)
