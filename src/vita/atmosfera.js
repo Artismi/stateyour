@@ -26,5 +26,18 @@ export function ossigenoAlTempo(t, O0 = 0, p = NOMINALI, k = kW()) {
 /** Il pianeta: rami del luogo e flussi → { Koxy, ossico, Ostar, O(t) }. */
 export function ossigenoDelPianeta(indirizzo, flussi, rami = null) {
   const oss = (rami?.[`${indirizzo}/vita/fotosintesi_ossigenica`] ?? 0) | 0, p = { ...NOMINALI, ...flussi, FB: oss ? flussi.FB : 0 };
-  const K = Koxy(p), k = kW(); return { Koxy: K, ossico: K > 1, Ostar: stazionario(p, k), O: (t, O0 = 0) => (K > 1 ? ossigenoAlTempo(t, O0, p, k) : 0), evento: `${indirizzo}/vita/fotosintesi_ossigenica`, peso: null };
+  const K = Koxy(p), k = kW();
+  return { Koxy: K, ossico: K > 1, Ostar: stazionario(p, k), anossico: K > 1 ? null : anossico(p, flussi.phiCH4 ?? PHI_CH4), O: (t, O0 = 0) => (K > 1 ? ossigenoAlTempo(t, O0, p, k) : 0), evento: `${indirizzo}/vita/fotosintesi_ossigenica`, peso: null };
+}
+
+// STATO ANOSSICO (K_oxy ≤ 1; Claire et al. 2006, § 3.3–3.4): F_W = 0, fuga d'idrogeno limitata dalla diffusione
+// F_E = k_esc·[CH4], k_esc = 3,7·10⁻⁵ /anno (eq. 12); [CH4] = (F_V + F_M − F_B)/k_esc (eq. 18);
+// [O2] = (φ_CH4 + F_B − F_V − F_M)/(k_eff·[CH4]) (eq. 22), con k_eff = 10⁻³ /(Tmol·anno) «rappresentativo» a O₂ basso e CH₄ alto
+// (fig. 3, dal modello fotochimico di Zahnle et al. 2006) e φ_CH4 = 400 Tmol/anno (produzione di metano, come nel testo).
+// Conversione: 1,8·10⁸ Tmol per bar (eq. 11).
+export const K_ESC = 3.7e-5, K_EFF_ANOSSICO = 1e-3, PHI_CH4 = 400, TMOL_PER_BAR = 1.8e8;
+export function anossico(p = NOMINALI, phi = PHI_CH4, keff = K_EFF_ANOSSICO) {
+  const R = p.FV + p.FM - p.FB; if (!(R > 0)) return null;
+  const CH4 = R / K_ESC, O2 = Math.max(0, phi - R) / (keff * CH4);
+  return { CH4, O2, CH4bar: CH4 / TMOL_PER_BAR, O2bar: O2 / TMOL_PER_BAR };
 }

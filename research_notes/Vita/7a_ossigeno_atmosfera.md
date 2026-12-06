@@ -60,10 +60,34 @@ Le prove girano col motore dell'app (`node strumenti/nodo.cjs test/test_vita_atm
 - **Il tempo dell'ossigenazione.** Partendo da O = 0 con i flussi moderni, dopo 50 Ma l'O₂ è al 97% del valore stazionario. Una volta superato K_oxy = 1, l'aria si ossigena in decine di milioni d'anni: «un tempo geologicamente breve», come dicono Claire et al.
 - **Limite della prova 4.** Controlla solo l'aritmetica dei flussi pubblicati, non una misura indipendente (dichiarato).
 
+## 7a-bis: lo stato anossico (Claire et al. 2006, § 3.3–3.4)
+
+**Equazioni.**
+
+- Senza ossigeno l'alterazione ossidativa è nulla, F_W = 0. La fuga d'idrogeno è limitata dalla diffusione: F_E = k_esc·[CH₄], con k_esc = 3,7·10⁻⁵ /anno (eq. 12; 2,5·10¹³ molecole H₂ cm⁻² s⁻¹ di Walker 1977).
+- Metano: [CH₄] = (F_V + F_M − F_B)/k_esc (eq. 18).
+- Ossigeno in tracce: [O₂] = (φ_CH₄ + F_B − F_V − F_M)/(k_eff·[CH₄]) (eq. 22).
+- Conversione: 1,8·10⁸ Tmol per bar (eq. 11).
+
+**Parametri.**
+
+- k_eff = 10⁻³ /(Tmol·anno) è il valore «rappresentativo» a O₂ basso e CH₄ alto della fig. 3. Viene da un modello fotochimico (Zahnle et al. 2006) che non è qui: è un solo numero, non la funzione k_eff(O₂, CH₄) (dichiarato).
+- φ_CH₄ = 400 Tmol/anno è la produzione di metano usata nel testo. È un **ingresso**: dovrà venire dai metanogeni della biosfera.
+
+**Prove** (tolleranze fissate prima di misurarle):
+
+| # | Prova | Tolleranza | Esito |
+|---|---|---|---|
+| 6 | coefficiente dell'eq. 19: 1,5·10⁻⁴ bar per Tmol/anno | 5% | 1,50·10⁻⁴: ok |
+| 7 | coefficiente dell'eq. 23: 1,2·10⁻¹¹ bar² | 5% | 1,23·10⁻¹¹: ok |
+| 8 | esempio del testo: CH₄ 0,003 bar e O₂ 4·10⁻⁹ bar | 10% | 3,00·10⁻³ e 3,91·10⁻⁹: ok |
+
+Anche queste prove controllano la coerenza con il testo, non una misura indipendente (dichiarato).
+
 ## Alternative e passi successivi
 
 - **F_B dalla biosfera:** produzione primaria globale (6a per area, per le coperture) per la frazione sepolta. Va letta la frazione moderna (sepoltura su produzione primaria) con la sua fonte.
-- **Lo stato anossico:** CH₄, H₂ e fuga d'idrogeno (Claire et al. 2006, eq. 13–15). Serve per la «Terra a metano» prima del GOE e per l'ossidazione lenta della crosta che fa salire K_oxy nel tempo (F_M che cala).
+- **Il passaggio fra i due stati:** k_eff(O₂, CH₄) non lineare e l'integrazione delle eq. 13–14. Servono anche l'ossidazione della crosta per fuga d'idrogeno (F_M che cala nel tempo) e il tempo della Grande Ossidazione.
 - **β = 0,4** del modello numerico e le bande dei flussi, per dare la banda di O*.
 - **7b:** il colore del pianeta dalle coperture (riflettanze di 6a pesate per area) e il bordo rosso. Servono bande oltre i 700 nm in `colore_acqua.js`, quindi un aggancio della chat principale.
 
