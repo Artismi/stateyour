@@ -112,7 +112,7 @@ export function passo(W, dt, ogni = 10) {
     B.S -= spesa; W.CO2 += spesa;
     // crescita e riproduzione: un elemento con g6 > 0 si divide se la riserva paga la figlia
     if (!W.crescitaFerma) for (let i = 0, n0 = B.n; i < n0; i++) {
-      const g = B.g[i], b = (g[4] + 1) / 2, cc = costo(W, b); if (!(g[6] > 0) || B.S < cc) continue;
+      const g = B.g[i], b = Math.max(0, g[4]), cc = costo(W, b); if (!(g[6] > 0) || B.S < cc) continue; // gene spento: tessuto molle (convenzione dichiarata)
       if (W.soloSviluppo && !(g[0] > 0 && B.n < NMAX)) continue; // nello sviluppo solitario i figli non nascono
       const grad = [0, 0, 0]; for (const l of nb[i]) { const j = l.i === i ? l.j : l.i; for (let d = 0; d < 3; d++) grad[d] += (B.g[j][1] - g[1]) * (B.x[3 * j + d] - B.x[3 * i + d]); }
       const dir = [grad[0] + 0.1 * gauss(W.u, W.km++), grad[1] + 0.1 * gauss(W.u, W.km++), grad[2] + g[2]], nd = Math.hypot(...dir) || 1;
