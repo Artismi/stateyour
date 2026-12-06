@@ -196,6 +196,7 @@ uniform vec4 u_cAtt;      // 1 per le tessere rifatte in questo fotogramma (le a
 ${GLSL_ONDE}
 uniform vec4 u_fineG;     // IL SUOLO FINE: dove sta la pezza nelle coordinate della finestra (0…1, da sud-ovest): il suo centro e la sua ampiezza
 out vec3 v_su; out vec3 v_est; out vec3 v_rel; out vec4 v_dati; out vec2 v_uv; out vec3 v_uvM; out vec2 v_en; out float v_w; out vec2 v_fw;
+uniform mat3 u_tondo; uniform vec3 u_centro; out float v_rt; // (il raggio del vertice nello spazio in cui il pianeta è tondo: per la profondità vera, vedi profVera)
 vec2 quote(sampler2D u_img, vec2 f) { // interpolazione a mano tra i quattro punti vicini (le immagini a 32 bit non si interpolano da sole)
   vec2 p = f * vec2(${TW}.0, ${TH}.0) + 0.5; ivec2 i = ivec2(floor(p)); vec2 w = p - vec2(i); ivec2 a = clamp(i, ivec2(0), ivec2(${TWB - 1}, ${THB - 1})), b = clamp(i + 1, ivec2(0), ivec2(${TWB - 1}, ${THB - 1}));
   return mix(mix(texelFetch(u_img, a, 0).rg, texelFetch(u_img, ivec2(b.x, a.y), 0).rg, w.x), mix(texelFetch(u_img, ivec2(a.x, b.y), 0).rg, texelFetch(u_img, b, 0).rg, w.x), w.y);
@@ -227,11 +228,13 @@ void main() {
   h -= a_griglia.z * u_orlo.x;
   vec3 loc = vec3((R + h) * su.x, (R + h) * su.y, (R + h) * (su.z - 1.0) + h);
   vec3 rel = u_C + u_base * loc;
+  v_rt = length(u_tondo * (rel - u_centro));
   v_su = su; v_est = est; v_rel = rel; v_dati = vec4(terra, livello, R + h, a_griglia.z); v_uv = f; v_uvM = vec3(fM, sfuma); v_en = en;
   gl_Position = u_proj * vec4(u_vista * rel, 1.0);${GLSL_PROFONDITA_V}
 }`;
 const F_SUOLO = `
 in vec3 v_su; in vec3 v_est; in vec3 v_rel; in vec4 v_dati; in vec2 v_uv; in vec3 v_uvM; in vec2 v_en; in float v_w; in vec2 v_fw;
+in float v_rt;
 uniform vec4 u_fine; uniform vec3 u_fineMedia; // IL SUOLO FINE: x 1 se la pezza tocca la finestra (allora u_pendM è il pendio fine, u_terraM la tinta del suolo, u_fineMedia la sua media), y il suo N
 uniform float u_fc; uniform mat3 u_normali; // dal riferimento della pezza agli assi del mondo, per le normali
 uniform sampler2D u_alt, u_altM;               // quota e livello dell'acqua (per la riva, punto per punto)
@@ -408,7 +411,15 @@ void main() {
     vec2 g0 = w0 + w1, g1 = w2 + w3, h0 = (floor(pc) - 0.5 + w1 / g0) / ts, h1 = (floor(pc) + 1.5 + w3 / g1) / ts;
     float Tf = g0.y * (g0.x * texture(u_meteo, h0).a + g1.x * texture(u_meteo, vec2(h1.x, h0.y)).a) + g1.y * (g0.x * texture(u_meteo, vec2(h0.x, h1.y)).a + g1.x * texture(u_meteo, h1).a) + (1.0 - asciutto) * TvF;
     o_col = vec4(lineare(turbo((Tf - u_falsi.y) / max(u_falsi.z - u_falsi.y, 1e-6))) * 0.6 * u_espo.x, 1.0); }
-${GLSL_PROFONDITA_F}
+  // LA PROFONDITÀ VERA (profVera): il punto del frammento sta sulla corda della maglia, che passa SOTTO la sfera (una maglia di
+  // 1000 km scende di R·(1 − cos) ≈ 20 km a metà). La passata dell'aria legge la distanza dalla profondità: con quella della
+  // corda il raggio attraversava 20 km di aria sotto il suolo, la più densa, e ogni maglia aveva al centro una macchia scura
+  // (il pianeta a scacchi visto da fuori). Qui la profondità è quella del punto in cui il raggio dell'occhio incontra la sfera
+  // del raggio del frammento (interpolato tra i vertici, nello spazio in cui il pianeta è tondo); da vicino (sotto i 2 km,
+  // dove le maglie sono di metri e la differenza non c'è) resta quella della corda.
+  { vec3 dr = u_tondo * v_rel, oc = -(u_tondo * u_centro); float a = dot(dr, dr), b = dot(oc, dr), lo = length(oc), c = (lo - v_rt) * (lo + v_rt), q = -b + sqrt(max(b * b - a * c, 0.0));
+    float s = (c > 0.0 && q > 0.0) ? clamp(c / q, 0.5, 1.0) : 1.0; s = mix(1.0, s, smoothstep(2e3, 2e4, length(v_rel)));
+    gl_FragDepth = log2(max(1e-6, 1.0 + (v_w - 1.0) * s)) * u_fc * 0.5; }
 }`;
 
 // ---------- l'aria e le nuvole: una passata sull'immagine intera

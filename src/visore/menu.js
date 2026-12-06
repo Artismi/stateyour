@@ -3,6 +3,7 @@
 // Diagnostica; gli Strumenti (strumenti.js: l'amplificatore di luce e quelli che verranno) e il Tempo (tempo.js: l'istante come fotogrammi, l'animazione, i rami). Ogni comando di prima ha qui il suo posto (§ 11): i comandi si eseguono premendo i bottoni della camera, che
 // restano nella pagina (nascosti), così la logica resta una sola, quella di laboratorio.js.
 import { ico } from './icone.js';
+import { CHIAVE_TETTO_DENSITA, TETTI_DENSITA, tettoDensita } from '../tre/nucleo.js';
 import { C, catena, scala, lunghezza } from './dati.js';
 import { STRUMENTI, acceso, accendi, ascolta } from './strumenti.js';
 import { paginaTempo, aggiornaTempo, azioneTempo, cambiaTempo } from './tempo.js'; // (il tempo come fotogrammi e i rami)
@@ -74,6 +75,7 @@ export function creaMenu(schermo, { azioni, hud }) {
       <h4>Il visore</h4>
       <label class="inter">Le etichette nello spazio<input type="checkbox" data-v-imp="etichette" ${document.body.classList.contains('v-senza-etichette') ? '' : 'checked'}></label>
       <label class="inter">Schermo pieno<input type="checkbox" data-v-imp="schermo" ${document.fullscreenElement ? 'checked' : ''}></label>
+      <label class="inter" title="le tele 3D si disegnano in pixel dello schermo fino a questo tetto: più alto è più nitido e costa di più alla scheda grafica">La nitidezza del 3D (pixel per pixel della pagina; lo schermo ne ha ${(+(devicePixelRatio || 1).toFixed(2)).toString().replace('.', ',')})<select data-v-imp="densita">${TETTI_DENSITA.map((t) => `<option value="${t}" ${t === tettoDensita() ? 'selected' : ''}>al più ${String(t).replace('.', ',')}</option>`).join('')}</select></label>
       <label class="inter">La profondità di campo (le molecole)<input type="checkbox" data-v-imp="profondita" ${(() => { try { return localStorage.getItem('sy-profondita') === '1'; } catch { return false; } })() ? 'checked' : ''}></label>
       <div class="riga-d"><span>Le unità</span><b>metri (SI), anni luce, UA</b></div>`;
   }
@@ -122,6 +124,7 @@ export function creaMenu(schermo, { azioni, hud }) {
     const k = e.target.dataset.vImp; if (!k) return;
     if (k === 'etichette') document.body.classList.toggle('v-senza-etichette', !e.target.checked);
     if (k === 'schermo') azioni.schermoPieno();
+    if (k === 'densita') { try { localStorage.setItem(CHIAVE_TETTO_DENSITA, e.target.value); } catch { /* */ } window.dispatchEvent(new Event('resize')); }
     if (k === 'profondita') { try { localStorage.setItem('sy-profondita', e.target.checked ? '1' : '0'); } catch { /* niente */ } window.dispatchEvent(new CustomEvent('sy-profondita', { detail: e.target.checked })); } // (vista_pieno.js: una sfocatura leggera, a fuoco il bersaglio)
   });
   menu.addEventListener('change', (e) => { const id = e.target.dataset.vStrumento; if (id) { accendi(id, e.target.checked); disegnaPagina(); } });

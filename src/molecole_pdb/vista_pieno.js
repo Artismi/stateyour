@@ -1,8 +1,8 @@
 // vista_pieno.js — LA VISTA DEL MEZZO PIENO: l'occhio dentro il bagno molecolare (bagno_pieno.js), pieno in ogni direzione
 // fino all'orizzonte della profondità, senza scatola. Sostituisce la vista dei nanometri di prima (camera/atomi3d.js).
 //
-// · LA CAMERA gira attorno a un punto (bersaglio, in nm) a una distanza (dist, in nm), come prima: rotella, trascinamento
-//   (girare), maiuscolo o tasto destro (spostare). Tutto ciò che sta davanti al piano a «taglio» dall'occhio (poco prima del
+// · LA CAMERA gira attorno a un punto (bersaglio, in nm) a una distanza (dist, in nm), come in tutte le viste (navigazione.js): rotella verso
+//   il punto sotto il cursore, trascinamento (spostare), maiuscolo o tasto destro (girare), W A S D R F. Tutto ciò che sta davanti al piano a «taglio» dall'occhio (poco prima del
 //   bersaglio) è tolto PER MOLECOLA (per atomo nei solidi), come negli spaccati di Goodsell: si vedono molecole intere e,
 //   nei cristalli, le file e i piani degli ioni; chi passa il taglio si rimpicciolisce in 0,6 Å (niente salti).
 // · L'ORIZZONTE: dietro il taglio si va fino alla profondità che fa stare gli atomi del tronco di vista nel TETTO dichiarato
@@ -55,6 +55,7 @@ import { IMPOSTAZIONI, geometriaLeggera, grano, poro } from './bagno_pieno.js';
 import { creaOrologio } from '../dinamica/orologio_bagno.js';
 import { ELEMENTI as EL } from '../camera/elementi.js';
 import { densitaElemento, tabellaRadiale, TABELLA, raggioCovalente, numeroAtomico } from './densita_resa.js';
+import { creaRotella, creaContatore, zoomVerso, scalaCon } from '../camera/navigazione.js'; // la rotella, la stessa in tutte le viste
 
 const LIN_GLSL = `vec3 lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 vec3 enc(vec3 c) { c = max(c, vec3(0.0)); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }`;
@@ -501,31 +502,58 @@ export function creaVistaPieno(tela, opzioni = {}) {
     gl.drawArrays(gl.TRIANGLES, 0, 3); sporco = false;
   }
   function passo(t) {
-    giro = vivo ? requestAnimationFrame(passo) : 0; if (!M) return;
+    giro = vivo ? requestAnimationFrame(passo) : 0; volaTasti(t); if (!M) return;
     if (t - ultimaScelta > 150 && camCambiata) { camCambiata = false; ultimaScelta = t; scegli(); }
     if (sporco || ricostruisci) { disegna(); tempi.push(t); if (tempi.length > 60) tempi.shift(); }
     if (O.moto !== false && filiMoto.length && !attesi && t - ultimoMoto > 33) { attesi = filiMoto.length; ultimoMoto = t; for (const f of filiMoto) f.postMessage({ tipo: 'passo', tau: orologio.tau, secondo: orologio.secondo }); }
     orologio.avanza(t);
   }
   let camCambiata = true; const cambia = () => { camCambiata = true; sporco = true; };
-  // ---------- l'interazione: rotella, trascinamento (girare), maiuscolo o destro (spostare)
+  // ---------- L'INTERAZIONE, come in tutte le viste (src/camera/navigazione.js): la rotella cambia solo la scala, verso il
+  // punto sotto il cursore; trascinare col sinistro sposta, col destro (o col maiuscolo) si gira attorno al punto guardato;
+  // W A S D volano (avanti, indietro, di lato), R e F su e giù. (Prima trascinare col sinistro girava, e la rotella sotto 1 nm
+  // spostava da sé il bersaglio verso l'atomo più vicino: un bersaglio scelto dalla vista, che al ritorno non si disfaceva.)
   const via = []; const ascolta = (t, e, f, o) => { t.addEventListener(e, f, o); via.push(() => t.removeEventListener(e, f, o)); };
-  let tr = null;
-  // la rotella; avvicinandosi sotto 1 nm il bersaglio va verso l'atomo più vicino (lo scarto scala col quadrato della distanza:
-  // a 0,1 nm, dove si apre la scala quantistica centrata su quell'atomo, ne resta un centesimo)
-  function rotella(dy) {
-    const d0 = cam.dist, d1 = Math.max(0.02, Math.min(1e4, d0 * Math.exp(dy * 0.0012)));
-    if (d1 < d0 && d1 < 1 && M) { const b = cam.bersaglio.map((v) => v * 10), v = atomiVicini(b, 6, 1)[0];
-      if (v) { const p = [0, 1, 2].map((e) => v.c.pos[3 * v.a + e]), kk = (Math.min(d1, 1) / Math.min(d0, 1)) ** 2; cam.bersaglio = [0, 1, 2].map((e) => (p[e] + (b[e] - p[e]) * kk) / 10); } }
-    cam.dist = d1; cambia();
+  let tr = null, sospesa = false; const tasti = new Set();
+  // L'INIZIO DI UN GESTO in (cx, cy) (pixel del client): lo stato d'inizio e l'àncora A (nm): il centro dell'atomo sotto il
+  // cursore, se ce n'è uno; se no il punto del piano del bersaglio sotto il cursore. Poi (zoomApplica) l'occhio va dritto verso
+  // A: bersaglio(s) = b0 + (A − b0)·(1 − eˢ), dist(s) = d0·eˢ (l'occhio è b + dist·indietro, quindi occhio − A scala di eˢ e A
+  // resta sullo stesso pixel). A s = 0 lo stato d'inizio esatto.
+  function zoomInizio(cx, cy) {
+    const stato0 = { dist: cam.dist, bersaglio: cam.bersaglio.slice(), yaw: cam.yaw, pitch: cam.pitch }; let A = null;
+    if (M) { try { const h = sotto(cx, cy); if (h) A = [0, 1, 2].map((e) => h.c.pos[3 * h.a + e] / 10); } catch { A = null; } }
+    if (!A) { const r = tela.getBoundingClientRect(), x = r.width > 0 ? ((cx - r.left) / r.width) * 2 - 1 : 0, y = r.height > 0 ? 1 - ((cy - r.top) / r.height) * 2 : 0, B = base(), ty = Math.tan(cam.fov / 2), tx = (ty * (r.width || 1)) / (r.height || 1);
+      A = [0, 1, 2].map((e) => cam.bersaglio[e] + cam.dist * (x * tx * B.dx[e] + y * ty * B.su[e])); }
+    return { stato0, A };
   }
-  ascolta(tela, 'wheel', (e) => { e.preventDefault(); rotella(e.deltaY); }, { passive: false });
+  // (DIST_MIN, DIST_MAX: il più vicino e il più lontano a cui la camera va, in nm, come prima: 0,02 nm è dentro ogni atomo,
+  // 10⁴ nm è dove il mezzo pieno, coi suoi atomi a schermo, smette di avere senso; oltre gli scatti non si contano)
+  const DIST_MIN = 0.02, DIST_MAX = 1e4;
+  function zoomApplica(g, s) {
+    const z = g.stato0; if (s === 0) { cam.dist = z.dist; cam.bersaglio = z.bersaglio.slice(); cam.yaw = z.yaw; cam.pitch = z.pitch; cambia(); return; }
+    const d = scalaCon(z.dist, s); if (d < DIST_MIN || d > DIST_MAX) { const lim = Math.log((d < DIST_MIN ? DIST_MIN : DIST_MAX) / z.dist); zoomApplica(g, lim); return lim; }
+    cam.dist = d; cam.bersaglio = zoomVerso(z.bersaglio, g.A, s); cam.yaw = z.yaw; cam.pitch = z.pitch; cambia();
+  }
+  const rotellaV = creaRotella({ inizio: zoomInizio, passo: (s, g) => zoomApplica(g, s) }), scatti = creaContatore();
+  // (per chi la usa da fuori, le prove e le foto: uno scatto subito, senza inerzia, come un gesto finito)
+  function rotella(dy, cx = null, cy = null) { const r = tela.getBoundingClientRect(), n = scatti({ deltaY: dy, deltaMode: 0 }); if (n) { rotellaV.scatto(n, cx ?? r.left + r.width / 2, cy ?? r.top + r.height / 2); rotellaV.chiudi(); } }
+  ascolta(tela, 'wheel', (e) => { e.preventDefault(); if (sospesa) return; const n = scatti(e); if (n) rotellaV.scatto(n, e.clientX, e.clientY); }, { passive: false });
   ascolta(window, 'sy-profondita', (e) => { dof = !!e.detail; cambia(); });
-  ascolta(tela, 'pointerdown', (e) => { tr = { x: e.clientX, y: e.clientY, sposta: e.shiftKey || e.button !== 0 }; try { tela.setPointerCapture(e.pointerId); } catch { /* niente */ } });
+  ascolta(tela, 'pointerdown', (e) => { if (sospesa) return; rotellaV.chiudi(); tr = { x: e.clientX, y: e.clientY, gira: e.shiftKey || e.button !== 0 }; try { tela.setPointerCapture(e.pointerId); } catch { /* niente */ } });
   ascolta(tela, 'pointermove', (e) => { if (!tr) return; const dx = e.clientX - tr.x, dy = e.clientY - tr.y; tr.x = e.clientX; tr.y = e.clientY;
-    if (tr.sposta) { const B = base(), m = (2 * cam.dist * Math.tan(cam.fov / 2)) / Math.max(1, tela.clientHeight); for (let i = 0; i < 3; i++) cam.bersaglio[i] += m * (-dx * B.dx[i] + dy * B.su[i]); }
+    if (!tr.gira) { const B = base(), m = (2 * cam.dist * Math.tan(cam.fov / 2)) / Math.max(1, tela.clientHeight); for (let i = 0; i < 3; i++) cam.bersaglio[i] += m * (-dx * B.dx[i] + dy * B.su[i]); }
     else { cam.yaw -= dx * 0.006; cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch - dy * 0.006)); } cambia(); });
   ascolta(tela, 'pointerup', () => { tr = null; }); ascolta(tela, 'contextmenu', (e) => e.preventDefault());
+  // i tasti del volo (come nucleo.js vola: ogni secondo 1,2 volte la distanza dal punto guardato; maiuscolo quattro volte tanto)
+  const VOLO = ['w', 'a', 's', 'd', 'r', 'f'];
+  ascolta(window, 'keydown', (e) => { if (!vivo || sospesa || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')) return; const k = e.key.toLowerCase(); if (VOLO.includes(k)) { rotellaV.chiudi(); tasti.add(k); e.preventDefault(); } if (k === 'shift') tasti.add(k); });
+  ascolta(window, 'keyup', (e) => tasti.delete(e.key.toLowerCase())); ascolta(window, 'blur', () => tasti.clear());
+  let ultimoVolo = 0;
+  function volaTasti(t) {
+    const dt = ultimoVolo ? Math.min(0.1, (t - ultimoVolo) / 1000) : 0; ultimoVolo = t; if (!tasti.size || !(dt > 0)) return;
+    const k = (c) => (tasti.has(c) ? 1 : 0), av = k('w') - k('s'), la = k('d') - k('a'), su = k('r') - k('f'); if (!av && !la && !su) return;
+    const B = base(), v = 1.2 * (tasti.has('shift') ? 4 : 1) * cam.dist * dt; for (let i = 0; i < 3; i++) cam.bersaglio[i] += v * (-av * B.ind[i] + la * B.dx[i] + su * B.su[i]); cambia();
+  }
   ascolta(window, 'keydown', (e) => { if (!vivo || e.target?.tagName === 'INPUT') return; orologio.tasto(e.key); }); // (AGGANCIO: i tasti dell'orologio)
 
   // ---------- il luogo
@@ -591,7 +619,7 @@ export function creaVistaPieno(tela, opzioni = {}) {
     avvia: () => { vivo = true; if (!giro) giro = requestAnimationFrame(passo); },
     ferma: () => { vivo = false; if (giro) cancelAnimationFrame(giro); giro = 0; },
     ridimensiona: () => { dimensiona(); cambia(); },
-    cambia, rotella,
+    cambia, rotella, zoomInizio, zoomApplica, rotellaV, sospendi: (si) => { sospesa = !!si; tasti.clear(); tr = null; if (si) rotellaV.chiudi(); },
     // (per le prove: le medie in luce lineare del colore e del riferimento, dal passo della media)
     medie() { if (!flot || !fboP) return null; const f = gl.createFramebuffer(), out = []; gl.bindFramebuffer(gl.FRAMEBUFFER, f);
       for (const t of [texMF, texMR]) { gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); const px = new Float32Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, px); out.push(Array.from(px.slice(0, 3))); }

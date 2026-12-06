@@ -63,10 +63,21 @@ export function camSuRegione(a, W, H) {
 }
 
 // ---------- lo zoom: k > 1 avvicina, intorno al punto (fx, fy) dello schermo.
-// Restituisce { entra: indirizzo } quando si entra in una regione.
 export function zoomMappa(cam, fx, fy, k, W, H) {
   // (la direzione del moto: le finestre dei livelli dopo, in quella direzione, si preparano in anticipo — preparaAvanti)
   cam.verso = k > 1 ? 1 : k < 1 ? -1 : 0; const esito = zoomMappaQui(cam, fx, fy, k, W, H); if (cam.livello === 5) preparaAvanti(cam); return esito;
+}
+// LA MAPPA DOPO s (navigazione.js): la camera della mappa come funzione pura della camera all'inizio del gesto (cam0), del
+// punto verso cui si zooma (fx, fy: pixel del dispositivo) e di s (il logaritmo del fattore di cui cresce la larghezza dello
+// schermo: s > 0 allontana). Uno zoom solo di e^(−s) dalla camera d'inizio, poi i passaggi di livello finché la camera è
+// ferma (un salto lungo ne attraversa più d'uno). A s = 0 è cam0 stessa (una copia): N scatti avanti e N indietro riportano lì.
+const copiaCam = (c) => structuredClone({ ...c, nebbiaGrani: undefined });
+const chiaveCam = (c) => JSON.stringify([c.livello, c.via, c.cx, c.cy, c.z, c.latoSuolo, c.latoAcqua, c.passoRoccia, c.eventoAcqua]);
+export function mappaDopo(cam0, fx, fy, s, W, H) {
+  const cam = copiaCam(cam0); if (s === 0) return cam;
+  zoomMappa(cam, fx, fy, Math.exp(-s), W, H);
+  for (let i = 0; i < 24; i++) { const prima = chiaveCam(cam); zoomMappaQui(cam, fx, fy, 1, W, H); if (chiaveCam(cam) === prima) break; }
+  return cam;
 }
 function zoomMappaQui(cam, fx, fy, k, W, H) {
   const ax = cam.cx + (fx - W / 2) / cam.z, ay = cam.cy + (fy - H / 2) / cam.z, cx0 = cam.cx, cy0 = cam.cy;
@@ -96,13 +107,13 @@ function zoomMappaQui(cam, fx, fy, k, W, H) {
             // (il livello sotto sta nel punto, al centro delle finestre: lì si scende, e lì si risale; il granello è quello del punto)
             if (!cam.ancoraSuolo) { cam.ancoraSuolo = [0.5, 0.5]; const g = granoNelPunto(r.fin, r.fin.x0 + 0.5 * r.fin.L, r.fin.y0 + 0.5 * r.fin.L); cam.mineraleRoccia = g && RETICOLI[g] ? g : null; }
             if (zc >= m) { const b = cam.ancoraSuolo; cam.cx = 0.5 + ((cam.cx - b[0]) * L) / Lc; cam.cy = 0.5 + ((cam.cy - b[1]) * L) / Lc; cam.z = zc; cam.latoSuolo = null; cam.passoRoccia = c; cam.dalSuolo = c; cam.ancore = {}; return null; }
-            if (cam.z < 0.8 * m) { cam.latoSuolo = LATI_SUOLO[i - 1]; sulPunto(); dentroDieci(cam, 0.1); cam.ancoraSuolo = undefined; return null; }
+            if (cam.z < 0.9 * m) { cam.latoSuolo = LATI_SUOLO[i - 1]; sulPunto(); dentroDieci(cam, 0.1); cam.ancoraSuolo = undefined; return null; }
             return null; }
         }
         sulPunto();
         if (cam.z > 9 * m) { if (i + 1 < LATI_SUOLO.length) { cam.latoSuolo = LATI_SUOLO[i + 1]; dentroDieci(cam, 10); return null; }
           const b = rocciaDi({ ...cam, latoSuolo: null, passoRoccia: 0 }); cam.latoSuolo = null; cam.passoRoccia = 0; cam.ancore = {}; ribasa(cam, Math.max(0.5 * m, (cam.z * (b?.larghezzaM || L)) / L)); return null; }
-        if (cam.z < 0.8 * m && i > 0) { cam.latoSuolo = LATI_SUOLO[i - 1]; dentroDieci(cam, 0.1); return null; }
+        if (cam.z < 0.9 * m && i > 0) { cam.latoSuolo = LATI_SUOLO[i - 1]; dentroDieci(cam, 0.1); return null; }
         if (cam.z < Z5_ROCCIA * m) { cam.livello = 4; cam.cx = cam.roccia.cx; cam.cy = cam.roccia.cy; cam.z = (cam.z / (Z5_ROCCIA * m)) * Z4_ROCCIA; cam.passoRoccia = 0; cam.latoSuolo = undefined; cam.dalSuolo = undefined; cam.ancoraSuolo = undefined; cam.ancore = {}; cam.mineraleRoccia = null; return null; }
         cam.z = Math.min(cam.z, 12 * m); return null;
       }
@@ -124,8 +135,8 @@ function zoomMappaQui(cam, fx, fy, k, W, H) {
         if (Lc && zc >= m) { const b = cam.ancore[p]; cam.cx = 0.5 + ((cam.cx - b[0]) * L) / Lc; cam.cy = 0.5 + ((cam.cy - b[1]) * L) / Lc; cam.z = zc; cam.passoRoccia = c; return null; }
       }
       // (entrati dal suolo: sopra il primo livello c'è la finestra del suolo di 10 µm, non la roccia grande)
-      if (cam.dalSuolo === p && cam.z < 0.5 * m) { const Ls = LATI_SUOLO[LATI_SUOLO.length - 1], a = cam.ancoraSuolo || [0.5, 0.5]; cam.cx = a[0] + ((cam.cx - 0.5) * L) / Ls; cam.cy = a[1] + ((cam.cy - 0.5) * L) / Ls; cam.z = (cam.z * Ls) / L; cam.latoSuolo = Ls; cam.passoRoccia = 0; cam.dalSuolo = undefined; cam.ancore = {}; return null; }
-      if (i > 0 && cam.z < 0.5 * m) { const q = seq[i - 1], Lq = latoPasso(cam, q), a = cam.ancore[q] || [0.5, 0.5]; cam.cx = a[0] + ((cam.cx - 0.5) * L) / Lq; cam.cy = a[1] + ((cam.cy - 0.5) * L) / Lq; cam.z = (cam.z * Lq) / L; cam.passoRoccia = q; return null; }
+      if (cam.dalSuolo === p && cam.z < m) { const Ls = LATI_SUOLO[LATI_SUOLO.length - 1], a = cam.ancoraSuolo || [0.5, 0.5]; cam.cx = a[0] + ((cam.cx - 0.5) * L) / Ls; cam.cy = a[1] + ((cam.cy - 0.5) * L) / Ls; cam.z = (cam.z * Ls) / L; cam.latoSuolo = Ls; cam.passoRoccia = 0; cam.dalSuolo = undefined; cam.ancore = {}; return null; }
+      if (i > 0 && cam.z < m) { const q = seq[i - 1], Lq = latoPasso(cam, q), a = cam.ancore[q] || [0.5, 0.5]; cam.cx = a[0] + ((cam.cx - 0.5) * L) / Lq; cam.cy = a[1] + ((cam.cy - 0.5) * L) / Lq; cam.z = (cam.z * Lq) / L; cam.passoRoccia = q; return null; }
       if (i === 0 && cam.z < 0.45 * m && rocciaDi({ ...cam, latoSuolo: LATI_SUOLO[LATI_SUOLO.length - 1], passoRoccia: 0 })?.suolo) { const Ls = [...LATI_SUOLO].reverse().find((x) => x >= L) ?? LATI_SUOLO[0]; ribasa(cam, (cam.z * Ls) / L); cam.latoSuolo = Ls; cam.passoRoccia = 0; return null; }
       if (i === 0 && cam.z < Z5_ROCCIA * m && !rocciaDi({ ...cam, latoSuolo: LATI_SUOLO[LATI_SUOLO.length - 1], passoRoccia: 0 })?.suolo) { cam.livello = 4; cam.latoSuolo = undefined; cam.dalSuolo = undefined; cam.ancoraSuolo = undefined; cam.cx = cam.roccia.cx; cam.cy = cam.roccia.cy; cam.z = (cam.z / (Z5_ROCCIA * m)) * Z4_ROCCIA; cam.passoRoccia = 0; cam.ancore = {}; cam.mineraleRoccia = null; return null; }
       if (i === seq.length - 1) cam.z = Math.min(cam.z, 12 * m); // (in fondo: gli atomi; sotto, in tre dimensioni, la scala quantistica)
@@ -136,11 +147,11 @@ function zoomMappaQui(cam, fx, fy, k, W, H) {
     // scala (millimetri), sovrapposto al campione quando lo si attraversa (finestraDelPunto, laboratorio.js)
     cam.eventoAcqua = false; sulPunto();
     if (cam.z > 9 * m && (cam.latoAcqua ?? 1) > 2e-9) { cam.latoAcqua = dieci((cam.latoAcqua ?? 1) / 10); dentroDieci(cam, 10); return null; }
-    if (cam.z < 0.8 * m && (cam.latoAcqua ?? 1) < 0.5) { cam.latoAcqua = dieci(cam.latoAcqua * 10); dentroDieci(cam, 0.1); return null; }
+    if (cam.z < 0.9 * m && (cam.latoAcqua ?? 1) < 0.5) { cam.latoAcqua = dieci(cam.latoAcqua * 10); dentroDieci(cam, 0.1); return null; }
     if (cam.z < Z5_ROCCIA * m) { cam.livello = 4; cam.cx = cam.roccia.cx; cam.cy = cam.roccia.cy; cam.z = (cam.z / (Z5_ROCCIA * m)) * Z4_ROCCIA; cam.latoAcqua = undefined; cam.passoRoccia = 0; cam.eventoAcqua = false; cam.mineraleRoccia = null; return null; }
     cam.z = Math.min(cam.z, 12 * m); return null;
   }
-  return passaggi(cam, W, H, k > 1, { fx, fy, k });
+  return passaggi(cam, W, H, { fx, fy, k });
 }
 // (le finestre dell'acqua e del suolo stanno tutte centrate nel punto: passando a quella dieci volte più piccola, o più grande,
 // lo schermo resta com'è — le coordinate si contano nella finestra nuova. LA VISTA È UNA FUNZIONE DI PUNTO E ZOOM: nelle
@@ -179,7 +190,7 @@ function descriviLuna(P, L) {
   const giorni = L.periodo / 86400, lun = L.massaKg / 7.35e22;
   return `luna ${L.id + 1}: ${nata}${L.retrograda ? ', gira al contrario' : ''} · raggio ${Math.round(L.raggioM / 1000)} km${L.forma && !L.forma.rotonda ? ' (irregolare)' : ''}, ${lun >= 0.01 ? `${lun.toPrecision(2)} Lune` : `${L.massaKg.toExponential(1)} kg`} · a ${Math.round(L.aM / 1000).toLocaleString('it')} km, un giro in ${giorni < 3 ? `${(giorni * 24).toFixed(1)} ore` : `${giorni.toFixed(1)} giorni`}${L.bloccata ? ' · mostra sempre la stessa faccia' : ''} · ${L.stato}${L.risonanza ? ` · in risonanza ${L.risonanza}` : ''}`;
 }
-function passaggi(cam, W, H, dentro = false, fuoco = null) {
+function passaggi(cam, W, H, fuoco = null) {
   const m = minimo(W, H);
   for (let giro = 0; giro < 4; giro++) {
     // LA SUPERFICIE (livello 4): la mappa del pianeta, x = longitudine (0..1, si richiude), y = latitudine (0..0,5)
@@ -199,45 +210,28 @@ function passaggi(cam, W, H, dentro = false, fuoco = null) {
       }
     }
     if (cam.livello === 0) { cam.cx = ((cam.cx % 1) + 1) % 1; cam.cy = ((cam.cy % 1) + 1) % 1; cam.z = Math.max(cam.z, m / 1.25); }
-    // dentro: un figlio che riempie lo schermo e contiene il centro
+    // dentro: il figlio che sta sotto il punto verso cui si zooma (il cursore; senza, il centro), quando riempie lo schermo.
+    // NIENTE SCIVOLATE: prima, avvicinandosi, lo sguardo scivolava verso la cosa più vicina (e vicino al pianeta verso la regione
+    // più vicina, poi verso il disco): un bersaglio scelto dall'app, e la stessa scala mostrava quadri diversi a seconda della
+    // strada. Ora il punto sotto il cursore resta fermo, e si entra in ciò che c'è lì: la vista è funzione del punto e dello zoom.
+    // Nel vuoto tra le cose lo zoom si ferma dove il figlio più vicino riempirebbe lo schermo (il tetto: un limite, non una meta).
     if (cam.livello < 3) {
-      const soglia = sogliaLivello(cam.livello + 1) * m;
-      let scelto = null, dmin = Infinity;
+      const soglia = sogliaLivello(cam.livello + 1) * m, ax = fuoco ? cam.cx + (fuoco.fx - W / 2) / cam.z : cam.cx, ay = fuoco ? cam.cy + (fuoco.fy - H / 2) / cam.z : cam.cy;
+      let scelto = null, dmin = Infinity, vicino = null, dv = Infinity;
       for (const f of figli(cam)) {
+        let ex = ax - f.pos[0], ey = ay - f.pos[1]; if (cam.livello === 0) { ex -= Math.round(ex); ey -= Math.round(ey); }
+        const e = Math.hypot(ex, ey); if (e < dv) { dv = e; vicino = f; }
         if (f.scala * cam.z * f.raggio < soglia) continue;
-        let dx = cam.cx - f.pos[0], dy = cam.cy - f.pos[1];
-        if (cam.livello === 0) { dx -= Math.round(dx); dy -= Math.round(dy); }
-        const d = Math.hypot(dx, dy) / f.scala; if (d < f.raggio * 1.1 && d < dmin) { dmin = d; scelto = { f, dx, dy }; }
+        const d = e / f.scala; if (d < f.raggio * 1.1 && d < dmin) { let dx = cam.cx - f.pos[0], dy = cam.cy - f.pos[1]; if (cam.livello === 0) { dx -= Math.round(dx); dy -= Math.round(dy); } dmin = d; scelto = { f, dx, dy }; }
       }
       if (scelto) { const { f, dx, dy } = scelto; cam.livello++; cam.via = f.via; cam.cx = dx / f.scala; cam.cy = dy / f.scala; cam.z *= f.scala; continue; }
-      // nel vuoto tra le cose non si scende oltre; avvicinandosi, lo sguardo scivola
-      // verso la cosa più vicina al centro, così zoomare porta sempre da qualche parte
       // (a ogni livello i figli hanno la taglia VERA: una galassia nel cosmo, un sistema nella galassia, un pianeta nel sistema
-      // sono puntini, e per arrivarci serve avvicinarsi moltissimo; il tetto è lo zoom a cui il figlio più vicino riempirebbe lo schermo)
-      // Il punto attorno a cui si zooma (il cursore) resta fermo: il figlio più vicino a QUEL punto gli scivola incontro, tanto
-      // più in fretta quanto più forte è il colpo di rotella (se no lo zoom lo porterebbe via più in fretta di quanto arriva)
-      const ax = fuoco ? cam.cx + (fuoco.fx - W / 2) / cam.z : cam.cx, ay = fuoco ? cam.cy + (fuoco.fy - H / 2) / cam.z : cam.cy;
-      const vicino = (() => { let b = null, d = Infinity; for (const f of figli(cam)) { let dx = f.pos[0] - ax, dy = f.pos[1] - ay; if (cam.livello === 0) { dx -= Math.round(dx); dy -= Math.round(dy); } const e = Math.hypot(dx, dy); if (e < d) { d = e; b = { f, dx, dy }; } } return b; })();
-      // (un puntino: avvicinandosi, lo sguardo va verso quello che è già vicino al punto che si guarda)
-      if (vicino) { const f = vicino.f, perTaglia = Math.min(1, (f.scala * cam.z * f.raggio) / soglia);
-        const prossimita = dentro ? Math.max(perTaglia, 1 - (Math.hypot(vicino.dx, vicino.dy) * cam.z) / (0.3 * m)) : perTaglia; if (prossimita > 0.3) { const k = prossimita * Math.max(0.25, dentro && fuoco ? 1 - 0.8 / fuoco.k : 0); cam.cx += vicino.dx * k; cam.cy += vicino.dy * k; } }
-      const tetto = cam.livello === 2 ? m / 5e-7 : vicino ? m / (vicino.f.scala * 0.8) : Infinity;
+      // sono puntini, e per arrivarci serve avvicinarsi moltissimo)
+      const tetto = cam.livello === 2 ? m / 5e-7 : vicino ? m / (vicino.scala * 0.8) : Infinity;
       cam.z = Math.min(cam.z, tetto);
     } else {
-      // una regione grande quanto lo schermo, al centro: si entra
-      const P = pianeta(cam.via.cosmo, cam.via.galassia, cam.via.stella, cam.via.pianeta);
-      // VERSO LA SUPERFICIE (laboratorio.js, la rotella che ha raggiunto una regione): le regioni non fermano più lo zoom; lo
-      // sguardo scivola verso il pianeta con la stessa legge dei figli degli altri livelli, e quando il centro è sul disco si
-      // scende sulla superficie (il ramo del livello 3 qui sopra). Le regioni restano un posto da cliccare.
-      if (cam.versoSuolo && Math.hypot(cam.cx, cam.cy) >= 0.95) { const k = Math.max(0.25, dentro && fuoco ? 1 - 0.8 / fuoco.k : 0); cam.cx -= cam.cx * k; cam.cy -= cam.cy * k; }
-      else if (!cam.versoSuolo && LATO_REGIONE * cam.z > 0.35 * m) { // vicino alle regioni: lo sguardo scivola verso la più vicina
-        let b = null, d = Infinity; for (const R of P.regioni) { const e = Math.hypot(R.pos[0] - cam.cx, R.pos[1] - cam.cy); if (e < d) { d = e; b = R; } }
-        if (b) { const k = 0.25 * Math.min(1, (LATO_REGIONE * cam.z) / (0.9 * m)); cam.cx += (b.pos[0] - cam.cx) * k; cam.cy += (b.pos[1] - cam.cy) * k; }
-      }
-      if (!cam.versoSuolo) for (const R of P.regioni) {
-        if (LATO_REGIONE * cam.z < 0.9 * m) break;
-        if (Math.abs(cam.cx - R.pos[0]) < LATO_REGIONE / 2 && Math.abs(cam.cy - R.pos[1]) < LATO_REGIONE / 2) return { entra: { ...cam.via, regione: R.id } };
-      }
+      // il pianeta da fuori: sul disco si scende sulla superficie (il ramo del livello 3 qui sopra); fuori dal disco lo zoom si
+      // ferma quando le regioni (un posto da cliccare) sono grandi quanto lo schermo
       cam.z = Math.min(cam.z, (1.1 * m) / LATO_REGIONE);
     }
     // fuori: il livello è diventato piccolo sullo schermo
@@ -987,11 +981,11 @@ function disegnaRoccia(ctx, W, H, cam, dpr) {
   for (let j = i - 1; j >= k0; j--) { const a = cam.ancore?.[seq[j]] || [0.5, 0.5], f = pos[j + 1], zz = (f.zz * lato(seq[j])) / lato(seq[j + 1]); pos[j] = { ox: f.ox + f.zz * 0.5 - zz * a[0], oy: f.oy + f.zz * 0.5 - zz * a[1], zz }; }
   const copre = (q) => q.ox <= 0 && q.oy <= 0 && q.ox + q.zz >= W && q.oy + q.zz >= H;
   let j0 = k0; for (let j = i; j >= k0; j--) if (copre(pos[j])) { j0 = j; break; }
+  const alPosto = !!img(0)?.alPosto; // (fuori dai due rami: serve anche al ciclo sotto; dentro l'else era «not defined» entrando dal suolo)
   if (k0 > 0) { cam.nebbiaGrani = null; if (j0 === k0 && !copre(pos[k0])) { const s = rocciaDi({ ...cam, passoRoccia: 0, latoSuolo: Ls }), a = cam.ancoraSuolo || [0.5, 0.5], f = pos[k0], zz = (f.zz * Ls) / lato(seq[k0]); if (s?.suolo) pezzo(ctx, s.cv, f.ox + f.zz * 0.5 - zz * a[0], f.oy + f.zz * 0.5 - zz * a[1], zz, W, H, s.liscio); } }
   else {
   // attorno al campione, la roccia continua: i grani della stessa legge (grani.js), alla scala di adesso. Il campione del
   // punto (l'immagine di rocce.js) ci sta sopra, al centro, senza cornice
-  const alPosto = !!img(0)?.alPosto;
   if (j0 === 0 && (alPosto || !copre(pos[0]))) { const g = campoDelPunto(cam); if (g) { try { cam.nebbiaGrani = g.campo.dipingi(ctx, { W, H, ox: pos[0].ox, oy: pos[0].oy, k: pos[0].zz / g.L0 }); } catch (err) { console.warn(err); } } }
   else cam.nebbiaGrani = null; }
   for (let j = j0; j <= i; j++) { const r = img(seq[j]); if (!r || (seq[j] === 0 && alPosto)) continue; if (r.passo === 3 || r.passo === 4) periodico(ctx, r.cv, pos[j].ox, pos[j].oy, pos[j].zz, W, H, r.liscio); else pezzo(ctx, r.cv, pos[j].ox, pos[j].oy, pos[j].zz, W, H, r.liscio); }
@@ -1346,18 +1340,18 @@ function molecoleInPiano(ctx, cam, r0, px, py, pxm, W, H) {
 // minerale che si aveva sotto gli occhi, con l'orientamento che il padre gli dà, la taglia dei grani della sua tessitura e i
 // pori della roccia (suolo.js rocciaDelPianeta: la porosità di Athy in superficie), bagnati se il pianeta ha acqua liquida.
 // Il colore di sopra (coloreSopra) è la media della finestra di sopra: la stessa da cui la vista fa partire l'ottica degli
-// atomi (bagno_pieno.js tavolozzaOttica). → null, oppure { chiave, luogo() → luogo, acqua, che }
+// atomi (bagno_pieno.js tavolozzaOttica). → null, oppure { chiave, luogo() → luogo, acqua, che, zSoglia (lo zoom a cui il campione riempie lo schermo: la soglia, la stessa nei due versi) }
 export function scenaAtomi(cam, m = 0) { // (m: il lato corto dello schermo, in pixel: si monta quando il campione lo riempie)
   if (cam.livello !== 5) return null; const r = rocciaDi(cam), S = superficieDi(cam.via); if (!r || !S) return null;
   const sopraDi = (cv, riserva) => { try { if (cv) return mediaTela(cv); } catch { /* niente */ } return riserva; };
   if (cam.suAcqua) {
     const lato = cam.latoAcqua ?? 1; if (cam.eventoAcqua || lato > 1.0001e-8 || !r.punto || cam.z < 0.85 * m) return null; const { u, v, profondo } = r.punto, lon = u * 360 - 180, lat = 90 - v * 180;
-    return { acqua: true, chiave: `${S.k}|${u.toFixed(7)}|${v.toFixed(7)}|pieno|acqua`, che: `le molecole e gli ioni di quest'acqua, tutt'intorno`,
+    return { acqua: true, zSoglia: 0.85 * m, chiave: `${S.k}|${u.toFixed(7)}|${v.toFixed(7)}|pieno|acqua`, che: `le molecole e gli ioni di quest'acqua, tutt'intorno`,
       luogo: () => { let mare = null; try { mare = coloreMare(S.mare, lon, lat, { profonditaM: profondo, acqua: true, scalaM: lato }); } catch { mare = null; }
         return luogoDelModello({ indirizzo: `${S.k}/acqua/${u.toFixed(6)}/${v.toFixed(6)}`, lato: 0, mezzo: 'acqua', pianeta: S.P, campione: campioneAcqua(S.mare, { lon, lat, latoM: 1e-8, acqua: true, fondoM: profondo }), coloreSopra: sopraDi(r.cv, mare || [40, 80, 120]) }); } };
   }
   if (cam.passoRoccia !== 3 || !r.minerale || !r.luogo || cam.z < 0.95 * m) return null;
-  return { acqua: false, chiave: `${r.luogo.indirizzo}|pieno|${r.minerale}`, che: `il grano ${del3(r.minerale)}, tutt'intorno, con i suoi pori`, luogo: () => luogoBagnoRoccia(cam, S, r) };
+  return { acqua: false, zSoglia: 0.95 * m, chiave: `${r.luogo.indirizzo}|pieno|${r.minerale}`, che: `il grano ${del3(r.minerale)}, tutt'intorno, con i suoi pori`, luogo: () => luogoBagnoRoccia(cam, S, r) };
 }
 // il luogo della roccia per il bagno: il minerale del grano, la porosità e la saturazione del padre, l'acqua del pianeta nei pori
 export function luogoBagnoRoccia(cam, S, r) {

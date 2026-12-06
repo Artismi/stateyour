@@ -49,6 +49,7 @@
 //   tanX, tanY, fuoco (pixel), camera, versoCorpo(corpo, out) (occhio → centro, metri, doppia precisione), visione (l'occhio
 //   di Ferwerda e gli strumenti: { LA, G, Lscena, Lmedia, Lmax, sottoSoglia }),
 //   assetto(corpo) (3×3), stella (il corpo che illumina), versoStella (unitario), E0, LA, adattamento, quota (dal suolo) }.
+import { PASSO, creaRotella, creaContatore, zoomVerso } from '../camera/navigazione.js'; // la rotella, la stessa in tutte le viste
 import { tempoDelNucleo } from '../tempo/orologio.js'; // l'orologio del mondo (compito 1, aggancio 1)
 
 // ---------- piccola algebra, in doppia precisione (vettori [x, y, z], matrici 3×3 per righe)
@@ -189,10 +190,18 @@ export function passoOcchio(oc, Lscena, dt, amplifica, Lmedia = Lscena) {
 // un colore lineare portato a luminanza 1 (Rec. 709)
 export const luminanzaUno = (c) => { const y = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] || 1; return c.map((x) => x / y); };
 
+// LA DENSITÀ DI PIXEL DELLE TELE 3D: si disegna in pixel del dispositivo (su Windows al 125–150%, o su un 4K al 200%,
+// una tela in pixel della pagina il navigatore la stira, e tutto è sfocato), fino a un TETTO per le prestazioni, che si
+// sceglie nelle impostazioni del visore (menu.js) e resta nel navigatore: 2 se non lo si è scelto (un 4K al 200% pieno;
+// oltre, per esempio un portatile al 300%, il costo cresce col quadrato e la differenza si vede poco).
+export const CHIAVE_TETTO_DENSITA = 'stateyour.tettoDensita', TETTI_DENSITA = [1, 1.5, 2, 3];
+export function tettoDensita() { let t = 2; try { const v = +localStorage.getItem(CHIAVE_TETTO_DENSITA); if (v > 0) t = v; } catch { /* senza localStorage */ } return t; }
+export function densitaSchermo() { return Math.max(0.25, Math.min(tettoDensita(), (typeof devicePixelRatio !== 'undefined' && devicePixelRatio) || 1)); }
+
 export function creaNucleo(tela, opzioni = {}) {
   const O = {
     fov: 0.75, // l'angolo di campo verticale (radianti)
-    densita: 0, // pixel veri per pixel della pagina (0: quella dello schermo, al più 2)
+    densita: 0, // pixel veri per pixel della pagina (0: quella dello schermo, fino al tetto delle impostazioni: densitaSchermo)
     esposizione: 0, // 0: si regola da sé sulla luce che c'è; altrimenti il fattore fisso
     quotaSolidale: 1.0, // sotto questa quota (in raggi del corpo) la camera gira col corpo; sopra, lo vede girare
     quotaMinima: 1.8, // metri: la camera non scende sotto questa altezza dal suolo
@@ -340,25 +349,17 @@ export function creaNucleo(tela, opzioni = {}) {
   const quota = () => (cam.corpo ? V.lungo(cam.pos) - quotaSuolo(cam.corpo, V.norma(nelCorpo(tempo.t).p)) : 0);
 
   // --- i gesti (tutti lavorano negli assi del corpo e poi riportano la camera nel suo riferimento)
-  // ---------- LA ROTELLA: lo zoom di un gesto (rapporto «Navigazione e resa per stateyour», adozioni 1 e 2)
-  // Prima il bersaglio si sceglieva a ogni scatto tra le cose dell'ultimo fotogramma, la camera andava verso il suo centro
-  // e la nuova distanza era max(d·k, 1,25 R): due scatti di fila potevano puntare a due cose diverse (la camera sbandava
-  // di lato), e dentro il bordo di una cosa il passo diventava negativo (avvicinandosi si arretrava).
-  // Ora: un GESTO è una serie di scatti senza pause più lunghe di ZOOM.pausa (ms; e di tre fotogrammi: se i fotogrammi sono
-  // lenti gli scatti arrivano a grappoli, e una pausa del filo non è una pausa della mano). Al primo scatto si sceglie la cosa
-  // sotto il cursore e il punto P del raggio del cursore più vicino al suo centro, e restano fermi fino alla fine (se sotto
-  // il cursore non c'è niente: la cosa più vicina che si vede, e P sull'asse della vista). Ogni scatto aggiunge log k a
-  // una velocità in log(distanza), che i fotogrammi consumano con un'inerzia (ZOOM.tau, s) e un limite per fotogramma
-  // (ZOOM.limite); la camera va lungo la retta camera–P, che non gira: P resta fermo sullo schermo. Avvicinandosi la
-  // distanza da P non cresce mai — nuova = min(d, max(d − d_s·(1 − k), pavimento)), il pavimento a ZOOM.bordo raggi dal
-  // centro —, allontanandosi non cala mai. Arrivati al pavimento il gesto prosegue verso ciò che c'è dentro o dietro (la
-  // cosa raggiunta non è più una meta). La velocità d_s: la distanza da P mescolata con quella della cosa più vicina che si
-  // incontra sulla via (Gaia Sky 2025: d_s = mix(d_vicino, d_P, a), qui con a = log₁₀(d_vicino / d_P) + 1 tra 0 e 1):
-  // una cosa che si attraversa rallenta lo zoom invece di essere scavalcata (quelle accanto alla via no: farebbero strisciare),
-  // ma al più di dieci volte: andando verso una stella con un'altra sulla via, si avanzava come verso quella, cioè sempre
-  // più piano, e la si raggiungeva solo dopo cento scatti.
-  const ZOOM = { pausa: 200, tau: 0.06, limite: 0.35, bordo: 1.25 };
-  let gesto = null;
+  // ---------- LA ROTELLA (src/camera/navigazione.js: la stessa in tutte le viste). Come in Google Earth: uno scatto cambia
+  // SOLO la scala, di un passo fisso, verso il punto che sta sotto il cursore — l'ÀNCORA —, e né l'orientamento né altro.
+  // L'àncora: il suolo sotto il cursore, se c'è; se no il punto del raggio del cursore più vicino al centro della cosa che
+  // il cursore indica (entro 18 pixel, o che copre il raggio: bersaglioSotto); se non indica niente, il punto del raggio alla
+  // distanza della cosa più vicina. La si fissa al primo scatto di un gesto, nel riferimento del corpo a cui appartiene (gira
+  // con lui), e la camera sta sulla retta camera–àncora: la distanza dall'àncora è d0·eˢ (navigazione.js zoomVerso), e l'àncora
+  // resta sullo stesso pixel. Lo stato è funzione pura di (stato d'inizio, àncora, s): N scatti avanti e N indietro tornano
+  // allo stato esatto. (Prima: un bersaglio scelto a ogni gesto con un pavimento a 1,25 raggi, poi «arrivati, si prosegue
+  // dentro» verso un altro bersaglio, un passo d'uscita che cresceva da sé e uno d'entrata rallentato dalle cose sulla via:
+  // andata e ritorno non si incontravano, la navigazione era un labirinto.)
+  const ZOOM = { bordo: 1.25 }; // (raggiunta: dentro 1,25 raggi una cosa non è più «da raggiungere» per l'anello e per l'àncora)
   // il nome di un bersaglio (per riconoscerlo da un fotogramma all'altro)
   const nomeBersaglio = (b) => (b.corpo ? b.corpo.nome : b.stella != null ? `stella ${b.galassia}/${b.stella}` : b.galassia != null ? `galassia ${b.galassia}` : 'una cosa');
   const raggiunta = (b) => V.lungo(b.p) <= ZOOM.bordo * 1.04 * b.raggio;
@@ -379,14 +380,6 @@ export function creaNucleo(tela, opzioni = {}) {
       const fuori = Math.hypot(b.p[0] - av[0] * lungo, b.p[1] - av[1] * lungo, b.p[2] - av[2] * lungo); if (fuori > lim * lungo) continue;
       const v = d * (1 + (4 * fuori) / (lim * lungo)); if (v < dm) { dm = v; meglio = b; } } // (a parità, quella più vicina all'asse: P le passa accanto meno)
     return meglio;
-  }
-  // la distanza (dal bordo) della cosa più vicina sulla via: davanti lungo av, prima di `fin` metri, e tanto vicina alla
-  // retta da attraversarla o sfiorarla (entro tre raggi); 0 se non ce n'è
-  function vicinoSullaVia(av, fin) {
-    let dm = Infinity;
-    for (const b of S.bersagli) { const lungo = V.scal(b.p, av); if (lungo <= 0 || lungo > fin) continue; const d = V.lungo(b.p) - b.raggio; if (d <= 0 || d >= dm) continue;
-      if (Math.hypot(b.p[0] - av[0] * lungo, b.p[1] - av[1] * lungo, b.p[2] - av[2] * lungo) <= 3 * b.raggio) dm = d; }
-    return isFinite(dm) ? dm : 0;
   }
   const occhioOra = () => (cam.solidale ? V.mv(assettoDi(cam.corpo, tempo.t), cam.pos) : cam.pos.slice()); // (l'occhio dal centro del suo corpo, assi del mondo)
   // dove si VEDE adesso la cosa di un gesto: la si ritrova tra i bersagli dell'ultimo fotogramma (col cono di luce una stella
@@ -416,53 +409,41 @@ export function creaNucleo(tela, opzioni = {}) {
       pavimento: Math.max(Math.sqrt(Math.max(0, (ZOOM.bordo * b.raggio) ** 2 - f * f)), 0.05 * f, 1e-6 * b.raggio) });
     return g;
   }
-  // un passo del gesto: L = log k (< 0 avvicinandosi)
-  function passoGesto(L) {
-    const g = gesto, k = Math.exp(L), c = nelCorpo(tempo.t), su0 = suDi(c.p), corpo0 = cam.corpo, A = assettoDi(cam.corpo, tempo.t); let dist = NaN, nuova = NaN;
-    if (g.tipo === 'suolo') {
-      const d = raggio(g.x, g.y, c), s = cam.corpo === g.rif ? tocca(c.p, d) : Infinity; if (!isFinite(s)) { g.arrivato = true; return; } // (non è più sotto il cursore: si sceglie di nuovo)
-      dist = s; nuova = s * k; const Q = V.somma(c.p, V.per(d, s)); c.p = V.somma(Q, V.per(V.meno(c.p, Q), k)); cam.perno = null;
-    } else if (g.tipo === 'bersaglio') {
-      const w = verso(g), Pv = V.somma(w, g.P); dist = V.lungo(Pv);
-      if (L < 0 && dist <= g.pavimento * 1.0001) { g.esclusi.add(g.nome); g.arrivato = true; return; } // arrivati: si prosegue dentro
-      let ds = dist; g.dc = 0; if (L < 0) { const dc = (g.dc = vicinoSullaVia(V.per(Pv, 1 / dist), dist)); if (dc > 0 && dc < dist) ds = Math.max(0.1 * dist, mescola(dc, dist)); }
-      else ds = indietro(g, S.vicinoM > 0 && S.vicinoM < dist ? mescola(S.vicinoM, dist) : dist, k, dist);
-      nuova = L < 0 ? Math.min(dist, Math.max(dist - ds * (1 - k), g.pavimento)) : Math.max(dist, dist + ds * (k - 1));
-      c.p = V.somma(c.p, V.tv(A, V.per(Pv, 1 - nuova / dist))); cam.perno = V.somma(c.p, V.tv(A, V.per(Pv, nuova / dist)));
-    } else { // niente in vista: lungo il raggio del cursore, al passo della cosa più vicina
-      const dentro = cam.corpo.genitore ? V.lungo(c.p) : 0, h0 = cam.corpo.quota || cam.corpo.solido ? Math.max(V.lungo(c.p) - cam.corpo.raggio, cam.corpo.raggio * 0.05) : S.vicinoM || dentro || 1, h = L > 0 ? indietro(g, h0, k, Infinity) : h0;
-      dist = h; nuova = h * k; c.p = V.somma(c.p, V.per(V.tv(A, g.asse), h * (1 - k)));
-    }
-    if (N.registro) N.registro.push({ id: g.nome || 'niente', tipo: g.tipo, dist, nuova, dc: g.dc, pav: g.pavimento });
-    if (!O.attaccoDaSe) { const lim = O.distanzaFuori * cam.corpo.raggio; if (V.lungo(c.p) > lim) { c.p = V.per(V.norma(c.p), lim); if (L > 0 && O.alFuori) O.alFuori(); } }
-    if (cam.corpo.quota) c.a = V.mm(V.porta(su0, suDi(c.p)), c.a); sopraIlSuolo(c); dalCorpo(c, tempo.t); scegliRiferimento(tempo.t); scegliCorpo(); if (cam.corpo !== corpo0) cam.perno = null;
+  // L'INIZIO DI UN GESTO in (x, y): lo stato d'inizio (per tornarci esatti) e, nel riferimento `rif` (assi del corpo, che
+  // girano con lui), la camera P0, i suoi assi a0 e l'àncora A
+  function zoomInizio(x, y) {
+    if (!cam.corpo || volo) return null; const t = tempo.t, c = nelCorpo(t), d = raggio(x, y, c), A0 = assettoDi(cam.corpo, t), dW = V.mv(A0, d);
+    const stato0 = { corpo: cam.corpo, solidale: cam.solidale, pos: cam.pos.slice(), assi: cam.assi.slice(), perno: cam.perno ? cam.perno.slice() : null };
+    let rif = cam.corpo, Aocchio = null, b = null; const s = tocca(c.p, d);
+    if (isFinite(s)) { const g = { rif, P0: c.p, a0: c.a, A: V.somma(c.p, V.per(d, s)), stato0, tipo: 'suolo', nome: 'suolo ' + cam.corpo.nome, x, y }; return g; }
+    b = bersaglioSotto(dW, { daRaggiungere: true });
+    if (b) { const lungo = V.scal(b.p, dW), f = Math.hypot(b.p[0] - dW[0] * lungo, b.p[1] - dW[1] * lungo, b.p[2] - dW[2] * lungo); Aocchio = f <= b.raggio && lungo > 0 ? V.per(dW, lungo) : b.p.slice(); rif = b.corpo || b.nodo || cam.corpo; }
+    else { const D = S.vicinoM > 0 ? S.vicinoM : cam.corpo.solido || cam.corpo.quota ? Math.max(V.lungo(c.p) - cam.corpo.raggio, 1e-9) : V.lungo(c.p) || 1; Aocchio = V.per(dW, D); }
+    // (dall'occhio al riferimento di rif: il vettore dal centro di rif all'occhio, negli assi del mondo, poi negli assi di rif)
+    const e = V.somma(tra(rif, cam.corpo, t), occhioOra()), Ar = assettoDi(rif, t), ArT = V.trasposta(Ar), assiW = cam.solidale ? V.mm(A0, cam.assi) : cam.assi;
+    return { rif, P0: V.mv(ArT, e), a0: V.mm(ArT, assiW), A: V.mv(ArT, V.somma(e, Aocchio)), stato0, tipo: b ? 'bersaglio' : 'libero', b, nome: b ? nomeBersaglio(b) : null, x, y };
   }
-  // la mescolanza di Gaia Sky: d_vicino quando è molto più vicina (un decimo o meno), d quando è lontana quanto lei
-  const mescola = (dv, d) => dv + Math.max(0, Math.min(1, Math.log10(dv / d) + 1)) * (d - dv);
-  // ALLONTANANDOSI il passo parte dalla scala di ciò che si ha vicino (dal suolo di un pianeta non si salta d'un colpo alla
-  // galassia che lo contiene) e cresce di k a ogni passo del gesto, senza tornare indietro (dentro una galassia la stella
-  // più vicina resta a un anno luce: col suo solo passo si uscirebbe dopo migliaia di scatti)
-  function indietro(g, base, k, max) { const ds = Math.min(max, Math.max(base, (g.dsPrima || 0) * k)); g.dsPrima = ds; return ds; }
-  // a ogni fotogramma: la parte della velocità che tocca a questo fotogramma (l'inerzia, in log della distanza)
-  function avanzaZoom(dt) {
-    let g = gesto; if (!g) return;
-    if (g.arrivato) { const n = scegliGesto(g.x, g.y, g.segno, { esclusi: g.esclusi }); n.vel = g.vel; n.ultimo = g.ultimo; n.fotogrammi = g.fotogrammi; n.dsPrima = g.dsPrima; gesto = g = n; }
-    g.fotogrammi = (g.fotogrammi || 0) + 1; if (Math.abs(g.vel) < 1e-4) { g.vel = 0; if (finito(g)) gesto = null; return; }
-    let L = g.vel * (dt > 0 ? 1 - Math.exp(-dt / ZOOM.tau) : 1); L = Math.max(-ZOOM.limite, Math.min(ZOOM.limite, L)); if (Math.abs(g.vel - L) < 1e-4) L = g.vel; g.vel -= L; passoGesto(L);
+  // LA CAMERA A s dall'inizio del gesto g (s > 0 allontana): a s = 0 lo stato d'inizio, bit per bit
+  function zoomApplica(g, s) {
+    if (s === 0) { const z = g.stato0; cam.corpo = z.corpo; cam.solidale = z.solidale; cam.pos = z.pos.slice(); cam.assi = z.assi.slice(); cam.perno = z.perno ? z.perno.slice() : null; cambia(); return; }
+    const t = tempo.t; let p = zoomVerso(g.P0, g.A, s);
+    // (lo spazio non va oltre `distanzaFuori` raggi del corpo radice, se la camera non si attacca da sé: lì la scala finisce)
+    if (!O.attaccoDaSe && g.rif === cam.corpo && V.lungo(p) > O.distanzaFuori * g.rif.raggio) { let lo = 0, hi = s; for (let i = 0; i < 60; i++) { const m = 0.5 * (lo + hi); if (V.lungo(zoomVerso(g.P0, g.A, m)) > O.distanzaFuori * g.rif.raggio) hi = m; else lo = m; } zoomApplica(g, lo); if (O.alFuori) O.alFuori(); return lo; }
+    if (cam.corpo !== g.rif) riattacca(g.rif);
+    const Ar = assettoDi(g.rif, t); cam.solidale = false; cam.pos = V.mv(Ar, p); cam.assi = V.mm(Ar, g.a0); cam.perno = V.mv(Ar, g.A);
+    scegliRiferimento(t); scegliCorpo(); if (cam.corpo !== g.rif) cam.perno = null; cambia();
   }
-  // uno scatto della rotella in (x, y): k < 1 avvicina, k > 1 allontana
-  function avvicina(x, y, k) {
-    if (volo) fermaVolo(); const L = Math.log(k), segno = L < 0 ? -1 : 1, ora = performance.now();
-    if (!gesto || gesto.segno !== segno || finito(gesto, ora)) { const resto = gesto && gesto.segno === segno ? gesto.vel : 0; gesto = scegliGesto(x, y, segno); gesto.vel = resto; }
-    gesto.ultimo = ora; gesto.fotogrammi = 0; gesto.vel += L; cambia();
-  }
-  const finito = (g, ora = performance.now()) => ora - g.ultimo > ZOOM.pausa && g.fotogrammi >= 3;
-  const fermaZoom = () => { gesto = null; };
-  // la cosa a cui porterebbe la rotella in (x, y) — quella del gesto in corso, o del volo —: { b, nome, p (occhio → centro), raggio }
+  // i fotogrammi della rotella sono quelli del nucleo (lo zoom si applica all'inizio del fotogramma, prima di disegnare)
+  const codaZoom = [];
+  const rotella = creaRotella({ inizio: zoomInizio, passo: (s, g) => zoomApplica(g, s), fotogramma: (f) => { codaZoom.push(f); cambia(); return codaZoom.length; }, annulla: () => { codaZoom.length = 0; } });
+  // uno scatto della rotella in (x, y): k < 1 avvicina, k > 1 allontana (in scatti interi di navigazione.js PASSO)
+  function avvicina(x, y, k) { const n = Math.round(Math.log(k) / PASSO); if (n) rotella.scatto(n, x, y); }
+  const fermaZoom = () => rotella.chiudi();
+  // la cosa verso cui porta la rotella in (x, y) — quella del gesto in corso, o del volo —: { b, nome, p (occhio → centro), raggio }
   function mira(x, y) {
     if (volo) return { b: volo.b, nome: volo.nome, p: verso(volo), raggio: volo.raggio, volo: true };
-    if (gesto && !gesto.arrivato) return gesto.tipo === 'bersaglio' ? { b: gesto.b, nome: gesto.nome, p: verso(gesto), raggio: gesto.R, fermo: true } : null;
-    if (!(x >= 0)) return null; const g = scegliGesto(x, y, -1); return g.tipo === 'bersaglio' ? { b: g.b, nome: g.nome, p: g.b.p, raggio: g.R } : null;
+    const g = rotella.attivo ? rotella.gesto?.ancora : null; if (g && g.b) { const q = vistoOra({ b: g.b, i: 0 }); return q ? { b: g.b, nome: g.nome, p: q.slice(), raggio: g.b.raggio, fermo: true } : null; }
+    if (!(x >= 0)) return null; const s = scegliGesto(x, y, -1, { soloSotto: true }); return s.tipo === 'bersaglio' ? { b: s.b, nome: s.nome, p: s.b.p, raggio: s.R } : null;
   }
   // la cosa sotto (x, y) (per il doppio clic): un bersaglio, o il corpo solido a cui si è attaccati, o null
   function cosaSotto(x, y) { const g = scegliGesto(x, y, -1, { soloSotto: true }); return g.tipo === 'bersaglio' ? g.b : g.tipo === 'suolo' ? { corpo: cam.corpo, raggio: cam.corpo.raggio } : null; }
@@ -478,7 +459,7 @@ export function creaNucleo(tela, opzioni = {}) {
   // fine(arrivato: true; fermato: false) }
   const RHO = Math.SQRT2; let volo = null;
   function vaiA({ rif, C = [0, 0, 0], arrivo, raggio: R = 0, nome = '', b = null, fine = null }) {
-    fermaVolo(); gesto = null; const t = tempo.t, F0 = cam.corpo, o = occhioOra(), assi = cam.solidale ? V.mm(assettoDi(F0, t), cam.assi) : cam.assi.slice();
+    fermaVolo(); rotella.chiudi(); const t = tempo.t, F0 = cam.corpo, o = occhioOra(), assi = cam.solidale ? V.mm(assettoDi(F0, t), cam.assi) : cam.assi.slice();
     const av0 = V.per(colonna(assi, 2), -1), c1 = V.somma(tra(F0, rif, t), C);
     // quanto lontano si guarda alla partenza: la cosa più vicina davanti (o il centro del corpo a cui si è attaccati, se è più
     // vicino; mai oltre la meta): la vista larga quanto lei
@@ -676,7 +657,7 @@ export function creaNucleo(tela, opzioni = {}) {
       const av = k('w', 'arrowup') - k('s', 'arrowdown'), la = k('d', 'arrowright') - k('a', 'arrowleft'), su = k('r', ' ') - k('f', 'c'), gira = k('e') - k('q');
       if (av || la || su) vola(av * 1.2 * svelto, la * 1.2 * svelto, su * 0.9 * svelto, dtVero); if (gira) guarda(-gira * 1.2 * dtVero, 0);
     }
-    if (volo) passoVolo(); else { avanzaZoom(dtVero); scegliRiferimento(tempo.t); scegliCorpo(); }
+    if (volo) passoVolo(); else { const z = codaZoom.splice(0); for (const f of z) f(ms); scegliRiferimento(tempo.t); scegliCorpo(); }
     passoMondo = tempo.pausa ? 0 : Math.abs(tempo.velocita) / 60; S.passo = passoMondo;
     S.t = tempo.t; S.dt = dtVero * (tempo.pausa ? 0 : tempo.velocita); S.dtVero = dtVero; S.indice = stat.fotogrammi; _a.clear();
     preparaImmagini(); const W = S.W = tela.width, H = S.H = tela.height;
@@ -733,7 +714,7 @@ export function creaNucleo(tela, opzioni = {}) {
     for (const s of strati) if (s.sopra) s.sopra(S);
     gl.bindVertexArray(null);
     stat.cpuMs = performance.now() - t0; stat.fotogrammi++;
-    if ((volo || gesto) && !O.alCambio) cambia(); // (lo zoom e il volo continuano nei fotogrammi seguenti)
+    if ((volo || codaZoom.length) && !O.alCambio) cambia(); // (lo zoom e il volo continuano nei fotogrammi seguenti)
   }
   function cambia() { if (O.alCambio) O.alCambio(); else if (!giro && !richiesto) richiesto = requestAnimationFrame((ms) => { richiesto = 0; fotogramma(ms); }); }
   function passo(ms) { if (!giro) return; fotogramma(ms); giro = requestAnimationFrame(passo); }
@@ -743,19 +724,21 @@ export function creaNucleo(tela, opzioni = {}) {
   // il cursore; i tasti W A S D R F volano
   const ascolti = [], ascolta = (chi, che, f, o) => { chi.addEventListener(che, f, o); ascolti.push([chi, che, f, o]); };
   const qui = (e) => { const r = tela.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  // (sospeso: il nucleo resta montato ma non ascolta niente — laboratorio.js lo tiene così mentre si guarda la materia sotto)
+  let sospeso = false;
   if (O.interazione) {
-    let modo = null, ux = 0, uy = 0;
+    let modo = null, ux = 0, uy = 0; const scatti = creaContatore();
     ascolta(tela, 'contextmenu', (e) => e.preventDefault());
-    ascolta(tela, 'pointerdown', (e) => { const [x, y] = qui(e); fermaVolo(); modo = e.button === 2 || e.shiftKey ? 'orbita' : e.button === 1 || e.ctrlKey ? 'guarda' : 'afferra'; ux = x; uy = y; if (modo === 'afferra') afferra(x, y); try { tela.setPointerCapture(e.pointerId); } catch { /* il puntatore non c'è più */ } tela.focus?.(); });
-    ascolta(tela, 'pointermove', (e) => { if (!modo) return; const [x, y] = qui(e), dx = x - ux, dy = y - uy; ux = x; uy = y; if (modo === 'afferra') trascina(x, y); else if (modo === 'orbita') orbita(-dx * 0.005, dy * 0.005); else guarda(-dx * 0.003, -dy * 0.003); });
+    ascolta(tela, 'pointerdown', (e) => { if (sospeso) return; const [x, y] = qui(e); fermaVolo(); rotella.chiudi(); modo = e.button === 2 || e.shiftKey ? 'orbita' : e.button === 1 || e.ctrlKey ? 'guarda' : 'afferra'; ux = x; uy = y; if (modo === 'afferra') afferra(x, y); try { tela.setPointerCapture(e.pointerId); } catch { /* il puntatore non c'è più */ } tela.focus?.(); });
+    ascolta(tela, 'pointermove', (e) => { if (!modo || sospeso) return; const [x, y] = qui(e), dx = x - ux, dy = y - uy; ux = x; uy = y; if (modo === 'afferra') trascina(x, y); else if (modo === 'orbita') orbita(-dx * 0.005, dy * 0.005); else guarda(-dx * 0.003, -dy * 0.003); });
     const lascia = () => { modo = null; presa = null; }; ascolta(tela, 'pointerup', lascia); ascolta(tela, 'pointercancel', lascia);
-    ascolta(tela, 'wheel', (e) => { e.preventDefault(); const [x, y] = qui(e); avvicina(x, y, Math.exp(Math.max(-0.7, Math.min(0.7, e.deltaY * 0.0016)))); }, { passive: false });
-    const giu = (e) => { if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; const k = e.key.toLowerCase(); if (['w', 'a', 's', 'd', 'r', 'f', 'q', 'e', 'c', ' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) { tasti.add(k); if (k !== 'shift') e.preventDefault(); cambia(); } };
+    ascolta(tela, 'wheel', (e) => { e.preventDefault(); if (sospeso) return; const [x, y] = qui(e), n = scatti(e); if (n) rotella.scatto(n, x, y); }, { passive: false });
+    const giu = (e) => { if (sospeso || (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return; const k = e.key.toLowerCase(); if (['w', 'a', 's', 'd', 'r', 'f', 'q', 'e', 'c', ' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) { if (k !== 'shift') { rotella.chiudi(); e.preventDefault(); } tasti.add(k); cambia(); } };
     ascolta(window, 'keydown', giu); ascolta(window, 'keyup', (e) => tasti.delete(e.key.toLowerCase())); ascolta(window, 'blur', () => tasti.clear());
   }
   ascolta(tela, 'webglcontextlost', (e) => { e.preventDefault(); perso = true; });
   function ridimensiona() {
-    const d = O.densita || Math.min(2, (typeof devicePixelRatio !== 'undefined' && devicePixelRatio) || 1), w = Math.max(1, Math.round((tela.clientWidth || tela.width) * d)), h = Math.max(1, Math.round((tela.clientHeight || tela.height) * d));
+    const d = O.densita || densitaSchermo(), w = Math.max(1, Math.round((tela.clientWidth || tela.width) * d)), h = Math.max(1, Math.round((tela.clientHeight || tela.height) * d));
     if (tela.width !== w || tela.height !== h) { tela.width = w; tela.height = h; } cambia();
   }
   function libera() {
@@ -764,7 +747,7 @@ export function creaNucleo(tela, opzioni = {}) {
     for (const s of strati) if (s.libera) s.libera(); strati.length = 0;
     if (!perso) gl.getExtension('WEBGL_lose_context')?.loseContext(); perso = true;
   }
-  const N = { gl, tela, opzioni: O, V, tempo, vista, camera: cam, corpo, corpi, togliCorpo, tra, quadro, assettoDi, mediato, attacca, riattacca, scegliCorpo, assiDa, vai, dove, sotto, quota, avvicina, fermaZoom, mira, cosaSotto, vaiA, fermaVolo, get volo() { return volo; }, get gesto() { return gesto; }, guarda, orbita, vola, afferra, trascina, aggiungi, togli, strati, fotogramma, cambia, ridimensiona, libera, leggiImmagine, programma, immagine, telaio, lega, schermo, V_SCHERMO, stato: S, statistiche: () => ({ ...stat, tasti: tasti.size }), conVirgola,
+  const N = { gl, tela, opzioni: O, V, tempo, vista, camera: cam, corpo, corpi, togliCorpo, tra, quadro, assettoDi, mediato, attacca, riattacca, scegliCorpo, assiDa, vai, dove, sotto, quota, avvicina, fermaZoom, zoomInizio, zoomApplica, rotella, sospendi: (si) => { sospeso = !!si; tasti.clear(); if (si) rotella.chiudi(); }, get sospeso() { return sospeso; }, mira, cosaSotto, vaiA, fermaVolo, get volo() { return volo; }, get gesto() { return rotella.attivo ? rotella.gesto : null; }, guarda, orbita, vola, afferra, trascina, aggiungi, togli, strati, fotogramma, cambia, ridimensiona, libera, leggiImmagine, programma, immagine, telaio, lega, schermo, V_SCHERMO, stato: S, statistiche: () => ({ ...stat, tasti: tasti.size }), conVirgola,
     avvia: () => { if (!giro) giro = requestAnimationFrame(passo); }, ferma: () => { if (giro) cancelAnimationFrame(giro); giro = 0; }, tasti };
   ridimensiona();
   return N;
