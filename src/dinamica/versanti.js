@@ -61,3 +61,7 @@ export function pendenzaStazionaria(x, U, K, Sc) {
   if (c === 0) return 0;
   return ((Math.sqrt(1 + (4 * c * c) / (Sc * Sc)) - 1) * Sc * Sc) / (2 * c);
 }
+
+// COSTANTI LETTE (Roering, Kirchner e Dietrich 1999, eq. 8 e tab. 1, Oregon Coast Range): migliore stima del bacino MR1
+// K = 0,0032 ± 0,0009 m²/anno, Sc = 1,25 ± 0,10; media dei cinque bacini K = 0,0036 ± 0,0016, Sc = 1,27 ± 0,16.
+export const ROERING = { K: 0.0032, Sc: 1.25 };

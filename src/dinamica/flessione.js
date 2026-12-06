@@ -61,3 +61,7 @@ export function rettaAnalitica(x, V0, D, drho, g) {
   const a = parametroFlessurale(D, drho, g), u = Math.abs(x) / a;
   return ((V0 * a * a * a) / (8 * D)) * Math.exp(-u) * (Math.cos(u) + Math.sin(u));
 }
+
+// COSTANTI LETTE (dossier 15 §2): E = 70 GPa e ν = 0,25 per la crosta (Turcotte e Schubert §3.2; Jones, note GEOL5690);
+// lo spessore elastico della litosfera oceanica è la profondità dell'isoterma di 450 ± 150 °C (Watts 1978, sommario).
+export const PIASTRA = { E: 70e9, nu: 0.25, isotermaTe: 450 + 273.15, isotermaTeSigma: 150 };

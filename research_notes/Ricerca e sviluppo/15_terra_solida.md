@@ -1,4 +1,4 @@
-# 15 — Terra solida: flessione, versanti, calore della crosta (bozza, fonti in lettura)
+# 15 — Terra solida: flessione, versanti, calore della crosta 
 
 ## 1. Mappa: cosa c'è nel ramo principale, cosa manca
 | Processo | Ramo principale | Buco | Qui |
@@ -9,13 +9,20 @@
 | Metamorfismo | soglia 300 °C «ricordata, non riletta» | facies dal percorso P–T | prossimo |
 | Vulcanismo | ThermInt, Katz 2003, edifici a 5° [R] | — | dopo |
 
-## 2. Flessione (Turcotte e Schubert, Geodynamics cap. 3 [a memoria, in lettura])
+## 2. Flessione
+Fonti: D = Eh³/12(1−ν²) [letto: Turcotte e Schubert cap. 3, eq. 3.72]; E = 70 GPa, ν = 0,25 per la crosta [letto: T&S §3.2;
+C. Jones, note GEOL5690] (gli esempi di T&S usano E = 100 GPa: scelta dichiarata); α = [4D/((ρm−ρw)g)]^¼ e
+w = w0 e^(−x/α)(cos + sin), w0 = V0α³/8D [letto: MIT OCW 12.520 lez. 20; Jones eq. 24; la sezione di T&S non letta].
+Spessore elastico oceanico = profondità dell'isoterma 450 ± 150 °C [letto: Watts 1978, JGR 83, sommario] → con
+conduzione.profonditaIsoterma(PIASTRA.isotermaTe, età): la piastra nasce dall'età della crosta, nessun numero a mano.
 D∇⁴w + Δρgw = q, D = Eh³/12(1−ν²); risolta con FFT su griglia periodica.
 F1 (soglia prima): carico lineare, dx = α/20, errore/w0 < (dx/α)² = 2,5e-3 → **3,4e-6 [misurato] PASSA**.
 F2: D = 0 → Airy. Correzione dichiarata: la soglia 1e-12 era a mano e relativa a celle quasi nulle; sostituita dal
 limite di Higham 2·log2N·u·√N = 1,7e-13 relativo a max|q| (più severo) → **1,05e-15 PASSA**.
 
-## 3. Versanti (Roering, Kirchner e Dietrich 1999 [a memoria, in lettura])
+## 3. Versanti
+Fonte [letto: Roering, Kirchner e Dietrich 1999, WRR 35, eq. 8 e tab. 1]: K = 0,0032 ± 0,0009 m²/anno, Sc = 1,25 ± 0,10
+(MR1); media 5 bacini 0,0036 ± 0,0016 e 1,27 ± 0,16. Il K_d = 0,01 del ramo principale è tre volte sopra la misura.
 q = KS/(1−(S/Sc)²); frana istantanea oltre Sc (volume conservato); schema per facce, separato per direzioni.
 V1 (soglia prima): versante 1D, UL/K = 2, Sc = 1,25, rilievo stazionario contro forma chiusa, errore < (dx/L)² = 4e-4.
 Correzioni dichiarate: (a) arresto sulla variazione per passo → sul residuo stazionario (1e-9·U);
@@ -29,5 +36,14 @@ G1 semispazio: 7,1e-5 < (dz/δ)² + dt/t = 6e-4 PASSA.
 G2 geoterma radiogenica: correzione dichiarata della prova (il flusso al fondo deve essere quello della forma chiusa a z = L,
 q_m + ρH₀h_r e^(−L/h_r)) → 7,9e-6 < (dz/h_r)² = 6,25e-4 PASSA.
 
-## 5. Cosa resta
-Costanti con fonte letta (E, ν, K, Sc, Te ↔ isoterma); facies metamorfiche (punto triplo Al₂SiO₅); vulcanismo.
+## 5. Metamorfismo: Al₂SiO₅
+[letto: Pattison 1992, J. Geol. 100] punto triplo 550 °C, 4,5 kbar; pendenze Ky=And 11,5, Ky=Sil 20,7, And=Sil −16,0 bar/°C.
+Curve rette per il punto triplo (approssimazione dichiarata). Holdaway 1971 non letto (504 °C, 3,75 kbar solo da estratti).
+M1: Schreinemakers, campi, vincolo di Ballachulish 645 °C / 3,0 kbar → 2,98 kbar PASSA. Nota: Ballachulish è tra i dati da
+cui Pattison ricava la curva: non è una prova indipendente, solo di trascrizione.
+Inizio degli scisti verdi 300–450 °C, 2–10 kbar; prehnite-pumpellyite 250–350 °C [letto solo su Wikipedia: dato debole].
+Il 300 °C del ramo principale è dentro l'intervallo, ma resta senza manuale.
+
+## 6. Cosa resta
+Facies complete (serve un manuale: Winter o Bucher e Grapes non accessibili); vulcanismo (camera e eruzione);
+agganci al coordinatore: flessione al posto dell'Airy locale e dell'edificio vulcanico «senza rigidità», ROERING al posto di K_d.
