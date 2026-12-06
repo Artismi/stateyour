@@ -53,3 +53,25 @@ export function tempoHalfar({ H0, R0, A, n = 3, rho = 910, g = 9.81 }) {
   const G = (2 * A * Math.pow(rho * g, n)) / (n + 2), be = 1 / (5 * n + 3);
   return (be / G) * Math.pow((2 * n + 1) / (n + 1), n) * Math.pow(R0, n + 1) / Math.pow(H0, 2 * n + 1);
 }
+
+// COSTANTI LETTE (dossier 15 §8).
+// A(T) di Glen, n = 3: tabella di Cuffey e Paterson 2010 p. 75 (letta come riportata nel codice di ISSM, cuffey.m),
+// in Pa⁻³·s⁻¹; Q = 60 kJ/mol sotto −10 °C, 115 kJ/mol sopra (Cuffey e Paterson come citati in J. Glaciol. 60(220), 2014).
+export const CUFFEY_T = [-50, -45, -40, -35, -30, -25, -20, -15, -10, -5, -2, 0];
+export const CUFFEY_A = [2.6e-27, 5.2e-27, 1.0e-26, 2.0e-26, 3.7e-26, 6.8e-26, 1.2e-25, 2.1e-25, 3.5e-25, 9.3e-25, 1.7e-24, 2.4e-24];
+export function fattoreGlen(Tc) {
+  // tra due nodi: Arrhenius che passa per entrambi (log A lineare in 1/T), continuo ed esatto ai nodi; fuori tabella la Q
+  // del lato (60 o 115 kJ/mol)
+  const R = 8.314, K = (t) => t + 273.15, n = CUFFEY_T.length;
+  if (Tc <= CUFFEY_T[0]) return CUFFEY_A[0] * Math.exp((-6e4 / R) * (1 / K(Tc) - 1 / K(CUFFEY_T[0])));
+  if (Tc >= CUFFEY_T[n - 1]) return CUFFEY_A[n - 1] * Math.exp((-1.15e5 / R) * (1 / K(Tc) - 1 / K(CUFFEY_T[n - 1])));
+  const i = CUFFEY_T.findIndex((t) => t >= Tc), t0 = CUFFEY_T[i - 1], t1 = CUFFEY_T[i];
+  const w = (1 / K(Tc) - 1 / K(t0)) / (1 / K(t1) - 1 / K(t0));
+  return Math.exp((1 - w) * Math.log(CUFFEY_A[i - 1]) + w * Math.log(CUFFEY_A[i]));
+}
+// Scivolamento sul fondo (Weertman, come in iSOSIA: Brædstrup e altri 2016, ESurf 4): u_s = C_w·τ_b², C_w = 2·10⁻⁹ m·Pa⁻²·anno⁻¹.
+// Erosione glaciale: ė = K_G·u_s^l, l = 0,65 e K_G = 10⁻⁴ (u_s ed ė in m/anno), adattamento a 38 ghiacciai (Cook e altri
+// 2020, Nat. Commun. 11:759); i singoli ghiacciai danno l da 1 a 2,6 (dossier 15 §8): la legge è la più incerta del modulo.
+export const SCIVOLA = { Cw: 2e-9, KG: 1e-4, l: 0.65 };
+export const velocitaScivolamento = (taub, Cw = SCIVOLA.Cw) => Cw * taub * taub;
+export const erosioneGlaciale = (us, { KG, l } = SCIVOLA) => KG * Math.pow(Math.abs(us), l);

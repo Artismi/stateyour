@@ -24,3 +24,13 @@ const Hc = (Hg[31 * N + 31] + Hg[31 * N + 32] + Hg[32 * N + 31] + Hg[32 * N + 32
 const e1 = Math.abs(Hc - Hca) / Hca, eV = Math.abs(V - Va) / Va, s1 = dx / par.R0;
 console.log(`I1 passi ${passi} centro ${Hc.toFixed(1)} atteso ${Hca.toFixed(1)} errore ${e1.toExponential(2)} soglia ${s1.toExponential(2)}; volume ${eV.toExponential(2)} soglia ${(2 * s1).toExponential(2)} ${e1 < s1 && eV < 2 * s1 ? 'PASSA' : 'FALLISCE'}`);
 if (!(i0 < 1e-5 && e1 < s1 && eV < 2 * s1)) process.exit(1);
+// I2 (dossier 15 §8): la tabella di A(T) è coerente con le Q lette: il rapporto A(0)/A(−10) e A(−10)/A(−50) predetti
+// da Arrhenius stanno entro l'arrotondamento a due cifre della tabella (±5% per valore, quindi ±10% sul rapporto).
+import { CUFFEY_A, CUFFEY_T, fattoreGlen } from '../src/dinamica/ghiaccio.js';
+{
+  const R = 8.314, K = (t) => t + 273.15, ar = (Q, a, b) => Math.exp((Q / R) * (1 / K(a) - 1 / K(b)));
+  const r1 = CUFFEY_A[11] / CUFFEY_A[8] / ar(1.15e5, -10, 0), r2 = CUFFEY_A[8] / CUFFEY_A[0] / ar(6e4, -50, -10);
+  const ok = Math.abs(r1 - 1) < 0.1 && Math.abs(r2 - 1) < 0.1 && CUFFEY_T.every((t, i) => Math.abs(fattoreGlen(t) / CUFFEY_A[i] - 1) < 1e-12);
+  console.log(`I2 coerenza tabella–Q: ${r1.toFixed(3)} ${r2.toFixed(3)} ${ok ? 'PASSA' : 'FALLISCE'}`);
+  if (!ok) process.exit(1);
+}

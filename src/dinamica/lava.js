@@ -3,20 +3,29 @@
 //     ∂h/∂t = ∇·(c·h³·∇(h + b)) + sorgenti,      c = g/(3ν)   (ν viscosità cinematica, m²/s).
 // Schema: volumi finiti per facce, h sulla faccia = media delle due celle, esplicito; passo stabile di von Neumann
 // dt ≤ dx²/(2·d·c·h_max³) (d le dimensioni). Il volume si conserva esatto (flussi antisimmetrici).
-// Ciò che il modello non ha ancora (dossier 15 §6, «cosa resta»): il raffreddamento e la soglia di Bingham che fermano la
-// colata, la viscosità dalla composizione e dalla temperatura.
+// La soglia di Bingham e la viscosità dalla composizione vengono da magma.js; manca il raffreddamento (dossier 15 §9).
+
+import { fattoreBingham } from './magma.js';
 
 export function passoStabileLava(h, c, dx, dim = 2) {
   let m = 0; for (let k = 0; k < h.length; k++) if (h[k] > m) m = h[k];
   return m > 0 ? (dx * dx) / (2 * dim * c * m * m * m) : Infinity;
 }
 
-// h, b: Float64Array nx·ny; sorgenti: [{ cella, Q (m³/s) }]; ritorna h aggiornato in sito
-export function passoLava(h, b, nx, ny, dx, dt, c, sorgenti = []) {
+// h, b: Float64Array nx·ny; sorgenti: [{ cella, Q (m³/s) }]; ritorna h aggiornato in sito.
+// bingham (facoltativo): { tau0 (Pa, numero o array per cella: media sulla faccia), rho, g } — il flusso è moltiplicato per
+// il fattore di Jeffreys 1 − (3/2)r + (1/2)r³, r = τ0/τ_b, τ_b = ρ·g·h·|∇s| sulla faccia (magma.js, Chevrel e altri 2018
+// eq. 7; lastra larga, n = 3, la stessa c = g/3ν): una lava con τ_b ≤ τ0 si ferma.
+export function passoLava(h, b, nx, ny, dx, dt, c, sorgenti = [], bingham = null) {
   const n = nx * ny, d = new Float64Array(n);
   const faccia = (a, e) => {
     const hm = 0.5 * (h[a] + h[e]); if (hm <= 0) return;
-    const f = c * hm * hm * hm * ((h[a] + b[a]) - (h[e] + b[e])) / dx; // da a verso e
+    const S = ((h[a] + b[a]) - (h[e] + b[e])) / dx; // da a verso e
+    let f = c * hm * hm * hm * S;
+    if (bingham) {
+      const t0 = typeof bingham.tau0 === 'number' ? bingham.tau0 : 0.5 * (bingham.tau0[a] + bingham.tau0[e]);
+      const tb = bingham.rho * bingham.g * hm * Math.abs(S); f *= tb > 0 ? fattoreBingham(t0 / tb) : 0;
+    }
     d[a] -= f; d[e] += f;
   };
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
