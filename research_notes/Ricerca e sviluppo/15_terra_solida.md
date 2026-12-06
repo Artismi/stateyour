@@ -53,6 +53,14 @@ R_g 25,409 contro 25,434, errore 1,0e-3 < 3,9e-2 PASSA; volume/Qt = 1,000000000.
 quando h è nulla: solo un tetto al passo, non entra nella fisica.)
 Manca: raffreddamento, soglia di Bingham e viscosità dalla composizione (Giordano, Russell e Dingwell 2008): fonti in lettura.
 
+## 8. Ghiacciai (ghiaccio.js)
+Il ramo principale dichiara «niente ghiacciai». SIA con Glen n = 3, schema di Mahaffy esplicito, dt ≤ dx²/(2·d·n·D_max).
+Cupola di Halfar 1981 nella forma di Bueler e altri 2005 [a memoria], VERIFICATA sostituendola nell'equazione:
+I0 residuo 3,4e-6 < 1e-5 PASSA. I1 (soglie prima): 64², R0/dx = 25, da t0 a 2t0: centro 4,6e-4 < 4e-2, volume 1,7e-4 < 8e-2
+PASSA, 203 passi, 0,17 s.
+Mancano: A(T) di Glen con Arrhenius (Cuffey e Paterson 2010, da leggere), scivolamento basale (Weertman) e l'erosione
+glaciale ė = K_g·u_b^l (Hallet 1979), da leggere.
+
 ## 7. Cosa resta
 Facies complete (serve un manuale: Winter o Bucher e Grapes non accessibili); vulcanismo (camera e eruzione);
 agganci al coordinatore: flessione al posto dell'Airy locale e dell'edificio vulcanico «senza rigidità», ROERING al posto di K_d.

@@ -1,0 +1,26 @@
+// Soglie fissate prima della misura (dossier 15 §8):
+// I0: la cupola di Halfar (formula a memoria) soddisfa l'equazione SIA assiale ∂H/∂t = (1/r)∂r(r·Γ·H^(n+2)·|∂rH|^(n−1)·∂rH):
+//     residuo con differenze centrate (passo relativo 1e-4) sotto 1e-5 relativo a |∂H/∂t|, sui punti interni r < 0,8·R(t).
+// I1: il motore su griglia 2D (cupola intera, 64², R0/dx = 25, A in Pa⁻³·anno⁻¹) da t0 a 2·t0: spessore al
+//     centro entro dx/R0 = 4% relativo da Halfar; volume entro 2·dx/R0 (errore al margine, primo ordine).
+import { passoGhiaccio, halfar, tempoHalfar } from '../src/dinamica/ghiaccio.js';
+const par = { H0: 3600, R0: 750e3, A: 1e-16, n: 3 }, n = 3, G = (2 * par.A * (910 * 9.81) ** 3) / 5, t0 = tempoHalfar(par);
+// I0
+let i0 = 0; const t = 1.5 * t0, R = par.R0 * (t / t0) ** (1 / 18);
+for (let q = 1; q < 80; q++) {
+  const r = (q / 100) * R, dr = r * 1e-4, dt = t * 1e-4, H = (x) => halfar(x, t, par);
+  const flusso = (x) => { const d = (H(x + dr / 2) - H(x - dr / 2)) / dr; return x * G * H(x) ** (n + 2) * Math.abs(d) ** (n - 1) * d; };
+  const dHdt = (halfar(r, t + dt, par) - halfar(r, t - dt, par)) / (2 * dt), rhs = (flusso(r + dr) - flusso(r - dr)) / (2 * dr * r);
+  i0 = Math.max(i0, Math.abs(dHdt - rhs) / Math.abs(dHdt));
+}
+console.log(`I0 residuo Halfar ${i0.toExponential(2)} ${i0 < 1e-5 ? 'PASSA' : 'FALLISCE'}`);
+// I1
+const N = 64, dx = par.R0 / 25, c = (N - 1) / 2, Hg = new Float64Array(N * N), b = new Float64Array(N * N);
+const raggio = (i, j) => Math.hypot(i - c, j - c) * dx;
+for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) Hg[j * N + i] = halfar(raggio(i, j), t0, par);
+let tt = t0, passi = 0; while (tt < 2 * t0) { const { dt } = passoGhiaccio(Hg, b, N, N, dx, 2 * t0 - tt, { A: par.A, n }); tt += dt; passi++; }
+let V = 0, Va = 0; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { V += Hg[j * N + i]; Va += halfar(raggio(i, j), 2 * t0, par); }
+const Hc = (Hg[31 * N + 31] + Hg[31 * N + 32] + Hg[32 * N + 31] + Hg[32 * N + 32]) / 4, Hca = halfar(Math.hypot(0.5, 0.5) * dx, 2 * t0, par);
+const e1 = Math.abs(Hc - Hca) / Hca, eV = Math.abs(V - Va) / Va, s1 = dx / par.R0;
+console.log(`I1 passi ${passi} centro ${Hc.toFixed(1)} atteso ${Hca.toFixed(1)} errore ${e1.toExponential(2)} soglia ${s1.toExponential(2)}; volume ${eV.toExponential(2)} soglia ${(2 * s1).toExponential(2)} ${e1 < s1 && eV < 2 * s1 ? 'PASSA' : 'FALLISCE'}`);
+if (!(i0 < 1e-5 && e1 < s1 && eV < 2 * s1)) process.exit(1);
