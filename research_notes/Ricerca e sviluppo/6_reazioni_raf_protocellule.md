@@ -107,3 +107,60 @@ confronta con il valore tipico di 10⁹–10¹⁰ M⁻¹s⁻¹ [a memoria, Atkin
 - **B1** — per ogni n: |f*(n) − f_A(n)| ≤ 2√2 σ. Il √2 tratta il loro punto come affetto da un errore pari al nostro:
   non danno né le barre né il numero esatto di istanze per n.
 - **B2** — confronto: la pendenza dei minimi quadrati di f*(n) su n = 7–12 contro 0,0189.
+
+## c. Protocellule: la sincronizzazione fra replicatore e contenitore — soglie, fissate prima di misurare
+
+**Riferimento.** Carletti, Serra, Poli, Villani e Filisetti 2008, J. Theor. Biol. 254, 741 [letto, preprint
+dell'archivio di Namur].
+
+**Il modello** (Surface Reaction Model, eq. 2.1 e 2.3):
+
+dX⃗/dt = C^(β−1) M X⃗, dC/dt = C^(β−1) α⃗·X⃗
+
+- β va da 2/3 (micella) a 1 (vescicola sottile).
+- La divisione avviene a C = θ, con dimezzamento perfetto.
+- Q = C − α⃗·M⁻¹X⃗ è un integrale primo (eq. 2.6–2.7). Da qui la loro eq. 2.8: θ/2 = α⃗·M⁻¹(2X⃗ₖ₊₁ − X⃗ₖ).
+- Il risultato non dipende da β: β riscala solo il tempo.
+
+**Derivato qui per N = 1** (M = η) dalla 2.8:
+
+Xₖ₊₁ = (Xₖ + X*)/2, con X* = θη/(2α).
+
+- Lo scarto |Xₖ − X*| si dimezza esattamente a ogni generazione, per ogni β.
+- Per β = 1 l'intervallo fra divisioni tende a ln 2/η. È la sincronizzazione: il contenitore raddoppia quando
+  raddoppia il replicatore.
+
+**Per N > 1** (§3 dell'articolo): con M a autovalore dominante reale positivo λ e autovettore di Perron positivo,
+
+- X⃗ₖ tende a una direzione fissa, quella dell'autovettore;
+- l'intervallo fra divisioni tende a ln 2/λ (per β = 1).
+
+**Il calcolo** (`src/dinamica/protocellule.js`):
+
+- Per β = 1 è esatto: X⃗(t) = e^(Mt)X⃗ₖ, calcolato per diagonalizzazione nei casi di prova. Il tempo di divisione è la
+  radice di α⃗·M⁻¹(X⃗(t) − X⃗ₖ) = θ/2, cercata per bisezione fino alla precisione doppia.
+- Per β = 2/3 si usa Runge–Kutta 4 con passo h, con la divisione presa per interpolazione cubica di Hermite. L'errore
+  si stima con il passo dimezzato (Richardson, ordine 4).
+
+### Soglie
+
+**C1 — N = 1.** Valori: η = α = 1, θ = 2, X₀ ∈ {0,1; 10}, 40 generazioni.
+
+- Per β = 1: |(Xₖ − X*)/(X₀ − X*) − 2⁻ᵏ| ≤ 64 ε k, dove ε = 2⁻⁵² e 64 ε è l'errore di una generazione: bisezione più
+  esponenziale.
+- Per β = 2/3: la stessa grandezza, entro la stima di Richardson dell'errore di RK4 più 64 ε k.
+- L'intervallo della generazione 40 vale ln 2/η entro 2⁻⁴⁰ · ΔT₀ · 2, cioè lo scarto residuo del punto fisso.
+
+**C2 — N = 2**, β = 1, 40 generazioni. Due matrici, scritte qui prima di calcolare:
+
+- M₁ = [[1; 0,5]; [0,3; 0,8]], tutta positiva;
+- M₂ = [[1; −0,2]; [0,4; 0,6]], a dominanza diagonale con un termine negativo, che l'articolo esplora solo
+  numericamente.
+
+Con α⃗ = (1, 1), θ = 2 e X⃗₀ = (1, 0,1), si chiede:
+
+- l'intervallo della generazione 40 = ln 2/λ_max, con errore relativo ≤ 10⁻⁹;
+- la direzione di X⃗₄₀ uguale all'autovettore di λ_max entro 10⁻⁹.
+
+10⁻⁹ è il residuo atteso del termine sottodominante dopo 40 generazioni: (λ₂/λ₁)^(Σ ΔT) è molto sotto 10⁻⁹ per
+queste matrici. Lo dichiaro come stima, perché il calcolo lo verifica.
