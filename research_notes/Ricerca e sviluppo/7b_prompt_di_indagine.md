@@ -212,3 +212,40 @@ compito 5.
 - la proposta di una gerarchia di dettaglio per arrivare al numero, se ci si arriva.
 
 **Non fare:** dichiarare obiettivi come risultati.
+
+---
+
+## P9 — Innesco dei condotti carsici (Dreybrodt) e reologia μ(I) per l'MPM
+
+**Domanda A.** Qual è il tempo d'innesco T_B di una frattura carsica in funzione di apertura iniziale, lunghezza,
+gradiente idraulico e cinetica? Quali sono i valori pubblicati da riprodurre?
+
+**Leggi A:**
+
+- Dreybrodt 1990, J Geol 98:639;
+- Dreybrodt 1996, Water Resour Res 32:2923;
+- Dreybrodt & Gabrovšek 2000–2002;
+- Dreybrodt, Gabrovšek & Romanov 2005, "Processes of Speleogenesis" (libro).
+
+**Estrai:**
+
+- la formula analitica di T_B;
+- le costanti k₁ e k_n, la n = 4 vicino all'equilibrio e la concentrazione di scambio c_s;
+- almeno una tabella o figura con i valori numerici di T_B per parametri dichiarati.
+
+Cinetica da usare: PWP già trascritta (`src/dinamica/carsismo.js`, dossier 13).
+
+**Domanda B.** La reologia μ(I) (Jop, Forterre & Pouliquen 2006, Nature 441:727) in MLS-MPM riproduce il regime
+a^(2/3) dei collassi di colonne alte? Il dossier 5 §7.5 mostra che μ costante dà esponente 0,97.
+
+**Leggi B:**
+
+- Lagrée, Staron & Popinet 2011, J Fluid Mech 686:378;
+- Dunatunga & Kamrin 2015, J Fluid Mech 779:483: MPM con μ(I).
+
+**Estrai:**
+
+- μ_s, μ_2, I_0 per le sfere di vetro;
+- i runout numerici pubblicati, con a e risoluzione.
+
+**Non fare:** fissare μ(I) a mano senza i valori misurati.
