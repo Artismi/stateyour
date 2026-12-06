@@ -168,3 +168,38 @@ Con α⃗ = (1, 1), θ = 2 e X⃗₀ = (1, 0,1), si chiede:
 
 10⁻⁹ è il residuo atteso del termine sottodominante dopo 40 generazioni: (λ₂/λ₁)^(Σ ΔT) è molto sotto 10⁻⁹ per
 queste matrici. Lo dichiaro come stima, perché il calcolo lo verifica.
+
+### c. Risultati [misurato] (`test/test_protocellule.mjs`)
+
+| Prova | Esito | Valore |
+|---|---|---|
+| C1 β = 1, X₀ = 0,1: lo scarto si dimezza | passa | peggior rapporto errore/soglia 0,012 |
+| C1 β = 1, X₀ = 10: lo scarto si dimezza | passa | 0,002 |
+| C1 β = 2/3, X₀ = 0,1 e 10 (RK4) | passa | 0,28 e 0,012 |
+| C1 β = 1, X₀ = 10: ΔT → ln 2 | passa | 0,50; \|ΔT₃₉ − ln 2\| = 8,2·10⁻¹² |
+| C1 β = 1, X₀ = 0,1: ΔT → ln 2 | **NON passa** | peggior rapporto 1,89, alle prime generazioni; \|ΔT₃₉ − ln 2\| = 8,2·10⁻¹³ |
+| C2 M₁: ΔT → ln 2/λ_max | passa | errore relativo 2,0·10⁻¹³ |
+| C2 M₁: direzione → autovettore | **NON passa** | 1,9·10⁻⁸ contro 10⁻⁹ |
+| C2 M₂ | **non calcolabile** | autovalori complessi (discriminante −0,16) |
+
+**La fisica dell'articolo regge.**
+
+- La mappa Xₖ₊₁ = (Xₖ + X*)/2 è esatta per β = 1 e per β = 2/3.
+- La durata tende a ln 2/λ: la sincronizzazione c'è.
+- I tre fallimenti sono errori miei nel fissare le soglie.
+
+**I tre errori:**
+
+- **ΔT, X₀ = 0,1.** La soglia era al primo ordine in dₖ/X*. Con d₀/X* = −0,9 il primo ordine non vale. La relazione
+  esatta è ΔTₖ = ln(2Xₖ₊₁/Xₖ)/η.
+- **C2, direzione.** Il "10⁻⁹" era una stima non calcolata. Il residuo sottodominante dopo 40 generazioni è
+  (e^((λ₂−λ₁) ln 2/λ₁))⁴⁰ = 0,653⁴⁰ ≈ 4·10⁻⁸ per M₁. Il misurato, 1,9·10⁻⁸, sta sotto questa stima.
+- **M₂.** Ho scelto la matrice senza controllare che avesse autovalori reali: non ne ha.
+
+**Per una prossima prova** (fissata dopo aver visto, quindi non conta come superata):
+
+- ΔTₖ contro ln(2Xₖ₊₁/Xₖ)/η entro 64 ε k;
+- la direzione entro 2·(e^((λ₂−λ₁)ΔT))^K;
+- per M₂ una matrice con autovalori reali, oppure lo studio del caso complesso, che l'articolo non tratta.
+
+Il test resta nel repository così com'è, e fallisce.
