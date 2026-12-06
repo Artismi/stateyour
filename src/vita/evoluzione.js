@@ -113,12 +113,12 @@ export function passo(W, dt, ogni = 10) {
     // crescita e riproduzione: un elemento con g6 > 0 si divide se la riserva paga la figlia
     if (!W.crescitaFerma) for (let i = 0, n0 = B.n; i < n0; i++) {
       const g = B.g[i], b = Math.max(0, g[4]), cc = costo(W, b); if (!(g[6] > 0) || B.S < cc) continue; // gene spento: tessuto molle (convenzione dichiarata)
-      if (W.soloSviluppo && !(g[0] > 0 && B.n < NMAX)) continue; // nello sviluppo solitario i figli non nascono
+      if (W.soloSviluppo && !(g[0] > 0 && B.n < (W.nmax ?? NMAX))) continue; // nello sviluppo solitario i figli non nascono
       const grad = [0, 0, 0]; for (const l of nb[i]) { const j = l.i === i ? l.j : l.i; for (let d = 0; d < 3; d++) grad[d] += (B.g[j][1] - g[1]) * (B.x[3 * j + d] - B.x[3 * i + d]); }
       const dir = [grad[0] + 0.1 * gauss(W.u, W.km++), grad[1] + 0.1 * gauss(W.u, W.km++), grad[2] + g[2]], nd = Math.hypot(...dir) || 1;
       const p = [0, 1, 2].map((d) => B.x[3 * i + d] + (2 * W.s * dir[d]) / nd); p[2] = Math.max(W.s, p[2]);
       B.S -= cc; W.CO2 += cc - carb(W, b);
-      if (g[0] > 0 && B.n < NMAX) aggiungi(W, B, p, b, g);
+      if (g[0] > 0 && B.n < (W.nmax ?? NMAX)) aggiungi(W, B, p, b, g);
       else { const gen = B.gen.slice(); for (let q = 0; q < NGEN2; q++) gen[q] += sigma * gauss(W.u, W.km++); const quota = B.S / 2; B.S -= quota; const F = nuovo(W, gen, p, quota); F.b[0] = b; F.m[0] = massa(W, b); nati.push(F); }
     }
   }
@@ -172,9 +172,16 @@ export function prestazione(o, gen, { sviluppo = 2, finestra = 10, dt = 2e-3 } =
   const bar = () => { let M = 0; const c = [0, 0]; for (let i = 0; i < C.n; i++) { M += C.m[i]; c[0] += C.m[i] * C.x[3 * i]; c[1] += C.m[i] * C.x[3 * i + 1]; } return c.map((u) => u / M); };
   const c0 = bar(); let lav = 0, giri = 0, sx = 0, sy = 0; const lx = W.lato;
   let prec = c0;
-  const attSomma = new Float64Array(C.legami.length);
+  const attSomma = new Float64Array(C.legami.length); let volo = 0, quota = 0, rot = 0, rPrec = null;
   for (let k = 0, N = Math.round(finestra / dt); k < N; k++) { passo(W, dt); if (C.lavoro) { lav += C.lavoro; C.lavoro = 0; } C.legami.forEach((l, q) => { attSomma[q] += l.att / N; });
-    const c = bar(); let dx = c[0] - prec[0], dy = c[1] - prec[1]; dx -= lx * Math.round(dx / lx); dy -= lx * Math.round(dy / lx); sx += dx; sy += dy; prec = c; giri++; }
+    const c = bar(); let dx = c[0] - prec[0], dy = c[1] - prec[1]; dx -= lx * Math.round(dx / lx); dy -= lx * Math.round(dy / lx); sx += dx; sy += dy; prec = c; giri++;
+    // ANDATURA (solo misura): tempo in volo (nessun elemento sul suolo), rotazione del corpo (vettore baricentro → elemento 0),
+    // quota media del baricentro sopra il fondo
+    let tocca = false, zc = 0, M = 0; for (let i = 0; i < C.n; i++) { if (C.x[3 * i + 2] <= C.s[i] * 1.02) tocca = true; zc += C.m[i] * C.x[3 * i + 2]; M += C.m[i]; }
+    volo += tocca ? 0 : 1; quota += zc / M / N;
+    const r0 = [C.x[0] - c[0], C.x[1] - c[1], C.x[2] - zc / M], nr = Math.hypot(...r0);
+    if (nr > 0 && rPrec) { const cosA = (r0[0] * rPrec[0] + r0[1] * rPrec[1] + r0[2] * rPrec[2]) / nr; rot += Math.acos(Math.max(-1, Math.min(1, cosA))); }
+    rPrec = nr > 0 ? r0.map((u) => u / nr) : null; }
   let R = 0; const cb = bar(); for (let i = 0; i < C.n; i++) R = Math.max(R, Math.hypot(C.x[3 * i] - cb[0], C.x[3 * i + 1] - cb[1]) + W.s);
   if (!Number.isFinite(R) || !Number.isFinite(sx + sy + lav) || R > W.lato / 2) return null; // corpo non vitale (instabile o più grande del mondo)
   // bocche: forza del morso dai muscoli legati all'elemento-bocca (σ_muscolo·A·attivazione media), rigidità della bocca
@@ -182,7 +189,12 @@ export function prestazione(o, gen, { sviluppo = 2, finestra = 10, dt = 2e-3 } =
   for (let i = 0; i < C.n; i++) if (C.g[i][5] > 0) { let F = 0; C.legami.forEach((l, q) => { if (l.muscolo && (l.i === i || l.j === i)) F += LEGGI.sigmaMuscolo * A * attSomma[q]; }); bocche.push({ F, b: C.b[i], r: punta(W.s, C.b[i], C.g[i][7]) }); }
   // la superficie della preda: a questa taglia quasi ogni elemento è in superficie; si prende il più debole di tutti
   let bDebole = 1; for (let i = 0; i < C.n; i++) bDebole = Math.min(bDebole, C.b[i]);
-  return { morsi: bocche, bDebole, n: C.n, v: Math.hypot(sx, sy) / finestra, P: lav / finestra, R, osso: C.b.filter((b) => b > 0.5).length, bocche: C.g.filter((g) => g[5] > 0).length, b: C.b.slice(), corpo: C };
+  // classe dell'andatura dalle misure (soglie di classificazione, non di fisica: dichiarate): nuoto se il baricentro sta più di
+  // 3R sopra il fondo; salto se in volo più del 5% del tempo; rotolamento se l'angolo percorso supera metà di quello del
+  // rotolamento senza slittamento (distanza/R); altrimenti strisciamento o camminata; fermo sotto 0,1 mm/s
+  const Nf = Math.round(finestra / dt), dist = Math.hypot(sx, sy), v = dist / finestra;
+  const andatura = v < 1e-4 ? 'fermo' : quota > 3 * R ? 'nuoto' : volo / Nf > 0.05 ? 'salto' : rot > 0.5 * (dist / R) ? 'rotolamento' : 'strisciamento';
+  return { andatura, volo: volo / Nf, quota, rot, morsi: bocche, bDebole, n: C.n, v: Math.hypot(sx, sy) / finestra, P: lav / finestra, R, osso: C.b.filter((b) => b > 0.5).length, bocche: C.g.filter((g) => g[5] > 0).length, b: C.b.slice(), corpo: C };
 }
 
 /**
@@ -225,7 +237,8 @@ export function evolvi(o, { generazioni = 20, popolazione0 = 20, Tgen = 86400, a
     const media = (f) => (vivi.length ? vivi.reduce((s, x) => s + f(x), 0) / vivi.length : 0);
     const bilancio = Math.abs((consumo(n) + kdec * A * n) / apporto - 1);
     const piu = vivi.reduce((a, x) => (x.p.v > (a?.p.v ?? -1) ? x : a), null), massaP = piu ? piu.p.corpo.m.reduce((u, m) => u + m, 0) : 0;
-    const st = { cotPiuVeloce: piu && piu.p.v > 0 ? piu.p.P / (massaP * (Wm.A.g || 9.81) * piu.p.v) : null, catture, denti: media((x) => (x.p.morsi.some((m) => m.b > 0.5 && m.r < 1e-4) ? 1 : 0)), corazza: media((x) => x.p.bDebole), bilancio, generazione: gnr, popolazione: pop.length, conBocca: vivi.length, n, elementi: media((x) => x.p.n), v: media((x) => x.p.v), vMax: Math.max(0, ...vivi.map((x) => x.p.v)), osso: media((x) => x.p.osso / x.p.n), bocche: media((x) => x.p.bocche / x.p.n), R: media((x) => x.p.R), lam: media((x) => x.lam) };
+    const andature = {}; for (const x of vivi) andature[x.p.andatura] = (andature[x.p.andatura] ?? 0) + 1;
+    const st = { andature, cotPiuVeloce: piu && piu.p.v > 0 ? piu.p.P / (massaP * (Wm.A.g || 9.81) * piu.p.v) : null, catture, denti: media((x) => (x.p.morsi.some((m) => m.b > 0.5 && m.r < 1e-4) ? 1 : 0)), corazza: media((x) => x.p.bDebole), bilancio, generazione: gnr, popolazione: pop.length, conBocca: vivi.length, n, elementi: media((x) => x.p.n), v: media((x) => x.p.v), vMax: Math.max(0, ...vivi.map((x) => x.p.v)), osso: media((x) => x.p.osso / x.p.n), bocche: media((x) => x.p.bocche / x.p.n), R: media((x) => x.p.R), lam: media((x) => x.lam) };
     storia.push(st); if (cb) cb(st);
     pop = figli.slice(0, 60); // tetto di calcolo (non una legge): la densità del cibo regola già la popolazione
   }
