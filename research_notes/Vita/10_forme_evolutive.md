@@ -94,4 +94,54 @@ Su richiesta dell'utente («le cellule devono emergere dalla chimica, tutto coll
 
 ## Risultati
 
-*(dopo la misura)*
+Prove (motore dell'app): `test_vita_forme.mjs` (circa 3 s per 4 ore simulate) e `test_vita_cellula.mjs` passano.
+
+- **1, Stokes:** v = F/(6πμa) = 69 µm/s per cella, esatto; con due spinte opposte il centro resta fermo.
+- **2, carbonio:** conservato a 5·10⁻¹⁴ in 4 ore simulate. Su 3·10⁵ passi la deriva di arrotondamento sale a ~3·10⁻⁹: dichiarata.
+- **3, determinismo:** ok.
+- **4, attesa sbagliata:** «ogni corpo con ≥ 4 cellule ha tre assi» era falso, perché nascono anche **filamenti** (la divisione segue il gradiente, che in una catena sta lungo la catena). È una forma vera, non un errore. La prova ora controlla gli assi d'inerzia in forma chiusa (10⁻¹⁷) e riporta la classe della forma: filamento, lamina o massa.
+- **5, mutazione:** ok.
+- **7–9, dalla chimica alla cellula:** ok. Per esempio, a pH 10 l'acido decanoico fa micelle e la cellula non nasce; sotto la CMC (71 mmol/L) nemmeno.
+
+**Due correzioni del modello, fatte guardando le corse** (non sono soglie: sono la fisica e la biologia sbagliate nella prima versione).
+
+1. **La divisione era comandata da un gene.** Ora è **fisica**: Gánti, P4, la cella si divide quando ha carbonio ed energia per una figlia. Il gene decide solo l'**adesione**, cioè se la figlia resta nel corpo o parte come nuovo organismo. La pluricellularità non è data: è una scelta evolutiva.
+2. **La mutazione avveniva solo alla nascita di un organismo.** Ora ogni cella porta il suo genoma, **copiato con errore a ogni divisione** (anche dentro il corpo: mutazioni somatiche).
+
+Si è aggiunta la **predazione per contatto**:
+
+- una cella che esprime g[8] ingloba una cella toccata di un organismo più piccolo;
+- il carbonio passa con l'efficienza trofica TE = 10% di P8, il resto diventa CO₂.
+
+È il motore classico della pluricellularità: in laboratorio Chlorella diventa pluricellulare sotto un predatore (Boraas et al. 1998, [R]).
+
+**Corsa lunga** (3·10⁵ passi di 5 s, 417 ore simulate, 2 mm d'acqua, carbonio dal fondo):
+
+| Stirpe | Che cosa emerge |
+|---|---|
+| **dalla RAF** (la cellula della chimica di P1 e P4) | **organismi pluricellulari 3D** a massa e a lamina, fino a **41 cellule** con **15 stati cellulari distinti** (specializzazione). Le figlie aderiscono sempre, quindi non ci sono propaguli: la popolazione scende a un solo organismo gigante, un vicolo cieco evolutivo |
+| **casuale** (8 genomi a caso) | **unicellulari**: ~360 cellule, metà predatrici, 35 prede inghiottite; nessuna pluricellularità in 417 ore |
+
+**Che cosa vuol dire.**
+
+- Il meccanismo produce corpi 3D, specializzazione, moto, predazione ed evoluzione senza forme scritte.
+- Ma in ~100 generazioni con ~400 cellule la **transizione** a pluricellulari che si riproducono (corpo più propaguli) non è avvenuta.
+- In laboratorio la stessa transizione richiede popolazioni di 10⁶ cellule e oltre. Qui il collo di bottiglia è il **calcolo**: popolazione e tempo.
+- Una parte dei «15 stati» viene dalle mutazioni somatiche, non da una differenziazione regolata. Per separarle serve una misura che confronti cellule con lo stesso genoma (dichiarato).
+
+## Passi successivi
+
+- **Velocità:** worker paralleli e griglia di vicinato ovunque. Popolazioni di 10⁴–10⁵ cellule per la transizione.
+- **Ciclo vitale:** la stessa fisica permette propaguli (distacco g[7]) e adesione. Serve tempo evolutivo, non una regola nuova.
+- **Luce e ossigeno:** fototrofi (6a) e O₂ (6b, 7a) nello stesso mondo, per avere produttori e consumatori. Ossigeno e taglia sono legati da 8.
+- **Misura della differenziazione** a genoma uguale.
+- **Il tempo:** regime C a finestre con istantanee deterministiche, per vedere l'istante t senza rifare tutto.
+
+## Aggancio (da cablare: chat principale)
+
+`scenaVita(W)` dà la scena nel formato di `src/tre/FORMATO.md`:
+
+- `punti.pos` in metri, `punti.raggio` vero, `punti.colore` dallo stato della cella (motore, morfogeni), `punti.organismo`;
+- il mondo è periodico in x e y.
+
+Va proposto un livello sotto il luogo, «l'acqua della pozza», disegnato dal motore 3D.
