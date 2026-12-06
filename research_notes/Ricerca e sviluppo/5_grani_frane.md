@@ -386,3 +386,42 @@ cioè se l'ordine osservato è positivo. Si usa il più piccolo h_f che converge
 dichiarata non convergente.
 
 **Con l'h_f scelto** si rifanno M3 e i confronti di §4. M1, M2 e M4 restano come prima.
+
+### 7.3 Esiti della serie a portata variabile [misurato] (`strumenti/misure/versa_n1000.jsonl`, 160 corse; `node strumenti/nodo.cjs strumenti/analisi_versa.mjs`)
+
+θ in gradi, media ± σ su 5 semi × 2 fianchi.
+
+| vertici, μ | Q=40 | Q=20 | Q=10 | Q=5 | Q* (P5) | θ(Q*/2) | θ_M | P3 |
+|---|---|---|---|---|---|---|---|---|
+| 5, 0,2 | 4,9 ± 0,7 | 4,9 ± 0,6 | 6,0 ± 0,5 | 11,3 ± 0,6 | 40 | 4,9 | 19 ± 1,6 | no |
+| 5, 0,3 | 6,4 ± 1,0 | 8,8 ± 1,0 | 14,3 ± 1,4 | 19,5 ± 0,9 | 40 | 8,8 | 23 ± 1,1 | no |
+| 5, 0,4 | 10,0 ± 1,2 | 16,8 ± 2,0 | 20,0 ± 1,7 | 25,6 ± 1,4 | 20 | 20,0 | 26,4 ± 0,2 | no |
+| 5, 0,5 | 16,0 ± 2,5 | 20,0 ± 2,0 | 23,0 ± 2,1 | 27,5 ± 1,3 | 40 | 20,0 | 27,1 ± 0,8 | no |
+| 5, 0,6 | 17,1 ± 2,7 | 21,3 ± 3,0 | 25,0 ± 2,2 | 27,0 ± 1,7 | 40 | 21,3 | 26,7 ± 0,7 | sì |
+| 6, 0,6 | 15,8 ± 2,9 | 17,7 ± 2,1 | 21,9 ± 1,6 | 26,3 ± 1,8 | 40 | 17,7 | 24,8 ± 0,5 | no |
+| 7, 0,6 | 14,2 ± 2,3 | 15,9 ± 2,0 | 20,3 ± 1,9 | 25,6 ± 1,7 | 40 | 15,9 | 20,3 ± 0,9 | sì |
+| 8, 0,6 | 13,9 ± 2,6 | 14,4 ± 2,1 | 19,1 ± 1,7 | 22,4 ± 1,0 | 40 | 14,4 | 16,9 ± 1,3 | sì |
+
+**P3 passa in 3 righe su 8.**
+
+**P4:**
+
+| | misura | esito |
+|---|---|---|
+| P4a | 15,1 ± 1,8 | passa |
+| P4b | 1,3 ± 3,6 | passa |
+| P4c | 6,9 ± 3,6 | non passa |
+
+**Lettura.** P5, scritta prima di misurare, trova la "convergenza" fra Q = 40 e Q = 20, dove gli errori sono grandi.
+Ma θ cresce ancora in modo netto da 10 a 5 in **tutte** le righe. La convergenza di P5 è quindi spuria: la regola
+prende la prima coppia compatibile entro 2σ, e con σ di 2–3° questo succede anche lontano dal plateau.
+
+L'esito ufficiale resta quello della regola. In sostanza **l'angolo non è convergente in portata a Q ≥ 5**.
+
+Solo come confronto, non come prova:
+
+- θ(5) si avvicina a θ_M per μ ≥ 0,4 con 5 vertici;
+- θ(5) supera θ_M per 7 e 8 vertici.
+
+Il prossimo passo sarebbe Q ∈ {2,5; 1,25}, con una P5 riscritta che chieda due coppie consecutive compatibili. La
+nuova regola va fissata prima della nuova serie.
