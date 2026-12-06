@@ -76,6 +76,12 @@ class LabShots {
     @Test fun e_menu() = shot(midState().copy(log = listOf("setsetting&type=iso&value=400 → ok", "setsetting&type=shtrspeed&value=1536/256 → err_param")), "MENU")
     @Test fun f_save() = shot(midState(), "SAVE")
     @Test fun g_reuse() = shot(midState().copy(source = 2, hasPending = false, overlay = null))
+    @Test fun i_commandLab() = shot(
+        midState().copy(
+            connected = true,
+            probeOutput = "» Provo i comandi…\nImpostazioni a cui la fotocamera risponde (getsetting):\n\n  ✓ iso           = 400\n  ✓ shtrspeed     = 1536/256\n  ✓ focal         = 1024/256\n  ✓ whitebalance  = color_temp\n  · bracket       non supportato\n  ✓ longexp_nr    = on\n  ✓ silentmode    = off"
+        ), "MENU"
+    )
 
     @Test fun h_engine() {
         val c = composer()

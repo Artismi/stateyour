@@ -117,6 +117,54 @@ class LumixCgiClient(
 
     private fun thirds(n: Int): String = if (n % 3 == 0) "${n / 3}" else "$n/3"
 
+    /** Richiesta libera: ritorna il corpo grezzo della risposta (per il laboratorio comandi). */
+    suspend fun raw(query: String): String = withContext(Dispatchers.IO) {
+        val q = query.trim().removePrefix("?").removePrefix("cam.cgi?")
+        runCatching {
+            val req = Request.Builder().url("http://$cameraIp/cam.cgi?$q").build()
+            http.newCall(req).execute().use { resp ->
+                "[HTTP ${resp.code}] " + (resp.body?.string().orEmpty().trim().ifBlank { "(corpo vuoto)" })
+            }
+        }.getOrElse { "rete: ${it.javaClass.simpleName}: ${it.message}" }
+    }
+
+    /** Interroga la fotocamera e restituisce tutto quello che dichiara di saper fare. */
+    suspend fun discover(): String {
+        val sections = listOf(
+            "Stato" to "mode=getstate",
+            "Capacità" to "mode=getinfo&type=capability",
+            "Obiettivo" to "mode=getinfo&type=lens",
+            "Menu correnti" to "mode=getinfo&type=curmenu",
+            "Tutti i menu" to "mode=getinfo&type=allmenu"
+        )
+        val out = StringBuilder()
+        for ((label, q) in sections) {
+            out.append("══ $label ══\n").append("cam.cgi?$q\n")
+            out.append(raw(q).take(6000)).append("\n\n")
+        }
+        return out.toString().trim()
+    }
+
+    /** Prova (sola lettura) un elenco di impostazioni e dice a quali la fotocamera risponde. */
+    suspend fun probeSettings(): String {
+        val keys = listOf(
+            "iso", "shtrspeed", "focal", "whitebalance", "exposure", "focusmode",
+            "mf_asst", "mf_asst_mag", "quality", "photostyle", "ssweep", "burst",
+            "interval", "bracket", "longexp_nr", "silentmode", "ex_tele_conv",
+            "videoquality", "afmode", "liveviewsize", "flash", "hdr", "device_name"
+        )
+        val out = StringBuilder("Impostazioni a cui la fotocamera risponde (getsetting):\n\n")
+        for (k in keys) {
+            val body = raw("mode=getsetting&type=$k")
+            val ok = body.contains("<result>ok</result>") || body.contains("settingvalue") || body.contains("curvalue")
+            val value = Regex("<(?:settingvalue|curvalue)[^>]*?=\"([^\"]*)\"").find(body)?.groupValues?.get(1)
+                ?: Regex(">([^<]+)</").find(body)?.groupValues?.get(1)
+            out.append(if (ok) "  ✓ " else "  · ").append(k.padEnd(14))
+                .append(if (ok) (value?.let { "= $it" } ?: "(ok)") else "non supportato").append("\n")
+        }
+        return out.toString().trim()
+    }
+
     suspend fun captureFrame() = get("mode=camcmd&value=capture")
 
     suspend fun stepFocus(direction: String = "tele-normal") =

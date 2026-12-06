@@ -185,6 +185,44 @@ class SonyBackend(
         }
     }
 
+    override suspend fun discover(): String {
+        val out = StringBuilder()
+        val (api, apiErr) = call("getAvailableApiList")
+        out.append("══ Comandi disponibili ora ══\n")
+        out.append(apiErr ?: (api?.optJSONArray(0)?.let { a -> (0 until a.length()).joinToString(", ") { a.optString(it) } } ?: "—"))
+        out.append("\n\n══ Versioni ══\n")
+        out.append(call("getVersions").let { it.second ?: it.first?.toString() ?: "—" }).append("\n\n")
+        for (m in listOf("getApplicationInfo", "getAvailableIsoSpeedRate", "getAvailableShutterSpeed", "getAvailableFNumber", "getAvailableExposureMode", "getAvailableWhiteBalance", "getSupportedShootMode")) {
+            val (r, e) = call(m, quiet = true)
+            out.append("── $m ──\n").append(e ?: r?.toString()?.take(1500) ?: "—").append("\n\n")
+        }
+        return out.toString().trim()
+    }
+
+    override suspend fun probe(): String {
+        val (api, err) = call("getAvailableApiList")
+        if (err != null) return "getAvailableApiList: $err"
+        val list = api?.optJSONArray(0) ?: return "nessuna lista"
+        val names = (0 until list.length()).map { list.optString(it) }
+        val interesting = listOf("startBulbShooting", "stopBulbShooting", "setShutterSpeed", "setFNumber", "setIsoSpeedRate", "actTakePicture", "startContShooting", "setExposureCompensation", "setFlashMode", "setFocusMode", "setLiveviewSize", "startIntervalStillRec")
+        val out = StringBuilder("Comandi che la Sony accetta adesso:\n\n")
+        for (n in interesting) out.append(if (n in names) "  ✓ " else "  · ").append(n).append(if (n in names) "" else "  (non ora)").append("\n")
+        out.append("\nLista completa (").append(names.size).append("):\n").append(names.joinToString(", "))
+        return out.toString()
+    }
+
+    override suspend fun rawRequest(query: String): String {
+        val method = query.substringBefore("(").substringAfter("=").trim().ifBlank { query.trim() }
+        val argsText = query.substringAfter("(", "").substringBeforeLast(")", "").trim()
+        val params = JSONArray()
+        if (argsText.isNotBlank()) argsText.split(",").forEach { tok ->
+            val t = tok.trim().trim('"')
+            params.put(t.toIntOrNull() ?: t.toDoubleOrNull() ?: t)
+        }
+        val (r, e) = call(method, params)
+        return e?.let { "errore: $it" } ?: (r?.toString() ?: "(vuoto)")
+    }
+
     override fun disconnect() {
         liveJob?.cancel()
         liveJob = null
