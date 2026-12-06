@@ -8,7 +8,13 @@ import java.net.DatagramSocket
 import java.net.InetSocketAddress
 
 /** Riceve il live view: ogni pacchetto UDP = piccola intestazione + un JPEG intero. */
-class LumixUdpStreamReceiver(val port: Int = 49152) {
+class LumixUdpStreamReceiver(private val preferredPort: Int = 49152) {
+    /** Porta effettivamente aperta (da comunicare alla fotocamera con startstream). */
+    var port: Int = preferredPort
+        private set
+    var lastError: String = ""
+        private set
+
     private var socket: DatagramSocket? = null
     private var streamJob: Job? = null
 
@@ -22,14 +28,22 @@ class LumixUdpStreamReceiver(val port: Int = 49152) {
     /** Apre la porta subito (prima di chiedere lo stream), poi riceve in background. */
     fun start(scope: CoroutineScope, onFrame: (Bitmap) -> Unit): Boolean {
         stop()
-        val s = runCatching {
-            DatagramSocket(null).apply {
-                reuseAddress = true
-                receiveBufferSize = 1 shl 20
-                soTimeout = 2000
-                bind(InetSocketAddress(port))
-            }
-        }.getOrNull() ?: return false
+        // Se la porta preferita è occupata (es. LUMIX Sync aperta) prova le successive, poi una qualsiasi
+        val candidates = listOf(preferredPort, 49199) + (preferredPort + 1..preferredPort + 20) + listOf(0)
+        var found: DatagramSocket? = null
+        for (p in candidates) {
+            found = runCatching {
+                DatagramSocket(null).apply {
+                    reuseAddress = true
+                    runCatching { receiveBufferSize = 1 shl 20 }
+                    soTimeout = 2000
+                    bind(InetSocketAddress(p))
+                }
+            }.onFailure { lastError = "${it.javaClass.simpleName}: ${it.message}" }.getOrNull()
+            if (found != null) break
+        }
+        val s = found ?: return false
+        port = s.localPort
         socket = s
         packets = 0
         frames = 0

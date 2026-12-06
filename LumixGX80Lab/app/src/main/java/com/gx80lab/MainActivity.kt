@@ -156,7 +156,7 @@ class MainActivity : ComponentActivity() {
             cgiClient.recMode()
             liveConfirmed = false
             if (!udpReceiver.start(lifecycleScope, ::onLiveFrame)) {
-                statusText = "Porta UDP ${udpReceiver.port} occupata"
+                statusText = "Impossibile ricevere il live: ${udpReceiver.lastError}"
                 return@launch
             }
             val stream = cgiClient.startLiveStream(udpReceiver.port)
