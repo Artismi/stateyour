@@ -312,3 +312,22 @@ Ci sono due ipotesi, entrambe da verificare e non verificate:
 - stesso caso senza esclusione: la (1) deve sparire.
 
 L'esito ufficiale di R2 intermedio resta **non passa**.
+
+**Rilettura dell'ipotesi (1), a tavolino.** L'ipotesi (1) non regge.
+
+- Il passo di reazione con l'esclusione è un singolo nucleo di Markov: C → coppia uniforme nella sfera con p₋, coppia
+  nella sfera → C con p₊. Soddisfa il bilancio dettagliato π(C)·p₋/V_ϱ = π(coppia)·p₊.
+- Anche la diffusione periodica gaussiana è reversibile.
+- Il prodotto di due nuclei che conservano π conserva π, anche se il prodotto non è reversibile.
+- Quindi il passo di diffusione fra scioglimento e controllo non sposta l'equilibrio.
+
+Resta l'ipotesi (2). La terza possibilità è il **caso**: con 10 semi la soglia 2σ, letta con t di Student a 9 gradi di
+libertà, copre circa il 92 % e non il 95 %. Un fallimento ogni 12 prove circa è atteso anche senza distorsione. È un
+difetto di progetto della soglia, da correggere nelle prove future (quantile t al posto di 2), **non** in questa.
+
+**Diagnosi scelta:**
+
+- 40 semi nuovi (dall'11 al 50) del solo caso intermedio, senza cambiare niente nel modello;
+- se la media su 50 semi resta fuori di 2σ, la distorsione è reale e si passa alla prova con s = ϱ/64.
+
+File: `reazioni_bagno_R2_diagnosi.jsonl`.

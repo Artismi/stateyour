@@ -1,7 +1,7 @@
 // reazioni_bagno.mjs — misure R1 e R2 del dossier 6 §0 (unità nm, ns). Uso: node strumenti/nodo.cjs
-// strumenti/reazioni_bagno.mjs R1|R2 [semi=10]. Una riga JSON per seme e caso, poi il riassunto con le soglie.
+// strumenti/reazioni_bagno.mjs R1|R2 [semi=10] [caso] [primo seme=1]. Una riga JSON per seme e caso, poi il riassunto con le soglie.
 import { kDoi, kScatola, simulaDoi } from '../src/dinamica/reazioni_bagno.js';
-const prova = process.argv[2] ?? 'R1', semi = Number(process.argv[3] ?? 10), soloCaso = process.argv[4] ?? null;
+const prova = process.argv[2] ?? 'R1', semi = Number(process.argv[3] ?? 10), soloCaso = process.argv[4] ?? null, primoSeme = Number(process.argv[5] ?? 1);
 const rho = 0.5, DA = 0.5, DB = 0.5, D = DA + DB, s = rho / 32, dt = (s * s) / (2 * D), Vr = (4 / 3) * Math.PI * rho ** 3, kS = 4 * Math.PI * D * rho, BETA = 0.5826;
 const media = (v) => v.reduce((a, b) => a + b, 0) / v.length, se = (v) => { const m = media(v); return Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / (v.length - 1) / v.length); };
 const casi = { 'reazione': kS / (10 * Vr), 'intermedio': D / rho ** 2, 'Smoluchowski': Infinity };
@@ -26,7 +26,7 @@ if (prova === 'R1') {
     // r = k₁([A] + [B]) + k₋, con k₋ = k₁/K e [A] = [B] = (N0 − ⟨n_C⟩)/V. La prima versione usava p₋/Δt, che ignora la
     // ricombinazione geminata (una coppia appena sciolta si riunisce quasi sempre) e a λ = ∞ era 200 volte troppo corta.
     const k1 = kDoi(lambda, rho, D), tRel = 1 / ((k1 * 2 * (N0 - esatta)) / V + k1 / K), rilassa = Math.ceil((5 * tRel) / dt), misura = Math.ceil((40 * tRel) / dt), ns = [];
-    for (let z = 1; z <= semi; z++) { const r = simulaDoi({ nA: N0, nB: N0, nC: 0, L, DA, DB, DC: 0.5, rho, pPiu, pMeno, dt, passi: rilassa + misura, seme: z, ogni: 50 });
+    for (let z = primoSeme; z < primoSeme + semi; z++) { const r = simulaDoi({ nA: N0, nB: N0, nC: 0, L, DA, DB, DC: 0.5, rho, pPiu, pMeno, dt, passi: rilassa + misura, seme: z, ogni: 50 });
       ns.push(media(r.serie.slice(Math.ceil(rilassa / 50)))); }
     const m = media(ns), e = se(ns);
     console.log(JSON.stringify({ prova, caso: nome, K, pMeno, esatta, misurata: m, errore: e, soglia: 2 * e, passa: Math.abs(m - esatta) <= 2 * e, ns }));
