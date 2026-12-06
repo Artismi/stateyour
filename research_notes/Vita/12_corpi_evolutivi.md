@@ -133,3 +133,33 @@ Le prove (`node strumenti/nodo.cjs test/test_vita_evoluzione.mjs`) passano tutte
 - I corpi arrivano al tetto di calcolo di 24 elementi: **il tetto frena l'evoluzione della taglia**.
 - Una generazione costa ~1 minuto di calcolo.
 - La forma del moto (strisciare, rotolare, saltare) non è ancora classificata: serve una misura dalla traiettoria del baricentro e dei contatti col suolo.
+
+## Il morso con rottura dei tessuti (aggiunto)
+
+**Leggi.**
+
+| Legge | Forma | Fonte | Marca |
+|---|---|---|---|
+| forza del morso | Σ σ_muscolo·A·attivazione media dei legami muscolari dell'elemento-bocca nella finestra | 11 | — |
+| pressione di contatto | Hertz: p₀ = (6F·E*²/(π³R*²))^{1/3}, R* = r_punta·s/(r_punta + s), 1/E* = (1 − ν₁²)/E₁ + (1 − ν₂²)/E₂ | Hertz 1882; Johnson 1985 | [R] |
+| affilatura | una punta stretta si tiene solo con materiale duro: per una bocca mineralizzata (b > 0,5) il raggio va da s a 1 µm secondo il gene 7; una bocca molle ha punta s | ordine dei bordi dello smalto, dichiarato | — |
+| resistenza dei tessuti | molle 1 MPa (banda 0,1–10, dichiarata); osso 150 MPa (Currey 2002); interpolazione logaritmica con b | Currey 2002 | [R] |
+| taglio | l'elemento più debole della superficie della preda si strappa se p₀ > σ_preda **e** σ_dente > σ_preda (altrimenti si rompe prima il dente) | Hertz e resistenza dei materiali | — |
+| incontri | i e j si incontrano a ritmo 2(R_i + R_j)·max(v)/A; la cattura riesce se v_i ≥ v_j; il predatore guadagna TE·carbonio dell'elemento, la preda lo perde | Gerritsen e Strickler 1977; P8 | [R] |
+
+**Prove** (tolleranze fissate prima):
+
+| # | Prova | Esito |
+|---|---|---|
+| 9 | Hertz in due forme algebriche (p₀ e 3F/(2πa²)) entro 10⁻¹² | 0 |
+| 10 | con F = 1 N: dente d'osso affilato (1 µm) contro tessuto molle | 3,25 MPa > 1 MPa: taglia |
+| 10 | con F = 1 N: bocca molle contro tessuto molle | 0,033 MPa: non taglia |
+| 11 | osso contro osso: il dente non vince | ok, ma è quasi una **tautologia** (un materiale non è più resistente di sé stesso): dichiarato |
+
+**Che cosa ci si aspetta, senza scriverlo.**
+
+- **Denti:** su prede molli può pagare una bocca mineralizzata e affilata, con muscoli forti attorno.
+- **Corazza:** a sua volta può pagare una superficie mineralizzata, che rende il dente inutile.
+- **Velocità:** la fuga (v_preda > v_predatore) annulla la cattura.
+
+Chi vince lo dice la corsa.
