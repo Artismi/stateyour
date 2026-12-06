@@ -149,7 +149,11 @@ Xₖ₊₁ = (Xₖ + X*)/2, con X* = θη/(2α).
 - Per β = 1: |(Xₖ − X*)/(X₀ − X*) − 2⁻ᵏ| ≤ 64 ε k, dove ε = 2⁻⁵² e 64 ε è l'errore di una generazione: bisezione più
   esponenziale.
 - Per β = 2/3: la stessa grandezza, entro la stima di Richardson dell'errore di RK4 più 64 ε k.
-- L'intervallo della generazione 40 vale ln 2/η entro 2⁻⁴⁰ · ΔT₀ · 2, cioè lo scarto residuo del punto fisso.
+- L'intervallo della generazione k vale ln 2/η entro |X₀ − X*| 2⁻ᵏ/(X* η) + 64 ε k.
+
+  **Correzione dichiarata, prima di misurare.** La prima versione, "2⁻⁴⁰ · ΔT₀ · 2", era derivata male. Al primo
+  ordine, e^(ηΔTₖ) = 2Xₖ₊₁/Xₖ dà ΔTₖ − ln 2/η ≈ −dₖ/(2X*η), con dₖ = (X₀ − X*)2⁻ᵏ. La soglia ha il doppio di quel
+  valore, per coprire il secondo ordine.
 
 **C2 — N = 2**, β = 1, 40 generazioni. Due matrici, scritte qui prima di calcolare:
 
