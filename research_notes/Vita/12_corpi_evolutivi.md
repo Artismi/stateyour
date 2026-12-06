@@ -66,8 +66,6 @@ Ogni elemento porta una GRN di 12 geni.
 | 3 | un corpo senza muscoli nell'acqua ferma non deriva in orizzontale | \|v_xy\| < 10⁻⁹ m/s |
 | 4 | esperimento (si riporta): acqua e terra, statistiche di taglia, osso, bocche, muscoli, velocità | — |
 
-## Risultati
-
 ## Metodo a due scale (aggiunto dopo le prime corse)
 
 Le prime corse a un solo tempo mostrano il problema: la fisica va a passi di 2 ms, mentre una vita dura giorni (riserva di ~20 giorni al mantenimento di P5, che per 4 mg di tessuto vale ~5·10⁻⁵ W, lo stesso ordine del metabolismo a riposo degli invertebrati). Simulare generazioni a passi di ms non è possibile. Si separano le scale:
