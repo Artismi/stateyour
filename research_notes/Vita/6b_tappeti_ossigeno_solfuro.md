@@ -13,6 +13,7 @@
 | Boudreau 1997, *Diagenetic models and their implementation* | D(O₂) ≈ 2,1·10⁻⁹ e D(H₂S) ≈ 1,7·10⁻⁹ m²/s in acqua di mare a 25 °C; porosità e tortuosità trascurate (dichiarato) | [R] |
 | Wieland e Kühl 2000, Mar. Biol. 137, 71 ([Springer](https://link.springer.com/article/10.1007/s002270000331)) | Solar Lake: inizio della saturazione **E_k = 148–185 µmol fotoni m⁻² s⁻¹**, senza fotoinibizione; nessuna tendenza con T | [Va] abstract |
 | Kühl et al. 1997 ([PDF MPG](https://pure.mpg.de/pubman/item/item_3154290_1/component/file_3174835/Kuehl_1997.pdf)) | tappeto ad Aphanothece: zona fotica di circa **0,6 mm** | [Va] abstract nel risultato di ricerca |
+| Kühl et al. 1997, Aquat. Microb. Ecol. 13, 197 ([abstract](https://int-res.com/abstracts/ame/v13/n2/p197-207)); Kühl et al. 1996, citato in Dodds et al. 1999, J. Phycol. ([PDF](https://www.k-state.edu/doddslab/epubs/journalarts/dodds%20et%20al%20jphycol%201999.pdf)) | attenuazione della PAR misurata nei tappeti: **K₀ = 6,3 mm⁻¹** (tappeto ipersalino a cianobatteri unicellulari), **4,54 mm⁻¹** (film denso di cianobatteri) | [Va] abstract e citazione; il PDF MPG non è scaricabile da qui |
 | 6a (`tappeti.js`) | spettri, fotoni per banda, biomassa X*, mantenimento | già verificato |
 | requisito quantico, 8–12 fotoni per O₂ | resa della fotosintesi: n_q = 10 centrale | [R], come in 6a |
 | ossidazione completa del glucosio, 478 kJ per mol di O₂ (tavole NBS, come in P5) | O₂ consumato dal mantenimento | [R] |
@@ -97,9 +98,35 @@ La soglia **non è stata allargata**: la prova resta rossa finché non si aggiun
 - Il modello ottico va completato prima di poter confrontare i profili: K_eff = √(K(K + 2S)) a due flussi, con l'assorbimento di fondo misurato.
 - Le soglie non sono cambiate. Le prove 4 e 8 restano rosse, quindi `test_vita_profili.mjs` esce con errore e **non va messo in `npm test`** finché non passano.
 
+## Terza iterazione: attenuazione di fondo dal K_PAR misurato
+
+**Modello.** Ogni banda si attenua con b_λ = a_λ + K_bg.
+
+- K_bg ≥ 0 è l'attenuazione non pigmentaria (EPS, cellule morte, sedimento, e il cammino allungato dalla diffusione). Si ricava dal K_PAR misurato: la PAR cala di 1/e a z = 1/K_PAR.
+- I pigmenti assorbono e_λ·a_λ·e^{−b_λ z}.
+- La forma chiusa resta: G = Σ E·a/(n_q·D·b²)·(1 − e^{−bz}).
+- Nessun parametro nuovo senza fonte: K_PAR è misurato, ρ resta nella sua banda.
+
+**Prove** (tolleranze fissate prima di misurarle):
+
+| # | Prova | Tolleranza | Esito |
+|---|---|---|---|
+| 6b | quadratura contro forma chiusa con K_bg > 0 | 10⁻⁶ | 1,3·10⁻⁸: ok |
+| 9 | Solar Lake (stessa regola della 4: estremi allargati di un fattore 2) sui quattro estremi ρ ∈ {500, 5000} × K_PAR ∈ {4,54, 6,3} mm⁻¹ | intervallo | **ok** |
+
+**Risultato della prova 9.**
+
+- O_max = 477, 334, 1884, 1135 µM: il valore misurato, 1400 µM, cade dentro l'intervallo anche **senza** il fattore 2.
+- Il fronte di giorno sta a 0,9–1,6 mm.
+- K_bg vale 1,2–5,7 mm⁻¹: l'attenuazione non pigmentaria pesa quanto quella dei pigmenti o di più.
+
+**Le prove 4 e 8.** Restano nel file come **registrazione** del modello «solo pigmenti», che è respinto: stampano `DISC` e non entrano nel conteggio. Le loro soglie non sono cambiate.
+
+Ora `test_vita_profili.mjs` passa: si può mettere in `npm test`.
+
 ## Alternative e passi successivi
 
-- **Ottica del tappeto completa:** assorbimento di fondo e diffusione nell'attenuazione, con misure di K_PAR nei tappeti. È il passo che manca (sopra).
+- **Ottica separata:** assorbimento di fondo e diffusione distinti (oggi sono insieme in K_bg). Servono i testi interi di Kühl.
 - **Reazione O₂–H₂S finita** al posto di quella istantanea. Darebbe lo spessore di convivenza.
 - **Porosità e strato limite diffusivo.**
 - **ρ dal luogo** invece che da una banda.

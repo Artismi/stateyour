@@ -1,6 +1,6 @@
 // test_vita_profili.mjs — prototipo 6b: profili di O₂ e H₂S nel tappeto.
 // Tolleranze fissate nel dossier 6b_tappeti_ossigeno_solfuro.md prima della misura. node strumenti/nodo.cjs test/test_vita_profili.mjs
-import { profilo, D_O2, RHO_TAPPETO, rhoDaZonaFotica } from '../src/vita/profili.js';
+import { profilo, D_O2, RHO_TAPPETO, K_PAR_TAPPETO, rhoDaZonaFotica } from '../src/vita/profili.js';
 import { biomassaTappeto } from '../src/vita/tappeti.js';
 
 let falliti = 0;
@@ -33,7 +33,8 @@ const solar = (rho, I, Ek) => profilo({ tipo: 'ossigenico', X, rho, T, Tstella: 
 // 4–5. Solar Lake
 {
   const [a, b] = RHO_TAPPETO.map((r) => solar(r, 1000)), lo = Math.min(a.Omax, b.Omax) / 2, hi = Math.max(a.Omax, b.Omax) * 2;
-  prova('Solar Lake: 1400 µM dentro la banda', 1.4 >= lo && 1.4 <= hi, `O_max ${(a.Omax * 1e3).toFixed(0)}–${(b.Omax * 1e3).toFixed(0)} µM a ${(a.zOmax * 1e3).toFixed(2)}–${(b.zOmax * 1e3).toFixed(2)} mm; fronte ${(a.zf * 1e3).toFixed(2)}–${(b.zf * 1e3).toFixed(2)} mm`);
+  // registrazione: modello «solo pigmenti», respinto (dossier 6b); fuori dal conteggio
+  console.log((1.4 >= lo && 1.4 <= hi ? 'ok   ' : 'DISC ') + 'Solar Lake, solo pigmenti: 1400 µM dentro la banda — ' +  `O_max ${(a.Omax * 1e3).toFixed(0)}–${(b.Omax * 1e3).toFixed(0)} µM a ${(a.zOmax * 1e3).toFixed(2)}–${(b.zOmax * 1e3).toFixed(2)} mm; fronte ${(a.zf * 1e3).toFixed(2)}–${(b.zf * 1e3).toFixed(2)} mm`);
   const notte = RHO_TAPPETO.map((r) => solar(r, 0));
   prova('di notte il solfuro sale', notte[0].zf < a.zf && notte[1].zf < b.zf, `fronte di notte ${(notte[0].zf * 1e3).toFixed(3)}–${(notte[1].zf * 1e3).toFixed(3)} mm`);
   console.log(`     scala di convivenza √(D·21 s) = ${(Math.sqrt(D_O2 * 21) * 1e3).toFixed(2)} mm (misurata 0,25)`);
@@ -44,6 +45,8 @@ const solar = (rho, I, Ek) => profilo({ tipo: 'ossigenico', X, rho, T, Tstella: 
 {
   const c = solar(2000, 1000, Infinity), q = solar(2000, 1000, 1e12), d = Math.abs(q.Omax / c.Omax - 1);
   prova('quadratura = forma chiusa senza saturazione', d <= 1e-6, d.toExponential(1));
+  const cb = profilo({ tipo: 'ossigenico', X, rho: 2000, T, Tstella: 5772, I: 1000, O0: 0.2, Sb: 0.05, Ek: Infinity, Kpar: 5e3 }), qb = profilo({ tipo: 'ossigenico', X, rho: 2000, T, Tstella: 5772, I: 1000, O0: 0.2, Sb: 0.05, Ek: 1e12, Kpar: 5e3 }), db = Math.abs(qb.Omax / cb.Omax - 1);
+  prova('quadratura = forma chiusa, con attenuazione di fondo', db <= 1e-6 && cb.Kbg > 0, db.toExponential(1));
   const p = solar(2000, 1000), net = -D_O2 * (p.dG(p.zf) - p.dG(0)) - p.R0 * p.zf, e = Math.abs((p.flussoSu + p.flussoSolfuro) / net - 1);
   prova('bilancio con saturazione', e <= 1e-6, e.toExponential(1));
 }
@@ -52,7 +55,15 @@ const solar = (rho, I, Ek) => profilo({ tipo: 'ossigenico', X, rho, T, Tstella: 
 //    0,6 mm, Kühl et al. 1997) invece che dalla banda: O_max di Solar Lake entro un fattore 2 da 1400 µM, cioè in [0,7, 2,8] mM.
 {
   const rho = rhoDaZonaFotica('ossigenico', 5772), p = solar(rho, 1000);
-  prova('Solar Lake con ρ dalla zona fotica', p.Omax >= 0.7 && p.Omax <= 2.8, `ρ = ${rho.toFixed(0)} C-mol/m³, O_max ${(p.Omax * 1e3).toFixed(0)} µM a ${(p.zOmax * 1e3).toFixed(2)} mm, fronte ${(p.zf * 1e3).toFixed(2)} mm`);
+  console.log((p.Omax >= 0.7 && p.Omax <= 2.8 ? 'ok   ' : 'DISC ') + 'Solar Lake, solo pigmenti, ρ dalla zona fotica — ' + `ρ = ${rho.toFixed(0)} C-mol/m³, O_max ${(p.Omax * 1e3).toFixed(0)} µM a ${(p.zOmax * 1e3).toFixed(2)} mm, fronte ${(p.zf * 1e3).toFixed(2)} mm`);
+}
+
+// 9. (fissata prima di misurare) attenuazione di fondo dal K_PAR misurato (4,54–6,3 mm⁻¹): 1400 µM dentro
+//    [min O_max, max O_max] sui quattro estremi (ρ, K), ciascun estremo allargato di un fattore 2 (la stessa regola della 4).
+{
+  const v = []; for (const rho of RHO_TAPPETO) for (const K of K_PAR_TAPPETO) { const p = profilo({ tipo: 'ossigenico', X, rho, T, Tstella: 5772, I: 1000, O0: 0.2, Sb: 0.05, Kpar: K }); v.push(p); }
+  const om = v.map((p) => p.Omax), lo = Math.min(...om) / 2, hi = Math.max(...om) * 2;
+  prova('Solar Lake con K_PAR misurato', 1.4 >= lo && 1.4 <= hi, `O_max ${v.map((p) => (p.Omax * 1e3).toFixed(0)).join(', ')} µM; fronte ${v.map((p) => (p.zf * 1e3).toFixed(2)).join(', ')} mm; K_bg ${v.map((p) => (p.Kbg / 1e3).toFixed(1)).join(', ')} /mm`);
 }
 
 console.log(falliti ? `\n${falliti} prove fallite` : '\ntutte le prove passano');

@@ -17,18 +17,21 @@ export const RHO_TAPPETO = [500, 5000]; // C-mol/m³, banda dichiarata (ignota)
 export const N_QUANTI = 10; // fotoni per O₂ (banda 8–12)
 export const KJ_PER_O2 = 478; // kJ per mol di O₂ (ossidazione del glucosio)
 export const EK_TAPPETO = [148, 185]; // µmol fotoni m⁻² s⁻¹ (Wieland e Kühl 2000)
+export const K_PAR_TAPPETO = [4.54e3, 6.3e3]; // 1/m, attenuazione misurata della PAR (Kühl et al. 1996 e 1997, via Dodds et al. 1999)
 export const ZONA_FOTICA = 0.6e-3; // m, PAR all'1% (Kühl et al. 1997, tappeto ad Aphanothece; abstract)
 
 /**
  * p: { tipo, X (C-mol/m²), rho, T, Tstella, I (W/m² istantanea; 0 di notte), O0 (mol/m³ in cima), Sb (mol/m³ di H₂S al fondo) }
  * → { zf (fronte, m), H, O(z), Omax, zOmax, flussoSu (mol/m²/s di O₂ in uscita), flussoSolfuro, R0, a, E }
  */
-export function profilo({ tipo, X, rho, T, Tstella, I, O0, Sb, nq = N_QUANTI, Ek = (EK_TAPPETO[0] + EK_TAPPETO[1]) / 2 }) {
+export function profilo({ tipo, X, rho, T, Tstella, I, O0, Sb, nq = N_QUANTI, Ek = (EK_TAPPETO[0] + EK_TAPPETO[1]) / 2, Kpar = null }) {
   const H = X / rho, E = I > 0 ? fotoni(Tstella, I) : fotoni(Tstella, 1).map(() => 0), a = profonditaOttica(tipo, 1).map((t) => t * rho);
+  // attenuazione di fondo K_bg ≥ 0 (non pigmentaria) tale che la PAR cali di 1/e a z = 1/K_PAR misurato; b = a + K_bg
+  const Kbg = Kpar ? fondoDaKpar(a, Tstella, Kpar) : 0, b = a.map((x) => x + Kbg);
   const R0 = (mantenimento(T) * rho) / (3600 * KJ_PER_O2), D = D_O2;
-  let G = (z) => E.reduce((s, e, i) => s + (e / (nq * D * a[i])) * -Math.expm1(-a[i] * z), 0);
-  let dG = (z) => E.reduce((s, e, i) => s + (e / (nq * D)) * Math.exp(-a[i] * z), 0);
-  const Plin = (z) => E.reduce((s, e, i) => s + (e * a[i] * Math.exp(-a[i] * z)) / nq, 0);
+  let G = (z) => E.reduce((s, e, i) => s + ((e * a[i]) / (nq * D * b[i] * b[i])) * -Math.expm1(-b[i] * z), 0);
+  let dG = (z) => E.reduce((s, e, i) => s + ((e * a[i]) / (nq * D * b[i])) * Math.exp(-b[i] * z), 0);
+  const Plin = (z) => E.reduce((s, e, i) => s + (e * a[i] * Math.exp(-b[i] * z)) / nq, 0);
   let Pm = Infinity;
   if (Number.isFinite(Ek) && I > 0) {
     // G″ = −P/D: I1 = ∫P, I2 = ∫I1 (trapezi); G(z) = (P_tot·z − I2)/D, G′ = (P_tot − I1)/D
@@ -48,7 +51,7 @@ export function profilo({ tipo, X, rho, T, Tstella, I, O0, Sb, nq = N_QUANTI, Ek
   const zf = (lo + hi) / 2, C1 = c1(zf);
   const O = (z) => (z >= zf ? 0 : Math.max(0, O0 + C1 * z + (R0 * z * z) / (2 * D) + G(z)));
   let Omax = O0, zOmax = 0; for (let k = 1; k <= 4000; k++) { const z = (zf * k) / 4000, v = O(z); if (v > Omax) { Omax = v; zOmax = z; } }
-  return { zf, H, O, Omax, zOmax, flussoSu: D * (C1 + dG(0)), flussoSolfuro: giu(zf), R0, a, E, nq, C1, G, dG, Pm };
+  return { zf, H, O, Omax, zOmax, flussoSu: D * (C1 + dG(0)), flussoSolfuro: giu(zf), R0, a, b, Kbg, E, nq, C1, G, dG, Pm };
 }
 
 /** ρ (C-mol/m³) per cui la PAR scende a una frazione f alla profondità z (vincolo misurato al posto della banda). */
@@ -57,4 +60,13 @@ export function rhoDaZonaFotica(tipo, Tstella, z = ZONA_FOTICA, f = 0.01) {
   const frazione = (rho) => E.reduce((s, e, i) => s + e * Math.exp(-a1[i] * rho * z), 0) / tot;
   let lo = 1, hi = 1e7; for (let k = 0; k < 200; k++) { const m = Math.sqrt(lo * hi); if (frazione(m) > f) lo = m; else hi = m; }
   return Math.sqrt(lo * hi);
+}
+
+/** K_bg ≥ 0 per cui Σ E·e^{−(a+K_bg)/K} = e^{−1}·Σ E (PAR a una profondità 1/K); 0 se i pigmenti bastano già. */
+export function fondoDaKpar(a, Tstella, K) {
+  const E = fotoni(Tstella, 1), tot = E.reduce((s, e) => s + e, 0), z = 1 / K;
+  const fr = (kb) => E.reduce((s, e, i) => s + e * Math.exp(-(a[i] + kb) * z), 0) / tot;
+  if (fr(0) <= Math.exp(-1)) return 0;
+  let lo = 0, hi = 50 * K; for (let k = 0; k < 200; k++) { const m = (lo + hi) / 2; if (fr(m) > Math.exp(-1)) lo = m; else hi = m; }
+  return (lo + hi) / 2;
 }
