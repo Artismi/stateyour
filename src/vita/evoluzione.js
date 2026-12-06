@@ -184,6 +184,10 @@ export function prestazione(o, gen, { sviluppo = 2, finestra = 10, dt = 2e-3 } =
     rPrec = nr > 0 ? r0.map((u) => u / nr) : null; }
   let R = 0; const cb = bar(); for (let i = 0; i < C.n; i++) R = Math.max(R, Math.hypot(C.x[3 * i] - cb[0], C.x[3 * i + 1] - cb[1]) + W.s);
   if (!Number.isFinite(R) || !Number.isFinite(sx + sy + lav) || R > W.lato / 2) return null; // corpo non vitale (instabile o più grande del mondo)
+  // GUARDIA FISICA: la potenza meccanica specifica del muscolo non supera ~250 W/kg (Weis-Fogh e Alexander 1977; tetto largo 500,
+  // dichiarato); un corpo che la supera, o con un elemento oltre 10 m/s, è un'instabilità numerica: non vitale (causa da trovare)
+  const Mtot = C.m.reduce((u, m) => u + m, 0); let vmaxEl = 0; for (let q = 0; q < C.n; q++) vmaxEl = Math.max(vmaxEl, Math.hypot(C.v[3 * q], C.v[3 * q + 1], C.v[3 * q + 2]));
+  if ((lav / finestra) * LEGGI.rendimentoMuscolo / Mtot > 500 || vmaxEl > 10) return null;
   // bocche: forza del morso dai muscoli legati all'elemento-bocca (σ_muscolo·A·attivazione media), rigidità della bocca
   const A = Math.PI * W.s * W.s, bocche = [];
   for (let i = 0; i < C.n; i++) if (C.g[i][5] > 0) { let F = 0; C.legami.forEach((l, q) => { if (l.muscolo && (l.i === i || l.j === i)) F += LEGGI.sigmaMuscolo * A * attSomma[q]; }); bocche.push({ F, b: C.b[i], r: punta(W.s, C.b[i], C.g[i][7]) }); }
@@ -193,7 +197,7 @@ export function prestazione(o, gen, { sviluppo = 2, finestra = 10, dt = 2e-3 } =
   // 3R sopra il fondo; salto se in volo più del 5% del tempo; rotolamento se l'angolo percorso supera metà di quello del
   // rotolamento senza slittamento (distanza/R); altrimenti strisciamento o camminata; fermo sotto 0,1 mm/s
   const Nf = Math.round(finestra / dt), dist = Math.hypot(sx, sy), v = dist / finestra;
-  const andatura = v < 1e-4 ? 'fermo' : quota > 3 * R ? 'nuoto' : volo / Nf > 0.05 ? 'salto' : rot > 0.5 * (dist / R) ? 'rotolamento' : 'strisciamento';
+  const andatura = v < 1e-4 ? 'fermo' : quota > 3 * R ? 'nuoto' : volo / Nf > 0.05 ? (W.A.F.rho > 100 ? 'nuoto' : 'salto') : rot > 0.5 * (dist / R) ? 'rotolamento' : 'strisciamento';
   return { andatura, volo: volo / Nf, quota, rot, morsi: bocche, bDebole, n: C.n, v: Math.hypot(sx, sy) / finestra, P: lav / finestra, R, osso: C.b.filter((b) => b > 0.5).length, bocche: C.g.filter((g) => g[5] > 0).length, b: C.b.slice(), corpo: C };
 }
 
