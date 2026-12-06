@@ -163,3 +163,44 @@ Le prove (`node strumenti/nodo.cjs test/test_vita_evoluzione.mjs`) passano tutte
 - **Velocità:** la fuga (v_preda > v_predatore) annulla la cattura.
 
 Chi vince lo dice la corsa.
+
+### Quattro difetti trovati facendo girare il morso, e corretti
+
+1. **Mineralizzazione di partenza.** b = (g₄ + 1)/2 dava a un gene «muto» un tessuto mezzo mineralizzato (~7 MPa): tutti nascevano corazzati. Ora b = max(0, g₄): un gene spento lascia il tessuto molle (convenzione dichiarata).
+2. **Superficie della preda.** «Esposto» voleva dire meno di 6 legami, ma nei corpi compatti quasi nessuno lo era e la preda risultava osso pieno. A questa taglia quasi ogni elemento è in superficie: si prende il più debole di tutti.
+3. **Muscoli sull'osso.** Un legame era muscolare solo se entrambi i capi erano molli, così un dente non aveva muscoli e mordeva con forza zero. Ora basta un capo molle: il muscolo si inserisce sull'osso (mascelle, leve).
+4. **Due errori di battitura miei**, con commenti che inghiottivano codice: trovati dalle prove e corretti prima di registrare.
+
+### Risultati con il morso (corse di 40 generazioni, righe arrivate)
+
+**Acqua: compaiono i predatori con i denti.**
+
+| | gen. 0 | gen. 2 | gen. 5 | gen. 8 | gen. 12 |
+|---|---|---|---|---|---|
+| frazione con denti (bocca mineralizzata, punta < 0,1 mm) | 0,44 | 0,90 | 0,97 | 0,83 | 0,93 |
+| catture per generazione | 43 | 364 | 390 | 224 | 754 |
+| frazione d'osso | 0,37 | 0,52 | 0,59 | 0,46 | 0,45 |
+| velocità media (mm/s) | 0,50 | 0,77 | 1,1 | 1,2 | 1,1 |
+
+**Terra: vince la fuga.**
+
+| | gen. 0 | gen. 2 | gen. 5 | gen. 8 | gen. 10 |
+|---|---|---|---|---|---|
+| velocità media (mm/s) | 1,9 | 11,9 | 16,5 | 24,4 | 10,3 |
+| velocità massima | 22 | 87 | 102 | 301 | 51 |
+| frazione con denti | 0,29 | 0,12 | 0,03 | 0,05 | 0,00 |
+| catture | 47 | 1 | 0 | 8 | 0 |
+
+**Controllo contro gli artefatti.** Per il più veloce di ogni generazione (terra, 10 generazioni) il costo di trasporto adimensionale E/(M·g·d) sta fra 15 e 160. È l'ordine misurato negli animali di ~0,1 g (alcune decine). Anche i 301 mm/s sono pagati (costo di trasporto 14,6): non è moto perpetuo.
+
+**Che cosa emerge senza essere scritto.**
+
+- **In acqua** i corpi sono lenti (Stokes e Archimede frenano). Conviene mordere: denti d'osso affilati mossi da muscoli inseriti sull'osso. Lo scheletro sale a metà del corpo.
+- **Sulla terra** i corpi sono rapidi. Conviene fuggire: la cattura richiede v_predatore ≥ v_preda, la velocità annulla la predazione e i denti spariscono.
+- **La corazza non compare.** Basta un elemento molle in superficie per essere vulnerabili, e mineralizzare tutto il corpo costa e appesantisce.
+
+**Limiti dichiarati.**
+
+- Le regole di cattura sono semplici: la velocità decide l'inseguimento, la pressione di Hertz decide il taglio.
+- Il tetto di 24 elementi resta.
+- Le corse sono a metà.

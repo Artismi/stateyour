@@ -224,7 +224,8 @@ export function evolvi(o, { generazioni = 20, popolazione0 = 20, Tgen = 86400, a
     });
     const media = (f) => (vivi.length ? vivi.reduce((s, x) => s + f(x), 0) / vivi.length : 0);
     const bilancio = Math.abs((consumo(n) + kdec * A * n) / apporto - 1);
-    const st = { catture, denti: media((x) => (x.p.morsi.some((m) => m.b > 0.5 && m.r < 1e-4) ? 1 : 0)), corazza: media((x) => x.p.bDebole), bilancio, generazione: gnr, popolazione: pop.length, conBocca: vivi.length, n, elementi: media((x) => x.p.n), v: media((x) => x.p.v), vMax: Math.max(0, ...vivi.map((x) => x.p.v)), osso: media((x) => x.p.osso / x.p.n), bocche: media((x) => x.p.bocche / x.p.n), R: media((x) => x.p.R), lam: media((x) => x.lam) };
+    const piu = vivi.reduce((a, x) => (x.p.v > (a?.p.v ?? -1) ? x : a), null), massaP = piu ? piu.p.corpo.m.reduce((u, m) => u + m, 0) : 0;
+    const st = { cotPiuVeloce: piu && piu.p.v > 0 ? piu.p.P / (massaP * (Wm.A.g || 9.81) * piu.p.v) : null, catture, denti: media((x) => (x.p.morsi.some((m) => m.b > 0.5 && m.r < 1e-4) ? 1 : 0)), corazza: media((x) => x.p.bDebole), bilancio, generazione: gnr, popolazione: pop.length, conBocca: vivi.length, n, elementi: media((x) => x.p.n), v: media((x) => x.p.v), vMax: Math.max(0, ...vivi.map((x) => x.p.v)), osso: media((x) => x.p.osso / x.p.n), bocche: media((x) => x.p.bocche / x.p.n), R: media((x) => x.p.R), lam: media((x) => x.lam) };
     storia.push(st); if (cb) cb(st);
     pop = figli.slice(0, 60); // tetto di calcolo (non una legge): la densità del cibo regola già la popolazione
   }
