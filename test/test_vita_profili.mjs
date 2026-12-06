@@ -1,16 +1,17 @@
 // test_vita_profili.mjs — prototipo 6b: profili di O₂ e H₂S nel tappeto.
 // Tolleranze fissate nel dossier 6b_tappeti_ossigeno_solfuro.md prima della misura. node strumenti/nodo.cjs test/test_vita_profili.mjs
-import { profilo, D_O2, RHO_TAPPETO } from '../src/vita/profili.js';
+import { profilo, D_O2, RHO_TAPPETO, rhoDaZonaFotica } from '../src/vita/profili.js';
 import { biomassaTappeto } from '../src/vita/tappeti.js';
 
 let falliti = 0;
 const prova = (nome, ok, info = '') => { console.log(`${ok ? 'ok  ' : 'NO  '} ${nome}${info ? ' — ' + info : ''}`); if (!ok) falliti++; };
 const T = 303.15, X = biomassaTappeto({ tipo: 'ossigenico', T, Tstella: 5772, I: 340 });
-const solar = (rho, I) => profilo({ tipo: 'ossigenico', X, rho, T, Tstella: 5772, I, O0: 0.2, Sb: 0.05 });
+const solar = (rho, I, Ek) => profilo({ tipo: 'ossigenico', X, rho, T, Tstella: 5772, I, O0: 0.2, Sb: 0.05, Ek });
+// prove 1–2: la forma chiusa (Ek = Infinity), come fissate in origine
 
 // 1. forma chiusa contro differenze finite (stesso z*)
 {
-  const p = solar(2000, 1000), N = 2000, h = p.zf / N, rhs = (z) => (-p.E.reduce((s, e, i) => s + (e * p.a[i] * Math.exp(-p.a[i] * z)) / p.nq, 0) + p.R0) / D_O2;
+  const p = solar(2000, 1000, Infinity), N = 2000, h = p.zf / N, rhs = (z) => (-p.E.reduce((s, e, i) => s + (e * p.a[i] * Math.exp(-p.a[i] * z)) / p.nq, 0) + p.R0) / D_O2;
   // Thomas su O_{k−1} − 2O_k + O_{k+1} = h²·rhs, O_0 = O0, O_N = 0
   const n = N - 1, cp = new Float64Array(n), dp = new Float64Array(n);
   for (let k = 0; k < n; k++) { let d = h * h * rhs((k + 1) * h); if (k === 0) d -= 0.2; const m = -2 - (k ? cp[k - 1] : 0); cp[k] = 1 / m; dp[k] = (d - (k ? dp[k - 1] : 0)) / m; }
@@ -20,7 +21,7 @@ const solar = (rho, I) => profilo({ tipo: 'ossigenico', X, rho, T, Tstella: 5772
 }
 // 2. bilancio
 {
-  const p = solar(2000, 1000), prod = p.E.reduce((s, e, i) => s + (e / p.nq) * -Math.expm1(-p.a[i] * p.zf), 0), net = prod - p.R0 * p.zf;
+  const p = solar(2000, 1000, Infinity), prod = p.E.reduce((s, e, i) => s + (e / p.nq) * -Math.expm1(-p.a[i] * p.zf), 0), net = prod - p.R0 * p.zf;
   const d = Math.abs((p.flussoSu + p.flussoSolfuro) / net - 1);
   prova('bilancio di O₂', d <= 1e-9, d.toExponential(1));
 }
@@ -36,6 +37,22 @@ const solar = (rho, I) => profilo({ tipo: 'ossigenico', X, rho, T, Tstella: 5772
   const notte = RHO_TAPPETO.map((r) => solar(r, 0));
   prova('di notte il solfuro sale', notte[0].zf < a.zf && notte[1].zf < b.zf, `fronte di notte ${(notte[0].zf * 1e3).toFixed(3)}–${(notte[1].zf * 1e3).toFixed(3)} mm`);
   console.log(`     scala di convivenza √(D·21 s) = ${(Math.sqrt(D_O2 * 21) * 1e3).toFixed(2)} mm (misurata 0,25)`);
+}
+
+// 6–7. (aggiunte con la saturazione, tolleranze fissate prima di misurarle) la quadratura con E_k enorme ritrova la forma
+//      chiusa entro 10⁻⁶ su O_max; con E_k misurato il bilancio flusso in cima + solfuro = −D·(G′(z*) − G′(0)) − R₀z* entro 10⁻⁶.
+{
+  const c = solar(2000, 1000, Infinity), q = solar(2000, 1000, 1e12), d = Math.abs(q.Omax / c.Omax - 1);
+  prova('quadratura = forma chiusa senza saturazione', d <= 1e-6, d.toExponential(1));
+  const p = solar(2000, 1000), net = -D_O2 * (p.dG(p.zf) - p.dG(0)) - p.R0 * p.zf, e = Math.abs((p.flussoSu + p.flussoSolfuro) / net - 1);
+  prova('bilancio con saturazione', e <= 1e-6, e.toExponential(1));
+}
+
+// 8. (aggiunta dopo il fallimento della 4, soglia fissata prima di misurare) ρ dalla zona fotica misurata (PAR all'1% a
+//    0,6 mm, Kühl et al. 1997) invece che dalla banda: O_max di Solar Lake entro un fattore 2 da 1400 µM, cioè in [0,7, 2,8] mM.
+{
+  const rho = rhoDaZonaFotica('ossigenico', 5772), p = solar(rho, 1000);
+  prova('Solar Lake con ρ dalla zona fotica', p.Omax >= 0.7 && p.Omax <= 2.8, `ρ = ${rho.toFixed(0)} C-mol/m³, O_max ${(p.Omax * 1e3).toFixed(0)} µM a ${(p.zOmax * 1e3).toFixed(2)} mm, fronte ${(p.zf * 1e3).toFixed(2)} mm`);
 }
 
 console.log(falliti ? `\n${falliti} prove fallite` : '\ntutte le prove passano');

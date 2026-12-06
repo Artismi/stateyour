@@ -11,6 +11,8 @@
 |---|---|---|
 | Revsbech, Jørgensen, Blackburn e Cohen 1983, Limnol. Oceanogr. 28, 1062 ([OSTI](https://www.osti.gov/biblio/6784182)) | Solar Lake: O₂ fino a **1400 µM** di giorno, 0 di notte; solfuro assente dallo strato fotico di giorno, **~50 µM** di notte; O₂ e H₂S convivono in **0,25 mm** con un tempo di ricambio del solfuro di **21 s** | [Va] abstract |
 | Boudreau 1997, *Diagenetic models and their implementation* | D(O₂) ≈ 2,1·10⁻⁹ e D(H₂S) ≈ 1,7·10⁻⁹ m²/s in acqua di mare a 25 °C; porosità e tortuosità trascurate (dichiarato) | [R] |
+| Wieland e Kühl 2000, Mar. Biol. 137, 71 ([Springer](https://link.springer.com/article/10.1007/s002270000331)) | Solar Lake: inizio della saturazione **E_k = 148–185 µmol fotoni m⁻² s⁻¹**, senza fotoinibizione; nessuna tendenza con T | [Va] abstract |
+| Kühl et al. 1997 ([PDF MPG](https://pure.mpg.de/pubman/item/item_3154290_1/component/file_3174835/Kuehl_1997.pdf)) | tappeto ad Aphanothece: zona fotica di circa **0,6 mm** | [Va] abstract nel risultato di ricerca |
 | 6a (`tappeti.js`) | spettri, fotoni per banda, biomassa X*, mantenimento | già verificato |
 | requisito quantico, 8–12 fotoni per O₂ | resa della fotosintesi: n_q = 10 centrale | [R], come in 6a |
 | ossidazione completa del glucosio, 478 kJ per mol di O₂ (tavole NBS, come in P5) | O₂ consumato dal mantenimento | [R] |
@@ -74,9 +76,30 @@ Le prove girano col motore dell'app (`node strumenti/nodo.cjs test/test_vita_pro
 
 La soglia **non è stata allargata**: la prova resta rossa finché non si aggiunge la curva di Jassby e Platt, P = Pmax·tanh(αE/Pmax), con un E_k = Pmax/α misurato per i tappeti. Per farlo vanno letti Jørgensen e Revsbech 1983 (Limnol. Oceanogr. 28, 1075) o un'altra misura. Con la tanh il profilo non è più in forma chiusa: servirà una quadratura deterministica.
 
+## Seconda iterazione: saturazione e zona fotica
+
+**Saturazione.** È stata aggiunta la curva di Jassby e Platt, P = P_m·tanh(P_lin/P_m), con P_m = (P_lin(0)/E_PAR(0))·E_k. E_k è il valore misurato a Solar Lake, 166 µmol m⁻² s⁻¹ come centro di 148–185. Con E_k finito il profilo si integra per quadratura deterministica, a trapezi su 2·10⁵ intervalli.
+
+**Prove nuove, con le tolleranze fissate prima di misurarle:**
+
+| # | Prova | Tolleranza | Esito |
+|---|---|---|---|
+| 6 | quadratura con E_k → ∞ contro forma chiusa | 10⁻⁶ | 1,7·10⁻⁹: ok |
+| 7 | bilancio con saturazione | 10⁻⁶ | 2·10⁻¹⁶: ok |
+| 8 | ρ dalla zona fotica misurata (PAR all'1% a 0,6 mm) invece che dalla banda: O_max di Solar Lake in [0,7, 2,8] mM | intervallo | **fallita** |
+
+- **Prova 4 dopo la saturazione:** O_max = 4,5–43 mM. Lo scarto scende da 5–50× a 3–30× ma resta: è ancora **fallita**.
+- **Prova 8:** il vincolo chiede ρ = 81 000 C-mol/m³, cioè circa 1 g C/cm³. È impossibile: le cellule contengono ~0,2 g C/cm³. Con quel ρ l'O_max esce 415 µM, troppo basso.
+
+**Che cosa si impara.** Le due prove falliscono in direzioni opposte e il valore misurato, 1,4 mM, sta fra le due.
+
+- La luce nei tappeti veri **non è attenuata dai soli pigmenti** alla concentrazione data da C:Chl = 63. Per una zona fotica di 0,6 mm servono altro assorbimento (EPS, cellule morte, sedimento, più pigmento per carbonio) e la diffusione, che allunga il cammino dei fotoni.
+- Il modello ottico va completato prima di poter confrontare i profili: K_eff = √(K(K + 2S)) a due flussi, con l'assorbimento di fondo misurato.
+- Le soglie non sono cambiate. Le prove 4 e 8 restano rosse, quindi `test_vita_profili.mjs` esce con errore e **non va messo in `npm test`** finché non passano.
+
 ## Alternative e passi successivi
 
-- **Saturazione della fotosintesi** (sopra): è il primo passo.
+- **Ottica del tappeto completa:** assorbimento di fondo e diffusione nell'attenuazione, con misure di K_PAR nei tappeti. È il passo che manca (sopra).
 - **Reazione O₂–H₂S finita** al posto di quella istantanea. Darebbe lo spessore di convivenza.
 - **Porosità e strato limite diffusivo.**
 - **ρ dal luogo** invece che da una banda.
