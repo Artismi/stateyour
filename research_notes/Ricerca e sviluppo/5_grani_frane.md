@@ -437,3 +437,41 @@ coppia ad alta portata, con σ larga, bastava.
 
 **P3 e P4** si applicano a θ(Q*/4), cioè al valore più lento della terna. Se nessuna terna converge, la riga resta
 dichiarata non convergente.
+
+### 7.5 Esiti del fronte MPM a spessore finito [misurato] (`strumenti/misure/collasso_mpm_fronti.jsonl`, 10 corse)
+
+**M5.** Corsa (L∞ − L0)/L0 a a = 2, risoluzioni 8/16/32:
+
+| h_f | 8 | 16 | 32 | \|f₁₆−f₈\| | \|f₃₂−f₁₆\| | ordine | converge? |
+|---|---|---|---|---|---|---|---|
+| 1/8 | 2,625 | 2,938 | 3,500 | 0,313 | 0,562 | −0,85 | no |
+| 1/16 | 3,000 | 3,750 | 4,406 | 0,750 | 0,656 | 0,19 | sì |
+| 1/32 | 3,250 | 4,375 | 5,250 | 1,125 | 0,875 | 0,36 | sì |
+
+Secondo la regola si sceglie il più piccolo h_f che converge: **h_f = 1/32**. La convergenza è però debole: con ordine
+0,36 l'estrapolazione di Richardson dà 8,3, quasi il doppio del valore a 32.
+
+**M3 con h_f = 1/32:**
+
+| regime | esito | dettagli |
+|---|---|---|
+| a ≤ 1,5 | passa | rms lineare 0,086 contro 0,328 di a^(2/3); k₁ = 2,11 |
+| a ≥ 3 | non passa | a^(2/3) scarta più del lineare (rms 1,072 contro 0,244); esponente libero 0,97 ± 0,03 contro 2/3 |
+
+**Confronto con la letteratura** (Lube 1,2 / 1,9; Staron & Hinch DEM 2,5 / 3,25): k₁ = 2,11, k₂ = 3,74, a* = 5,6
+(pubblicato circa 2,3).
+
+**M4:** passa.
+
+**Lettura.** Il fronte a spessore finito toglie la divergenza peggiore, ma il risultato resta questo:
+
+- la corsa MPM converge appena;
+- l'MPM in questa forma (Drucker–Prager in deformazione di Hencky, attrito costante) **non riproduce il regime a^(2/3)**
+  dei collassi alti: cresce quasi linearmente fino ad a = 8.
+
+È coerente con quanto si sa del collasso di colonne con reologia ad attrito costante [a memoria]:
+
+- Lagrée, Staron & Popinet 2011 (J Fluid Mech 686:378) trovano che μ costante sovrastima la corsa delle colonne alte;
+- ci vuole la reologia μ(I) di Jop, Forterre & Pouliquen 2006.
+
+Il passo successivo sarebbe μ(I) nell'MPM. Va nei prompt di indagine, non si improvvisa.
