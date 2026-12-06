@@ -56,3 +56,63 @@ Condizioni: D = 2 mm, H = 1 m, q = 2 m²/s, λ_p = 0,4, ε = 10⁻³ m. La celer
 - **Aggancio con le acque basse del progetto.** Lo sforzo al fondo dalla velocità locale di `moto_acqua.js` o dal clima,
   e il franamento all'angolo di riposo del dossier 5. È il lavoro del ramo principale.
 - **Il trasporto in sospensione** (Engelund–Hansen o Rouse) non è fatto.
+
+## 2. Trasporto in sospensione (fonti lette, soglie fissate prima)
+
+### Fonti
+
+Parker 2004, e-book "1D Sediment Transport Morphodynamics" (University of Illinois). Le diapositive sono state lette
+come immagini dopo la conversione in PDF.
+
+**Cap. 2, diapositive 22–23:**
+
+- velocità di caduta di Dietrich 1982: R_f = v_s/√(RgD) = exp{−b₁ + b₂ ln Re_p − b₃ (ln Re_p)² − b₄ (ln Re_p)³ +
+  b₅ (ln Re_p)⁴};
+- Re_p = √(RgD)·D/ν;
+- b = 2,891394, 0,95296, 0,056835, 0,002892, 0,000245;
+- una **tabella di controllo** per g = 9,81, R = 1,65, ν = 10⁻⁶:
+
+| D (mm) | 0,0625 | 0,125 | 0,25 | 0,5 | 1 | 2 |
+|---|---|---|---|---|---|---|
+| v_s (cm/s) | 0,330 | 1,08 | 3,04 | 7,40 | 15,5 | 28,3 |
+
+**Cap. 10:**
+
+- diapositiva 6: trascinamento di Garcia & Parker 1991, E = A Z_u⁵/(1 + (A/0,3) Z_u⁵), con Z_u = (u*s/v_s)·Re_p^0,6,
+  A = 1,3·10⁻⁷ e quota di riferimento b = 0,05 H;
+- diapositiva 6: la variante di Wright & Parker 2004 per fiumi grandi a bassa pendenza, Z_u = (u*s/v_s)·Re_p^0,6·S^0,07,
+  A = 5,7·10⁻⁷;
+- diapositiva 21: profilo di Rouse–Vanoni, c/c_b = [((1−ζ)/ζ)/((1−ζ_b)/ζ_b)]^(v_s/(κu*)), con c_b = E;
+- diapositiva 22: legge logaritmica u/u* = (1/κ) ln(30 z/k_s).
+
+**Portata in sospensione:** q_s = ∫_b^H u c dz. È la definizione; l'integrale si calcola con Gauss–Legendre a nodi
+raddoppiati.
+
+### Prove
+
+**SS1 — Dietrich contro la tabella di Parker.** Ogni v_s, arrotondata alle cifre stampate, deve essere uguale al valore
+della tabella. La soglia è metà dell'unità dell'ultima cifra.
+
+**SS2 — Quadratura.** Raddoppiando i nodi, q_s cambia meno di 10⁻¹⁰ in relativo. È una prova di calcolo, non di
+fisica: si fa una volta.
+
+### Esiti [misurato]
+
+**SS1: passa.** Le v_s calcolate, in cm/s, contro la tabella di Parker:
+
+| tabella | 0,330 | 1,08 | 3,04 | 7,40 | 15,5 | 28,3 |
+|---|---|---|---|---|---|---|
+| calcolata | 0,3305 | 1,0786 | 3,0445 | 7,3977 | 15,5075 | 28,3013 |
+
+Tutte coincidono alle cifre stampate.
+
+**SS2: prima versione non passa, corretta nel codice** (Δ relativo 1,5·10⁻⁷ contro la soglia di 10⁻¹⁰). Il cambio di
+variabile addolciva solo il fondo, ma sotto la superficie il profilo va come (1 − ζ)^P. Con t = s³(10 − 15s + 6s²),
+che è piatta a entrambi gli estremi, Δ relativo vale 3·10⁻¹⁶. La soglia non è cambiata.
+
+Caso di prova: H = 5 m, u* = 0,08 m/s, D = 0,2 mm, k_s = 0,5 mm. Risultato: q_s = 0,167 m²/s.
+
+**Cosa resta:**
+
+- la stratificazione da densità (Smith & McLean 1977, cap. 10 §33 di Parker), che non è fatta;
+- l'aggancio con `erosione()`, che spetta al ramo principale.
