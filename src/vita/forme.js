@@ -9,6 +9,7 @@
 import { serie } from '../camera/eredita.js';
 import { mantenimento, dissipazione } from './organismi.js';
 
+export const TE = 0.1; // efficienza del passaggio di carbonio al predatore (Pauly e Christensen 1995, come in P8)
 export const FISICA = Object.freeze({
   mu: 8.9e-4, // Pa·s, acqua a 25 °C
   F: 0.57e-12, // N, spinta di un flagello (Chattopadhyay et al. 2006)
@@ -19,7 +20,7 @@ export const FISICA = Object.freeze({
   muMax: 1 / 3600, // 1/s, crescita massima (banda dichiarata 0,5–2 /h)
   kcat: 478, // kJ per C-mol catabolizzato
 });
-export const G = 8, NIN = G + 5, NGEN = G * NIN + 2, NMAX = 48; // NMAX: tetto di calcolo del prototipo, non una legge
+export const G = 10, NIN = G + 5, NGEN = G * NIN + 2, NMAX = 48; // NMAX: tetto di calcolo del prototipo, non una legge
 
 const tanh = Math.tanh;
 const costoCella = (qc) => qc * (1 + dissipazione(6, 4) / FISICA.kcat); // C-mol: carbonio + energia di costruzione
@@ -44,15 +45,16 @@ export function mondo(o) {
   for (let f = 0; f < (o.fondatori ?? 8); f++) {
     const gen = o.cellula ? Float64Array.from(o.cellula.genoma) : new Float64Array(NGEN); if (!o.cellula) for (let i = 0; i < NGEN; i++) gen[i] = gauss(uF, kf++);
     const p = [uF(2 * kf++) * L, uF(2 * kf++) * L, (0.1 + 0.8 * uF(2 * kf++)) * L];
-    W.organismi.push(nuovoOrganismo(W, gen, [p], [new Float64Array(G)], costoCella(W.qc) * 2));
+    W.organismi.push(nuovoOrganismo(W, [gen], [p], [new Float64Array(G)], costoCella(W.qc) * 2));
   }
   W.fondatori = W.organismi.map((x) => x.genoma.slice());
   return W;
 }
 
-function nuovoOrganismo(W, genoma, pos, stati, S) {
-  return { id: W.prossimoId++, genoma, lam: [0, 1].map((k) => W.a * 2 * Math.exp(genoma[G * NIN + k])), pos, stati, S, nato: W.t };
-}
+// ogni cella porta la sua copia del genoma (copiata con errore a ogni divisione); O.genoma è quello della prima cella
+function nuovoOrganismo(W, geni, pos, stati, S) { return { id: W.prossimoId++, geni, genoma: geni[0], pos, stati, S, nato: W.t }; }
+const lamDi = (W, gen, k) => W.a * 2 * Math.exp(gen[G * NIN + k]);
+const muta = (W, gen, sigma) => { const g = gen.slice(); if (sigma > 0) for (let q = 0; q < NGEN; q++) g[q] += sigma * gauss(W.uMut, W.kMut++); return g; };
 
 const idx = (W, i, j, k) => ((k * W.n + (((j % W.n) + W.n) % W.n)) * W.n) + (((i % W.n) + W.n) % W.n);
 const nodo = (W, p) => idx(W, Math.floor(p[0] / W.h), Math.floor(p[1] / W.h), Math.min(W.n - 1, Math.max(0, Math.floor(p[2] / W.h))));
@@ -71,7 +73,7 @@ export function passo(W, dt) {
         if (j === i) continue; const dx = O.pos[i][0] - O.pos[j][0], dy = O.pos[i][1] - O.pos[j][1], dz = O.pos[i][2] - O.pos[j][2], r = Math.hypot(dx, dy, dz) || a;
         if (r < 2.4 * a) vic++;
         for (let k = 0; k < 2; k++) {
-          const e = (O.stati[j][5 + k] + 1) / 2, f = (e * Math.exp(-r / O.lam[k])) / (r / a), df = -f * (1 / O.lam[k] + 1 / r);
+          const lj = lamDi(W, O.geni[j], k), e = (O.stati[j][5 + k] + 1) / 2, f = (e * Math.exp(-r / lj)) / (r / a), df = -f * (1 / lj + 1 / r);
           m[2 * i + k] += f; gr[6 * i + 3 * k] += (df * dx) / r; gr[6 * i + 3 * k + 1] += (df * dy) / r; gr[6 * i + 3 * k + 2] += (df * dz) / r;
         }
       }
@@ -80,7 +82,7 @@ export function passo(W, dt) {
     // GRN
     for (let i = 0; i < N; i++) {
       const C = W.C[nodo(W, O.pos[i])], ing = [...O.stati[i], m[2 * i], m[2 * i + 1], C / (vm / (4 * Math.PI * fis.D * a)), espo[i], 1], g = new Float64Array(G);
-      for (let r = 0; r < G; r++) { let s = 0; for (let q = 0; q < NIN; q++) s += O.genoma[r * NIN + q] * ing[q]; g[r] = tanh(s); }
+      const gg = O.geni[i]; for (let r = 0; r < G; r++) { let s = 0; for (let q = 0; q < NIN; q++) s += gg[r * NIN + q] * ing[q]; g[r] = tanh(s); }
       O.stati[i] = g;
     }
     // moto: spinte, Stokes (traslazione e rotazione del corpo)
@@ -114,9 +116,9 @@ export function passo(W, dt) {
       const g = O.stati[i]; if (O.S < cc) break;
       const j = [0, 1, 2].map(() => 0.05 * gauss(W.uSvil, W.kSvil++)), dir = [0, 1, 2].map((d) => g[1] * gr[6 * i + d] + g[2] * gr[6 * i + 3 + d] + j[d]), nd = Math.hypot(...dir) || 1;
       const pf = O.pos[i].map((x, d) => x + (2 * a * dir[d]) / nd); O.S -= cc; W.CO2 += cc - W.qc;
-      if (g[0] > 0 && O.pos.length < NMAX) { O.pos.push(pf); O.stati.push(Float64Array.from(g)); }
-      else { const gen = O.genoma.slice(); if (sigma > 0) for (let q = 0; q < NGEN; q++) gen[q] += sigma * gauss(W.uMut, W.kMut++);
-        const quota = O.S / (O.pos.length + 1); O.S -= quota; pf[2] = Math.min(W.L * (1 - 1e-9), Math.max(0, pf[2])); nati.push(nuovoOrganismo(W, gen, [pf], [new Float64Array(G)], quota)); }
+      const gen = muta(W, O.geni[i], sigma); // la copia del genoma, con errore, a ogni divisione
+      if (g[0] > 0 && O.pos.length < NMAX) { O.pos.push(pf); O.stati.push(Float64Array.from(g)); O.geni.push(gen); }
+      else { const quota = O.S / (O.pos.length + 1); O.S -= quota; pf[2] = Math.min(W.L * (1 - 1e-9), Math.max(0, pf[2])); nati.push(nuovoOrganismo(W, [gen], [pf], [new Float64Array(G)], quota)); }
     }
     // forma: sovrapposizioni e adesione (rilassamento)
     for (let it = 0; it < 4; it++) for (let i = 0; i < O.pos.length; i++) for (let j = i + 1; j < O.pos.length; j++) {
@@ -124,18 +126,47 @@ export function passo(W, dt) {
       if (r < 2 * a) s = (2 * a - r) / 2; else if (r < 2.4 * a) s = -(r - 2 * a) / 4;
       if (s) for (let d = 0; d < 3; d++) { O.pos[i][d] -= (s * v[d]) / r; O.pos[j][d] += (s * v[d]) / r; }
     }
-    // distacco: una cella con g[7] > 0,5 parte come figlio con il genoma mutato e la sua parte di riserva
+    // distacco: una cella con g[7] > 0,5 parte come nuovo organismo con il suo genoma e la sua parte di riserva
     for (let i = O.pos.length - 1; i >= 0 && O.pos.length > 1; i--) {
       if (!(O.stati[i][7] > 0.5)) continue;
-      const gen = O.genoma.slice(); if (sigma > 0) for (let q = 0; q < NGEN; q++) gen[q] += sigma * gauss(W.uMut, W.kMut++);
       const quota = O.S / O.pos.length; O.S -= quota;
-      nati.push(nuovoOrganismo(W, gen, [O.pos[i]], [new Float64Array(G)], quota)); O.pos.splice(i, 1); O.stati.splice(i, 1);
+      nati.push(nuovoOrganismo(W, [O.geni[i]], [O.pos[i]], [new Float64Array(G)], quota)); O.pos.splice(i, 1); O.stati.splice(i, 1); O.geni.splice(i, 1);
     }
+    O.genoma = O.geni[0];
   }
+  preda(W, morti);
   // morti: corpo e riserva tornano al campo
-  if (morti.size) for (const O of W.organismi) if (morti.has(O.id)) { const q = nodo(W, O.pos[0]); W.C[q] += (O.pos.length * W.qc + O.S) / W.h ** 3; }
-  W.organismi = W.organismi.filter((O) => !morti.has(O.id)).concat(nati);
+  if (morti.size) for (const O of W.organismi) if (morti.has(O.id) && O.pos.length) { const q = nodo(W, O.pos[0]); W.C[q] += (O.pos.length * W.qc + O.S) / W.h ** 3; }
+  W.organismi = W.organismi.filter((O) => !morti.has(O.id) && O.pos.length > 0).concat(nati);
   diffondi(W, dt); W.t += dt; W.passo++;
+}
+
+/**
+ * PREDAZIONE per contatto (fagocitosi): una cella che esprime g[8] > 0 e tocca (distanza < 2,2a) una cella di un organismo
+ * con meno cellule la ingloba. Il carbonio della preda passa al predatore con efficienza TE (P8); il resto diventa CO₂.
+ * Se la preda perde l'ultima cella, anche la sua riserva passa allo stesso modo. Ordine fisso: organismi per identità,
+ * cellule per indice; una preda per cella predatrice per passo. Ricerca dei vicini con una griglia di celle di lato 4a.
+ */
+function preda(W, morti) {
+  const a = W.a, lato = 4 * a, M = Math.max(1, Math.floor(W.L / lato)), mappa = new Map(), vivi = W.organismi.filter((O) => !morti.has(O.id));
+  const chiave = (x, y, z) => (((z * M + (((y % M) + M) % M)) * M) + (((x % M) + M) % M));
+  vivi.forEach((O, o) => O.pos.forEach((p, i) => { const k = chiave(Math.floor(p[0] / lato), Math.floor(p[1] / lato), Math.floor(p[2] / lato)); (mappa.get(k) ?? mappa.set(k, []).get(k)).push([o, i]); }));
+  const mangiate = vivi.map(() => new Set()), taglia = vivi.map((O) => O.pos.length), mi = (d) => d - W.L * Math.round(d / W.L);
+  vivi.forEach((A, o) => A.pos.forEach((p, i) => {
+    if (!(A.stati[i][8] > 0) || mangiate[o].has(i)) return;
+    const cx = Math.floor(p[0] / lato), cy = Math.floor(p[1] / lato), cz = Math.floor(p[2] / lato);
+    for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      for (const [b, j] of mappa.get(chiave(cx + dx, cy + dy, cz + dz)) ?? []) {
+        if (b === o || mangiate[b].has(j) || !(taglia[b] - mangiate[b].size < taglia[o] - mangiate[o].size)) continue;
+        const q = vivi[b].pos[j]; if (Math.hypot(mi(q[0] - p[0]), mi(q[1] - p[1]), q[2] - p[2]) >= 2.2 * a) continue;
+        mangiate[b].add(j); A.S += TE * W.qc; W.CO2 += (1 - TE) * W.qc;
+        if (mangiate[b].size === taglia[b]) { const S = vivi[b].S; A.S += TE * S; W.CO2 += (1 - TE) * S; vivi[b].S = 0; }
+        return;
+      }
+    }
+  }));
+  vivi.forEach((B, b) => { if (!mangiate[b].size) return; const tieni = (_, i) => !mangiate[b].has(i);
+    B.pos = B.pos.filter(tieni); B.stati = B.stati.filter(tieni); B.geni = B.geni.filter(tieni); if (B.pos.length) B.genoma = B.geni[0]; else W.mangiati = (W.mangiati ?? 0) + 1; });
 }
 
 /** Diffusione esplicita (periodica in x, y; senza flusso in z) e rilascio dal fondo. */
@@ -172,9 +203,9 @@ export const formaDi = (pos) => { if (pos.length < 4) return 'piccolo'; const [a
 export function statistiche(W) {
   const org = W.organismi, taglie = org.map((O) => O.pos.length), tipi = [];
   for (const O of org) if (O.pos.length >= 4) tipi.push(new Set(O.stati.map((g) => [0, 3, 5, 6].map((r) => (g[r] > 0 ? 1 : 0)).join(''))).size);
-  const genomi = new Set(org.map((O) => Array.from(O.genoma.slice(0, 6), (x) => x.toFixed(12)).join())).size;
+  const genomi = new Set(org.flatMap((O) => O.geni.map((g) => Array.from(g.slice(0, 6), (x) => x.toFixed(12)).join()))).size, predatori = org.filter((O) => O.stati.some((g) => g[8] > 0)).length;
   const forme = {}; for (const O of org) { const f = formaDi(O.pos); forme[f] = (forme[f] ?? 0) + 1; }
-  return { forme, organismi: org.length, cellule: taglie.reduce((s, x) => s + x, 0), tagliaMax: Math.max(0, ...taglie), tagliaMedia: taglie.length ? taglie.reduce((s, x) => s + x, 0) / taglie.length : 0, tipiMedi: tipi.length ? tipi.reduce((s, x) => s + x, 0) / tipi.length : 0, genomi };
+  return { forme, predatori, mangiati: W.mangiati ?? 0, organismi: org.length, cellule: taglie.reduce((s, x) => s + x, 0), tagliaMax: Math.max(0, ...taglie), tagliaMedia: taglie.length ? taglie.reduce((s, x) => s + x, 0) / taglie.length : 0, tipiMedi: tipi.length ? tipi.reduce((s, x) => s + x, 0) / tipi.length : 0, genomi };
 }
 
 /** La scena per il motore 3D (FORMATO.md: posizioni in metri, raggi veri, colore dallo stato della cella). */

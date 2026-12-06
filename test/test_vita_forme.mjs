@@ -11,7 +11,7 @@ const corri = (W, k = PASSI) => { for (let i = 0; i < k; i++) passo(W, dt); retu
 // 1. Stokes: una cella sola che spinge lungo un asse (genoma che accende solo il motore e la spinta radiale... qui diretto)
 {
   const v = FISICA.F / (6 * Math.PI * FISICA.mu * FISICA.a), W = mondo({ indirizzo: 'cosmo 1/prova forme/stokes', fondatori: 1, C0: 1, FC: 0, T: 298.15, sigma: 0 });
-  const O = W.organismi[0]; O.genoma.fill(0); O.genoma[3 * NIN + NIN - 1] = 50; O.genoma[1 * NIN + NIN - 1] = 0; O.pos.push([O.pos[0][0] + 2 * FISICA.a, O.pos[0][1], O.pos[0][2]]); O.stati.push(new Float64Array(G));
+  const O = W.organismi[0]; O.genoma.fill(0); O.genoma[3 * NIN + NIN - 1] = 50; O.genoma[1 * NIN + NIN - 1] = 0; O.pos.push([O.pos[0][0] + 2 * FISICA.a, O.pos[0][1], O.pos[0][2]]); O.stati.push(new Float64Array(G)); O.geni.push(O.genoma);
   // due cellule; spinta radiale (g[4]) accesa: le spinte sono opposte e il centro non si muove; con una sola cella che spinge:
   O.genoma[4 * NIN + NIN - 1] = 50; O.genoma[3 * NIN + NIN - 1] = 50;
   const c0 = (O.pos[0][0] + O.pos[1][0]) / 2; passo(W, 1); const c1 = (O.pos[0][0] + O.pos[1][0]) / 2;
@@ -43,12 +43,12 @@ const W = base('cosmo 1/prova forme/a'), C0 = carbonio(W); corri(W);
 // 5. varietà da mutazione
 {
   const W0 = corri(base('cosmo 1/prova forme/a', 0)), chiave = (g) => Array.from(g, (x) => x.toFixed(12)).join(), F = new Set(W0.fondatori.map(chiave));
-  const fermi = W0.organismi.every((O) => F.has(chiave(O.genoma))), nuovi = W.organismi.some((O) => !new Set(W.fondatori.map(chiave)).has(chiave(O.genoma)));
+  const fermi = W0.organismi.every((O) => O.geni.every((g) => F.has(chiave(g)))), nuovi = W.organismi.some((O) => O.geni.some((g) => !new Set(W.fondatori.map(chiave)).has(chiave(g))));
   prova('mutazione: σ = 0 fermi ai fondatori, σ > 0 nuovi genomi', fermi && nuovi);
 }
 // 6. esperimento (si riporta)
 for (const k of [0, 1, 2, 3]) {
-  const a = corri(base(`cosmo 1/prova forme/esp ${k}`)), b = corri(base(`cosmo 1/prova forme/esp ${k}`, 0)), s = (x) => { const q = statistiche(x); return `${q.organismi} org, ${q.cellule} cel, taglia max ${q.tagliaMax}, media ${q.tagliaMedia.toFixed(1)}, tipi ${q.tipiMedi.toFixed(2)}, genomi ${q.genomi}, forme ${JSON.stringify(q.forme)}`; };
+  const a = corri(base(`cosmo 1/prova forme/esp ${k}`)), b = corri(base(`cosmo 1/prova forme/esp ${k}`, 0)), s = (x) => { const q = statistiche(x); return `${q.organismi} org, ${q.cellule} cel, taglia max ${q.tagliaMax}, media ${q.tagliaMedia.toFixed(1)}, tipi ${q.tipiMedi.toFixed(2)}, genomi ${q.genomi}, predatori ${q.predatori}, mangiati ${q.mangiati}, forme ${JSON.stringify(q.forme)}`; };
   console.log(`     esp ${k} (${(PASSI * dt / 3600).toFixed(1)} h): con mutazione ${s(a)} | senza ${s(b)}`);
 }
 
