@@ -98,3 +98,41 @@ passare.
   Il confronto è con (i), cioè la diversità che scende verso pochi copiatori.
 - **L1** (copie vietate): 5 semi × 10⁵ urti. Si riportano la diversità finale e la frazione di stati finali chiusi
   secondo Al2. Il confronto è con (ii).
+
+## Esiti [misurato] (`strumenti/misure/alchimia.jsonl`, 1000 oggetti, 10⁵ urti, 500 passi)
+
+**Al1 e Al3:** passano (`test/test_alchimia.mjs`).
+
+**Confronti, senza soglia.** "Diversità" è il numero di espressioni distinte nella popolazione.
+
+| livello | seme | diversità 0 → 2·10⁴ → 5·10⁴ → 10⁵ | elastici | copie | chiusura Al2 |
+|---|---|---|---|---|---|
+| L0 | 1 | 590 → 523 → 304 → **13** | 0,36 | 0,38 | no (8 su 13) |
+| L0 | 2 | 595 → 659 → 534 → 451 | 0,86 | 0,001 | non valutata |
+| L0 | 3 | 629 → 745 → 790 → 733 | 0,90 | 0,001 | non valutata |
+| L0 | 4 | 609 → 308 → 572 → 569 | 0,07 | 0,02 | non valutata |
+| L0 | 5 | 601 → 314 → 69 → 51 | 0,81 | 0,004 | no (42 su 51) |
+| L1 | 1 | 590 → 483 → 276 → 85 | 0,17 | 0,06 (rese elastiche) | no (77 su 85) |
+| L1 | 2 | 595 → 615 → 378 → 200 | 0,19 | 0,03 | no (179 su 200) |
+| L1 | 3 | 629 → 713 → 856 → 896 | 0,82 | 0,002 | non valutata |
+| L1 | 4 | 609 → 374 → 166 → **13** | 0,65 | 0,03 | no (4 su 13) |
+| L1 | 5 | 601 → 737 → 764 → 655 | 0,26 | 0,003 | non valutata |
+
+**Lettura:**
+
+- **L0, seme 1.** È il punto fisso tipico descritto da Mathis et al.: l'identità \0, cioè λx.x, ha 763 copie su 1000 e
+  il 38 % degli urti sono copie. Concorda con (i), nella forma "la diversità tende a uno".
+- **Le altre corse a 10⁵ urti non sono arrivate a uno stato stabile.** Mathis et al. usano da 10⁶ urti in su (§4.1).
+  Molte corse hanno l'80–90 % di urti elastici, cioè riduzioni oltre i 500 passi, e si muovono lentamente.
+- **Nessuno stato finale è chiuso** nel senso stretto di Al2: non ogni elemento è prodotto dagli altri. Con l'uscita a
+  caso, una popolazione contiene sempre anche espressioni di passaggio. La chiusura stretta di tutto lo stato è un
+  criterio troppo severo per uno stato non stazionario.
+- **Al2 non era una soglia da superare**, quindi non c'è niente da allentare.
+
+## Cosa resta
+
+- **Corse lunghe.** 10⁶ urti, come Mathis §4.1, costano circa 10–25 minuti a corsa con questo riduttore.
+- **Un criterio di organizzazione per stati non stazionari.** Per esempio il più grande sottoinsieme chiuso (il nucleo
+  autoproducente), sull'esempio di `maxRAF` per le reti di reazioni. Va fissato prima di misurare.
+- **Il riduttore.** Copia il termine a ogni passo. Con condivisione di sottotermini o una macchina a grafi come
+  l'originale, 10000 passi tornerebbero praticabili.
