@@ -47,7 +47,7 @@ class LumixCgiClientTest {
             assertTrue(log.contains("mode=setsetting&type=exposure&value=-2/3"))
 
             log.clear()
-            val errs = c.applySettings(s.copy(shutterFraction = "-1536/256", shutterLabel = "60\""))
+            val errs = c.applySettings(s.copy(shutterLabel = "60\""))
             assertEquals(listOf("mode=setsetting&type=shtrspeed&value=-1536/256"), log)
             assertEquals(listOf("Tempo err_param"), errs)
 

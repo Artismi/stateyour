@@ -7,32 +7,12 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
- * Impostazioni inviate alla fotocamera.
- * Tempi e diaframmi in formato APEX x256, come li vuole cam.cgi (es. 1/125 = "1792/256", f/4 = "1024/256").
- */
-data class LiveCameraSettings(
-    val iso: String = "auto",
-    val shutterFraction: String = "1792/256",
-    val shutterLabel: String = "1/125",
-    val apertureFraction: String = "1024/256",
-    val apertureLabel: String = "4",
-    val kelvin: Int = 5500,
-    val exposureThirds: Int = 0
-)
-
-/** Risposta di cam.cgi: ok oppure codice d'errore della fotocamera (err_param, err_reject, err_busy...). */
-data class CamReply(val ok: Boolean, val raw: String) {
-    val error: String
-        get() = Regex("<result>(.*?)</result>").find(raw)?.groupValues?.get(1)
-            ?: raw.substringBefore(',').take(40).ifBlank { "nessuna risposta" }
-}
-
-/**
  * Client per il protocollo Wi-Fi Lumix (cam.cgi su 192.168.54.1).
  * Riferimenti: cleverfox/lumixproto (GX80), peci1/lumix-link-desktop, totoantibes/LumixCameraAscomDriver.
  */
 class LumixCgiClient(
-    private val cameraIp: String = "192.168.54.1"
+    private val cameraIp: String = "192.168.54.1",
+    private val log: (String) -> Unit = {}
 ) {
     private val http = OkHttpClient.Builder()
         .connectTimeout(3, TimeUnit.SECONDS)
@@ -42,17 +22,21 @@ class LumixCgiClient(
     private var keepAliveJob: Job? = null
     private var lastApplied: LiveCameraSettings? = null
 
-    suspend fun get(query: String): CamReply = withContext(Dispatchers.IO) {
-        runCatching {
+    /** Durante il download in playmode il keep-alive non deve richiedere lo stream. */
+    @Volatile var paused = false
+
+    suspend fun get(query: String, quiet: Boolean = false): CamReply = withContext(Dispatchers.IO) {
+        val r = runCatching {
             val req = Request.Builder().url("http://$cameraIp/cam.cgi?$query").build()
             http.newCall(req).execute().use { resp ->
                 val body = resp.body?.string().orEmpty().trim()
                 CamReply(resp.isSuccessful && (body.startsWith("ok") || body.contains("<result>ok</result>")), body)
             }
         }.getOrElse { CamReply(false, "rete: ${it.javaClass.simpleName}") }
+        if (!quiet) log("${query.removePrefix("mode=")} → ${if (r.ok) "ok" else r.error}")
+        r
     }
 
-    /** True se la fotocamera risponde su HTTP. */
     suspend fun ping(): Boolean = withContext(Dispatchers.IO) {
         runCatching {
             val req = Request.Builder().url("http://$cameraIp/cam.cgi?mode=getstate").build()
@@ -60,10 +44,7 @@ class LumixCgiClient(
         }.getOrDefault(false)
     }
 
-    /**
-     * Abbinamento: la GX80 mostra una richiesta sullo schermo da confermare.
-     * Ripete la richiesta finché la fotocamera accetta o scade il tempo.
-     */
+    /** Abbinamento: la GX80 chiede conferma sul proprio schermo. Ripete finché accetta o scade. */
     suspend fun pair(uuid: String, deviceName: String, onWaiting: (String) -> Unit, timeoutMs: Long = 45_000): CamReply {
         val name = URLEncoder.encode(deviceName, "UTF-8").replace("+", "%20")
         val start = System.currentTimeMillis()
@@ -82,9 +63,8 @@ class LumixCgiClient(
     }
 
     suspend fun recMode() = get("mode=camcmd&value=recmode")
-
+    suspend fun playMode() = get("mode=camcmd&value=playmode")
     suspend fun startLiveStream(udpPort: Int) = get("mode=startstream&value=$udpPort")
-
     suspend fun stopLiveStream() = get("mode=stopstream")
 
     /** La GX80 smette di trasmettere dopo ~10 s senza richieste: getstate periodico + startstream di rinforzo. */
@@ -95,10 +75,11 @@ class LumixCgiClient(
             var failures = 0
             while (isActive) {
                 delay(3000L)
-                val r = get("mode=getstate")
+                if (paused) continue
+                val r = get("mode=getstate", quiet = true)
                 failures = if (r.raw.startsWith("rete")) failures + 1 else 0
                 if (failures >= 3) { onLost(); break }
-                if (++tick % 3 == 0) startLiveStream(udpPort)
+                if (++tick % 3 == 0) get("mode=startstream&value=$udpPort", quiet = true)
             }
         }
     }
@@ -112,12 +93,26 @@ class LumixCgiClient(
             if (!r.ok) errors += "$label ${r.error}"
         }
         if (prev?.iso != next.iso) send("ISO", "mode=setsetting&type=iso&value=${next.iso}")
-        if (prev?.shutterFraction != next.shutterFraction) send("Tempo", "mode=setsetting&type=shtrspeed&value=${next.shutterFraction}")
-        if (prev?.apertureFraction != next.apertureFraction) send("Apertura", "mode=setsetting&type=focal&value=${next.apertureFraction}")
+        if (prev?.shutterLabel != next.shutterLabel) {
+            SHUTTER[next.shutterLabel]?.let { send("Tempo", "mode=setsetting&type=shtrspeed&value=$it") }
+        }
+        if (prev?.apertureLabel != next.apertureLabel) {
+            APERTURE[next.apertureLabel]?.let { send("Apertura", "mode=setsetting&type=focal&value=$it") }
+        }
         if (prev?.kelvin != next.kelvin) send("Bianco", "mode=setsetting&type=whitebalance&value=color_temp&value2=${next.kelvin}")
         if (prev?.exposureThirds != next.exposureThirds) send("EV", "mode=setsetting&type=exposure&value=${thirds(next.exposureThirds)}")
         lastApplied = next
         return errors
+    }
+
+    /** Legge i valori effettivi (getsetting). */
+    suspend fun readSettings(): String {
+        fun value(r: CamReply) = Regex("<settingvalue[^>]*?=\"([^\"]*)\"").find(r.raw)?.groupValues?.get(1)
+            ?: r.raw.replace(Regex("<[^>]+>"), " ").trim().take(24).ifBlank { null }
+        val iso = value(get("mode=getsetting&type=iso", quiet = true))
+        val sh = value(get("mode=getsetting&type=shtrspeed", quiet = true))?.let { code -> SHUTTER.entries.firstOrNull { it.value == code }?.key ?: code }
+        val f = value(get("mode=getsetting&type=focal", quiet = true))?.let { code -> APERTURE.entries.firstOrNull { it.value == code }?.key ?: code }
+        return "ISO ${iso ?: "?"} · T ${sh ?: "?"} · f/${f ?: "?"}"
     }
 
     private fun thirds(n: Int): String = if (n % 3 == 0) "${n / 3}" else "$n/3"
@@ -127,12 +122,7 @@ class LumixCgiClient(
     suspend fun stepFocus(direction: String = "tele-normal") =
         get("mode=camctrl&type=focus&value=$direction")
 
-    /** Scatta e fa scorrere il fuoco durante la posa (serve un tempo lungo, es. 1" o più). */
-    suspend fun executeLongExposureFocusPull(
-        steps: Int = 8,
-        intervalMs: Long = 120L,
-        direction: String = "tele-normal"
-    ): CamReply {
+    suspend fun executeLongExposureFocusPull(steps: Int = 8, intervalMs: Long = 120L, direction: String = "tele-normal"): CamReply {
         val r = captureFrame()
         repeat(steps) {
             delay(intervalMs)
@@ -145,5 +135,25 @@ class LumixCgiClient(
         keepAliveJob?.cancel()
         keepAliveJob = null
         lastApplied = null
+    }
+
+    companion object {
+        /** APEX x256 (LumixCameraAscomDriver). */
+        val SHUTTER = mapOf(
+            "1/4000" to "3072/256", "1/2000" to "2816/256", "1/1000" to "2560/256", "1/500" to "2304/256",
+            "1/250" to "2048/256", "1/125" to "1792/256", "1/60" to "1536/256", "1/30" to "1280/256",
+            "1/15" to "1024/256", "1/8" to "768/256", "1/4" to "512/256", "1/2" to "256/256",
+            "1\"" to "0/256", "2\"" to "-256/256", "4\"" to "-512/256", "8\"" to "-768/256",
+            "15\"" to "-1024/256", "30\"" to "-1280/256", "60\"" to "-1536/256"
+        )
+
+        /** lumix-link-desktop. */
+        val APERTURE = mapOf(
+            "1.7" to "392/256", "1.8" to "427/256", "2" to "512/256", "2.2" to "598/256", "2.5" to "683/256",
+            "2.8" to "768/256", "3.2" to "854/256", "3.5" to "938/256", "4" to "1024/256", "4.5" to "1110/256",
+            "5" to "1195/256", "5.6" to "1280/256", "6.3" to "1366/256", "7.1" to "1451/256", "8" to "1536/256",
+            "9" to "1622/256", "10" to "1707/256", "11" to "1792/256", "13" to "1878/256", "14" to "1963/256",
+            "16" to "2048/256", "22" to "2304/256"
+        )
     }
 }

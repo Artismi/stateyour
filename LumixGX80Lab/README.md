@@ -21,15 +21,16 @@ Questo archivio include già `.github/workflows/build-apk.yml`:
 3. Scarica l'artifact `LumixGX80Lab-debug-apk` contenente `app-debug.apk` da installare sullo smartphone.
 
 ## Interfaccia
-Un solo schermo: riga di stato in alto, preview al centro, lettura esposizione (ISO · T · f · WB · EV · FILM) e tre comandi in basso: **▴ MENU · azione della modalità · SALVA**.
-Toccando la preview o **MENU** si apre un unico pannello a scomparsa (la preview si riduce sopra), ordinato per flusso:
-1. **Modalità** – Pennello luce, Slit-scan, Zone, Fuoco mosso, Scatto a suono, con i soli parametri della modalità scelta e il suo pulsante d'azione.
-2. **Esposizione** – ISO, tempo, apertura, bianco, EV: un solo insieme valido per live e per tutte le modalità.
-3. **Pellicola** – unica, applicata a pennello, slit, zone e salvataggio.
-4. **Tavola** – live sotto la tavola, opacità, salva, svuota.
-5. **Fotocamera** – collega, scatto singolo.
+Un solo schermo: riga di stato in alto, preview al centro, lettura esposizione e quattro comandi in basso: **▴ MENU · azione della modalità · ◉ SCATTA · SALVA**.
+Toccando la preview o MENU si apre un unico pannello a scomparsa (la preview si riduce sopra):
+1. **Strati** – ogni ◉ SCATTA fa una foto vera e la scarica a piena qualità (fino a 3072 px di lato). Il primo scatto è la base; pennello e zone prendono la luce dallo *strato attivo*. Annulla, usa come base, elimina.
+2. **Modalità** – Pennello (dimensione, durezza del bordo, intensità per passata, fusione Normale/Schiarisci/Scurisci/Somma luce), Zone (con sfumatura del bordo, come un filtro graduato), Slit-scan, Fuoco mosso (solo GX80), Scatto a suono.
+3. **Esposizione** – ISO, tempo, apertura, bianco, EV inviati alla fotocamera, con i valori riletti dalla fotocamera.
+4. **Pellicola** – unica per pennello, zone, slit e salvataggio.
+5. **Tavola** – vista Risultato / Strato attivo / Live, salva (JPEG 95), riparti dalla base.
+6. **Fotocamera** – Panasonic GX80 o Sony a6000, collega, scatto su scheda, registro dei comandi con le risposte della fotocamera.
 
-Con **Pennello luce → DIPINGI** il menu si chiude e la preview torna a tutto schermo: si dipinge col dito, **FINE** per tornare. Senza fotocamera c'è un'immagine demo per provare pennello e zone. Il tasto Indietro chiude il menu.
+Esempio: scatto 1 esposto per lo sfondo, scatto 2 esposto per il soggetto in primo piano; con il pennello morbido (durezza bassa, intensità 40–60 %) si dipinge il soggetto dallo strato 2 senza stacchi netti.
 
 ## Collegamento alla Fotocamera
 1. **GX80:** ghiera dei modi su **M** (tempo e apertura dall'app funzionano solo in M; la compensazione EV solo in P/A/S). MENU/SET → *Setup* (icona chiave inglese) → *Wi-Fi* → *Funzione Wi-Fi* → *Nuova connessione* → *Scatto e visione remoti* (in inglese *Remote Shooting & View*): compare il nome della rete (GX80-xxxxxx) e la password.
@@ -37,4 +38,7 @@ Con **Pennello luce → DIPINGI** il menu si chiude e la preview torna a tutto s
 3. **App:** ☰ MENU → 5 FOTOCAMERA → **COLLEGA**. La prima volta la GX80 chiede sullo schermo di accettare il dispositivo "GX80 Lab …": conferma (l'app attende fino a 45 s).
 4. La riga di stato diventa **● Collegata · live attivo**. Se un valore viene rifiutato la riga lo dice (es. `Tempo err_param`).
 
-Protocollo: `cam.cgi` su 192.168.54.1 (abbinamento `accctrl/req_acc`, `recmode`, `startstream` su UDP 49152 con keep-alive `getstate`, `setsetting` per iso/shtrspeed/focal/whitebalance/exposure in formato APEX×256, `camcmd capture`, `camctrl focus`). Valori presi da progetti di reverse engineering aperti: cleverfox/lumixproto (GX80), peci1/lumix-link-desktop, totoantibes/LumixCameraAscomDriver. Le zone e il pennello usano il fotogramma live (circa 640×480); la foto vera viene salvata sulla scheda SD della fotocamera.
+Protocollo: `cam.cgi` su 192.168.54.1 (abbinamento `accctrl/req_acc`, `recmode`, `startstream` su UDP 49152 con keep-alive `getstate`, `setsetting` per iso/shtrspeed/focal/whitebalance/exposure in formato APEX×256, `camcmd capture`, `camctrl focus`). Valori presi da progetti di reverse engineering aperti: cleverfox/lumixproto (GX80), peci1/lumix-link-desktop, totoantibes/LumixCameraAscomDriver. Gli strati vengono scaricati dal server DLNA della GX80 (porta 60606, in playmode; poi l'app torna in ripresa).
+
+## Sony a6000
+Sulla a6000: ghiera su M, MENU → Applicazione → *Smart Remote Embedded* (o *Smart Remote Control*). Sul telefono: Wi-Fi → rete `DIRECT-…:ILCE-6000` con la password mostrata dalla fotocamera. Nell'app: 6 FOTOCAMERA → Sony a6000 → COLLEGA. Protocollo: Sony Camera Remote API (JSON-RPC su 192.168.122.1:8080/sony/camera), live da `startLiveview`, scatto con `actTakePicture` e download dell'immagine (`setPostviewImageSize Original`). Il fuoco mosso non è disponibile.

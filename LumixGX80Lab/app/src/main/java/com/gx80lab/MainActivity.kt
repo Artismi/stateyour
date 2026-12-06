@@ -3,13 +3,7 @@ package com.gx80lab
 import android.Manifest
 import android.content.ContentValues
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.RectF
-import android.graphics.Shader
+import android.graphics.*
 import android.os.Bundle
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
@@ -19,42 +13,50 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
-import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.gx80lab.camera.*
 import com.gx80lab.engine.*
 import com.gx80lab.network.LumixNetworkBinder
 import com.gx80lab.sensors.SynestheticTriggers
-import com.gx80lab.ui.Gx80LabScreen
-import com.gx80lab.ui.LabOptions
-import com.gx80lab.ui.LabState
+import com.gx80lab.ui.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.max
+import kotlin.math.pow
 
 class MainActivity : ComponentActivity() {
     private lateinit var networkBinder: LumixNetworkBinder
-    private val cgiClient = LumixCgiClient()
-    private val udpReceiver = LumixUdpStreamReceiver(49152)
-    private val sensorEngine = VirtualSensorEngine(1280, 960)
     private lateinit var triggers: SynestheticTriggers
+    private val engine = VirtualSensorEngine(maxLongSide = 3072)
+    private var backend: CameraBackend? = null
 
-    // Stato condiviso (letto anche dalle callback del flusso UDP)
     private var labState by mutableStateOf(LabState())
     private var liveFrame by mutableStateOf<Bitmap?>(null)
-    private var statusText by mutableStateOf("Demo offline · tocca ☰ e Collega GX80")
+    private var statusText by mutableStateOf("Non collegata · prova offline con l'immagine demo")
     private var renderNonce by mutableIntStateOf(0)
     private var connected by mutableStateOf(false)
+    private var busy by mutableStateOf(false)
+    private var readback by mutableStateOf("")
+    private val logLines = mutableStateListOf<String>()
     private var settingsJob: Job? = null
     private var connectJob: Job? = null
     private var liveConfirmed = false
 
     private var pendingAudioStart = false
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok && pendingAudioStart) startAudioTrigger()
-        else if (!ok) statusText = "Permesso microfono negato"
+        if (ok && pendingAudioStart) startAudioTrigger() else if (!ok) statusText = "Permesso microfono negato"
         pendingAudioStart = false
+    }
+
+    private val log: (String) -> Unit = { line ->
+        runOnUiThread {
+            logLines += line
+            if (logLines.size > 40) logLines.removeRange(0, logLines.size - 40)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -65,135 +67,143 @@ class MainActivity : ComponentActivity() {
         liveFrame = demoFrame()
 
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFFDBA74))) {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                val s = labState
+                val active = activeLayer(s)
                 Gx80LabScreen(
-                    liveFrame = liveFrame,
-                    compositePlate = sensorEngine.compositePlate,
-                    renderNonce = renderNonce,
-                    connectionStatus = statusText,
-                    connected = connected,
-                    state = labState,
-                    onStateChange = ::updateState,
-                    onConnect = ::connect,
-                    onShutter = ::shutter,
-                    onCaptureZone = ::captureZone,
-                    onBrushStart = { nx, ny -> brush(nx, ny, start = true) },
-                    onBrushMove = { nx, ny -> brush(nx, ny, start = false) },
-                    onBrushEnd = { sensorEngine.paintLightBrushEnd() },
-                    onToggleSlitScan = ::toggleSlit,
-                    onFocusPullShot = ::focusPull,
-                    onToggleAudioTrigger = ::toggleAudio,
-                    onSave = ::save,
-                    onResetPlate = {
-                        sensorEngine.resetPlate()
-                        renderNonce++
-                        statusText = "Tavola pulita"
-                    }
+                    ui = LabUi(
+                        liveFrame = liveFrame,
+                        plate = engine.compositePlate,
+                        activeLayer = active?.bitmap,
+                        layers = engine.layers.map { LayerInfo(it.id, it.label) },
+                        renderNonce = renderNonce,
+                        status = statusText,
+                        connected = connected,
+                        busy = busy,
+                        cameraReadback = readback,
+                        log = logLines.toList(),
+                        state = s
+                    ),
+                    act = LabActions(
+                        onStateChange = ::updateState,
+                        onConnect = ::connect,
+                        onShootLayer = ::shootLayer,
+                        onShutterOnly = ::shutterOnly,
+                        onCaptureZone = ::applyZone,
+                        onBrushStart = ::brushStart,
+                        onBrushMove = { nx, ny -> engine.brushMove(nx, ny); renderNonce++ },
+                        onBrushEnd = { engine.brushEnd() },
+                        onUndo = { if (engine.undo()) { renderNonce++; statusText = "Annullato" } else statusText = "Niente da annullare" },
+                        onToggleSlitScan = ::toggleSlit,
+                        onFocusPullShot = ::focusPull,
+                        onToggleAudioTrigger = ::toggleAudio,
+                        onUseAsBase = {
+                            activeLayer(labState)?.let { engine.useAsBase(it); renderNonce++; statusText = "Strato usato come base" }
+                        },
+                        onDeleteLayer = ::deleteLayer,
+                        onReadSettings = ::readSettings,
+                        onSave = ::save,
+                        onClearWork = { engine.clearWork(); renderNonce++; statusText = "Ripartito dalla base" }
+                    )
                 )
             }
         }
     }
 
+    private fun activeLayer(s: LabState): Layer? =
+        engine.layers.firstOrNull { it.id == s.activeLayerId } ?: engine.layers.lastOrNull()
+
+    /** Sorgente da cui dipingere: lo strato attivo (piena qualità) o, se non ce ne sono, il live. */
+    private fun paintSource(): Bitmap? = activeLayer(labState)?.bitmap ?: liveFrame
+
+    // ---------------- Regolazioni ----------------
+
     private fun updateState(next: LabState) {
-        val cameraChanged = next.camera != labState.camera
+        val prev = labState
         labState = next
-        if (cameraChanged && connected) {
-            // Attende che il dito si fermi, poi invia solo i valori cambiati
+        if (next.cameraType != prev.cameraType && connected) {
+            disconnectCamera()
+            statusText = "Fotocamera cambiata: premi COLLEGA"
+        }
+        if (next.camera != prev.camera && connected) {
             settingsJob?.cancel()
             settingsJob = lifecycleScope.launch {
-                delay(300)
-                val errors = cgiClient.applySettings(next.camera)
-                statusText = if (errors.isEmpty()) "Impostazioni inviate"
-                else "Rifiutato: ${errors.joinToString(" · ")} (ghiera su M?)"
+                delay(350)
+                val b = backend ?: return@launch
+                val errors = b.applySettings(next.camera)
+                statusText = if (errors.isEmpty()) "Regolazioni accettate dalla fotocamera"
+                else "Rifiutato: ${errors.joinToString(" · ")}"
+                readback = b.readSettings()
             }
         }
     }
+
+    private fun readSettings() {
+        val b = backend
+        if (!connected || b == null) { statusText = "Non collegata"; return }
+        lifecycleScope.launch { readback = b.readSettings() }
+    }
+
+    // ---------------- Connessione ----------------
 
     private val cameraUuid: String by lazy {
         val prefs = getSharedPreferences("gx80lab", MODE_PRIVATE)
         prefs.getString("uuid", null) ?: run {
             val hex = (1..12).map { "0123456789ABCDEF"[kotlin.random.Random.nextInt(16)] }.joinToString("")
-            val id = "4D454930-0100-1000-8001-$hex"
-            prefs.edit().putString("uuid", id).apply()
-            id
+            "4D454930-0100-1000-8001-$hex".also { prefs.edit().putString("uuid", it).apply() }
         }
     }
 
     private fun connect() {
         connectJob?.cancel()
         disconnectCamera()
-        statusText = "Cerco la rete Wi-Fi della GX80..."
+        val b: CameraBackend = when (labState.cameraType) {
+            CameraType.GX80 -> Gx80Backend(cameraUuid, "GX80 Lab ${android.os.Build.MODEL}", log)
+            CameraType.SONY -> SonyBackend(log)
+        }
+        backend = b
+        statusText = "Cerco la rete Wi-Fi della ${b.displayName}..."
         networkBinder.bindToCameraWifi { event ->
             runOnUiThread {
                 when (event) {
-                    LumixNetworkBinder.Event.Bound -> handshake()
+                    LumixNetworkBinder.Event.Bound -> handshake(b)
                     LumixNetworkBinder.Event.NotFound ->
-                        statusText = "Wi-Fi GX80 non trovato: collega il telefono alla rete della fotocamera"
+                        statusText = "Wi-Fi non trovato: collega il telefono alla rete della fotocamera"
                     LumixNetworkBinder.Event.Lost -> {
                         disconnectCamera()
-                        statusText = "Wi-Fi GX80 perso"
+                        statusText = "Wi-Fi della fotocamera perso"
                     }
                 }
             }
         }
     }
 
-    private fun handshake() {
+    private fun handshake(b: CameraBackend) {
         connectJob?.cancel()
         connectJob = lifecycleScope.launch {
-            statusText = "Wi-Fi ok · contatto la fotocamera..."
-            if (!cgiClient.ping()) {
-                statusText = "La GX80 non risponde su 192.168.54.1"
-                return@launch
-            }
-            val paired = cgiClient.pair(cameraUuid, "GX80 Lab ${android.os.Build.MODEL}", onWaiting = { err ->
-                statusText = "Conferma la connessione sullo schermo della GX80 ($err)"
-            })
-            if (!paired.ok) {
-                statusText = "Abbinamento rifiutato: ${paired.error}"
-                return@launch
-            }
-            cgiClient.recMode()
             liveConfirmed = false
-            if (!udpReceiver.start(lifecycleScope, ::onLiveFrame)) {
-                statusText = "Impossibile ricevere il live: ${udpReceiver.lastError}"
+            val err = b.connect(
+                scope = lifecycleScope,
+                onStatus = { msg -> runOnUiThread { statusText = msg } },
+                onFrame = ::onLiveFrame,
+                onLost = { runOnUiThread { disconnectCamera(); statusText = "Fotocamera non raggiungibile" } }
+            )
+            if (err != null) {
+                statusText = err
                 return@launch
             }
-            val stream = cgiClient.startLiveStream(udpReceiver.port)
             connected = true
-            val errors = cgiClient.applySettings(labState.camera, force = true)
-            cgiClient.startKeepAlive(lifecycleScope, udpReceiver.port) {
-                runOnUiThread {
-                    disconnectCamera()
-                    statusText = "Fotocamera non raggiungibile"
-                }
-            }
-            statusText = when {
-                !stream.ok -> "Collegata, ma live rifiutato: ${stream.error}"
-                errors.isNotEmpty() -> "Collegata · rifiutato: ${errors.joinToString(" · ")} (ghiera su M?)"
-                else -> "Collegata · in attesa del live..."
-            }
-            // Controllo che il live arrivi davvero; se no, richiede di nuovo lo stream e spiega cosa manca
-            repeat(3) { attempt ->
-                delay(3000)
-                if (!connected) return@launch
-                if (System.currentTimeMillis() - udpReceiver.lastFrameAt < 3000) return@launch
-                cgiClient.recMode()
-                val again = cgiClient.startLiveStream(udpReceiver.port)
-                statusText = when {
-                    udpReceiver.packets == 0 ->
-                        "Nessun dato live dalla GX80 (tentativo ${attempt + 1}/3, stream: ${if (again.ok) "ok" else again.error})"
-                    else -> "Live: ${udpReceiver.packets} pacchetti ma 0 immagini leggibili"
-                }
-            }
+            val errors = b.applySettings(labState.camera, force = true)
+            readback = b.readSettings()
+            statusText = if (errors.isEmpty()) "Collegata · in attesa del live..."
+            else "Collegata · rifiutato: ${errors.joinToString(" · ")}"
         }
     }
 
     private fun disconnectCamera() {
-        if (connected) lifecycleScope.launch { cgiClient.stopLiveStream() }
         connected = false
-        cgiClient.disconnect()
-        udpReceiver.stop()
+        backend?.disconnect()
+        if (labState.slitRunning) labState = labState.copy(slitRunning = false)
     }
 
     private fun onLiveFrame(frame: Bitmap) {
@@ -203,88 +213,132 @@ class MainActivity : ComponentActivity() {
         }
         liveFrame = frame
         val s = labState
-        if (s.slitRunning) {
-            sensorEngine.appendSlitScanColumn(
-                liveFrame = frame,
-                slitRatioX = s.slitPosition,
-                sliceWidthPx = s.slitWidth,
-                profile = s.film,
-                evGain = 0f
-            )
-        }
+        if (s.slitRunning) engine.appendSlitScanColumn(frame, s.slitPosition, s.slitWidth, s.film)
         renderNonce++
     }
 
-    private fun brush(nx: Float, ny: Float, start: Boolean) {
-        val frame = liveFrame ?: return
+    // ---------------- Strati ----------------
+
+    private fun shootLayer() {
+        if (busy) return
         val s = labState
-        val x = nx * sensorEngine.width
-        val y = ny * sensorEngine.height
-        if (start) {
-            sensorEngine.paintLightBrushStart(frame, x, y, s.brushRadius, s.film, 0f)
-        } else {
-            sensorEngine.paintLightBrushMove(frame, x, y, s.brushRadius, s.film, 0f)
-        }
-        renderNonce++
-    }
-
-    private fun shutter() {
-        if (!connected) {
-            statusText = "Non connesso: collega la GX80 dal menu"
+        val label = "ISO${s.camera.iso} ${s.camera.shutterLabel} f${s.camera.apertureLabel}"
+        val b = backend
+        if (!connected || b == null) {
+            // Offline: strato simulato dalla demo, più o meno esposto secondo le regolazioni
+            addLayer(simulatedExposure(liveFrame ?: demoFrame(), s.camera), "demo $label")
+            statusText = "Strato demo aggiunto (non collegata)"
             return
         }
+        busy = true
         lifecycleScope.launch {
-            val r = cgiClient.captureFrame()
-            statusText = if (r.ok) "Scatto eseguito" else "Scatto rifiutato: ${r.error}"
+            try {
+                val r = b.captureAndFetch(s.camera) { msg -> runOnUiThread { statusText = msg } }
+                val bytes = r.bytes
+                if (bytes == null) {
+                    statusText = "Foto non scaricata: ${r.error}"
+                    return@launch
+                }
+                statusText = "Elaboro la foto (${bytes.size / 1024} KB)..."
+                val bmp = withContext(Dispatchers.Default) { decodeLarge(bytes) }
+                if (bmp == null) {
+                    statusText = "Foto scaricata ma non leggibile"
+                    return@launch
+                }
+                val origW = bmp.width
+                val origH = bmp.height
+                addLayer(bmp, label)
+                statusText = "Strato ${engine.layers.size} aggiunto · foto ${origW}×${origH}"
+            } finally {
+                busy = false
+            }
         }
     }
 
-    private fun captureZone() {
+    private fun addLayer(bmp: Bitmap, label: String) {
+        val layer = engine.addLayer(bmp, label)
+        if (layer.bitmap !== bmp) bmp.recycle()
+        labState = labState.copy(activeLayerId = layer.id)
+        renderNonce++
+    }
+
+    private fun deleteLayer() {
+        val l = activeLayer(labState) ?: return
+        engine.removeLayer(l)
+        labState = labState.copy(activeLayerId = engine.layers.lastOrNull()?.id)
+        renderNonce++
+        statusText = "Strato eliminato"
+    }
+
+    private fun decodeLarge(bytes: ByteArray): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 2400) sample *= 2
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        })
+    }
+
+    private fun simulatedExposure(src: Bitmap, c: LiveCameraSettings): Bitmap {
+        val t = ExposureScale.seconds(c.shutterLabel) / (1.0 / 125)
+        val iso = (c.iso.toDoubleOrNull() ?: 400.0) / 400.0
+        val f = (c.apertureLabel.toDoubleOrNull() ?: 4.0)
+        val gain = (t * iso * (4.0 / f).pow(2) * 2.0.pow(c.exposureThirds / 3.0)).toFloat().coerceIn(0.05f, 16f)
+        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        Canvas(out).drawBitmap(src, 0f, 0f, Paint().apply { colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setScale(gain, gain, gain, 1f) }) })
+        return out
+    }
+
+    // ---------------- Pennello e zone ----------------
+
+    private fun brushStart(nx: Float, ny: Float) {
+        val src = paintSource() ?: return
         val s = labState
-        val rect = LabOptions.zones[s.zoneIndex].second
-        lifecycleScope.launch {
-            val source = liveFrame
-            if (connected) {
-                // Scatta anche la foto vera sulla scheda SD; la tavola usa il fotogramma live
-                val r = cgiClient.captureFrame()
-                if (!r.ok) statusText = "Scatto rifiutato: ${r.error}"
-            }
-            if (source == null) {
-                statusText = "Nessuna immagine disponibile"
-                return@launch
-            }
-            val filtered = FilmEmulationEngine.applyProfile(source.copy(Bitmap.Config.ARGB_8888, false), s.film)
-            val px = RectF(
-                rect.left * sensorEngine.width, rect.top * sensorEngine.height,
-                rect.right * sensorEngine.width, rect.bottom * sensorEngine.height
-            )
-            sensorEngine.applyMaskedZone(filtered, px, s.blend)
-            renderNonce++
-            statusText = "Zona fusa nella tavola"
-        }
+        engine.brushStart(src, nx, ny, BrushSpec(s.brushSize, s.brushHardness, s.brushIntensity, s.brushBlend), s.film)
+        renderNonce++
+    }
+
+    private fun applyZone() {
+        val src = paintSource() ?: run { statusText = "Scatta prima uno strato"; return }
+        val s = labState
+        engine.applyZone(src, LabOptions.zones[s.zoneIndex].second, s.zoneFeather, s.zoneBlend, s.film)
+        renderNonce++
+        statusText = if (engine.layers.isEmpty()) "Zona fusa (dal live: scatta uno strato per la piena qualità)" else "Zona fusa dallo strato attivo"
     }
 
     private fun toggleSlit(active: Boolean) {
-        if (active) sensorEngine.resetPlate()
+        if (active) engine.resetPlate()
         labState = labState.copy(slitRunning = active)
         renderNonce++
         statusText = when {
-            active && !connected -> "Slit-scan attivo (serve il live della GX80)"
+            active && !connected -> "Slit-scan attivo (serve il live della fotocamera)"
             active -> "Slit-scan in corso"
             else -> "Slit-scan in pausa"
         }
     }
 
-    private fun focusPull() {
-        if (!connected) {
-            statusText = "Non connesso: collega la GX80 dal menu"
-            return
+    // ---------------- Scatti ----------------
+
+    private fun shutterOnly() {
+        val b = backend
+        if (!connected || b == null) { statusText = "Non collegata"; return }
+        lifecycleScope.launch {
+            val r = b.capture()
+            statusText = if (r.ok) "Scatto salvato sulla scheda" else "Scatto rifiutato: ${r.error}"
         }
+    }
+
+    private fun focusPull() {
+        val b = backend
+        if (!connected || b == null) { statusText = "Non collegata"; return }
+        if (!b.supportsFocusPull) { statusText = "Fuoco mosso non disponibile con ${b.displayName}"; return }
         val steps = labState.focusSteps
         lifecycleScope.launch {
-            statusText = "Focus pull ($steps passi)..."
-            val r = cgiClient.executeLongExposureFocusPull(steps = steps)
-            statusText = if (r.ok) "Fuoco mosso completato" else "Scatto rifiutato: ${r.error}"
+            statusText = "Fuoco mosso ($steps passi)..."
+            val r = b.focusPull(steps)
+            statusText = if (r.ok) "Fuoco mosso completato (foto sulla scheda)" else "Scatto rifiutato: ${r.error}"
         }
     }
 
@@ -292,7 +346,7 @@ class MainActivity : ComponentActivity() {
         if (!enable) {
             triggers.stopAll()
             labState = labState.copy(audioActive = false)
-            statusText = "Trigger disattivato"
+            statusText = "Scatto a suono disattivato"
             return
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
@@ -307,57 +361,66 @@ class MainActivity : ComponentActivity() {
         triggers.stopAll()
         runCatching {
             triggers.startAudioPeakTrigger(lifecycleScope, amplitudeThreshold = labState.audioThreshold) {
-                if (connected) cgiClient.captureFrame()
-                runOnUiThread { statusText = "Trigger audio: scatto!" }
+                val b = backend
+                if (connected && b != null) b.capture()
+                runOnUiThread { statusText = "Suono rilevato: scatto!" }
             }
         }.onSuccess {
             labState = labState.copy(audioActive = true)
-            statusText = "Trigger audio attivo"
+            statusText = "In ascolto..."
         }.onFailure {
             statusText = "Microfono non disponibile"
         }
     }
 
+    // ---------------- Salvataggio ----------------
+
     private fun save() {
         val s = labState
-        runCatching {
-            val output = FilmEmulationEngine.applyProfile(sensorEngine.flattened(), s.film)
-            saveBitmapToMediaStore(output)
-        }.onSuccess {
-            val film = LabOptions.films.firstOrNull { it.first == s.film }?.second ?: "STD"
-            statusText = "Salvato in Galleria · Pictures/LumixGX80Lab ($film)"
-        }.onFailure {
-            statusText = "Errore salvataggio: ${it.message}"
+        if (busy) return
+        busy = true
+        statusText = "Salvataggio..."
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.Default) {
+                runCatching {
+                    val flat = engine.flattened()
+                    val out = FilmEmulationEngine.applyProfile(flat, s.film)
+                    saveJpeg(out)
+                    "${out.width}×${out.height}"
+                }
+            }
+            busy = false
+            statusText = result.fold(
+                { "Salvato in Galleria · Pictures/LumixGX80Lab · $it" },
+                { "Errore salvataggio: ${it.message}" }
+            )
         }
     }
 
-    private fun saveBitmapToMediaStore(bitmap: Bitmap) {
+    private fun saveJpeg(bitmap: Bitmap) {
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "GX80_Lab_${System.currentTimeMillis()}.png")
-            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.DISPLAY_NAME, "GX80_Lab_${System.currentTimeMillis()}.jpg")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
             put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/LumixGX80Lab")
         }
-        val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: error("MediaStore non disponibile")
-        contentResolver.openOutputStream(uri)?.use { out ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-        }
+        val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: error("MediaStore non disponibile")
+        contentResolver.openOutputStream(uri)?.use { out -> bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out) }
     }
 
     /** Immagine di prova, così pennello e zone si possono provare senza fotocamera. */
     private fun demoFrame(): Bitmap {
-        val w = 640
-        val h = 480
+        val w = 1280
+        val h = 960
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), 0xFF1E3A8A.toInt(), 0xFFF97316.toInt(), Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p)
-        p.shader = RadialGradient(w * 0.68f, h * 0.55f, 90f, 0xFFFFF7D6.toInt(), 0x00FFF7D6, Shader.TileMode.CLAMP)
-        c.drawCircle(w * 0.68f, h * 0.55f, 90f, p)
+        p.shader = RadialGradient(w * 0.68f, h * 0.55f, 180f, 0xFFFFF7D6.toInt(), 0x00FFF7D6, Shader.TileMode.CLAMP)
+        c.drawCircle(w * 0.68f, h * 0.55f, 180f, p)
         p.shader = null
         p.color = 0xFF111111.toInt()
-        val hills = android.graphics.Path().apply {
+        val hills = Path().apply {
             moveTo(0f, h * 0.78f)
             quadTo(w * 0.25f, h * 0.6f, w * 0.5f, h * 0.75f)
             quadTo(w * 0.75f, h * 0.88f, w.toFloat(), h * 0.7f)

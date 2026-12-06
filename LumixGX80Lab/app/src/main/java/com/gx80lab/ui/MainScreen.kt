@@ -18,7 +18,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -27,51 +26,38 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gx80lab.camera.ExposureScale
 import com.gx80lab.camera.LiveCameraSettings
 import com.gx80lab.engine.FilmProfile
 import com.gx80lab.engine.ZoneBlendMode
 import kotlin.math.roundToInt
 
-/** Modalità creative: una sola attiva alla volta, tutte condividono esposizione e pellicola. */
+/** Modalità creative: una sola attiva alla volta; tutte condividono esposizione, pellicola e strati. */
 enum class LabMode(val label: String) {
-    BRUSH("Pennello luce"),
-    SLIT("Slit-scan"),
+    BRUSH("Pennello"),
     ZONE("Zone"),
+    SLIT("Slit-scan"),
     FOCUS("Fuoco mosso"),
     TRIGGER("Scatto a suono")
 }
 
-/** Opzioni di scelta, condivise fra UI e motore. */
+enum class CameraType(val label: String) { GX80("Panasonic GX80"), SONY("Sony a6000") }
+
+enum class PreviewView(val label: String) { RESULT("Risultato"), LAYER("Strato attivo"), LIVE("Live") }
+
 object LabOptions {
-    val iso = listOf("auto", "200", "400", "800", "1600", "3200", "6400", "12800", "25600")
-    // APEX x256 (fonte: LumixCameraAscomDriver / lumix-link-desktop)
-    val shutter = listOf(
-        "3072/256" to "1/4000", "2816/256" to "1/2000", "2560/256" to "1/1000",
-        "2304/256" to "1/500", "2048/256" to "1/250", "1792/256" to "1/125",
-        "1536/256" to "1/60", "1280/256" to "1/30", "1024/256" to "1/15",
-        "768/256" to "1/8", "512/256" to "1/4", "256/256" to "1/2",
-        "0/256" to "1\"", "-256/256" to "2\"", "-512/256" to "4\"",
-        "-768/256" to "8\"", "-1024/256" to "15\"", "-1280/256" to "30\"", "-1536/256" to "60\""
-    )
-    val aperture = listOf(
-        "392/256" to "1.7", "512/256" to "2", "598/256" to "2.2", "683/256" to "2.5",
-        "768/256" to "2.8", "854/256" to "3.2", "938/256" to "3.5", "1024/256" to "4",
-        "1110/256" to "4.5", "1195/256" to "5", "1280/256" to "5.6", "1366/256" to "6.3",
-        "1451/256" to "7.1", "1536/256" to "8", "1622/256" to "9", "1707/256" to "10",
-        "1792/256" to "11", "1878/256" to "13", "1963/256" to "14", "2048/256" to "16"
-    )
-    val kelvin = (2500..10000 step 500).toList()
     val films = listOf(
         FilmProfile.NONE to "STD",
         FilmProfile.KODACHROME_64 to "Kodachrome",
@@ -90,31 +76,73 @@ object LabOptions {
         "Tutto" to RectF(0f, 0f, 1f, 1f)
     )
     val blends = listOf(
-        ZoneBlendMode.SOFT_ALPHA to "Morbido",
-        ZoneBlendMode.ADDITIVE to "Somma",
+        ZoneBlendMode.SOFT_ALPHA to "Normale",
         ZoneBlendMode.LIGHTEN to "Schiarisci",
-        ZoneBlendMode.DARKEN to "Scurisci"
+        ZoneBlendMode.DARKEN to "Scurisci",
+        ZoneBlendMode.ADDITIVE to "Somma luce"
     )
 }
 
+data class LayerInfo(val id: Int, val label: String)
+
 /** Stato unico di tutte le regolazioni. */
 data class LabState(
+    val cameraType: CameraType = CameraType.GX80,
     val camera: LiveCameraSettings = LiveCameraSettings(),
     val film: FilmProfile = FilmProfile.NONE,
     val mode: LabMode = LabMode.BRUSH,
-    val brushRadius: Float = 46f,
+    val brushSize: Float = 0.06f,
+    val brushHardness: Float = 0.2f,
+    val brushIntensity: Float = 0.5f,
+    val brushBlend: ZoneBlendMode = ZoneBlendMode.SOFT_ALPHA,
     val slitPosition: Float = 0.5f,
     val slitWidth: Int = 2,
     val slitRunning: Boolean = false,
     val zoneIndex: Int = 0,
-    val blend: ZoneBlendMode = ZoneBlendMode.SOFT_ALPHA,
+    val zoneFeather: Float = 0.15f,
+    val zoneBlend: ZoneBlendMode = ZoneBlendMode.SOFT_ALPHA,
     val focusSteps: Int = 8,
     val audioThreshold: Int = 18000,
     val audioActive: Boolean = false,
-    val plateOpacity: Float = 0.78f,
-    val showLive: Boolean = true
+    val view: PreviewView = PreviewView.RESULT,
+    val plateOpacity: Float = 0.8f,
+    val activeLayerId: Int? = null
 )
 
+/** Tutto ciò che la UI mostra (dati) e tutte le azioni (callback). */
+class LabUi(
+    val liveFrame: Bitmap?,
+    val plate: Bitmap,
+    val activeLayer: Bitmap?,
+    val layers: List<LayerInfo>,
+    val renderNonce: Int,
+    val status: String,
+    val connected: Boolean,
+    val busy: Boolean,
+    val cameraReadback: String,
+    val log: List<String>,
+    val state: LabState
+)
+
+class LabActions(
+    val onStateChange: (LabState) -> Unit,
+    val onConnect: () -> Unit,
+    val onShootLayer: () -> Unit,
+    val onShutterOnly: () -> Unit,
+    val onCaptureZone: () -> Unit,
+    val onBrushStart: (Float, Float) -> Unit,
+    val onBrushMove: (Float, Float) -> Unit,
+    val onBrushEnd: () -> Unit,
+    val onUndo: () -> Unit,
+    val onToggleSlitScan: (Boolean) -> Unit,
+    val onFocusPullShot: () -> Unit,
+    val onToggleAudioTrigger: (Boolean) -> Unit,
+    val onUseAsBase: () -> Unit,
+    val onDeleteLayer: () -> Unit,
+    val onReadSettings: () -> Unit,
+    val onSave: () -> Unit,
+    val onClearWork: () -> Unit
+)
 
 // ---------- Stile: terminale leggibile ----------
 private val Bg = Color(0xFF0A0A0A)
@@ -127,13 +155,7 @@ private val Green = Color(0xFF7BD88F)
 private val Mono = FontFamily.Monospace
 
 @Composable
-private fun T(
-    text: String,
-    color: Color = Fg,
-    size: Int = 13,
-    bold: Boolean = false,
-    modifier: Modifier = Modifier
-) = Text(
+private fun T(text: String, color: Color = Fg, size: Int = 13, bold: Boolean = false, modifier: Modifier = Modifier) = Text(
     text,
     color = color,
     style = TextStyle(fontFamily = Mono, fontSize = size.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal),
@@ -141,29 +163,9 @@ private fun T(
     modifier = modifier
 )
 
-private const val PLATE_ASPECT = 4f / 3f
-
 @Composable
-fun Gx80LabScreen(
-    liveFrame: Bitmap?,
-    compositePlate: Bitmap,
-    renderNonce: Int,
-    connectionStatus: String,
-    connected: Boolean,
-    state: LabState,
-    onStateChange: (LabState) -> Unit,
-    onConnect: () -> Unit,
-    onShutter: () -> Unit,
-    onCaptureZone: () -> Unit,
-    onBrushStart: (Float, Float) -> Unit,
-    onBrushMove: (Float, Float) -> Unit,
-    onBrushEnd: () -> Unit,
-    onToggleSlitScan: (Boolean) -> Unit,
-    onFocusPullShot: () -> Unit,
-    onToggleAudioTrigger: (Boolean) -> Unit,
-    onSave: () -> Unit,
-    onResetPlate: () -> Unit
-) {
+fun Gx80LabScreen(ui: LabUi, act: LabActions) {
+    val state = ui.state
     var menuOpen by remember { mutableStateOf(false) }
     var painting by remember { mutableStateOf(false) }
     var brushPointerPx by remember { mutableStateOf<Offset?>(null) }
@@ -172,14 +174,15 @@ fun Gx80LabScreen(
         if (painting) { painting = false; menuOpen = true } else menuOpen = false
     }
 
-    // Azione principale della modalità attiva: una sola, sempre nello stesso posto.
     val modeAction: Pair<String, () -> Unit> = when (state.mode) {
         LabMode.BRUSH -> "DIPINGI" to { menuOpen = false; painting = true }
-        LabMode.SLIT -> (if (state.slitRunning) "FERMA" else "AVVIA") to { onToggleSlitScan(!state.slitRunning) }
-        LabMode.ZONE -> "FONDI ZONA" to onCaptureZone
-        LabMode.FOCUS -> "AVVIA POSA" to onFocusPullShot
-        LabMode.TRIGGER -> (if (state.audioActive) "SPEGNI" else "ASCOLTA") to { onToggleAudioTrigger(!state.audioActive) }
+        LabMode.ZONE -> "FONDI ZONA" to act.onCaptureZone
+        LabMode.SLIT -> (if (state.slitRunning) "FERMA" else "AVVIA") to { act.onToggleSlitScan(!state.slitRunning) }
+        LabMode.FOCUS -> "AVVIA POSA" to act.onFocusPullShot
+        LabMode.TRIGGER -> (if (state.audioActive) "SPEGNI" else "ASCOLTA") to { act.onToggleAudioTrigger(!state.audioActive) }
     }
+    val view = if (painting) PreviewView.RESULT else state.view
+    val plateAspect = ui.plate.width.toFloat() / ui.plate.height
 
     Column(
         Modifier
@@ -187,93 +190,88 @@ fun Gx80LabScreen(
             .background(Bg)
             .systemBarsPadding()
     ) {
-        // Riga di stato (fuori dalla preview, nessuna sovrapposizione)
+        // Riga di stato
         Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            T(if (connected) "●" else "○", color = if (connected) Green else Dim, size = 13)
+            T(if (ui.connected) "●" else "○", color = if (ui.connected) Green else Dim)
             Spacer(Modifier.width(8.dp))
-            T(connectionStatus, color = Fg, size = 12, modifier = Modifier.weight(1f))
-            T(state.mode.label.uppercase(), color = Amber, size = 12, bold = true)
+            T(ui.status, size = 12, modifier = Modifier.weight(1f))
+            if (ui.busy) T(" …", color = Amber, size = 12, bold = true)
+            T(" ${state.mode.label.uppercase()}", color = Amber, size = 12, bold = true)
         }
 
         // ---------- PREVIEW ----------
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            contentAlignment = Alignment.Center
-        ) {
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
             Box(
                 Modifier
-                    .aspectRatio(PLATE_ASPECT)
+                    .aspectRatio(plateAspect)
                     .background(Color.Black)
                     .border(1.dp, if (painting) Amber else Line)
-                    .pointerInput(painting, state.brushRadius) {
+                    .pointerInput(painting) {
                         if (!painting) {
                             detectTapGestures(onTap = { menuOpen = !menuOpen })
                         } else {
                             detectDragGestures(
                                 onDragStart = { p ->
                                     brushPointerPx = p
-                                    onBrushStart((p.x / size.width).coerceIn(0f, 1f), (p.y / size.height).coerceIn(0f, 1f))
+                                    act.onBrushStart((p.x / size.width).coerceIn(0f, 1f), (p.y / size.height).coerceIn(0f, 1f))
                                 },
                                 onDrag = { change, _ ->
                                     change.consume()
                                     brushPointerPx = change.position
-                                    onBrushMove(
+                                    act.onBrushMove(
                                         (change.position.x / size.width).coerceIn(0f, 1f),
                                         (change.position.y / size.height).coerceIn(0f, 1f)
                                     )
                                 },
-                                onDragEnd = { brushPointerPx = null; onBrushEnd() },
-                                onDragCancel = { brushPointerPx = null; onBrushEnd() }
+                                onDragEnd = { brushPointerPx = null; act.onBrushEnd() },
+                                onDragCancel = { brushPointerPx = null; act.onBrushEnd() }
                             )
                         }
                     }
             ) {
                 Canvas(Modifier.fillMaxSize()) {
-                    @Suppress("UNUSED_VARIABLE") val trigger = renderNonce
+                    @Suppress("UNUSED_VARIABLE") val trigger = ui.renderNonce
                     val dst = IntSize(size.width.roundToInt(), size.height.roundToInt())
-                    val showLive = state.showLive && liveFrame != null
-                    if (showLive) drawImage(liveFrame!!.asImageBitmap(), dstOffset = IntOffset.Zero, dstSize = dst)
-                    drawImage(
-                        compositePlate.asImageBitmap(),
-                        dstOffset = IntOffset.Zero,
-                        dstSize = dst,
-                        alpha = if (showLive) state.plateOpacity else 1f
-                    )
+                    val noLayers = ui.layers.isEmpty()
+                    when {
+                        view == PreviewView.LAYER && ui.activeLayer != null ->
+                            drawImage(ui.activeLayer.asImageBitmap(), dstOffset = IntOffset.Zero, dstSize = dst)
+                        view == PreviewView.LIVE || (noLayers && ui.liveFrame != null) -> {
+                            ui.liveFrame?.let { drawImage(it.asImageBitmap(), dstOffset = IntOffset.Zero, dstSize = dst) }
+                            drawImage(ui.plate.asImageBitmap(), dstOffset = IntOffset.Zero, dstSize = dst, alpha = state.plateOpacity)
+                        }
+                        else -> drawImage(ui.plate.asImageBitmap(), dstOffset = IntOffset.Zero, dstSize = dst)
+                    }
                     if (state.mode == LabMode.SLIT) {
                         val x = size.width * state.slitPosition
                         drawLine(Amber.copy(alpha = 0.7f), Offset(x, 0f), Offset(x, size.height), 2f)
                     }
-                    if (state.mode == LabMode.ZONE) {
+                    if (state.mode == LabMode.ZONE && !painting) {
                         val r = LabOptions.zones[state.zoneIndex].second
                         drawRect(
                             Amber,
                             topLeft = Offset(r.left * size.width, r.top * size.height),
-                            size = androidx.compose.ui.geometry.Size(r.width() * size.width, r.height() * size.height),
+                            size = Size(r.width() * size.width, r.height() * size.height),
                             style = Stroke(2f)
                         )
                     }
                     if (painting) {
                         brushPointerPx?.let { pt ->
-                            drawCircle(Amber, radius = state.brushRadius * size.width / 1280f, center = pt, style = Stroke(2f))
+                            val radius = state.brushSize * size.width
+                            drawCircle(Amber, radius = radius, center = pt, style = Stroke(2f))
+                            drawCircle(Amber.copy(alpha = 0.5f), radius = radius * state.brushHardness.coerceAtLeast(0.05f), center = pt, style = Stroke(1f))
                         }
                     }
                 }
             }
         }
 
-        // Lettura esposizione: sempre visibile, sotto la preview
+        // Lettura esposizione
         Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             val c = state.camera
@@ -282,48 +280,35 @@ fun Gx80LabScreen(
             Readout("f", c.apertureLabel)
             Readout("WB", "${c.kelvin}K")
             Readout("EV", evLabel(c.exposureThirds))
+            Readout("STRATI", "${ui.layers.size}")
             Readout("FILM", filmLabel(state.film))
         }
 
         if (!menuOpen) {
-            // Barra comandi: menu · azione · salva
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, Line)
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.fillMaxWidth().border(1.dp, Line).padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (painting) {
                     TermButton("▴ MENU", Modifier.weight(1f)) { painting = false; menuOpen = true }
-                    T("trascina sulla preview", color = Amber, size = 12, modifier = Modifier.weight(1.6f))
+                    TermButton("↶ ANNULLA", Modifier.weight(1.2f)) { act.onUndo() }
                     TermButton("FINE ✓", Modifier.weight(1f), primary = true) { painting = false }
                 } else {
                     TermButton("▴ MENU", Modifier.weight(1f)) { menuOpen = true }
-                    TermButton(modeAction.first, Modifier.weight(1.6f), primary = true, tall = true) { modeAction.second() }
-                    TermButton("SALVA", Modifier.weight(1f)) { onSave() }
+                    TermButton(modeAction.first, Modifier.weight(1.3f)) { modeAction.second() }
+                    TermButton("◉ SCATTA", Modifier.weight(1.3f), primary = true, tall = true, enabled = !ui.busy) { act.onShootLayer() }
+                    TermButton("SALVA", Modifier.weight(1f)) { act.onSave() }
                 }
             }
         }
 
-        // ---------- MENU UNICO A SCOMPARSA ----------
         AnimatedVisibility(
             visible = menuOpen,
             enter = expandVertically(tween(220)) + fadeIn(),
             exit = shrinkVertically(tween(180)) + fadeOut()
         ) {
-            ControlPanel(
-                state = state,
-                connected = connected,
-                modeAction = modeAction,
-                onStateChange = onStateChange,
-                onClose = { menuOpen = false },
-                onConnect = onConnect,
-                onShutter = onShutter,
-                onSave = onSave,
-                onResetPlate = onResetPlate
-            )
+            ControlPanel(ui, act, modeAction, onClose = { menuOpen = false })
         }
     }
 }
@@ -331,12 +316,10 @@ fun Gx80LabScreen(
 private fun evLabel(t: Int): String {
     val sign = if (t > 0) "+" else if (t < 0) "-" else "±"
     val a = kotlin.math.abs(t)
-    val whole = a / 3
-    val rest = a % 3
     return when {
-        rest == 0 -> "$sign$whole"
-        whole == 0 -> "$sign$rest/3"
-        else -> "$sign$whole $rest/3"
+        a % 3 == 0 -> "$sign${a / 3}"
+        a < 3 -> "$sign${a % 3}/3"
+        else -> "$sign${a / 3} ${a % 3}/3"
     }
 }
 
@@ -347,36 +330,20 @@ private fun Readout(key: String, value: String) {
     Row(verticalAlignment = Alignment.Bottom) {
         T(key, color = Dim, size = 11)
         Spacer(Modifier.width(4.dp))
-        T(value, color = Fg, size = 14, bold = true)
+        T(value, size = 14, bold = true)
     }
 }
 
 @Composable
-private fun ControlPanel(
-    state: LabState,
-    connected: Boolean,
-    modeAction: Pair<String, () -> Unit>,
-    onStateChange: (LabState) -> Unit,
-    onClose: () -> Unit,
-    onConnect: () -> Unit,
-    onShutter: () -> Unit,
-    onSave: () -> Unit,
-    onResetPlate: () -> Unit
-) {
+private fun ControlPanel(ui: LabUi, act: LabActions, modeAction: Pair<String, () -> Unit>, onClose: () -> Unit) {
+    val state = ui.state
     val cam = state.camera
+    val set = act.onStateChange
     Column(
-        Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(0.6f)
-            .background(Panel)
-            .border(1.dp, Line)
+        Modifier.fillMaxWidth().fillMaxHeight(0.62f).background(Panel).border(1.dp, Line)
     ) {
-        // Intestazione fissa: chiudi
         Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable { onClose() }
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().clickable { onClose() }.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             T("REGOLAZIONI", color = Amber, size = 12, bold = true, modifier = Modifier.weight(1f))
@@ -385,117 +352,149 @@ private fun ControlPanel(
         HorizontalDivider(color = Line)
 
         Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // 1 · Cosa sto facendo
-            Section("1  MODALITÀ") {
-                ChipRow(null, LabMode.entries.map { it to it.label }, state.mode) {
-                    onStateChange(state.copy(mode = it))
+            // 1 · STRATI: ogni scatto vero è uno strato
+            Section("1  STRATI") {
+                Hint("Ogni SCATTA è una foto vera a piena qualità, con l'esposizione impostata sotto. Il primo scatto è la base; pennello e zone prendono la luce dallo strato attivo. Usa il treppiede.")
+                TermButton(if (ui.busy) "SCATTO IN CORSO…" else "◉ SCATTA NUOVO STRATO", Modifier.fillMaxWidth(), primary = true, tall = true, enabled = !ui.busy) { act.onShootLayer() }
+                if (ui.layers.isNotEmpty()) {
+                    ChipRow("Strato attivo", ui.layers.mapIndexed { i, l -> l.id to "${i + 1}·${l.label}" }, state.activeLayerId) {
+                        set(state.copy(activeLayerId = it))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TermButton("USA COME BASE", Modifier.weight(1.3f)) { act.onUseAsBase() }
+                        TermButton("↶ ANNULLA", Modifier.weight(1f)) { act.onUndo() }
+                        TermButton("ELIMINA", Modifier.weight(1f)) { act.onDeleteLayer() }
+                    }
                 }
+            }
+
+            // 2 · MODALITÀ
+            Section("2  MODALITÀ") {
+                ChipRow(null, LabMode.entries.map { it to it.label }, state.mode) { set(state.copy(mode = it)) }
                 when (state.mode) {
                     LabMode.BRUSH -> {
-                        Hint("Dipingi la luce del live sulla tavola. La preview torna a tutto schermo.")
-                        LabeledSlider("Dimensione pennello", "${state.brushRadius.roundToInt()} px", state.brushRadius, 8f..160f) {
-                            onStateChange(state.copy(brushRadius = it))
+                        Hint("Dipingi dallo strato attivo sulla tavola, a tutto schermo. Bordo morbido = passaggio senza stacchi.")
+                        LabeledSlider("Dimensione", "${(state.brushSize * 100).roundToInt()} %", state.brushSize, 0.01f..0.3f) {
+                            set(state.copy(brushSize = it))
                         }
-                    }
-                    LabMode.SLIT -> {
-                        Hint("Accumula una colonna del live per ogni fotogramma.")
-                        LabeledSlider("Posizione fessura", "${(state.slitPosition * 100).roundToInt()} %", state.slitPosition, 0f..1f) {
-                            onStateChange(state.copy(slitPosition = it))
+                        LabeledSlider("Durezza bordo", "${(state.brushHardness * 100).roundToInt()} %", state.brushHardness, 0f..1f) {
+                            set(state.copy(brushHardness = it))
                         }
-                        LabeledSlider("Larghezza colonna", "${state.slitWidth} px", state.slitWidth.toFloat(), 1f..12f, steps = 10) {
-                            onStateChange(state.copy(slitWidth = it.roundToInt()))
+                        LabeledSlider("Intensità per passata", "${(state.brushIntensity * 100).roundToInt()} %", state.brushIntensity, 0.05f..1f) {
+                            set(state.copy(brushIntensity = it))
                         }
+                        ChipRow("Fusione", LabOptions.blends, state.brushBlend) { set(state.copy(brushBlend = it)) }
                     }
                     LabMode.ZONE -> {
-                        Hint("Scatta e fonde l'immagine solo nella zona scelta.")
-                        ChipRow("Zona", LabOptions.zones.mapIndexed { i, z -> i to z.first }, state.zoneIndex) {
-                            onStateChange(state.copy(zoneIndex = it))
+                        Hint("Fonde lo strato attivo nella zona scelta, con passaggio sfumato (come un filtro graduato).")
+                        ChipRow("Zona", LabOptions.zones.mapIndexed { i, z -> i to z.first }, state.zoneIndex) { set(state.copy(zoneIndex = it)) }
+                        LabeledSlider("Sfumatura bordo", "${(state.zoneFeather * 100).roundToInt()} %", state.zoneFeather, 0f..0.5f) {
+                            set(state.copy(zoneFeather = it))
                         }
-                        ChipRow("Fusione", LabOptions.blends, state.blend) { onStateChange(state.copy(blend = it)) }
+                        ChipRow("Fusione", LabOptions.blends, state.zoneBlend) { set(state.copy(zoneBlend = it)) }
+                    }
+                    LabMode.SLIT -> {
+                        Hint("Accumula una colonna del live per ogni fotogramma (qualità del live).")
+                        LabeledSlider("Posizione fessura", "${(state.slitPosition * 100).roundToInt()} %", state.slitPosition, 0f..1f) {
+                            set(state.copy(slitPosition = it))
+                        }
+                        LabeledSlider("Larghezza colonna", "${state.slitWidth} px", state.slitWidth.toFloat(), 1f..12f, steps = 10) {
+                            set(state.copy(slitWidth = it.roundToInt()))
+                        }
                     }
                     LabMode.FOCUS -> {
-                        Hint("Scatta e fa scorrere il fuoco durante la posa. Usa un tempo di 1\" o più.")
+                        Hint(
+                            if (state.cameraType == CameraType.SONY) "Non disponibile con la Sony (l'API non muove il fuoco)."
+                            else "Scatta e fa scorrere il fuoco durante la posa. Usa un tempo di 1\" o più."
+                        )
                         LabeledSlider("Passi di fuoco", "${state.focusSteps}", state.focusSteps.toFloat(), 2f..24f, steps = 21) {
-                            onStateChange(state.copy(focusSteps = it.roundToInt()))
+                            set(state.copy(focusSteps = it.roundToInt()))
                         }
                     }
                     LabMode.TRIGGER -> {
                         Hint("Scatta da solo quando sente un suono forte.")
-                        LabeledSlider("Sensibilità", "${100 - (state.audioThreshold - 2000) * 100 / 30000} %",
-                            (34000 - state.audioThreshold).toFloat(), 2000f..32000f) {
-                            onStateChange(state.copy(audioThreshold = 34000 - it.roundToInt()))
-                        }
+                        LabeledSlider(
+                            "Sensibilità", "${100 - (state.audioThreshold - 2000) * 100 / 30000} %",
+                            (34000 - state.audioThreshold).toFloat(), 2000f..32000f
+                        ) { set(state.copy(audioThreshold = 34000 - it.roundToInt())) }
                     }
                 }
                 TermButton(modeAction.first, Modifier.fillMaxWidth(), primary = true, tall = true) { modeAction.second() }
             }
 
-            // 2 · Come espongo (vale per tutte le modalità)
-            Section("2  ESPOSIZIONE") {
-                ChipRow("Sensibilità ISO", LabOptions.iso.map { it to it }, cam.iso) {
-                    onStateChange(state.copy(camera = cam.copy(iso = it)))
+            // 3 · ESPOSIZIONE
+            Section("3  ESPOSIZIONE") {
+                Hint("Inviata alla fotocamera. Tempo e apertura richiedono la ghiera su M; la compensazione EV vale in P/A/S.")
+                ChipRow("Sensibilità ISO", ExposureScale.iso.map { it to it }, cam.iso) { set(state.copy(camera = cam.copy(iso = it))) }
+                ChipRow("Tempo di posa", ExposureScale.shutter.map { it to it }, cam.shutterLabel) { set(state.copy(camera = cam.copy(shutterLabel = it))) }
+                ChipRow("Apertura", ExposureScale.aperture.map { it to "f/$it" }, cam.apertureLabel) { set(state.copy(camera = cam.copy(apertureLabel = it))) }
+                ChipRow("Bilanciamento bianco", ExposureScale.kelvin.map { it to "${it}K" }, cam.kelvin) { set(state.copy(camera = cam.copy(kelvin = it))) }
+                LabeledSlider("Compensazione EV", evLabel(cam.exposureThirds), cam.exposureThirds.toFloat(), -9f..9f, steps = 17) {
+                    set(state.copy(camera = cam.copy(exposureThirds = it.roundToInt())))
                 }
-                ChipRow("Tempo di posa", LabOptions.shutter, cam.shutterFraction) { f ->
-                    val lbl = LabOptions.shutter.first { it.first == f }.second
-                    onStateChange(state.copy(camera = cam.copy(shutterFraction = f, shutterLabel = lbl)))
-                }
-                ChipRow("Apertura", LabOptions.aperture.map { it.first to "f/${it.second}" }, cam.apertureFraction) { f ->
-                    val lbl = LabOptions.aperture.first { it.first == f }.second
-                    onStateChange(state.copy(camera = cam.copy(apertureFraction = f, apertureLabel = lbl)))
-                }
-                ChipRow("Bilanciamento bianco", LabOptions.kelvin.map { it to "${it}K" }, cam.kelvin) {
-                    onStateChange(state.copy(camera = cam.copy(kelvin = it)))
-                }
-                LabeledSlider("Compensazione EV (modi P/A/S)", evLabel(cam.exposureThirds),
-                    cam.exposureThirds.toFloat(), -9f..9f, steps = 17) {
-                    onStateChange(state.copy(camera = cam.copy(exposureThirds = it.roundToInt())))
-                }
-            }
-
-            // 3 · Che resa ha
-            Section("3  PELLICOLA") {
-                Hint("Applicata a pennello, slit, zone e al salvataggio.")
-                ChipRow(null, LabOptions.films, state.film) { onStateChange(state.copy(film = it)) }
-            }
-
-            // 4 · Il risultato
-            Section("4  TAVOLA") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    T("Live sotto la tavola", modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = state.showLive,
-                        onCheckedChange = { onStateChange(state.copy(showLive = it)) },
-                        colors = SwitchDefaults.colors(checkedTrackColor = Amber, checkedThumbColor = Color.Black)
-                    )
+                    Column(Modifier.weight(1f)) {
+                        T("Letti dalla fotocamera", color = Dim, size = 11)
+                        T(ui.cameraReadback.ifBlank { "—" }, size = 12, bold = true)
+                    }
+                    TermButton("↻ LEGGI", Modifier.width(96.dp)) { act.onReadSettings() }
                 }
-                if (state.showLive) {
-                    LabeledSlider("Opacità tavola", "${(state.plateOpacity * 100).roundToInt()} %", state.plateOpacity, 0f..1f) {
-                        onStateChange(state.copy(plateOpacity = it))
+            }
+
+            // 4 · PELLICOLA
+            Section("4  PELLICOLA") {
+                Hint("Applicata a pennello, zone, slit e al salvataggio.")
+                ChipRow(null, LabOptions.films, state.film) { set(state.copy(film = it)) }
+            }
+
+            // 5 · TAVOLA
+            Section("5  TAVOLA") {
+                ChipRow("Vista", PreviewView.entries.map { it to it.label }, state.view) { set(state.copy(view = it)) }
+                if (state.view == PreviewView.LIVE || ui.layers.isEmpty()) {
+                    LabeledSlider("Opacità tavola sul live", "${(state.plateOpacity * 100).roundToInt()} %", state.plateOpacity, 0f..1f) {
+                        set(state.copy(plateOpacity = it))
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TermButton("SALVA IN GALLERIA", Modifier.weight(1.4f), primary = true) { onSave() }
-                    TermButton("SVUOTA", Modifier.weight(1f)) { onResetPlate() }
+                    TermButton("SALVA IN GALLERIA", Modifier.weight(1.4f), primary = true) { act.onSave() }
+                    TermButton("RIPARTI DALLA BASE", Modifier.weight(1.4f)) { act.onClearWork() }
                 }
             }
 
-            // 5 · La fotocamera
-            Section("5  FOTOCAMERA") {
+            // 6 · FOTOCAMERA
+            Section("6  FOTOCAMERA") {
+                ChipRow(null, CameraType.entries.map { it to it.label }, state.cameraType) { set(state.copy(cameraType = it)) }
                 Hint(
-                    if (connected) "Collegata via Wi-Fi a 192.168.54.1. Tempo e apertura funzionano con la ghiera su M."
-                    else "1. GX80: ghiera su M. MENU/SET → Setup (chiave inglese) → Wi-Fi → Funzione Wi-Fi → Nuova connessione → Scatto e visione remoti (Remote Shooting & View).\n" +
-                        "2. Telefono: Impostazioni Wi-Fi → rete GX80-… (mantieni connessione anche senza internet).\n" +
-                        "3. Qui: COLLEGA, poi conferma sullo schermo della fotocamera."
+                    when {
+                        ui.connected -> "Collegata. Se una regolazione non cambia, guarda il registro qui sotto."
+                        state.cameraType == CameraType.GX80 ->
+                            "1. GX80: ghiera su M. MENU/SET → Setup (chiave inglese) → Wi-Fi → Funzione Wi-Fi → Nuova connessione → Scatto e visione remoti.\n" +
+                                "2. Telefono: Wi-Fi → rete GX80-… (resta connesso anche senza internet). Chiudi LUMIX Sync.\n" +
+                                "3. Qui: COLLEGA, poi conferma sullo schermo della fotocamera."
+                        else ->
+                            "1. a6000: ghiera su M. MENU → Applicazione → Smart Remote Embedded (o Smart Remote Control).\n" +
+                                "2. Telefono: Wi-Fi → rete DIRECT-…:ILCE-6000 con la password mostrata (resta connesso senza internet). Chiudi Imaging Edge.\n" +
+                                "3. Qui: COLLEGA."
+                    }
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TermButton(if (connected) "RICOLLEGA" else "COLLEGA", Modifier.weight(1f), primary = !connected) { onConnect() }
-                    TermButton("SCATTO SINGOLO", Modifier.weight(1f)) { onShutter() }
+                    TermButton(if (ui.connected) "RICOLLEGA" else "COLLEGA", Modifier.weight(1f), primary = !ui.connected) { act.onConnect() }
+                    TermButton("SCATTO SU SCHEDA", Modifier.weight(1f)) { act.onShutterOnly() }
+                }
+                if (ui.log.isNotEmpty()) {
+                    T("Registro comandi", color = Dim, size = 11)
+                    Column(
+                        Modifier.fillMaxWidth().border(1.dp, Line).padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        ui.log.takeLast(10).forEach { line ->
+                            val bad = !line.endsWith("ok")
+                            T("› $line", color = if (bad) Amber else Dim, size = 10)
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -512,20 +511,13 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 }
 
 @Composable
-private fun Hint(text: String) = Text(
-    text,
-    color = Dim,
-    style = TextStyle(fontFamily = Mono, fontSize = 11.sp, lineHeight = 15.sp)
-)
+private fun Hint(text: String) = Text(text, color = Dim, style = TextStyle(fontFamily = Mono, fontSize = 11.sp, lineHeight = 15.sp))
 
 @Composable
-private fun <T> ChipRow(label: String?, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+private fun <V> ChipRow(label: String?, options: List<Pair<V, String>>, selected: V, onSelect: (V) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (label != null) T(label, color = Dim, size = 11)
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             options.forEach { (value, text) ->
                 val sel = value == selected
                 T(
@@ -557,7 +549,7 @@ private fun LabeledSlider(
     Column {
         Row {
             T(label, color = Dim, size = 11, modifier = Modifier.weight(1f))
-            T(valueText, color = Fg, size = 12, bold = true)
+            T(valueText, size = 12, bold = true)
         }
         Slider(
             value = value,
@@ -581,18 +573,20 @@ private fun TermButton(
     modifier: Modifier = Modifier,
     primary: Boolean = false,
     tall: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
+    val bg = if (primary && enabled) Amber else Color.Transparent
     Box(
         modifier
             .heightIn(min = if (tall) 52.dp else 44.dp)
             .clip(RoundedCornerShape(3.dp))
-            .background(if (primary) Amber else Color.Transparent)
-            .border(1.dp, if (primary) Amber else Line, RoundedCornerShape(3.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 10.dp),
+            .background(bg)
+            .border(1.dp, if (primary && enabled) Amber else Line, RoundedCornerShape(3.dp))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center
     ) {
-        T(text, color = if (primary) Color.Black else Fg, size = 13, bold = true)
+        T(text, color = if (primary && enabled) Color.Black else if (enabled) Fg else Dim, size = 13, bold = true)
     }
 }
