@@ -76,8 +76,27 @@ export function portataSospesa({ H, uStar, D, ks, S = null, nodi = 64, R = 1.65,
 }
 
 /** Trasporto totale di Engelund & Hansen 1967 (Parker 2004, cap. 12, diap. 3), solo fondi di sabbia:
- *  q_t* = (0,05/C_f)·τ*^(5/2), q_t = q_t*·√(R g D₅₀)·D₅₀ [m²/s]; τ* = u*²/(R g D₅₀), C_f = (u*/U)². */
+ *  q_t* = (0,05/C_f)·τ*^(5/2), q_t = q_t*·√(R g D₅₀)·D₅₀ [m²/s]; τ* = u*²/(R g D₅₀), C_f = (u* ÷ U)². */
 export function engelundHansen({ U, uStar, D50, R = 1.65, g = 9.81 }) {
   const Cf = (uStar / U) ** 2, ts = (uStar * uStar) / (R * g * D50);
   return (0.05 / Cf) * Math.pow(ts, 2.5) * Math.sqrt(R * g * D50) * D50;
+}
+
+/** Moto uniforme con la resistenza di Engelund & Hansen 1967 (Parker 2004, cap. 9, diap. 11 e 13): dalla profondità di
+ *  attrito di pelle H_s → τ_s* = g H_s S/(R g D₅₀), τ* = √((τ_s* − 0,06)/0,4) (dune), H = R D₅₀ τ* ÷ S,
+ *  U = u*s·C_fs^(−1/2) con C_fs^(−1/2) = (1/κ) ln(11 H_s/k_s), k_s = 2 D₆₅. Se τ_s* ≤ 0,06 il fondo è senza forme (τ* = τ_s*). */
+export function motoUniformeEH(Hs, { S, D50, D65, R = 1.65, g = 9.81 }) {
+  const usS = Math.sqrt(g * Hs * S), tsS = (usS * usS) / (R * g * D50);
+  const ts = tsS > 0.06 ? Math.max(tsS, Math.sqrt((tsS - 0.06) / 0.4)) : tsS;
+  const H = (R * D50 * ts) / S, U = usS * (Math.log((11 * Hs) / (2 * D65)) / KAPPA);
+  return { H, U, qw: U * H, uStar: Math.sqrt(g * H * S), tauStar: ts };
+}
+
+/** Inversa: data la portata unitaria q_w, la profondità (bisezione su H_s, q_w cresce con H_s). Poi il trasporto totale. */
+export function fiumeDiSabbia(qw, o) {
+  let a = 2 * o.D65 / 11 * 1.0001, b = 1;
+  while (motoUniformeEH(b, o).qw < qw) b *= 2;
+  for (let k = 0; k < 200; k++) { const m = 0.5 * (a + b); if (motoUniformeEH(m, o).qw < qw) a = m; else b = m; if (b - a <= 4 * Number.EPSILON * b) break; }
+  const st = motoUniformeEH(0.5 * (a + b), o);
+  return { ...st, Hs: 0.5 * (a + b), qt: engelundHansen({ U: st.U, uStar: st.uStar, D50: o.D50, R: o.R ?? 1.65, g: o.g ?? 9.81 }) };
 }

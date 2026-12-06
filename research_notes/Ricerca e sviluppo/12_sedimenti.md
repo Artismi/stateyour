@@ -130,3 +130,20 @@ Caso di prova: H = 5 m, u* = 0,08 m/s, D = 0,2 mm, k_s = 0,5 mm. Risultato: q_s 
 e Wong–Parker restano per la ghiaia e il carico al fondo.
 
 **Nessuna prova numerica:** la fonte non dà un caso con numeri, e la formula è solo trascritta.
+
+## 4. Resistenza idraulica di Engelund & Hansen e fiume di sabbia completo [letto: Parker cap. 9, diap. 11 e 13]
+
+**Le relazioni della fonte:**
+
+- τ_s* = 0,06 + 0,4·(τ*)² per le dune del regime basso;
+- C_fs^(−1/2) = (1/κ) ln(11 H_s/k_s), con k_s = 2 D₆₅;
+- moto uniforme: H = R·D₅₀·τ*/S, U = u*s·C_fs^(−1/2), q_w = U·H.
+
+`fiumeDiSabbia(q_w)` inverte per bisezione e poi dà q_t di Engelund–Hansen.
+
+**Controllo** (fatto una volta, non come prova): con i dati del Fly River di Parker cap. 11 (S = 5,14·10⁻⁵,
+D₅₀ = 0,211 mm, D₆₅ ≈ 0,25 mm stimato), H_s = 5,67 m dà H = 9,44 m. La profondità piena misurata è 9,45 m; ritrovarla è
+solo un indizio di plausibilità, perché D₆₅ è stimato. L'inversione ritrova H_s esatta.
+
+**Errore mio, corretto.** Nel commit b2efff6 una sequenza "*/" dentro un commento JSDoc chiudeva il commento, e
+`sedimenti.js` non si caricava. È corretto qui, e le prove SS1 e SS2 sono state rilanciate.
