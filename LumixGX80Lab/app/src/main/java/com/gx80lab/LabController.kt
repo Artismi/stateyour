@@ -60,10 +60,7 @@ data class LabUiState(
     val slitPreview: Bitmap? = null,
     val slitPosition: Float = 0.5f,
     val soundTrigger: Boolean = false,
-    val liveNonce: Int = 0,
-    // laboratorio comandi
-    val probeBusy: Boolean = false,
-    val probeOutput: String = ""
+    val liveNonce: Int = 0
 ) {
     val sourceCard get() = exposures.firstOrNull { it.id == source }
     val supportsFocusPull get() = cameraType == CameraType.GX80
@@ -93,10 +90,6 @@ sealed interface LabAction {
     data class Slit(val start: Boolean) : LabAction
     data class SetSlitPosition(val x: Float) : LabAction
     data class SoundTrigger(val on: Boolean) : LabAction
-    data object Discover : LabAction
-    data object Probe : LabAction
-    data class SendRaw(val query: String) : LabAction
-    data object ClearProbe : LabAction
 }
 
 // ======================= Controller =======================
@@ -172,29 +165,10 @@ class LabController(
             is LabAction.Slit -> if (a.start) slitStart() else slitStop()
             is LabAction.SetSlitPosition -> set { copy(slitPosition = a.x) }
             is LabAction.SoundTrigger -> soundTrigger(a.on)
-            LabAction.Discover -> runProbe("Interrogo la fotocamera…") { it.discover() }
-            LabAction.Probe -> runProbe("Provo i comandi…") { it.probe() }
-            is LabAction.SendRaw -> runProbe("Invio: ${a.query}") { it.rawRequest(a.query) }
-            LabAction.ClearProbe -> set { copy(probeOutput = "") }
         }
     }
 
     private suspend fun runBlockingRead(b: CameraBackend) = b.readSettings()
-
-    private fun runProbe(header: String, action: suspend (CameraBackend) -> String) {
-        val b = backend
-        if (b == null || !ui.connected) {
-            set { copy(probeOutput = "Collega prima la fotocamera: il laboratorio comandi parla con la macchina vera.") }
-            return
-        }
-        if (ui.probeBusy) return
-        set { copy(probeBusy = true) }
-        scope.launch {
-            val stamp = "» $header\n"
-            val body = runCatching { action(b) }.getOrElse { "errore: ${it.javaClass.simpleName}: ${it.message}" }
-            set { copy(probeBusy = false, probeOutput = (stamp + body + "\n\n" + probeOutput).take(20000)) }
-        }
-    }
 
     // ---------------- Fotocamera ----------------
 

@@ -599,42 +599,7 @@ private fun MenuContent(ui: LabUiState, dispatch: (LabAction) -> Unit) {
             }
             Toggle("Esponi al suono", "Un suono forte espone l'area disegnata (come premere ◉ ESPONI).", ui.soundTrigger) { dispatch(LabAction.SoundTrigger(it)) }
         }
-        CommandLab(ui, dispatch)
         Spacer(Modifier.height(4.dp))
-    }
-}
-
-@Composable
-private fun CommandLab(ui: LabUiState, dispatch: (LabAction) -> Unit) {
-    var query by remember { mutableStateOf(if (ui.cameraType == CameraType.GX80) "mode=getinfo&type=allmenu" else "getAvailableApiList") }
-    Group("LABORATORIO COMANDI") {
-        Hint(
-            if (ui.cameraType == CameraType.GX80)
-                "Parla con la fotocamera vera e mostra cosa accetta. INTERROGA chiede i menu interni; PROVA elenca le impostazioni supportate; sotto puoi mandare una richiesta libera (es. mode=getsetting&type=iso)."
-            else
-                "Parla con la fotocamera vera. INTERROGA mostra i comandi disponibili; PROVA cerca la posa B e gli altri; sotto una richiesta libera (es. getEvent o startBulbShooting)."
-        )
-        if (!ui.connected) Hint("Collega prima la fotocamera: senza connessione non c'è niente da interrogare.")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Btn(if (ui.probeBusy) "…" else "INTERROGA", Modifier.weight(1f), enabled = ui.connected && !ui.probeBusy) { dispatch(LabAction.Discover) }
-            Btn("PROVA", Modifier.weight(1f), enabled = ui.connected && !ui.probeBusy) { dispatch(LabAction.Probe) }
-        }
-        OutlinedTextField(
-            value = query, onValueChange = { query = it.take(200) },
-            singleLine = true, textStyle = TextStyle(fontFamily = Mono, fontSize = 13.sp, color = Fg),
-            placeholder = { T(if (ui.cameraType == CameraType.GX80) "mode=…" else "metodo o metodo(arg)", color = Faint, size = 13) },
-            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Amber, unfocusedBorderColor = Line, cursorColor = Amber),
-            modifier = Modifier.fillMaxWidth()
-        )
-        Btn("INVIA RICHIESTA", Modifier.fillMaxWidth(), enabled = ui.connected && !ui.probeBusy && query.isNotBlank()) { dispatch(LabAction.SendRaw(query.trim())) }
-        if (ui.probeOutput.isNotBlank()) {
-            Box(
-                Modifier.fillMaxWidth().heightIn(max = 280.dp)
-                    .border(1.dp, Line, RoundedCornerShape(4.dp)).background(Bg)
-                    .verticalScroll(rememberScrollState()).padding(10.dp)
-            ) { T(ui.probeOutput, color = Fg, size = 11, lines = 400) }
-            Box(Modifier.align(Alignment.End).clickable { dispatch(LabAction.ClearProbe) }.padding(6.dp)) { T("pulisci", color = Dim, size = 11) }
-        }
     }
 }
 

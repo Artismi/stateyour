@@ -88,10 +88,6 @@ class Gx80Backend(
         }
     }
 
-    override suspend fun discover() = cgi.discover()
-    override suspend fun probe() = cgi.probeSettings()
-    override suspend fun rawRequest(query: String) = cgi.raw(query)
-
     override fun disconnect() {
         connected = false
         cgi.disconnect()

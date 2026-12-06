@@ -80,14 +80,5 @@ interface CameraBackend {
     /** Scatta e scarica il JPEG a piena qualità. */
     suspend fun captureAndFetch(s: LiveCameraSettings, focusPullSteps: Int, onStatus: (String) -> Unit): FetchResult
 
-    /** Laboratorio comandi: interroga la fotocamera e restituisce tutto ciò che dichiara. */
-    suspend fun discover(): String
-
-    /** Laboratorio comandi: prova (sola lettura) quali impostazioni la fotocamera accetta. */
-    suspend fun probe(): String
-
-    /** Laboratorio comandi: invia una richiesta libera e restituisce la risposta grezza. */
-    suspend fun rawRequest(query: String): String
-
     fun disconnect()
 }

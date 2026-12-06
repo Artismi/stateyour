@@ -20,13 +20,6 @@ Questo archivio include già `.github/workflows/build-apk.yml`:
 2. Apri la scheda **Actions > Build Lumix GX80 Lab APK** ed esegui il workflow.
 3. Scarica l'artifact `LumixGX80Lab-debug-apk` contenente `app-debug.apk` da installare sullo smartphone.
 
-## Laboratorio comandi (≡ → LABORATORIO COMANDI)
-Per esplorare cosa la fotocamera sa fare davvero, oltre a quello che usa l'app:
-- **INTERROGA** chiede alla fotocamera i suoi menu interni e le capacità (GX80: `getinfo allmenu/curmenu/capability/lens`; Sony: `getAvailableApiList`, `getVersions`).
-- **PROVA** elenca quali impostazioni/comandi la fotocamera accetta adesso (GX80: `getsetting` in sola lettura; Sony: cerca `startBulbShooting` e gli altri).
-- **Richiesta libera**: scrivi un comando grezzo (GX80 `mode=getsetting&type=iso`, Sony `getEvent` o `startBulbShooting`) e vedi la risposta esatta.
-Serve a scoprire, con la fotocamera vera, comandi non documentati — ad esempio la posa B. È in sola lettura per le sonde automatiche; le richieste libere le scrivi tu.
-
 ## Come funziona (v3) — quattro parole
 Vedi **DESIGN.md** per l'analisi completa. Tutto ruota attorno a quattro concetti:
 - **Immagine** – quella che stai costruendo e che salverai. Parte nera.
