@@ -36,9 +36,15 @@ const r = await conGPU(async (o) => {
   }
   S = await sim.leggi();
   const [xmax, ymax] = fronte(S);
+  // Profilo: per ogni colonna di larghezza dx la cima (y massima) delle particelle; fronti a spessore finito h_f·L0
+  // (dossier §7): il bordo destro dell'ultima colonna con cima ≥ h_f·L0 sopra il fondo.
+  const prof = new Array(nx).fill(0);
+  for (let i = 0; i < n; i++) { const c = Math.floor(S[12 * i] / dx); prof[c] = Math.max(prof[c], S[12 * i + 1] - bordo); }
+  const fronti = {};
+  for (const hf of [8, 16, 32]) { let c = nx - 1; while (c > 0 && prof[c] < L0 / hf) c--; fronti[`1/${hf}`] = ((c + 1) * dx - bordo - L0) / L0; }
   if (perm) { const Q = new Float32Array(12 * n); perm.forEach((k, i) => Q.set(S.subarray(12 * i, 12 * i + 12), 12 * k)); S = Q; }
   const b = new Uint8Array(S.buffer); let h = 0x811c9dc5; for (let i = 0; i < b.length; i++) { h ^= b[i]; h = Math.imul(h, 0x01000193) >>> 0; }
   return { a: o.a, ris: n0, phi: o.phi, E, fermo: Math.abs(xmax - fronteTreQuarti) < dx / 2, n, nx, ny, dt: par.dt, passi, t: passi * par.dt, corsa: (xmax - bordo - L0) / L0, altezza: (ymax - bordo) / L0,
-    saturazioni: await sim.saturazioni(), impronta: h.toString(16).padStart(8, '0'), sec: +((performance.now() - t0) / 1000).toFixed(1), gpu: window.gpuInfo.architecture };
+    fronti, profilo: prof.map((h) => +(h / L0).toFixed(4)), saturazioni: await sim.saturazioni(), impronta: h.toString(16).padStart(8, '0'), sec: +((performance.now() - t0) / 1000).toFixed(1), gpu: window.gpuInfo.architecture };
 }, { a, ...arg });
 console.log(JSON.stringify(r));

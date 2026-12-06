@@ -339,3 +339,50 @@ Per ogni riga, θ_M ± barra è il valore di Matuttis e la soglia P3 è 2√(σ_
   - `node strumenti/nodo.cjs test/test_granelli.mjs`, circa 5 s;
   - `node test/test_mpm_gpu.mjs`, circa 1 min, con Chromium di Playwright.
 - **Ricostruire:** `strumenti/costruisci_granelli.sh` scarica Box2D al commit fissato.
+
+## 7. Le due misure aperte: soglie, fissate prima di misurare
+
+### 7.1 Angolo di riposo contro la portata (Box2D)
+
+**Scena nuova** (`mucchioVersato`, `strumenti/versa.mjs`), senza tramoggia.
+
+- Un grano ogni 1/Q s parte fermo da una sorgente puntiforme, x = ±d/4 dal seme, a 2 d sopra il grano più alto entro
+  2 d dall'asse.
+- La caduta resta di circa 2 d. Non può intasarsi.
+- Pavimento, pareti, forme, N = 1000, semi, finestra del fit e P3 sono gli stessi di §0.
+
+**Prove già fatte (dichiarate):**
+
+- 60 grani a Q = 40/s, solo per vedere che la scena funziona;
+- 1000 grani a Q = 40/s (5 vertici, μ = 0,6, seme 1), solo per il tempo: 7 s di calcolo, h = 3,3 m. L'angolo non
+  l'ho letto.
+
+**Portate:** Q ∈ {40, 20, 10, 5} grani/s per tutte le 8 righe (5 semi, 10 fianchi ciascuna).
+
+**P5 — convergenza in portata.** Per ogni riga, Q* è la portata più alta tale che |θ(Q*) − θ(Q*/2)| ≤ 2σ, con
+σ = √(σ²(Q*) + σ²(Q*/2)). Se nessuna coppia converge, la riga è dichiarata non convergente.
+
+**P3** si applica a θ(Q*/2), con la stessa formula di §0.
+
+**P4** come in §0, sui θ(Q*/2).
+
+### 7.2 Il fronte dell'MPM a spessore finito
+
+**Definizione.** Il profilo è la cima delle particelle per colonna larga dx. Il fronte a soglia h_f è il bordo
+destro dell'ultima colonna con cima ≥ h_f·L0.
+
+**Candidati:** h_f ∈ {1/8, 1/16, 1/32}.
+
+- L'estremo alto 1/8 viene dalla condizione h_f ≤ H∞/2 per tutti gli a della serie, con H∞/L0 minimo = 0,30 (a = 0,5,
+  §4).
+- 1/4 escluso: in una prova a a = 0,5 e risoluzione 8 è risultato sopra il deposito (fronte −0,75). L'ho visto prima
+  di scrivere questa regola, e lo dichiaro.
+
+**Serie.** Si ripete tutta la serie di §4 (gli stessi parametri e gli stessi a), perché gli stati finali non erano
+stati salvati. Ora il profilo è scritto nel JSON.
+
+**M5 — convergenza in risoluzione** (a = 2, risoluzioni 8, 16 e 32). Un h_f converge se |f₃₂ − f₁₆| < |f₁₆ − f₈|,
+cioè se l'ordine osservato è positivo. Si usa il più piccolo h_f che converge; se nessuno converge, la corsa MPM resta
+dichiarata non convergente.
+
+**Con l'h_f scelto** si rifanno M3 e i confronti di §4. M1, M2 e M4 restano come prima.
