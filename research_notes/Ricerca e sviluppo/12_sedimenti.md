@@ -116,3 +116,17 @@ Caso di prova: H = 5 m, u* = 0,08 m/s, D = 0,2 mm, k_s = 0,5 mm. Risultato: q_s 
 
 - la stratificazione da densità (Smith & McLean 1977, cap. 10 §33 di Parker), che non è fatta;
 - l'aggancio con `erosione()`, che spetta al ramo principale.
+
+## 3. Trasporto totale di Engelund & Hansen 1967 [letto: Parker 2004, cap. 12, diapositiva 3]
+
+**La relazione:** q_t* = (0,05/C_f)·(τ*)^(5/2), con q_t* = q_t/(√(R g D₅₀)·D₅₀) e τ* = u*²/(R g D₅₀).
+
+**Limiti della fonte:**
+
+- vale solo per i fondi di sabbia, non per la ghiaia;
+- va usata con la resistenza idraulica di Engelund & Hansen (Parker cap. 9).
+
+**Uso nel mondo.** È la legge in forma chiusa più economica per il trasporto dei fiumi di sabbia "da lontano". Meyer-Peter
+e Wong–Parker restano per la ghiaia e il carico al fondo.
+
+**Nessuna prova numerica:** la fonte non dà un caso con numeri, e la formula è solo trascritta.

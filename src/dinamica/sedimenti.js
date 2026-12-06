@@ -74,3 +74,10 @@ export function portataSospesa({ H, uStar, D, ks, S = null, nodi = 64, R = 1.65,
   }
   return I * H;
 }
+
+/** Trasporto totale di Engelund & Hansen 1967 (Parker 2004, cap. 12, diap. 3), solo fondi di sabbia:
+ *  q_t* = (0,05/C_f)·τ*^(5/2), q_t = q_t*·√(R g D₅₀)·D₅₀ [m²/s]; τ* = u*²/(R g D₅₀), C_f = (u*/U)². */
+export function engelundHansen({ U, uStar, D50, R = 1.65, g = 9.81 }) {
+  const Cf = (uStar / U) ** 2, ts = (uStar * uStar) / (R * g * D50);
+  return (0.05 / Cf) * Math.pow(ts, 2.5) * Math.sqrt(R * g * D50) * D50;
+}
