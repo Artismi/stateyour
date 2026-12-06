@@ -5,7 +5,7 @@
 - **Codice:**
   - `src/vita/raf.js`;
   - `src/vita/gillespie.js`.
-- **Prova:** `test/test_vita.mjs` (11 controlli, circa 10 s col motore dell'app).
+- **Prova:** `test/test_vita.mjs` (15 controlli, circa 20 s col motore dell'app).
 
 ## Fonti
 
@@ -72,11 +72,29 @@ Le tolleranze sono fissate prima e i semi sono presi in fila. Esiti col motore d
 
 **Che cosa dice il luogo di prova.** Nella banda larga Mg²⁺ catalizza le idratazioni, quindi c'è una RAF, ma è catalizzata dal **cibo**: il campo `autocatalitica` è falso. Nella banda centrale non ce n'è nessuna. È il risultato atteso per una rete di due generazioni da gas e da HCN/H₂CO: la vecchia `raf()` invece dava sempre una RAF appena c'era uno ione.
 
+## Passo 1b: volume del luogo e ibrido (6 dicembre)
+
+- **Volume.** `volumeLiquido(luogo)` è la somma delle fasi liquide di `luogoDelModello` × lato³. Non è un numero nuovo, e cambia con lo zoom: con 1 µm di lato e porosità 0,1 fa 10⁻¹⁶ L.
+- **Ibrido** (`finestraIbrida`, nello spirito di Haseltine e Rawlings 2002, J. Chem. Phys. 117, 6959) [R]:
+  - una reazione è **veloce** se i suoi reagenti sono continui e nella finestra scatterebbe almeno «soglia» volte, sullo stato di scala; allora diventa un'equazione differenziale (RK4);
+  - le altre restano eventi, con ∫a₀ dt = −ln(1 − u);
+  - senza reazioni veloci si torna al Gillespie esatto.
+
+  La soglia è una scelta di precisione, come il pixel.
+- **Errore trovato e corretto.** La prima partizione per specie lasciava discreta una specie che parte da zero (B in A ⇌ B), e il calcolo cadeva su milioni di eventi. Ora la partizione è per reazione, al punto fisso.
+- **Prove** (tolleranze fissate prima):
+
+| Prova | Tolleranza | Esito |
+|---|---|---|
+| continuo contro A(t) esatta | 10⁻⁹ | 6,7·10⁻¹⁶ |
+| X Poisson, 400 finestre | 3 errori standard | media 10,26 e varianza 10,28 contro 10,00 |
+| ibrido contro Gillespie esatto, 200 + 200 finestre | 3 errori standard della differenza | 4,87 contro 4,89 ± 0,21 |
+| volume del luogo | 10⁻¹² | esatto |
+
 ## Alternative considerate
 
 - **Catalisi a probabilità p (Kauffman, Hordijk–Steel).** Usata solo per la validazione: nel luogo la catalisi viene dalla chimica.
 - **Algoritmo «next reaction» (Gibson e Bruck 2000)** o τ-leaping. Il primo è più veloce su reti grandi; il secondo è approssimato. Si passa al primo se il profilo lo chiede, con lo stesso schema di estrazioni.
-- **Ibrido discreto/continuo (Haseltine e Rawlings 2002).** **Non è ancora fatto**: è il passo 1b, insieme al volume del poro letto da `minerali_celle.js`.
 - **Sotto-RAF irriducibili (Hordijk, Smith e Steel 2015).** Rimandate: servono quando le RAF del luogo saranno non banali.
 
 ## Aggancio a stateyour

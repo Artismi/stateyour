@@ -55,6 +55,59 @@ export function finestra(rete, x0, { V, durata, indirizzo, nome = '', istanti = 
   return { x: Array.from(x), eventi: e, t: durata, traccia };
 }
 
+// ---------- il volume: l'acqua del luogo che si guarda
+// Il volume della master equation non è un numero scelto: è l'acqua dentro il cubo di lato «lato» (m) che bagno_luogo.js
+// mette in scena all'indirizzo (luogoDelModello: le fasi con la loro frazione di volume; in roccia, porosità × saturazione).
+// Cambia con lo zoom come deve (regola 4): a 1 µm di lato e porosità 0,1 sono 10⁻¹⁶ L, e 1 nmol/L vi fa 0,06 esemplari.
+/** Litri di liquido nel luogo { lato (m), fasi: [{ stato, volume }] } di luogoDelModello. */
+export const volumeLiquido = (luogo) => luogo.fasi.reduce((s, f) => s + (f.stato === 'liquido' ? f.volume : 0), 0) * luogo.lato ** 3 * 1000;
+
+// ---------- l'ibrido: le specie abbondanti continue, le rare discrete (Haseltine e Rawlings 2002, J. Chem. Phys. 117, 6959)
+// È la regola 2 portata nella chimica: sotto la soglia di esemplari ogni molecola conta da sola, sopra resta il continuo.
+// PARTIZIONE (lo spirito di Haseltine e Rawlings: è veloce una reazione che nella finestra scatta moltissime volte, e le
+// sue fluttuazioni relative, 1/√N, sono trascurabili): su uno «stato di scala» in cui ogni specie continua conta
+// max(x0, soglia) esemplari, una reazione è VELOCE se tutti i suoi reagenti sono continui e a_j·durata ≥ soglia; i suoi
+// prodotti diventano continui; si ripete fino al punto fisso. Le veloci sono un'equazione differenziale (azione di
+// massa nelle stesse propensioni); le altre sono LENTE e restano eventi di Gillespie, con le propensioni che cambiano col
+// continuo: il prossimo evento scatta quando ∫a₀ dt raggiunge −ln(1 − u) (Haseltine e Rawlings, eq. 13), con
+// l'integrale ai trapezi sul passo. Senza reazioni veloci si torna a finestra() (Gillespie esatto).
+// La soglia NON è una legge: è una scelta di precisione, come il pixel (la prova controlla che il risultato coincida con
+// Gillespie esatto entro l'errore statistico).
+// PASSO: RK4 con h tale che k_eff·h ≤ 0,05 per la reazione veloce più rapida (errore locale ~ (k·h)⁵/120 < 3·10⁻⁹) e
+// a₀(lente)·h ≤ 0,05 sullo stato di scala; un evento lento scatta alla fine del passo in cui cade (errore O(h) sul suo istante).
+// DETERMINISMO: solo somme, prodotti e divisioni, in ordine fisso; le estrazioni dalla stessa serie di finestra().
+export function finestraIbrida(rete, x0, { V, durata, indirizzo, nome = '', soglia = 1e4, istanti = null, kh = 0.05 } = {}) {
+  const u = serie(indirizzo, 'vita/gillespie ibrido/' + nome), R_ = rete.reazioni, n = x0.length, x = Float64Array.from(x0), traccia = istanti ? [] : null;
+  const continua = Array.from(x0, (v) => v >= soglia), veloce = R_.map(() => false), scala = () => Float64Array.from(x0, (v, i) => (continua[i] ? Math.max(v, soglia) : v));
+  for (let cambia = true; cambia; ) { cambia = false; const xs = scala();
+    R_.forEach((r, j) => { if (veloce[j] || !r.reagenti.length || !r.reagenti.every((i) => continua[i]) || propensione(r, xs, V) * durata < soglia) return;
+      veloce[j] = true; cambia = true; for (const i of r.prodotti) continua[i] = true; }); }
+  const F = [], L = []; R_.forEach((r, j) => (veloce[j] ? F : L).push(r));
+  if (!F.length) return { ...finestra(rete, x0, { V, durata, indirizzo, nome, istanti }), passi: 0, continue: continua };
+  const deriva = (y, d) => { d.fill(0); for (const r of F) { const a = propensione(r, y, V); for (const i of r.reagenti) d[i] -= a; for (const i of r.prodotti) d[i] += a; } };
+  const a0lente = (y) => { let s = 0; for (const r of L) s += propensione(r, y, V); return s; };
+  // il passo: dalla velocità relativa più alta delle veloci (k_eff = a/x del reagente più scarso) e dalle lente, sullo stato di scala
+  const xs = scala(); let keff = 0; for (const r of F) { const a = propensione(r, xs, V), m = Math.min(...r.reagenti.map((i) => xs[i])); if (m > 0) keff = Math.max(keff, a / m); }
+  let aL = 0; for (const r of L) aL += propensione(r, xs, V);
+  const passi = Math.max(1, Math.ceil((durata * Math.max(keff, aL)) / kh)), h = durata / passi;
+  const k1 = new Float64Array(n), k2 = new Float64Array(n), k3 = new Float64Array(n), k4 = new Float64Array(n), y = new Float64Array(n);
+  let e = 0, bersaglio = -logEsatto(1 - u(0)), acc = 0, q = 0;
+  for (let p = 0; p < passi; p++) {
+    const t = p * h, s0 = a0lente(x);
+    while (istanti && q < istanti.length && istanti[q] < t + h) { traccia.push(Array.from(x)); q++; }
+    if (F.length) { deriva(x, k1); for (let i = 0; i < n; i++) y[i] = x[i] + 0.5 * h * k1[i]; deriva(y, k2); for (let i = 0; i < n; i++) y[i] = x[i] + 0.5 * h * k2[i]; deriva(y, k3);
+      for (let i = 0; i < n; i++) y[i] = x[i] + h * k3[i]; deriva(y, k4); for (let i = 0; i < n; i++) x[i] += (h / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]); }
+    acc += 0.5 * h * (s0 + a0lente(x));
+    while (L.length && acc >= bersaglio) { // un evento lento: quale, con le propensioni a fine passo
+      acc -= bersaglio; const a = L.map((r) => propensione(r, x, V)), a0 = a.reduce((s, v) => s + v, 0); if (!(a0 > 0)) break;
+      const soglia_ = u(2 * e + 1) * a0; let mu = 0, s = a[0]; while (s <= soglia_ && mu < L.length - 1) s += a[++mu];
+      for (const i of L[mu].reagenti) x[i]--; for (const i of L[mu].prodotti) x[i]++; e++; bersaglio = -logEsatto(1 - u(2 * e));
+    }
+  }
+  while (istanti && q < istanti.length) { traccia.push(Array.from(x)); q++; }
+  return { x: Array.from(x), eventi: e, passi, t: durata, traccia, continue: continua };
+}
+
 // ---------- estrazione di Poisson deterministica (regime B)
 // λ < 10: inversione della cumulata (Knuth, TAOCP 2, §3.4.1). λ ≥ 10: PTRS, rigetto trasformato di Hörmann (1993,
 // Insurance Math. Econ. 12, 39), esatto, con la sua accettazione veloce; ln k! con la serie di Stirling (k ≥ 10, errore

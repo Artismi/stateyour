@@ -68,5 +68,29 @@ const prova = (nome, ok, info = '') => { console.log(`${ok ? 'ok  ' : 'NO  '} ${
   prova('banda: robusta ⊆ centrale ⊆ larga', n(raf.robusta) <= n(raf.centrale) && n(raf.centrale) <= n(raf.larga), `${n(raf.robusta)} ≤ ${n(raf.centrale)} ≤ ${n(raf.larga)}`);
 }
 
+// 7. ibrido (Haseltine e Rawlings). Rete: A ⇌ B veloce (k = 1 1/s), A → A + X lenta (ks), X → ∅ (1 1/s); da A = A0, B = 0.
+//    Esatto per il continuo: A(t) = A0/2·(1 + e^(−2t)); X è Poisson di media ks·A0/2·[(1 − e^(−t)) + e^(−t)(1 − e^(−t))].
+//    (a) A a t = 10 entro 10⁻⁹ relativo; (b) media e varianza di X entro 3 errori standard su 400 finestre (A0 = 10⁶);
+//    (c) con A0 = 2·10⁴ l'ibrido (A continua) e Gillespie esatto (tutto discreto) danno la stessa media di X entro
+//    3 errori standard della differenza, 200 finestre ciascuno.
+import { finestraIbrida, volumeLiquido } from '../src/vita/gillespie.js';
+{
+  const V = 1e-15, NV = N_A * V, t = 10, rete = (ks) => ({ reazioni: [{ reagenti: [0], prodotti: [1], k: 1 }, { reagenti: [1], prodotti: [0], k: 1 }, { reagenti: [0], prodotti: [0, 2], k: ks }, { reagenti: [2], prodotti: [], k: 1 }] });
+  const lamX = (ks, A0) => ks * A0 / 2 * ((1 - Math.exp(-t)) + Math.exp(-t) * (1 - Math.exp(-t)));
+  const A0 = 1e6, ks = 2e-5, N = 400, lam = lamX(ks, A0), xs = []; let erroreA = 0;
+  for (let s = 0; s < N; s++) { const f = finestraIbrida(rete(ks), [A0, 0, 0], { V, durata: t, indirizzo: 'ibrido', nome: String(s) }); xs.push(f.x[2]); if (s === 0) erroreA = Math.abs(f.x[0] / (A0 / 2 * (1 + Math.exp(-2 * t))) - 1); }
+  prova('ibrido: il continuo segue l\'equazione esatta', erroreA < 1e-9, erroreA.toExponential(1));
+  const m = xs.reduce((a, b) => a + b) / N, v = xs.reduce((a, b) => a + (b - m) ** 2, 0) / (N - 1), seM = Math.sqrt(lam / N), seV = Math.sqrt((lam + 3 * lam * lam - lam * lam * (N - 3) / (N - 1)) / N);
+  prova('ibrido: X è Poisson', Math.abs(m - lam) <= 3 * seM && Math.abs(v - lam) <= 3 * seV, `media ${m.toFixed(2)}, varianza ${v.toFixed(2)} contro ${lam.toFixed(2)}`);
+  const A1 = 2e4, ks1 = 5e-4, M = 200, mi = [], me = [];
+  for (let s = 0; s < M; s++) { mi.push(finestraIbrida(rete(ks1), [A1, 0, 0], { V, durata: t, indirizzo: 'ibrido contro esatto', nome: String(s) }).x[2]); me.push(finestra(rete(ks1), [A1, 0, 0], { V, durata: t, indirizzo: 'ibrido contro esatto', nome: String(s) }).x[2]); }
+  const media = (a) => a.reduce((x, y) => x + y) / a.length, va = (a) => { const q = media(a); return a.reduce((x, y) => x + (y - q) ** 2, 0) / (a.length - 1); };
+  const d = media(mi) - media(me), se = Math.sqrt(va(mi) / M + va(me) / M);
+  prova('ibrido = esatto entro l\'errore statistico', Math.abs(d) <= 3 * se, `${media(mi).toFixed(2)} contro ${media(me).toFixed(2)} ± ${se.toFixed(2)}`);
+  // 8. il volume viene dal luogo: 1 µm di lato, porosità 0,1 piena d'acqua → 10⁻¹⁶ L
+  const vol = volumeLiquido({ lato: 1e-6, fasi: [{ stato: 'solido', volume: 0.9 }, { stato: 'liquido', volume: 0.1 }] });
+  prova('volume del liquido nel luogo', Math.abs(vol / 1e-16 - 1) < 1e-12, `${vol.toExponential(3)} L`);
+}
+
 console.log(falliti ? `\n${falliti} prove fallite` : '\ntutte le prove passano');
 process.exit(falliti ? 1 : 0);
