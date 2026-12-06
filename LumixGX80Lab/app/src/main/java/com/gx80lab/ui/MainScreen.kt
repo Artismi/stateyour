@@ -54,17 +54,24 @@ enum class LabMode(val label: String) {
 
 /** Opzioni di scelta, condivise fra UI e motore. */
 object LabOptions {
-    val iso = listOf("200", "400", "800", "1600", "3200", "6400")
+    val iso = listOf("auto", "200", "400", "800", "1600", "3200", "6400", "12800", "25600")
+    // APEX x256 (fonte: LumixCameraAscomDriver / lumix-link-desktop)
     val shutter = listOf(
-        "2048/256" to "1/2000", "1536/256" to "1/500", "1024/256" to "1/125",
-        "768/256" to "1/60", "512/256" to "1/30", "256/256" to "1/8",
-        "128/256" to "1/4", "0/256" to "1\"", "-256/256" to "2\""
+        "3072/256" to "1/4000", "2816/256" to "1/2000", "2560/256" to "1/1000",
+        "2304/256" to "1/500", "2048/256" to "1/250", "1792/256" to "1/125",
+        "1536/256" to "1/60", "1280/256" to "1/30", "1024/256" to "1/15",
+        "768/256" to "1/8", "512/256" to "1/4", "256/256" to "1/2",
+        "0/256" to "1\"", "-256/256" to "2\"", "-512/256" to "4\"",
+        "-768/256" to "8\"", "-1024/256" to "15\"", "-1280/256" to "30\"", "-1536/256" to "60\""
     )
     val aperture = listOf(
-        "392/256" to "1.7", "512/256" to "2.8", "640/256" to "4.0",
-        "768/256" to "5.6", "896/256" to "8.0", "1024/256" to "11"
+        "392/256" to "1.7", "512/256" to "2", "598/256" to "2.2", "683/256" to "2.5",
+        "768/256" to "2.8", "854/256" to "3.2", "938/256" to "3.5", "1024/256" to "4",
+        "1110/256" to "4.5", "1195/256" to "5", "1280/256" to "5.6", "1366/256" to "6.3",
+        "1451/256" to "7.1", "1536/256" to "8", "1622/256" to "9", "1707/256" to "10",
+        "1792/256" to "11", "1878/256" to "13", "1963/256" to "14", "2048/256" to "16"
     )
-    val kelvin = listOf(2800, 3200, 4200, 5200, 6400, 7500)
+    val kelvin = (2500..10000 step 500).toList()
     val films = listOf(
         FilmProfile.NONE to "STD",
         FilmProfile.KODACHROME_64 to "Kodachrome",
@@ -94,7 +101,6 @@ object LabOptions {
 data class LabState(
     val camera: LiveCameraSettings = LiveCameraSettings(),
     val film: FilmProfile = FilmProfile.NONE,
-    val evBias: Float = 0f,
     val mode: LabMode = LabMode.BRUSH,
     val brushRadius: Float = 46f,
     val slitPosition: Float = 0.5f,
@@ -135,7 +141,7 @@ private fun T(
     modifier = modifier
 )
 
-private const val PLATE_ASPECT = 1280f / 854f
+private const val PLATE_ASPECT = 4f / 3f
 
 @Composable
 fun Gx80LabScreen(
@@ -275,7 +281,7 @@ fun Gx80LabScreen(
             Readout("T", c.shutterLabel)
             Readout("f", c.apertureLabel)
             Readout("WB", "${c.kelvin}K")
-            Readout("EV", "%+.1f".format(state.evBias))
+            Readout("EV", evLabel(c.exposureThirds))
             Readout("FILM", filmLabel(state.film))
         }
 
@@ -319,6 +325,18 @@ fun Gx80LabScreen(
                 onResetPlate = onResetPlate
             )
         }
+    }
+}
+
+private fun evLabel(t: Int): String {
+    val sign = if (t > 0) "+" else if (t < 0) "-" else "±"
+    val a = kotlin.math.abs(t)
+    val whole = a / 3
+    val rest = a % 3
+    return when {
+        rest == 0 -> "$sign$whole"
+        whole == 0 -> "$sign$rest/3"
+        else -> "$sign$whole $rest/3"
     }
 }
 
@@ -402,7 +420,7 @@ private fun ControlPanel(
                         ChipRow("Fusione", LabOptions.blends, state.blend) { onStateChange(state.copy(blend = it)) }
                     }
                     LabMode.FOCUS -> {
-                        Hint("Posa lunga mentre il fuoco scorre: effetto esplosione.")
+                        Hint("Scatta e fa scorrere il fuoco durante la posa. Usa un tempo di 1\" o più.")
                         LabeledSlider("Passi di fuoco", "${state.focusSteps}", state.focusSteps.toFloat(), 2f..24f, steps = 21) {
                             onStateChange(state.copy(focusSteps = it.roundToInt()))
                         }
@@ -434,8 +452,9 @@ private fun ControlPanel(
                 ChipRow("Bilanciamento bianco", LabOptions.kelvin.map { it to "${it}K" }, cam.kelvin) {
                     onStateChange(state.copy(camera = cam.copy(kelvin = it)))
                 }
-                LabeledSlider("Luminosità (EV)", "%+.1f".format(state.evBias), state.evBias, -3f..3f, steps = 11) {
-                    onStateChange(state.copy(evBias = (it * 2).roundToInt() / 2f))
+                LabeledSlider("Compensazione EV (modi P/A/S)", evLabel(cam.exposureThirds),
+                    cam.exposureThirds.toFloat(), -9f..9f, steps = 17) {
+                    onStateChange(state.copy(camera = cam.copy(exposureThirds = it.roundToInt())))
                 }
             }
 
@@ -468,7 +487,12 @@ private fun ControlPanel(
 
             // 5 · La fotocamera
             Section("5  FOTOCAMERA") {
-                Hint(if (connected) "Collegata via Wi-Fi a 192.168.54.1" else "Attiva il Wi-Fi sulla GX80 e collega il telefono alla sua rete.")
+                Hint(
+                    if (connected) "Collegata via Wi-Fi a 192.168.54.1. Tempo e apertura funzionano con la ghiera su M."
+                    else "1. GX80: ghiera su M, menu Wi-Fi → Funzione Wi-Fi → Ripresa remota e visualizzazione.\n" +
+                        "2. Telefono: Impostazioni Wi-Fi → rete GX80-… (mantieni connessione anche senza internet).\n" +
+                        "3. Qui: COLLEGA, poi conferma sullo schermo della fotocamera."
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     TermButton(if (connected) "RICOLLEGA" else "COLLEGA", Modifier.weight(1f), primary = !connected) { onConnect() }
                     TermButton("SCATTO SINGOLO", Modifier.weight(1f)) { onShutter() }

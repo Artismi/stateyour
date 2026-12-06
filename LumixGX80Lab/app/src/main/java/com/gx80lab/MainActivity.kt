@@ -37,8 +37,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var networkBinder: LumixNetworkBinder
     private val cgiClient = LumixCgiClient()
     private val udpReceiver = LumixUdpStreamReceiver(49152)
-    private val upnpDownloader = LumixUpnpDownloader()
-    private val sensorEngine = VirtualSensorEngine(1280, 854)
+    private val sensorEngine = VirtualSensorEngine(1280, 960)
     private lateinit var triggers: SynestheticTriggers
 
     // Stato condiviso (letto anche dalle callback del flusso UDP)
@@ -48,6 +47,7 @@ class MainActivity : ComponentActivity() {
     private var renderNonce by mutableIntStateOf(0)
     private var connected by mutableStateOf(false)
     private var settingsJob: Job? = null
+    private var connectJob: Job? = null
 
     private var pendingAudioStart = false
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -97,42 +97,99 @@ class MainActivity : ComponentActivity() {
         val cameraChanged = next.camera != labState.camera
         labState = next
         if (cameraChanged && connected) {
-            // Debounce: invia alla fotocamera solo l'ultima regolazione
+            // Attende che il dito si fermi, poi invia solo i valori cambiati
             settingsJob?.cancel()
             settingsJob = lifecycleScope.launch {
-                delay(250)
-                cgiClient.applyLiveCameraSettings(next.camera)
+                delay(300)
+                val errors = cgiClient.applySettings(next.camera)
+                statusText = if (errors.isEmpty()) "Impostazioni inviate"
+                else "Rifiutato: ${errors.joinToString(" · ")} (ghiera su M?)"
             }
+        }
+    }
+
+    private val cameraUuid: String by lazy {
+        val prefs = getSharedPreferences("gx80lab", MODE_PRIVATE)
+        prefs.getString("uuid", null) ?: run {
+            val hex = (1..12).map { "0123456789ABCDEF"[kotlin.random.Random.nextInt(16)] }.joinToString("")
+            val id = "4D454930-0100-1000-8001-$hex"
+            prefs.edit().putString("uuid", id).apply()
+            id
         }
     }
 
     private fun connect() {
-        statusText = "Ricerca Wi-Fi GX80..."
-        networkBinder.bindToCameraWifi { ok, msg ->
+        connectJob?.cancel()
+        disconnectCamera()
+        statusText = "Cerco la rete Wi-Fi della GX80..."
+        networkBinder.bindToCameraWifi { event ->
             runOnUiThread {
-                statusText = msg
-                if (!ok) {
-                    connected = false
-                    return@runOnUiThread
-                }
-                lifecycleScope.launch {
-                    val armed = cgiClient.connectAndArm(lifecycleScope)
-                    if (armed.isFailure) {
-                        statusText = "GX80 non risponde (192.168.54.1)"
-                        return@launch
+                when (event) {
+                    LumixNetworkBinder.Event.Bound -> handshake()
+                    LumixNetworkBinder.Event.NotFound ->
+                        statusText = "Wi-Fi GX80 non trovato: collega il telefono alla rete della fotocamera"
+                    LumixNetworkBinder.Event.Lost -> {
+                        disconnectCamera()
+                        statusText = "Wi-Fi GX80 perso"
                     }
-                    cgiClient.lockExposureModeManual()
-                    cgiClient.applyLiveCameraSettings(labState.camera)
-                    cgiClient.startLiveStream(49152)
-                    udpReceiver.start(lifecycleScope, ::onLiveFrame)
-                    connected = true
-                    statusText = "Connesso · live UDP 49152"
                 }
             }
         }
     }
 
+    private fun handshake() {
+        connectJob?.cancel()
+        connectJob = lifecycleScope.launch {
+            statusText = "Wi-Fi ok · contatto la fotocamera..."
+            if (!cgiClient.ping()) {
+                statusText = "La GX80 non risponde su 192.168.54.1"
+                return@launch
+            }
+            val paired = cgiClient.pair(cameraUuid, "GX80 Lab ${android.os.Build.MODEL}", onWaiting = { err ->
+                statusText = "Conferma la connessione sullo schermo della GX80 ($err)"
+            })
+            if (!paired.ok) {
+                statusText = "Abbinamento rifiutato: ${paired.error}"
+                return@launch
+            }
+            cgiClient.recMode()
+            if (!udpReceiver.start(lifecycleScope, ::onLiveFrame)) {
+                statusText = "Porta UDP ${udpReceiver.port} occupata"
+                return@launch
+            }
+            val stream = cgiClient.startLiveStream(udpReceiver.port)
+            connected = true
+            val errors = cgiClient.applySettings(labState.camera, force = true)
+            cgiClient.startKeepAlive(lifecycleScope, udpReceiver.port) {
+                runOnUiThread {
+                    disconnectCamera()
+                    statusText = "Fotocamera non raggiungibile"
+                }
+            }
+            statusText = when {
+                !stream.ok -> "Collegata, ma live rifiutato: ${stream.error}"
+                errors.isNotEmpty() -> "Collegata · rifiutato: ${errors.joinToString(" · ")} (ghiera su M?)"
+                else -> "Collegata · in attesa del live..."
+            }
+            // Controllo che il live arrivi davvero
+            delay(4000)
+            if (connected && System.currentTimeMillis() - udpReceiver.lastFrameAt > 4000) {
+                statusText = "Collegata, ma nessun fotogramma live: riprova COLLEGA"
+            }
+        }
+    }
+
+    private fun disconnectCamera() {
+        if (connected) lifecycleScope.launch { cgiClient.stopLiveStream() }
+        connected = false
+        cgiClient.disconnect()
+        udpReceiver.stop()
+    }
+
     private fun onLiveFrame(frame: Bitmap) {
+        if (statusText.startsWith("Collegata · in attesa") || statusText.startsWith("Collegata, ma nessun")) {
+            statusText = "Collegata · live attivo"
+        }
         liveFrame = frame
         val s = labState
         if (s.slitRunning) {
@@ -141,7 +198,7 @@ class MainActivity : ComponentActivity() {
                 slitRatioX = s.slitPosition,
                 sliceWidthPx = s.slitWidth,
                 profile = s.film,
-                evGain = s.evBias
+                evGain = 0f
             )
         }
         renderNonce++
@@ -153,9 +210,9 @@ class MainActivity : ComponentActivity() {
         val x = nx * sensorEngine.width
         val y = ny * sensorEngine.height
         if (start) {
-            sensorEngine.paintLightBrushStart(frame, x, y, s.brushRadius, s.film, s.evBias)
+            sensorEngine.paintLightBrushStart(frame, x, y, s.brushRadius, s.film, 0f)
         } else {
-            sensorEngine.paintLightBrushMove(frame, x, y, s.brushRadius, s.film, s.evBias)
+            sensorEngine.paintLightBrushMove(frame, x, y, s.brushRadius, s.film, 0f)
         }
         renderNonce++
     }
@@ -166,8 +223,8 @@ class MainActivity : ComponentActivity() {
             return
         }
         lifecycleScope.launch {
-            cgiClient.captureFrame()
-            statusText = "Scatto inviato"
+            val r = cgiClient.captureFrame()
+            statusText = if (r.ok) "Scatto eseguito" else "Scatto rifiutato: ${r.error}"
         }
     }
 
@@ -175,13 +232,12 @@ class MainActivity : ComponentActivity() {
         val s = labState
         val rect = LabOptions.zones[s.zoneIndex].second
         lifecycleScope.launch {
-            val source: Bitmap? = if (connected) {
-                statusText = "Scatto zona (ISO ${s.camera.iso} · ${s.camera.shutterLabel})..."
-                cgiClient.applyLiveCameraSettings(s.camera)
-                cgiClient.captureFrame()
-                delay(1800L)
-                upnpDownloader.fetchLatestBitmap() ?: liveFrame
-            } else liveFrame
+            val source = liveFrame
+            if (connected) {
+                // Scatta anche la foto vera sulla scheda SD; la tavola usa il fotogramma live
+                val r = cgiClient.captureFrame()
+                if (!r.ok) statusText = "Scatto rifiutato: ${r.error}"
+            }
             if (source == null) {
                 statusText = "Nessuna immagine disponibile"
                 return@launch
@@ -216,8 +272,8 @@ class MainActivity : ComponentActivity() {
         val steps = labState.focusSteps
         lifecycleScope.launch {
             statusText = "Focus pull ($steps passi)..."
-            cgiClient.executeLongExposureFocusPull(steps = steps)
-            statusText = "Focus pull completato"
+            val r = cgiClient.executeLongExposureFocusPull(steps = steps)
+            statusText = if (r.ok) "Fuoco mosso completato" else "Scatto rifiutato: ${r.error}"
         }
     }
 
@@ -280,7 +336,7 @@ class MainActivity : ComponentActivity() {
     /** Immagine di prova, così pennello e zone si possono provare senza fotocamera. */
     private fun demoFrame(): Bitmap {
         val w = 640
-        val h = 427
+        val h = 480
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -303,8 +359,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         triggers.stopAll()
-        udpReceiver.stop()
-        cgiClient.disconnect()
+        disconnectCamera()
         networkBinder.release()
     }
 }

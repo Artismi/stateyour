@@ -6,13 +6,22 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 
+/**
+ * Lega l'app alla rete Wi-Fi della fotocamera (che non ha internet),
+ * così le richieste a 192.168.54.1 non escono dai dati mobili.
+ */
 class LumixNetworkBinder(context: Context) {
-    private val cm =
-        context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-
+    private val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private var activeCallback: ConnectivityManager.NetworkCallback? = null
 
-    fun bindToCameraWifi(onBound: (Boolean, String) -> Unit) {
+    sealed interface Event {
+        data object Bound : Event
+        data object NotFound : Event
+        data object Lost : Event
+    }
+
+    fun bindToCameraWifi(timeoutMs: Int = 8000, onEvent: (Event) -> Unit) {
+        release()
         val request = NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
@@ -20,23 +29,26 @@ class LumixNetworkBinder(context: Context) {
 
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                val success = cm.bindProcessToNetwork(network)
-                onBound(success, if (success) "Wi-Fi GX80 vincolato" else "Errore binding")
+                cm.bindProcessToNetwork(network)
+                onEvent(Event.Bound)
+            }
+
+            override fun onUnavailable() {
+                onEvent(Event.NotFound)
             }
 
             override fun onLost(network: Network) {
                 cm.bindProcessToNetwork(null)
-                onBound(false, "Connessione Wi-Fi GX80 persa")
+                onEvent(Event.Lost)
             }
         }
-
         activeCallback = callback
-        cm.requestNetwork(request, callback)
+        cm.requestNetwork(request, callback, timeoutMs)
     }
 
     fun release() {
         cm.bindProcessToNetwork(null)
-        activeCallback?.let { cm.unregisterNetworkCallback(it) }
+        activeCallback?.let { runCatching { cm.unregisterNetworkCallback(it) } }
         activeCallback = null
     }
 }
