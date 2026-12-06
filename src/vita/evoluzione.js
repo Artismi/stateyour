@@ -13,6 +13,23 @@ import { serie } from '../camera/eredita.js';
 import { mantenimento, dissipazione } from './organismi.js';
 import { poisson } from './gillespie.js';
 
+// MORSO: forza dei muscoli legati alla bocca; pressione di contatto di Hertz (1882; Johnson 1985) fra la bocca e l'elemento
+// della preda; l'elemento si strappa se la pressione supera la resistenza del tessuto (molle 1 MPa, banda 0,1–10, dichiarata;
+// osso 150 MPa, Currey 2002); interpolazione logaritmica con la mineralizzazione b, come la rigidità.
+export const RESISTENZA = { molle: 1e6, osso: 150e6 }; // Pa
+export const resistenza = (b) => RESISTENZA.molle * Math.pow(RESISTENZA.osso / RESISTENZA.molle, b);
+export const rigidita = (b) => LEGGI.Emolle * Math.pow(LEGGI.Eosso / LEGGI.Emolle, b);
+// AFFILATURA: una punta stretta si tiene solo con materiale duro; il raggio della punta di una bocca mineralizzata (b > 0,5)
+// va dal raggio dell'elemento s a R_MIN = 1 µm (ordine dei bordi dello smalto, dichiarato) secondo il gene 7; molle: s.
+export const R_MIN = 1e-6;
+export const punta = (s, b, g7) => (b > 0.5 ? s * Math.pow(R_MIN / s, (g7 + 1) / 2) : s);
+/** Pressione massima di Hertz fra una punta di raggio r1 e un elemento di raggio r2 premuti con F: p₀ = (6F·E*²/(π³R*²))^{1/3}. */
+export function hertz(F, r1, r2, E1, E2, nu1 = 0.5, nu2 = 0.5) {
+  const Es = 1 / ((1 - nu1 * nu1) / E1 + (1 - nu2 * nu2) / E2), Rs = (r1 * r2) / (r1 + r2);
+  return Math.cbrt((6 * F * Es * Es) / (Math.PI ** 3 * Rs * Rs));
+}
+const nuDi = (b) => 0.5 - 0.2 * b; // Poisson: 0,5 molle (incomprimibile), 0,3 osso
+
 export const NG = 12, NI = 2 * NG + 6, NGEN2 = NG * NI, NMAX = 24; // NMAX: tetto di calcolo
 export const TE = 0.1, FRAZ_C = 0.1; // efficienza trofica (P8); carbonio sulla massa umida (banda 0,05–0,18, dichiarata)
 const gauss = (u, k) => Math.sqrt(-2 * Math.log(1 - u(2 * k))) * Math.cos(2 * Math.PI * u(2 * k + 1));
@@ -155,11 +172,18 @@ export function prestazione(o, gen, { sviluppo = 2, finestra = 10, dt = 2e-3 } =
   const bar = () => { let M = 0; const c = [0, 0]; for (let i = 0; i < C.n; i++) { M += C.m[i]; c[0] += C.m[i] * C.x[3 * i]; c[1] += C.m[i] * C.x[3 * i + 1]; } return c.map((u) => u / M); };
   const c0 = bar(); let lav = 0, giri = 0, sx = 0, sy = 0; const lx = W.lato;
   let prec = c0;
-  for (let k = 0, N = Math.round(finestra / dt); k < N; k++) { passo(W, dt); if (C.lavoro) { lav += C.lavoro; C.lavoro = 0; }
+  const attSomma = new Float64Array(C.legami.length);
+  for (let k = 0, N = Math.round(finestra / dt); k < N; k++) { passo(W, dt); if (C.lavoro) { lav += C.lavoro; C.lavoro = 0; } C.legami.forEach((l, q) => { attSomma[q] += l.att / N; });
     const c = bar(); let dx = c[0] - prec[0], dy = c[1] - prec[1]; dx -= lx * Math.round(dx / lx); dy -= lx * Math.round(dy / lx); sx += dx; sy += dy; prec = c; giri++; }
   let R = 0; const cb = bar(); for (let i = 0; i < C.n; i++) R = Math.max(R, Math.hypot(C.x[3 * i] - cb[0], C.x[3 * i + 1] - cb[1]) + W.s);
   if (!Number.isFinite(R) || !Number.isFinite(sx + sy + lav) || R > W.lato / 2) return null; // corpo non vitale (instabile o più grande del mondo)
-  return { n: C.n, v: Math.hypot(sx, sy) / finestra, P: lav / finestra, R, osso: C.b.filter((b) => b > 0.5).length, bocche: C.g.filter((g) => g[5] > 0).length, b: C.b.slice(), corpo: C };
+  // bocche: forza del morso dai muscoli legati all'elemento-bocca (σ_muscolo·A·attivazione media), rigidità della bocca
+  const A = Math.PI * W.s * W.s, bocche = [];
+  for (let i = 0; i < C.n; i++) if (C.g[i][5] > 0) { let F = 0; C.legami.forEach((l, q) => { if (l.muscolo && (l.i === i || l.j === i)) F += LEGGI.sigmaMuscolo * A * attSomma[q]; }); bocche.push({ F, b: C.b[i], r: punta(W.s, C.b[i], C.g[i][7]) }); }
+  // la superficie della preda: l'elemento esposto (meno di 6 legami) più debole
+  const nl = new Int32Array(C.n); for (const l of C.legami) { nl[l.i]++; nl[l.j]++; }
+  let bDebole = 1; for (let i = 0; i < C.n; i++) if (nl[i] < 6) bDebole = Math.min(bDebole, C.b[i]);
+  return { morsi: bocche, bDebole, n: C.n, v: Math.hypot(sx, sy) / finestra, P: lav / finestra, R, osso: C.b.filter((b) => b > 0.5).length, bocche: C.g.filter((g) => g[5] > 0).length, b: C.b.slice(), corpo: C };
 }
 
 /**
@@ -183,16 +207,25 @@ export function evolvi(o, { generazioni = 20, popolazione0 = 20, Tgen = 86400, a
     const cad = vivi.reduce((s, x) => s + caduta(x.p), 0), tas = vivi.reduce((s, x) => s + tasso(x.p), 0);
     const n = Math.max(0, (apporto - cad) / (tas + kdec * A)), scala = cad > apporto ? apporto / cad : 1;
     const consumo = (m) => m * tas + cad * scala;
+    // PREDAZIONE (incontri per individuo nell'habitat A): i morde j se è veloce almeno quanto j e una sua bocca, con la forza
+    // del morso, supera con la pressione di Hertz la resistenza dell'elemento più debole della superficie di j
+    const pred = new Float64Array(vivi.length), perso = new Float64Array(vivi.length); let catture = 0;
+    if (o.predazione !== false) vivi.forEach((P, i) => vivi.forEach((Q, j) => {
+      if (i === j || P.p.v < Q.p.v) return;
+      const Eq = rigidita(Q.p.bDebole), sq = resistenza(Q.p.bDebole), taglia = P.p.morsi.some((m) => resistenza(m.b) > sq && hertz(m.F, m.r, Wm.s, rigidita(m.b), Eq, nuDi(m.b), nuDi(Q.p.bDebole)) > sq); // il dente deve resistere più della preda
+      if (!taglia) return;
+      const r = (2 * (P.p.R + Q.p.R) * Math.max(P.p.v, 1e-12)) / A, c = carb(Wm, Q.p.bDebole) * r; pred[i] += TE * c; perso[j] += c; catture++;
+    }));
     const figli = [];
     vivi.forEach((x, i) => {
-      const guadagno = assimilazione * (n * tasso(x.p) + caduta(x.p)) * scala - mant(x.p) - x.p.P / 478e3;
+      const guadagno = assimilazione * (n * tasso(x.p) + caduta(x.p)) * scala - mant(x.p) - x.p.P / 478e3 + (pred[i] ?? 0) - (perso[i] ?? 0);
       const lam = Math.max(0, guadagno * Tgen) / costoCorpo(x.p), nf = Math.min(20, poisson(lam, o.indirizzo, `vita/evoluzione/due scale/figli/${gnr}/${i}`));
       for (let f = 0; f < nf; f++) { const g = x.g.slice(); for (let q = 0; q < NGEN2; q++) g[q] += sigma * gauss(um, km++); figli.push(g); }
       x.lam = lam;
     });
     const media = (f) => (vivi.length ? vivi.reduce((s, x) => s + f(x), 0) / vivi.length : 0);
     const bilancio = Math.abs((consumo(n) + kdec * A * n) / apporto - 1);
-    const st = { bilancio, generazione: gnr, popolazione: pop.length, conBocca: vivi.length, n, elementi: media((x) => x.p.n), v: media((x) => x.p.v), vMax: Math.max(0, ...vivi.map((x) => x.p.v)), osso: media((x) => x.p.osso / x.p.n), bocche: media((x) => x.p.bocche / x.p.n), R: media((x) => x.p.R), lam: media((x) => x.lam) };
+    const st = { catture, denti: media((x) => (x.p.morsi.some((m) => m.b > 0.5 && m.r < 1e-4) ? 1 : 0)), corazza: media((x) => x.p.bDebole), bilancio, generazione: gnr, popolazione: pop.length, conBocca: vivi.length, n, elementi: media((x) => x.p.n), v: media((x) => x.p.v), vMax: Math.max(0, ...vivi.map((x) => x.p.v)), osso: media((x) => x.p.osso / x.p.n), bocche: media((x) => x.p.bocche / x.p.n), R: media((x) => x.p.R), lam: media((x) => x.lam) };
     storia.push(st); if (cb) cb(st);
     pop = figli.slice(0, 60); // tetto di calcolo (non una legge): la densità del cibo regola già la popolazione
   }

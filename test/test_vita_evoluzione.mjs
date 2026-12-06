@@ -1,6 +1,6 @@
 // test_vita_evoluzione.mjs — prototipo 12: corpi dal genoma dentro le leggi fisiche.
 // Tolleranze fissate nel dossier 12_corpi_evolutivi.md prima della misura. node strumenti/nodo.cjs test/test_vita_evoluzione.mjs [secondi]
-import { mondo, passo, carbonio, statistiche, NGEN2, evolvi, prestazione } from '../src/vita/evoluzione.js';
+import { mondo, passo, carbonio, statistiche, NGEN2, evolvi, prestazione, hertz, punta, rigidita, resistenza, R_MIN } from '../src/vita/evoluzione.js';
 
 let falliti = 0;
 const prova = (nome, ok, info = '') => { console.log(`${ok ? 'ok  ' : 'NO  '} ${nome}${info ? ' — ' + info : ''}`); if (!ok) falliti++; };
@@ -43,6 +43,17 @@ for (const [nome, fl] of [['acqua', 'acqua'], ['terra', 'aria']]) for (const k o
   const gen = new Float64Array(NGEN2); gen[3 * 30 + 29] = -50; gen[6 * 30 + 29] = 50; gen[0 * 30 + 29] = 50; gen[2 * 30 + 29] = 0; gen[1 * 30 + 29] = 0;
   const p = prestazione({ indirizzo: 'cosmo 1/prova evoluzione/passivo', fluido: 'aria', lato: 0.05, alto: 0.03, s: 1e-3 }, gen, { finestra: 5 });
   prova('corpo passivo: nessun moto perpetuo', p && p.n > 4 && p.v < 1e-6, p ? `${p.n} elementi, v = ${p.v.toExponential(1)} m/s` : 'non vitale');
+}
+
+// 9–11. morso (tolleranze fissate prima): Hertz in forma p₀ = 3F/(2πa²), a = (3FR*/(4E*))^{1/3}, entro 10⁻¹²; con F = 1 N un dente
+//       d'osso affilato (1 µm) taglia il tessuto molle e una bocca molle no; osso contro osso il dente non vince (corazza)
+{
+  const F = 1, r1 = 1e-5, r2 = 1e-3, E1 = 17e9, E2 = 1e4, n1 = 0.3, n2 = 0.5, Es = 1 / ((1 - n1 * n1) / E1 + (1 - n2 * n2) / E2), Rs = (r1 * r2) / (r1 + r2), a = Math.cbrt((3 * F * Rs) / (4 * Es));
+  const d = Math.abs(hertz(F, r1, r2, E1, E2, n1, n2) / ((3 * F) / (2 * Math.PI * a * a)) - 1);
+  prova('Hertz: due forme uguali', d <= 1e-12, d.toExponential(1));
+  const dente = hertz(1, punta(1e-3, 1, 1), 1e-3, rigidita(1), rigidita(0), 0.3, 0.5), molle = hertz(1, punta(1e-3, 0, 1), 1e-3, rigidita(0), rigidita(0));
+  prova('il dente affilato taglia il molle, la bocca molle no', dente > resistenza(0) && molle < resistenza(0) && punta(1e-3, 1, 1) === R_MIN, `${(dente / 1e6).toFixed(2)} MPa contro ${(molle / 1e6).toFixed(3)} MPa; resistenza ${resistenza(0) / 1e6} MPa`);
+  prova('osso contro osso: il dente non è più resistente della corazza', !(resistenza(1) > resistenza(1)));
 }
 
 console.log(falliti ? `\n${falliti} prove fallite` : '\ntutte le prove passano');
