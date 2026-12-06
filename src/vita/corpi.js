@@ -1,0 +1,100 @@
+// corpi.js — CORPI E AMBIENTE: le leggi da cui possono emergere nuoto, volo, salto, morso, ossa, nervi. Dossier: research_notes/Vita/11_corpi_fisica.md.
+//
+// Elementi di tessuto (sfere di raggio s) legati ai vicini; proprietà dal genoma (P10). Ambiente dal luogo: fluido (acqua,
+// aria o vuoto) con ρ e μ(T), gravità g, suolo con attrito. Integrazione XPBD (Macklin, Müller e Chentanez 2016) con
+// resistenza implicita (stabile dalle cellule ai metri). Nessun numero casuale; ordine dei vincoli fisso.
+
+export const LEGGI = Object.freeze({
+  Cn: 1.28, // lastra piana normale al flusso (Hoerner 1965)
+  sigmaMuscolo: 0.3e6, // Pa, stress massimo (banda 0,1–0,4 MPa)
+  contrazione: 0.3, // accorciamento massimo
+  rendimentoMuscolo: 0.25,
+  Emolle: 1e4, Eosso: 17e9, rhoMolle: 1050, rhoOsso: 2000, // Pa, kg/m³ (Currey 2002 per l'osso)
+});
+
+/** Viscosità e densità del fluido. fluido: 'acqua' | 'aria' | 'vuoto'; T (K), p (Pa). */
+export function fluido(nome, T = 298.15, p = 101325) {
+  if (nome === 'acqua') return { nome, rho: 997, mu: 2.414e-5 * Math.pow(10, 247.8 / (T - 140)) };
+  if (nome === 'aria') return { nome, rho: (p * 0.028965) / (8.314462618 * T), mu: (1.716e-5 * Math.pow(T / 273.15, 1.5) * (273.15 + 110.4)) / (T + 110.4) };
+  return { nome: 'vuoto', rho: 0, mu: 0 };
+}
+
+/** Ambiente: { fluido, g (m/s²), suolo (bool), attrito } */
+export const ambiente = ({ fluido: f = 'acqua', T = 298.15, p = 101325, g = 9.81, suolo = true, attrito = 0.5 } = {}) => ({ F: fluido(f, T, p), g, suolo, attrito });
+
+/** Coefficiente di resistenza lineare equivalente c (F = −c·v) di una sfera: Schiller–Naumann, 0,44 sopra Re = 1000. */
+export function resistenzaSfera(F, s, v) {
+  if (!(F.mu > 0)) return 0;
+  const d = 2 * s, Re = (F.rho * v * d) / F.mu;
+  return Re < 1000 ? 3 * Math.PI * F.mu * d * (1 + 0.15 * Math.pow(Re, 0.687)) : 0.5 * F.rho * 0.44 * Math.PI * s * s * v;
+}
+
+/**
+ * Un corpo: n elementi. c: { x: [[x,y,z]…], v?, s: [raggi], rho: [densità], legami: [{ i, j, E, muscolo?, att? }], facce?: [[i,j,k]] }
+ * → stato con Float64Array e lunghezze a riposo dai legami iniziali.
+ */
+export function corpo(c) {
+  const n = c.x.length, x = new Float64Array(3 * n), v = new Float64Array(3 * n), m = new Float64Array(n);
+  c.x.forEach((p, i) => { x.set(p, 3 * i); if (c.v) v.set(c.v[i], 3 * i); m[i] = (c.rho[i] * 4 * Math.PI * c.s[i] ** 3) / 3; });
+  const legami = c.legami.map((l) => ({ ...l, L0: Math.hypot(...[0, 1, 2].map((d) => x[3 * l.i + d] - x[3 * l.j + d])), att: l.att ?? 0, lam: 0 }));
+  return { n, x, v, m, s: Float64Array.from(c.s), legami, facce: c.facce ?? [], lavoro: 0 };
+}
+
+const baricentro = (B) => { let M = 0; const c = [0, 0, 0]; for (let i = 0; i < B.n; i++) { M += B.m[i]; for (let d = 0; d < 3; d++) c[d] += B.m[i] * B.x[3 * i + d]; } return c.map((u) => u / M); };
+export { baricentro };
+
+/** Un passo dt per tutti i corpi. iter: iterazioni dei vincoli. */
+export function passo(A, corpi, dt, iter = 8) {
+  const F = A.F, L = LEGGI;
+  for (const B of corpi) {
+    const n = B.n, f = new Float64Array(3 * n);
+    // pressione sulle facce (pinne, ali): lungo la normale, esplicita
+    if (F.rho > 0) for (const [i, j, k] of B.facce) {
+      const p = (q, d) => B.x[3 * q + d], e1 = [0, 1, 2].map((d) => p(j, d) - p(i, d)), e2 = [0, 1, 2].map((d) => p(k, d) - p(i, d));
+      const nn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], a2 = Math.hypot(...nn); if (!(a2 > 0)) continue;
+      const nh = nn.map((u) => u / a2), area = a2 / 2, vc = [0, 1, 2].map((d) => (B.v[3 * i + d] + B.v[3 * j + d] + B.v[3 * k + d]) / 3), vn = vc[0] * nh[0] + vc[1] * nh[1] + vc[2] * nh[2];
+      const Fn = -0.5 * F.rho * L.Cn * area * Math.abs(vn) * vn; for (const q of [i, j, k]) for (let d = 0; d < 3; d++) f[3 * q + d] += (Fn * nh[d]) / 3;
+    }
+    for (let i = 0; i < n; i++) {
+      const V = (4 * Math.PI * B.s[i] ** 3) / 3, vi = Math.hypot(B.v[3 * i], B.v[3 * i + 1], B.v[3 * i + 2]), c = resistenzaSfera(F, B.s[i], vi);
+      f[3 * i + 2] += -B.m[i] * A.g + F.rho * V * A.g; // peso e spinta di Archimede
+      for (let d = 0; d < 3; d++) B.v[3 * i + d] = (B.v[3 * i + d] + (dt * f[3 * i + d]) / B.m[i]) / (1 + (dt * c) / B.m[i]);
+    }
+    // XPBD
+    const x0 = B.x.slice(), xp = B.x; for (let q = 0; q < 3 * n; q++) xp[q] += dt * B.v[q];
+    for (const l of B.legami) l.lam = 0;
+    for (let it = 0; it < iter; it++) {
+      for (const l of B.legami) {
+        const { i, j } = l, d = [0, 1, 2].map((k) => xp[3 * i + k] - xp[3 * j + k]), r = Math.hypot(...d); if (!(r > 0)) continue;
+        const Lr = l.L0 * (1 - (l.muscolo ? L.contrazione * Math.max(0, Math.min(1, l.att)) : 0)), Ar = Math.PI * Math.min(B.s[i], B.s[j]) ** 2;
+        const wi = 1 / B.m[i], wj = 1 / B.m[j], at = l.L0 / (l.E * Ar) / (dt * dt), C = r - Lr;
+        let dl = (-C - at * l.lam) / (wi + wj + at);
+        if (l.muscolo) { const lmax = L.sigmaMuscolo * Ar * dt * dt; const nuovo = Math.max(-lmax, Math.min(lmax, l.lam + dl)); dl = nuovo - l.lam; }
+        l.lam += dl; for (let k = 0; k < 3; k++) { xp[3 * i + k] += (wi * dl * d[k]) / r; xp[3 * j + k] -= (wj * dl * d[k]) / r; }
+      }
+      if (A.suolo) for (let i = 0; i < n; i++) {
+        const pen = B.s[i] - xp[3 * i + 2]; if (!(pen > 0)) continue;
+        xp[3 * i + 2] = B.s[i];
+        const tx = xp[3 * i] - x0[3 * i], ty = xp[3 * i + 1] - x0[3 * i + 1], tt = Math.hypot(tx, ty), lim = A.attrito * pen;
+        const k = tt <= lim ? 1 : lim / tt; xp[3 * i] -= k * tx; xp[3 * i + 1] -= k * ty;
+      }
+    }
+    for (let q = 0; q < 3 * n; q++) B.v[q] = (xp[q] - x0[q]) / dt;
+    // lavoro muscolare positivo (accorciamento sotto trazione) / rendimento
+    for (const l of B.legami) if (l.muscolo) { const Fm = -l.lam / (dt * dt), r0 = Math.hypot(...[0, 1, 2].map((k) => x0[3 * l.i + k] - x0[3 * l.j + k])), r1 = Math.hypot(...[0, 1, 2].map((k) => xp[3 * l.i + k] - xp[3 * l.j + k]));
+      if (Fm > 0 && r1 < r0) B.lavoro += (Fm * (r0 - r1)) / L.rendimentoMuscolo; }
+  }
+  contatti(corpi);
+}
+
+/** Contatti fra elementi di corpi diversi: nessuna compenetrazione (spostamento pesato sulle masse, velocità corrette). */
+function contatti(corpi) {
+  for (let A = 0; A < corpi.length; A++) for (let B = A + 1; B < corpi.length; B++) {
+    const P = corpi[A], Q = corpi[B];
+    for (let i = 0; i < P.n; i++) for (let j = 0; j < Q.n; j++) {
+      const d = [0, 1, 2].map((k) => P.x[3 * i + k] - Q.x[3 * j + k]), r = Math.hypot(...d), s = P.s[i] + Q.s[j]; if (!(r < s && r > 0)) continue;
+      const wi = 1 / P.m[i], wj = 1 / Q.m[j], c = (s - r) / (wi + wj);
+      for (let k = 0; k < 3; k++) { P.x[3 * i + k] += (wi * c * d[k]) / r; Q.x[3 * j + k] -= (wj * c * d[k]) / r; }
+    }
+  }
+}
