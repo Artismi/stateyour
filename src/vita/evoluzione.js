@@ -62,7 +62,7 @@ function aggiungi(W, B, p, b, gInit = null) {
   const n = B.n, cp = (A, k) => { const N = new Float64Array(A.length + k); N.set(A); return N; };
   B.x = cp(B.x, 3); B.v = cp(B.v, 3); B.m = cp(B.m, 1); B.s = cp(B.s, 1); B.x.set(p, 3 * n); B.m[n] = massa(W, b); B.s[n] = W.s; B.b.push(b); B.g.push(gInit ? Float64Array.from(gInit) : new Float64Array(NG)); B.n++;
   const vic = [];
-  for (let j = 0; j < n; j++) { const r = Math.hypot(B.x[3 * j] - p[0], B.x[3 * j + 1] - p[1], B.x[3 * j + 2] - p[2]); if (r < 2.4 * W.s) { vic.push(j); B.legami.push({ i: j, j: n, L0: r, E: LEGGI.Emolle * Math.pow(LEGGI.Eosso / LEGGI.Emolle, Math.min(b, B.b[j])), muscolo: b < 0.5 && B.b[j] < 0.5, att: 0, lam: 0 }); } }
+  for (let j = 0; j < n; j++) { const r = Math.hypot(B.x[3 * j] - p[0], B.x[3 * j + 1] - p[1], B.x[3 * j + 2] - p[2]); if (r < 2.4 * W.s) { vic.push(j); B.legami.push({ i: j, j: n, L0: r, E: LEGGI.Emolle * Math.pow(LEGGI.Eosso / LEGGI.Emolle, Math.min(b, B.b[j])), muscolo: b < 0.5 || B.b[j] < 0.5, att: 0, lam: 0 }); } } // muscolo: basta un capo molle (si inserisce sull'osso: mascelle, leve)
   const legato = (a, c) => B.legami.some((l) => (l.i === a && l.j === c) || (l.i === c && l.j === a));
   for (let a = 0; a < vic.length; a++) for (let c = a + 1; c < vic.length; c++) if (legato(vic[a], vic[c])) B.facce.push([vic[a], vic[c], n]);
 }
