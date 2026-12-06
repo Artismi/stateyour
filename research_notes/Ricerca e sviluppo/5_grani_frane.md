@@ -438,6 +438,27 @@ coppia ad alta portata, con σ larga, bastava.
 **P3 e P4** si applicano a θ(Q*/4), cioè al valore più lento della terna. Se nessuna terna converge, la riga resta
 dichiarata non convergente.
 
+### 7.4.1 Esito della seconda serie [misurato] (`strumenti/analisi_versa_7b.mjs`)
+
+| riga | 40 | 20 | 10 | 5 | 2,5 | 1,25 | θ_M |
+|---|---|---|---|---|---|---|---|
+| 5 0,2 | 4,9 | 4,9 | 6,0 | 11,3 | 18,9 | 17,5 | 19,0 |
+| 5 0,3 | 6,4 | 8,8 | 14,3 | 19,5 | 28,2 | 27,8 | 23,0 |
+| 5 0,4 | 10,0 | 16,8 | 20,0 | 25,6 | 31,7 | 30,6 | 26,4 |
+| 5 0,5 | 16,0 | 20,0 | 23,0 | 27,5 | 32,1 | 37,2 | 27,1 |
+| 5 0,6 | 17,1 | 21,3 | 25,0 | 27,0 | 34,0 | 35,8 | 26,7 |
+| 6 0,6 | 15,8 | 17,7 | 21,9 | 26,3 | 33,1 | 33,0 | 24,8 |
+| 7 0,6 | 14,2 | 15,9 | 20,3 | 25,6 | 29,1 | 31,2 | 20,3 |
+| 8 0,6 | 13,9 | 14,4 | 19,1 | 22,4 | 25,3 | 27,0 | 16,9 |
+
+Errori standard 0,5–3°. **Esito ufficiale di P5′:** convergono 6 righe su 8, tutte con Q* = 40; P3 passa in 5 su 8;
+P4a non calcolabile (5 0,4 non converge), P4b e P4c passano.
+**Lettura:** anche P5′ è ingannata. A Q = 40, 20, 10 le σ sono di 2–3° e due coppie compatibili arrivano per caso, mentre
+θ sale ancora di 8–10° fino a Q = 2,5. Il piano vero si vede solo a Q ≤ 2,5 (2,5 e 1,25 coincidono entro 2σ in 6 righe
+su 8), e lì l'angolo SUPERA θ_M di 4–9° in tutte le righe tranne μ = 0,2. Lezione per le regole future: chiedere anche
+che la σ della coppia sia sotto lo scarto che si vuole risolvere, o un test di tendenza. Non riscrivo P5′ dopo aver
+visto i dati: l'esito ufficiale resta questo. Non apro altre serie senza una domanda del coordinatore.
+
 ### 7.5 Esiti del fronte MPM a spessore finito [misurato] (`strumenti/misure/collasso_mpm_fronti.jsonl`, 10 corse)
 
 **M5.** Corsa (L∞ − L0)/L0 a a = 2, risoluzioni 8/16/32:
