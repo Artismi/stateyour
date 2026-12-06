@@ -225,3 +225,25 @@ dice, e Mossel e Steel definiscono il caso solo sulle legature (R1). Noi cataliz
 dei numeri sostiene questa lettura, ma non la dimostra.
 
 `strumenti/analisi_raf.mjs` riporta entrambe le normalizzazioni.
+
+### a.1 Correzione dichiarata della durata di R2 (dopo la prima corsa, soglia invariata)
+
+**La prima corsa** (`strumenti/misure/reazioni_bagno_R2_corsa_corta.jsonl`):
+
+- a λ intermedio ⟨n_C⟩ = 9,95 ± 0,16 contro il valore esatto 10,11: **passa** (soglia 0,32);
+- a λ = ∞ ⟨n_C⟩ = 1,34 ± 0,31 contro 10,11: **non passa**.
+
+**La causa** è un difetto della misura, non del modello. Il tempo di rilassamento era stimato come
+1/(k₁N₀/V + p₋/Δt). Ma p₋/Δt è la frequenza di scioglimento microscopica: con p₊ = 1 una coppia appena sciolta,
+messa dentro la sfera ϱ, si riunisce quasi sempre al passo dopo (ricombinazione geminata). La frequenza efficace è
+quella macroscopica, k₋ = k₁/K.
+
+A λ = ∞ la stima era 0,023 ns contro circa 5 ns veri: la corsa durava 1 ns, cominciava da n_C = 0 e non arrivava
+all'equilibrio.
+
+**La correzione:**
+
+- tRel = 1/(k₁·2[A] + k₁/K), all'equilibrio;
+- si rilancia solo il caso λ = ∞ (`reazioni_bagno_R2_smoluchowski.jsonl`), con la stessa soglia 2σ.
+
+Il caso intermedio aveva già una corsa sufficiente: 28 ns contro 44 ns, quindi circa 29 tempi veri. Resta com'è.
