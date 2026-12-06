@@ -34,3 +34,29 @@ import { CUFFEY_A, CUFFEY_T, fattoreGlen } from '../src/dinamica/ghiaccio.js';
   console.log(`I2 coerenza tabella–Q: ${r1.toFixed(3)} ${r2.toFixed(3)} ${ok ? 'PASSA' : 'FALLISCE'}`);
   if (!ok) process.exit(1);
 }
+// I3 (soglia fissata prima, dossier 15 §8): profilo stazionario di Vialov 1D, derivato qui: con flusso M·x e niente
+// scivolamento, H^((2n+2)/n) = 2(M/Γ)^(1/n)·(L^((n+1)/n) − x^((n+1)/n)). Spessore allo spartiacque entro dx/L relativo
+// (singolarità al margine, primo ordine). I4: con scivolamento (C_w di iSOSIA) lo stato stazionario ha flusso per faccia
+// (Γ H̄^(n+2)|S|^(n−1) + C_w(ρg)²H̄³|S|)·|S| = M·x_faccia entro 1e-6 relativo (residuo: il termine di scivolamento è
+// cablato giusto e lo schema arriva allo stato).
+import { passoGhiaccio as passo, SCIVOLA } from '../src/dinamica/ghiaccio.js';
+{
+  const A = 1e-16, n = 3, rho = 910, g = 9.81, Gm = (2 * A * (rho * g) ** n) / (n + 2), M = 0.3, L = 500e3, nc = 100, dx = L / nc;
+  const corri = (Cw) => {
+    const H = new Float64Array(nc + 1), b = new Float64Array(nc + 1), fisso = new Uint8Array(nc + 1); fisso[nc] = 1;
+    let t = 0, passi = 0;
+    for (;;) { const h0 = H[0], { dt } = passo(H, b, nc + 1, 1, dx, 10, { A, n, M, Cw, fisso }) // tetto al passo di 10 anni solo per partire da H = 0 (D = 0); t += dt; passi++;
+      if (passi > 100 && Math.abs(H[0] - h0) / dt < 1e-9 * M) break; if (passi > 5e6) break; }
+    return { H, passi };
+  };
+  const { H, passi } = corri(0), Hv = (x) => (2 * (M / Gm) ** (1 / n) * (L ** ((n + 1) / n) - x ** ((n + 1) / n))) ** (n / (2 * n + 2));
+  // centro della cella 0 a x = dx/2? qui i nodi sono le celle 0..nc, faccia k|k+1 a x = (k+1)·dx − dx/2: lo spartiacque a x = −dx/2
+  const e3 = Math.abs(H[0] - Hv(0)) / Hv(0), s3 = dx / L;
+  console.log(`I3 Vialov passi ${passi} H0 ${H[0].toFixed(1)} chiuso ${Hv(0).toFixed(1)} errore ${e3.toExponential(2)} soglia ${s3.toExponential(2)} ${e3 < s3 ? 'PASSA' : 'FALLISCE'}`);
+  const r = corri(SCIVOLA.Cw), Hs = r.H; let e4 = 0;
+  for (let k = 0; k < nc - 1; k++) { const Hm = 0.5 * (Hs[k] + Hs[k + 1]), S = Math.abs(Hs[k + 1] - Hs[k]) / dx;
+    const F = (Gm * Hm ** (n + 2) * S ** (n - 1) + SCIVOLA.Cw * (rho * g) ** 2 * Hm ** 3 * S) * S, atteso = M * (k + 1) * dx;
+    e4 = Math.max(e4, Math.abs(F - atteso) / atteso); }
+  console.log(`I4 scivolamento passi ${r.passi} H0 ${Hs[0].toFixed(1)} (senza ${H[0].toFixed(1)}) residuo ${e4.toExponential(2)} ${e4 < 1e-6 ? 'PASSA' : 'FALLISCE'}`);
+  if (!(e3 < s3 && e4 < 1e-6)) process.exit(1);
+}

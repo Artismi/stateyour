@@ -44,3 +44,30 @@ export function camera({ Vc, betaP, betaM, T0, f = 1 }) {
     riempi(dV) { pe += dV / k; if (pe < T0) return 0; const V = f * pe * k; pe = 0; return V; },
   };
 }
+
+// 4) Il raffreddamento della lava (Chevrel e altri 2018, PyFLOWGO, eq. 1–3 e A.1–A.12, letto; il modello «base» di
+//    Harris e Rowland 2001). Per unità di area della superficie (i flussi di FLOWGO divisi per la larghezza w):
+//      q_rad = σ·ε·T_eff⁴, T_eff = [f(Tc⁴ − Ta⁴) + (1 − f)(Th⁴ − Ta⁴)]^¼          (A.5–A.6)
+//      q_conv = h_conv·(T_conv − Ta), h_conv = U·C_H·ρ_a·c_a, T_conv = [f Tc^1,33 + (1 − f) Th^1,33]^0,75   (A.7–A.9)
+//      q_cond = k_lava·(T − T_base)/h_base, h_base = d·Hb/100                            (A.11–A.12)
+//    Come in FLOWGO il calore perso va tutto in cristalli (la lava resta al suo punto di cristallizzazione):
+//      ρ·L·d·∂φ/∂t = q_tot,  ∂φ/∂T = φ_cresce/(T_eruz − T_solido)  (A.1)  ⇒  ∂T/∂t = −q_tot/(ρ·L·d·∂φ/∂T).
+//    Crosta: T_crosta = −140·log10(t/3600) + 303 + 273,15 K (Hon e altri 1994, A.31; t in s dall'uscita).
+//    Costanti lette (tabella dei parametri): σ = 5,669e-8, ε = 0,98, C_H = 3,599e-3, ρ_a = 0,4411, c_a = 1099,
+//    L = 350 000 J/kg. Senza valore nella fonte, ingressi di chi chiama: U (vento), Ta, T_base, k_lava, Hb, f (copertura
+//    di crosta), φ_cresce, T_eruz, T_solido. T_hot = T (il «buffer» di FLOWGO non ha valore letto).
+export const FLOWGO = { sigma: 5.669e-8, eps: 0.98, CH: 3.599e-3, rhoA: 0.4411, cA: 1099, L: 3.5e5 };
+export const temperaturaCrosta = (t) => -140 * Math.log10(Math.max(t, 1) / 3600) + 303 + 273.15;
+export function raffreddamento({ T, d, rho, Ta, U, Tbase, kLava, Hb, f, Tcrosta, phiCresce, Teruz, Tsolido }, c = FLOWGO) {
+  const Teff4 = f * (Tcrosta ** 4 - Ta ** 4) + (1 - f) * (T ** 4 - Ta ** 4);
+  const qRad = c.sigma * c.eps * Teff4;
+  const Tconv = Math.pow(f * Math.pow(Tcrosta, 1.33) + (1 - f) * Math.pow(T, 1.33), 0.75), qConv = U * c.CH * c.rhoA * c.cA * (Tconv - Ta);
+  const qCond = (kLava * (T - Tbase)) / ((d * Hb) / 100);
+  const dphidT = phiCresce / (Teruz - Tsolido), q = qRad + qConv + qCond;
+  return { qRad, qConv, qCond, dTdt: -q / (rho * c.L * d * dphidT), dphidt: q / (rho * c.L * d) };
+}
+
+// COMPRESSIBILITÀ per camera() (lette): magma β_m = 1e-10 Pa⁻¹ (Rivalta e Segall 2008, tab.; basalti degassati 0,4–2e-10,
+// Spera 2000); roccia β = 1e-11 Pa⁻¹ (Turcotte e Schubert, sforzi termici). La camera elastica intera ha β_c = 3/(4μ)
+// (Rivalta e Segall 2008), μ il modulo di taglio della roccia (3–25 GPa a Kilauea): scelta del chiamante quale usare.
+export const COMPRIMIBILITA = { magma: 1e-10, roccia: 1e-11 };

@@ -65,3 +65,10 @@ export function rettaAnalitica(x, V0, D, drho, g) {
 // COSTANTI LETTE (dossier 15 §2): E = 70 GPa e ν = 0,25 per la crosta (Turcotte e Schubert §3.2; Jones, note GEOL5690);
 // lo spessore elastico della litosfera oceanica è la profondità dell'isoterma di 450 ± 150 °C (Watts 1978, sommario).
 export const PIASTRA = { E: 70e9, nu: 0.25, isotermaTe: 450 + 273.15, isotermaTeSigma: 150 };
+
+// Spessore elastico della litosfera oceanica d'età t (anni): profondità dell'isoterma PIASTRA.isotermaTe nel semispazio
+// di Turcotte e Schubert (conduzione.js OCEANO), con la superficie del fondale a 0 °C (assunto, dichiarato nel dossier).
+import { profonditaIsoterma, OCEANO } from './conduzione.js';
+export function spessoreElastico(etaAnni, T0 = 273.15) {
+  return profonditaIsoterma(PIASTRA.isotermaTe, etaAnni * 3.15576e7, { Ts: T0, Tm: T0 + OCEANO.dT, kap: OCEANO.kap });
+}

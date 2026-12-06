@@ -27,3 +27,13 @@ let g2 = 0; for (let i = 0; i < n2; i++) g2 = Math.max(g2, Math.abs(U[i] - geote
 const s2 = (dz2 / hr) ** 2;
 console.log(`G2 geoterma ${g2.toExponential(3)} soglia ${s2.toExponential(3)} ${g2 < s2 ? 'PASSA' : 'FALLISCE'}`);
 if (!(e1 < 1e-15 && g1 < s1 && g2 < s2)) process.exit(1);
+// G3 (dossier 15 §4): lo spessore termico di Turcotte e Schubert, y_L = 2,32·√(κt) (eq. 4.126: T − T0 = 0,9·ΔT), a 80 Ma
+// con κ = 1 mm²/s è 116 km: la nostra inversa di erf lo ritrova entro l'arrotondamento a tre cifre (±0,5 km).
+import { profonditaIsoterma, OCEANO } from '../src/dinamica/conduzione.js';
+import { spessoreElastico } from '../src/dinamica/flessione.js';
+{
+  const yL = profonditaIsoterma(273.15 + 0.9 * OCEANO.dT, 80e6 * 3.15576e7, { Ts: 273.15, Tm: 273.15 + OCEANO.dT, kap: OCEANO.kap }) / 1e3;
+  const ok = Math.abs(yL - 116) <= 0.5;
+  console.log(`G3 y_L(80 Ma) ${yL.toFixed(2)} km (116 ± 0,5) ${ok ? 'PASSA' : 'FALLISCE'}; Te(10, 50, 100 Ma) = ${[10, 50, 100].map((a) => (spessoreElastico(a * 1e6) / 1e3).toFixed(1)).join(', ')} km`);
+  if (!ok) process.exit(1);
+}

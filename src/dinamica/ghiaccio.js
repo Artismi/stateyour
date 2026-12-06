@@ -12,29 +12,42 @@ export function diffusivita(Ha, Hb, sx, sy2, G, n) {
 }
 
 // H, b, M: Float64Array nx·ny (M anche numero); A in Pa⁻ⁿ·anno⁻¹; ritorna { dt usato }
-export function passoGhiaccio(H, b, nx, ny, dx, dtMax, { A, n = 3, rho = 910, g = 9.81, M = 0 }) {
+// Facoltativi: Cw (scivolamento di Weertman, m·Pa⁻²·anno⁻¹: aggiunge la diffusività D_s = C_w·(ρg)²·H³·|∇s|, perché
+// q_s = H·u_s e u_s = C_w·τ_b², τ_b = ρgH|∇s|; nella stabilità conta 2·D_s, la sua derivata lungo il gradiente);
+// erosione { KG, l } (abbassa il letto b di K_G·u_s^l·dt, u_s al centro della cella); fisso (Uint8Array: H imposto).
+// Unità: A in Pa⁻ⁿ·anno⁻¹ e dt in anni (fattoreGlen dà s⁻¹: moltiplicare per i secondi dell'anno).
+export function passoGhiaccio(H, b, nx, ny, dx, dtMax, { A, n = 3, rho = 910, g = 9.81, M = 0, Cw = 0, erosione = null, fisso = null }) {
   const G = (2 * A * Math.pow(rho * g, n)) / (n + 2), N = nx * ny, s = new Float64Array(N);
   for (let k = 0; k < N; k++) s[k] = b[k] + H[k];
   const at = (i, j) => s[Math.min(ny - 1, Math.max(0, j)) * nx + Math.min(nx - 1, Math.max(0, i))];
   const fx = new Float64Array(N), fy = new Float64Array(N); let Dm = 0;
+  const rg2 = rho * g * rho * g, scivolo = (Ha, Hb, a, c2) => { if (!Cw) return 0; const h = 0.5 * (Ha + Hb); return Cw * rg2 * h * h * h * Math.sqrt(a * a + c2); };
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i;
     if (i + 1 < nx) { // faccia tra (i,j) e (i+1,j)
       const sx = (s[k + 1] - s[k]) / dx, sy = (at(i, j + 1) - at(i, j - 1) + at(i + 1, j + 1) - at(i + 1, j - 1)) / (4 * dx);
-      const D = diffusivita(H[k], H[k + 1], sx, sy * sy, G, n); fx[k] = -D * sx; if (D > Dm) Dm = D;
+      const D = diffusivita(H[k], H[k + 1], sx, sy * sy, G, n), Ds = scivolo(H[k], H[k + 1], sx, sy * sy);
+      fx[k] = -(D + Ds) * sx; if (n * D + 2 * Ds > Dm) Dm = n * D + 2 * Ds;
     }
     if (j + 1 < ny) {
       const sy = (s[k + nx] - s[k]) / dx, sx = (at(i + 1, j) - at(i - 1, j) + at(i + 1, j + 1) - at(i - 1, j + 1)) / (4 * dx);
-      const D = diffusivita(H[k], H[k + nx], sy, sx * sx, G, n); fy[k] = -D * sy; if (D > Dm) Dm = D;
+      const D = diffusivita(H[k], H[k + nx], sy, sx * sx, G, n), Ds = scivolo(H[k], H[k + nx], sy, sx * sx);
+      fy[k] = -(D + Ds) * sy; if (n * D + 2 * Ds > Dm) Dm = n * D + 2 * Ds;
     }
   }
-  const dt = Math.min(dtMax, Dm > 0 ? (dx * dx) / (2 * 2 * n * Dm) : dtMax);
+  const dt = Math.min(dtMax, Dm > 0 ? (dx * dx) / (2 * 2 * Dm) : dtMax); // Dm è già la diffusività linearizzata
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i;
     let div = 0;
     if (i + 1 < nx) div += fx[k]; if (i > 0) div -= fx[k - 1];
     if (j + 1 < ny) div += fy[k]; if (j > 0) div -= fy[k - nx];
+    if (fisso && fisso[k]) continue;
     H[k] = Math.max(0, H[k] + dt * ((typeof M === 'number' ? M : M[k]) - div / dx));
+  }
+  if (erosione && Cw) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i; if (H[k] <= 0) continue;
+    const gx = (at(i + 1, j) - at(i - 1, j)) / (2 * dx), gy = (at(i, j + 1) - at(i, j - 1)) / (2 * dx), tb = rho * g * H[k] * Math.hypot(gx, gy);
+    b[k] -= dt * erosioneGlaciale(velocitaScivolamento(tb, Cw), erosione);
   }
   return { dt };
 }

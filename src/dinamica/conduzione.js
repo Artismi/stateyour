@@ -54,3 +54,10 @@ export function profonditaIsoterma(Tiso, t, par) {
   for (let it = 0; it < 200; it++) { const m = (lo + hi) / 2; if (semispazio(m, t, par) < Tiso) lo = m; else hi = m; }
   return (lo + hi) / 2;
 }
+
+// COSTANTI LETTE (Turcotte e Schubert, Geodynamics 2ª ed., cap. 4): litosfera oceanica T1 − T0 = 1300 K, κ = 1 mm²/s,
+// k = 3,3 W/m/K, ρm = 3300, αv = 3e-5 K⁻¹ (eq. 4.125–4.127, 4.209); spessore termico y_L = 2,32·√(κt) (eq. 4.126, 116 km a
+// 80 Ma). Geoterma continentale tipica (fig. 4-12, eq. 4.31): T0 = 10 °C, q0 = 56,5 mW/m², qm = 30 mW/m², hr = 10 km,
+// k = 3,35 W/m/K (dunque ρH0 = (q0 − qm)/hr = 2,65 µW/m³).
+export const OCEANO = { dT: 1300, kap: 1e-6, k: 3.3, rhoM: 3300, alfa: 3e-5 };
+export const CONTINENTE = { T0: 283.15, q0: 0.0565, qm: 0.03, hr: 10e3, k: 3.35 };

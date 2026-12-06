@@ -109,3 +109,12 @@ Regola di costo (dossier 14): leggi chiuse lontano, motori vicino.
 - Scivolamento ed erosione glaciale dentro il passo SIA; dune (Kroy).
 - Compressibilità della camera (β_p, β_m): nessuna fonte letta.
 - Costanti della litosfera oceanica (T_m, κ) per profonditaIsoterma: Turcotte e Schubert cap. 4 non letto.
+
+## 13. In corso (lavoro in pausa su richiesta)
+- Costanti lette aggiunte: Turcotte e Schubert cap. 4 (OCEANO, CONTINENTE), raffreddamento PyFLOWGO, compressibilità
+  (Rivalta e Segall 2008; T&S), spessoreElastico(età): Te 11,3 / 25,2 / 35,6 km a 10 / 50 / 100 Ma [misurato].
+- G3 (soglia fissata prima, ±0,5 km): y_L(80 Ma) = 116,88 km contro 116 → NON passa. Da capire alla ripresa (il 2,32
+  arrotondato di T&S vale 2,326 e l'anno usato nel libro non è noto); la soglia non si allarga.
+- Ghiacciai: scivolamento ed erosione nel passo SIA scritti; prove I3 (Vialov, derivato) e I4 (residuo con
+  scivolamento) scritte ma non ancora concluse.
+- Facies: nessun manuale leggibile trovato (Bucher e Grapes, Winter, Yardley chiusi); restano DEBOLI.
