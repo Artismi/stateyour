@@ -8,6 +8,7 @@ export const LEGGI = Object.freeze({
   Cn: 1.28, // lastra piana normale al flusso (Hoerner 1965)
   sigmaMuscolo: 0.3e6, // Pa, stress massimo (banda 0,1–0,4 MPa)
   contrazione: 0.3, // accorciamento massimo
+  vMaxMuscolo: 10, // lunghezze al secondo: velocità massima d'accorciamento (Hill 1938; banda 2–20 per i muscoli veloci)
   rendimentoMuscolo: 0.25,
   Emolle: 1e4, Eosso: 17e9, rhoMolle: 1050, rhoOsso: 2000, // Pa, kg/m³ (Currey 2002 per l'osso)
 });
@@ -62,11 +63,12 @@ export function passo(A, corpi, dt, iter = 8) {
     }
     // XPBD
     const x0 = B.x.slice(), xp = B.x; for (let q = 0; q < 3 * n; q++) xp[q] += dt * B.v[q];
-    for (const l of B.legami) l.lam = 0;
+    for (const l of B.legami) { l.lam = 0; // la lunghezza a riposo attiva segue il comando alla velocità massima di Hill
+      if (l.muscolo) { const bers = l.L0 * (1 - L.contrazione * Math.max(0, Math.min(1, l.att))), lr = l.Lr ?? l.L0, mx = L.vMaxMuscolo * l.L0 * dt; l.Lr = lr + Math.max(-mx, Math.min(mx, bers - lr)); } }
     for (let it = 0; it < iter; it++) {
       for (const l of B.legami) {
         const { i, j } = l, d = [0, 1, 2].map((k) => xp[3 * i + k] - xp[3 * j + k]), r = Math.hypot(...d); if (!(r > 0)) continue;
-        const Lr = l.L0 * (1 - (l.muscolo ? L.contrazione * Math.max(0, Math.min(1, l.att)) : 0)), Ar = Math.PI * Math.min(B.s[i], B.s[j]) ** 2;
+        const Lr = l.muscolo ? l.Lr : l.L0, Ar = Math.PI * Math.min(B.s[i], B.s[j]) ** 2;
         const wi = 1 / B.m[i], wj = 1 / B.m[j], at = l.L0 / (l.E * Ar) / (dt * dt), C = r - Lr;
         let dl = (-C - at * l.lam) / (wi + wj + at);
         if (l.muscolo) { const lmax = L.sigmaMuscolo * Ar * dt * dt; const nuovo = Math.max(-lmax, Math.min(lmax, l.lam + dl)); dl = nuovo - l.lam; }
