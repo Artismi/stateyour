@@ -9,6 +9,9 @@
 //                 rami      gli eventi andati diversamente in questo mondo
 //   t           lo stesso istante in secondi da oggi (la coordinata che usano spazio3d.js e il nucleo: è quella che conta;
 //               `indirizzo.tempo` ne è la forma in anni)
+//   istante     lo stesso istante, ESATTO (tempo/istante.js: secondi interi da oggi e femtosecondi; scritto «s:fs» nel campo
+//               `s`): un double a 10¹⁷ s ha un passo di 16 s, e l'indirizzo della vista deve ridare proprio quel fotogramma.
+//               t ne è la forma Number. (Le bolle scritte prima, senza `s`, lo prendono da t.)
 //   posizione   [x, y, z] in metri: dove sta chi guarda, nel riferimento dell'ultimo luogo del percorso (per un pianeta:
 //               dal suo centro; se `solidale`, negli assi che girano col pianeta — sopra lo stesso punto del suolo —,
 //               altrimenti negli assi fermi rispetto alle stelle); null = «da qualche parte lì»: la vista si mette da sé a
@@ -32,21 +35,24 @@ import { cosmoBase } from '../camera/cosmo.js';
 import { scrivi as scriviL, leggi as leggiL, daVia, viaDi as viaL } from '../camera/lingua.js'; // la forma scritta, una sola (LINGUA.md § 1)
 import { ANNI_OGGI, motiRegione } from '../camera/spazio3d.js'; // l'età del cosmo oggi (anni): t = 0
 import { sezioneDi, conoPassato } from '../camera/relativita.js';
+import { daSecondi, inSecondi, scrivi as scriviI, leggi as leggiI } from '../tempo/istante.js';
 
 const ANNO = 3.15576e7;
 
-export function bolla({ percorso, t = 0, rami = null, posizione = null, assi = null, grandezza = null, moto = null } = {}) {
+export function bolla({ percorso, t = 0, istante = null, rami = null, posizione = null, assi = null, grandezza = null, moto = null } = {}) {
   const m = { solidale: false, velocita: [0, 0, 0], tempo: 1, pausa: false, ...(moto || {}) };
-  return { indirizzo: indirizzo(percorso || ['cosmo 1'], { tempo: ANNI_OGGI + t / ANNO, rami }), t, posizione: posizione ? Array.from(posizione) : null, assi: assi ? Array.from(assi) : null, grandezza, moto: m };
+  if (istante) t = inSecondi(istante); else istante = daSecondi(Number.isFinite(t) ? t : 0);
+  return { indirizzo: indirizzo(percorso || ['cosmo 1'], { tempo: ANNI_OGGI + t / ANNO, rami }), t, istante, posizione: posizione ? Array.from(posizione) : null, assi: assi ? Array.from(assi) : null, grandezza, moto: m };
 }
 // la forma scritta (una riga di testo, per salvarla e ripartire da lì) e la lettura. Si scrive con lingua.scrivi; si legge
 // con lingua.leggi, e anche nella forma di prima (fino al lavoro 3 di PROGETTO.md), che in un cosmo parallelo metteva i
 // rami nel nome del cosmo: «cosmo 1#{R}/galassia 0/…@t#{R}» → «cosmo 1/galassia 0/…@t#{R}» (le bolle già salvate si
 // riaprono; la prossima scrittura è nella forma nuova).
-export const scriviBolla = (b) => JSON.stringify({ i: scriviL(b.indirizzo), t: b.t, p: b.posizione, a: b.assi, g: b.grandezza, m: b.moto });
+export const scriviBolla = (b) => JSON.stringify({ i: scriviL(b.indirizzo), t: b.t, s: b.istante ? scriviI(b.istante) : undefined, p: b.posizione, a: b.assi, g: b.grandezza, m: b.moto });
 export function leggiBolla(testo) {
   const o = typeof testo === 'string' ? JSON.parse(testo) : testo; if (!o || typeof o.i !== 'string') return null; const a = leggiIndirizzo(o.i);
-  return bolla({ percorso: a.percorso, rami: a.rami, t: Number(o.t) || 0, posizione: Array.isArray(o.p) && o.p.length === 3 ? o.p.map(Number) : null, assi: Array.isArray(o.a) && o.a.length === 9 ? o.a.map(Number) : null, grandezza: o.g > 0 ? +o.g : null, moto: o.m || null });
+  let I = null; try { I = typeof o.s === 'string' ? leggiI(o.s) : null; } catch { I = null; } // (l'istante esatto; se non si legge, t)
+  return bolla({ percorso: a.percorso, rami: a.rami, t: Number(o.t) || 0, istante: I, posizione: Array.isArray(o.p) && o.p.length === 3 ? o.p.map(Number) : null, assi: Array.isArray(o.a) && o.a.length === 9 ? o.a.map(Number) : null, grandezza: o.g > 0 ? +o.g : null, moto: o.m || null });
 }
 // l'indirizzo di una bolla scritta: la forma di lingua.js (anche non ancora canonica), o quella di prima coi rami nel nome
 // del cosmo (intreccio.js `leggiAncheVecchia`); torna canonico
@@ -70,6 +76,8 @@ export const bollaDaVia = (via, t = 0, rami = null) => { const a = daVia(finoAlB
 // un ramo cambia solo l'evento che nomina e non tutto ciò che sta sotto quel cosmo; nel cosmo di base il nome è quello di sempre)
 export const nomeFonte = (via, ...resto) => [...['cosmo', 'galassia', 'stella'].filter((k) => via[k] != null).map((k) => `${k} ${k === 'cosmo' ? cosmoBase(via[k]) : via[k]}`), ...resto].join('/');
 
+// IL TEMPO DI UNA BOLLA nel nucleo: l'istante esatto se N.tempo sa saltare (tempo/orologio.js tempoDelNucleo), altrimenti t
+export function mettiTempo(N, b) { if (b.istante && typeof N.tempo.salta === 'function') N.tempo.salta(b.istante); else N.tempo.t = b.t || 0; }
 // la bolla di adesso, letta dal nucleo: il percorso risalendo i luoghi dei corpi, la posizione nel riferimento del
 // primo corpo che ha un luogo (di solito quello a cui la camera è attaccata)
 let prima = null; // (posizione e istante dell'ultima lettura: per la velocità di chi guarda)
@@ -84,7 +92,7 @@ export function bollaDi(N, rami = null) {
   const ora = performance.now() / 1000, chiave = percorso.join('/') + (solidale ? '|s' : ''); let velocita = [0, 0, 0];
   if (prima && prima.chiave === chiave && ora - prima.ora > 1e-3 && ora - prima.ora < 2) velocita = [0, 1, 2].map((k) => (pos[k] - prima.pos[k]) / (ora - prima.ora));
   if (!prima || prima.chiave !== chiave || ora - prima.ora > 0.25) prima = { chiave, ora, pos: pos.slice() };
-  return bolla({ percorso: percorso.length ? percorso : ['cosmo 1'], t, rami, posizione: pos, assi, grandezza, moto: { solidale, velocita, tempo: N.tempo.velocita, pausa: !!N.tempo.pausa } });
+  return bolla({ percorso: percorso.length ? percorso : ['cosmo 1'], t, istante: N.tempo.istante || null, rami, posizione: pos, assi, grandezza, moto: { solidale, velocita, tempo: N.tempo.velocita, pausa: !!N.tempo.pausa } });
 }
 
 // a ogni grandezza il suo nome (per dire dove si è) e il passo del tempo che ha senso (secondi del mondo per secondo di

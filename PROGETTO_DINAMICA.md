@@ -80,7 +80,7 @@ Ramo `claude/dinamica-reversibile`, che parte da `fb89165` di `claude/nice-galil
      - Due strade diverse verso lo stesso τ danno lo stesso disegno.
      - Con un salto di tre finestre le molecole tornano a casa.
    - **Da fare:**
-     - passare `tempoMondo` dove il bagno si monta con un orologio del mondo (oggi il laboratorio non ne ha: il bagno è «adesso», regola 11), e riportare `orologio.t()` al mondo quando si esce;
+     - (fatto) passare `tempoMondo` dove il bagno si monta e riportare l'istante al mondo quando si esce: `src/tempo/quando.js` (il «quando» di chi guarda, uno per tutte le viste; prova `test/test_istante_bagno.mjs`);
      - (fatto) rendere funzioni di τ l'agitazione e le vibrazioni dei solidi.
      - Limite: tornare indietro dentro il rilassamento di una cella fa ricominciare la sua finestra, e lo stato insegue τ a 6 passi per fotogramma.
 4. **Grani e frane** con un motore rigido deterministico (Box2D v3, Box3D o Jolt in WebAssembly). Prova: l'angolo di riposo deve uscire dall'attrito misurato.
@@ -104,7 +104,7 @@ Ramo `claude/dinamica-reversibile`, che parte da `fb89165` di `claude/nice-galil
 - Il tempo del bagno è la coppia (secondo intero del mondo, τ in fs dentro il secondo): niente perdita di precisione a nessuna età del mondo.
 - Lo stato è funzione di (luogo, cella, secondo, τ): chi entra nello stesso luogo allo stesso istante vede le stesse molecole. Ogni secondo ha i suoi casi; il secondo 0 («adesso») ha i nomi di prima, quindi nulla cambia per chi non passa un tempo.
 - Entrando si parte da `opzioni.tempoMondo()` (secondi da oggi, come `N.tempo.t`; 0 se manca); `orologio.t()` dà l'istante del mondo, per tornare.
-- Limiti dichiarati: un secondo di mondo sono 10¹⁵ fs, quindi al confine fra due secondi i casi cambiano (non lo si raggiunge mai scorrendo); il laboratorio non passa ancora un orologio del mondo.
+- Limiti dichiarati: un secondo di mondo sono 10¹⁵ fs, quindi al confine fra due secondi i casi cambiano (non lo si raggiunge mai scorrendo); il laboratorio passa l'istante di chi guarda (`src/tempo/quando.js`): il bagno parte da lì e, uscendo, gli ridà l'istante esatto (`orologio.istante()`).
 
 ### Velocità della dinamica (stessi bit; prova 10 di `test/test_tempo_bagno.mjs`)
 - **Liste dei vicini:** le vicine fra particelle ferme si cercano una volta sola; a ogni nuova lista si cercano solo quelle delle mobili (231 su 1804 nella cella di mare).

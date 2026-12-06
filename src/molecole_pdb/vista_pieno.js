@@ -306,7 +306,12 @@ export function creaVistaPieno(tela, opzioni = {}) {
     const dx = [cy, 0, -sy], su = [sy * sp, cp, cy * sp], ind = [sy * cp, -sp, cy * cp], b = cam.bersaglio.map((v) => v * 10), d = cam.dist * 10;
     return { dx, su, ind, occhio: [0, 1, 2].map((e) => b[e] + d * ind[e]), b, d };
   }
-  const taglioDi = (d) => Math.max(0.05, d - Math.max(3, 0.08 * d)); // (Å: poco prima del bersaglio)
+  // IL TAGLIO sta FERMO NELLA MATERIA mentre si cambia scala: 3 Å davanti al bersaglio (circa un diametro di molecola d'acqua,
+  // O–O 2,8 Å: la molecola del bersaglio resta intera; A MANO, dichiarato), a ogni distanza. Prima era 8 % della distanza
+  // (d − max(3, 0,08·d)): a ogni scatto di rotella il piano scivolava nel mezzo di 0,08·Δd (a 11,5 nm ≈ 1 Å, un terzo di
+  // strato di molecole) e toglieva proprio le molecole davanti, le più grandi: nel mare il 20 % dello schermo cambiava a ogni
+  // scatto fra 12 e 8 nm (prove/bagno_resa2/foto.mjs). Lo zoom cambia solo la scala, non ciò che si guarda.
+  const taglioDi = (d) => Math.max(0.05, d - 3); // (Å)
   // ---------- quali celle: il tronco di vista tra il taglio e l'orizzonte, le vicine al bersaglio prima, fino al tetto
   function scegli() {
     if (!M) return; const B = base(), L = M.L, ty = Math.tan(cam.fov / 2), tx = ty * (W / Math.max(H, 1)), z0 = taglioDi(B.d), V1 = (4 / 3) * tx * ty;
