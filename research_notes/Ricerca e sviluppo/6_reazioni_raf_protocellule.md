@@ -203,3 +203,25 @@ queste matrici. Lo dichiaro come stima, perché il calcolo lo verifica.
 - per M₂ una matrice con autovalori reali, oppure lo studio del caso complesso, che l'articolo non tratta.
 
 Il test resta nel repository così com'è, e fallisce.
+
+### b.1 Correzione di definizione dichiarata (dopo le prime misure, prima del risultato finale)
+
+**Cosa è cambiato.** Le prime misure (n = 7–10) davano f* quasi esattamente il doppio di f_A: rapporto 1,97–2,01. Un
+fattore 2 così pulito indica una differenza di normalizzazione, non di fisica.
+
+**Cosa dice la fonte.** Mossel e Steel 2005 (arXiv q-bio/0406044, §4 [letto]) definiscono il modello che Hordijk,
+Kauffman e Steel 2011 usano:
+
+- legature e scissioni sono reazioni distinte ("R+(n) and R−(n) … forward and backward reactions");
+- il livello di catalisi è normalizzato sulle sole legature: "μn(x) = P[(x,r)∈C]·|R+(n)|";
+- |R⁺(n)| = (n−2)2ⁿ⁺¹ + 4 per i binari. È derivato dalla loro eq. 3 e torna con il nostro |R| = 2|R⁺|: per n = 7,
+  2568 = 2 · 1284.
+
+**Cosa ho cambiato.** f nella loro normalizzazione è p·|R⁺| = p·|R|/2. La misura non cambia: si divide per 2 la f*
+misurata e il suo σ. La formula della soglia B1 è la stessa.
+
+**Resta incerto.** Nelle loro simulazioni le scissioni sono catalizzate con la stessa p? L'articolo del 2011 non lo
+dice, e Mossel e Steel definiscono il caso solo sulle legature (R1). Noi catalizziamo entrambe le direzioni. L'accordo
+dei numeri sostiene questa lettura, ma non la dimostra.
+
+`strumenti/analisi_raf.mjs` riporta entrambe le normalizzazioni.
