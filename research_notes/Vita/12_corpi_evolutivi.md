@@ -68,4 +68,70 @@ Ogni elemento porta una GRN di 12 geni.
 
 ## Risultati
 
-*(dopo la misura)*
+## Metodo a due scale (aggiunto dopo le prime corse)
+
+Le prime corse a un solo tempo mostrano il problema: la fisica va a passi di 2 ms, mentre una vita dura giorni (riserva di ~20 giorni al mantenimento di P5, che per 4 mg di tessuto vale ~5·10⁻⁵ W, lo stesso ordine del metabolismo a riposo degli invertebrati). Simulare generazioni a passi di ms non è possibile. Si separano le scale:
+
+1. **Sviluppo** del genoma nel mondo fisico, solitario, pagato dal genitore: 2 s.
+2. **Finestra fisica** di 10 s. Si misurano la velocità del baricentro sul piano, il lavoro muscolare diviso il rendimento e l'estensione R.
+3. **Vita in forma chiusa** (regime B):
+   - incontri col cibo sul fondo = n·2R·v (Gerritsen e Strickler 1977, [R]);
+   - cibo che cade sull'impronta = flusso·πR²;
+   - guadagno = assimilazione (0,8, dichiarata) × incontri − mantenimento − lavoro.
+   - Figli attesi λ = guadagno·T_gen/costo del corpo (T_gen = 1 giorno, dichiarato); campione di Poisson dalla serie.
+4. **Densità del cibo:** apporto = consumo + decadimento del detrito (k_dec = 1/giorno, banda 0,1–1, dichiarata; Westrich e Berner 1984 da leggere). È lineare in n, quindi in forma chiusa.
+   - Questo corregge un difetto trovato dalla prova 6: senza decadimento, quando nessuno mangia abbastanza, n cresceva senza limite.
+5. **Popolazione:** al più 60 genomi per generazione (tetto di calcolo).
+
+L'ambiente usato: flusso di cibo 10⁻⁶ C-mol m⁻² s⁻¹ (~1 g C m⁻² al giorno, un'acqua produttiva) su un habitat di 1 m².
+
+## Tre errori di fisica trovati dall'evoluzione stessa, e corretti
+
+La selezione sfrutta ogni difetto delle leggi.
+
+1. **Muscoli senza limite di velocità.** Accelerazioni di ~10⁵ m/s² e un corpo esploso (raggio 4·10²⁶ mm). Aggiunta la **legge di Hill**: accorciamento ≤ 10 lunghezze al secondo (banda 2–20). Aggiunta anche la guardia: un corpo non finito o più grande del mondo è non vitale.
+2. **Moto perpetuo** (sulla terra un corpo a 41 mm/s con lavoro zero). Le cause, e le correzioni:
+   - il muscolo spingeva anche: ora è molla passiva più elemento contrattile **che solo tira**;
+   - i legami nascevano precompressi: ora nascono alla distanza reale;
+   - **mancava la viscosità del tessuto**: aggiunta, Kelvin–Voigt, η = 10 Pa·s (banda 1–100), conserva la quantità di moto;
+   - l'attrito era applicato a ogni iterazione: ora una volta sola, dopo i vincoli (Müller et al. 2007).
+
+   Nuova prova 8: un corpo di 24 elementi con muscoli spenti resta fermo (v = 0).
+3. **Velocità di 330 mm/s per corpi di 5 mm** nella corsa precedente. Erano in parte quel moto perpetuo. Con la fisica corretta nessun genoma casuale supera i 10 mm/s senza lavoro.
+
+## Risultati
+
+Le prove (`node strumenti/nodo.cjs test/test_vita_evoluzione.mjs`) passano tutte.
+
+| # | Esito |
+|---|---|
+| 1 | carbonio conservato a ~10⁻¹⁴ |
+| 2 | determinismo: ok |
+| 3 | nessuna deriva senza muscoli: ok |
+| 5 | due scale: deterministica |
+| 6 | bilancio del cibo: 0 |
+| 7 | senza muscoli velocità nulla: ok |
+| 8 | corpo passivo fermo: ok |
+
+**Evoluzione con la fisica corretta** (40 generazioni previste; le righe sono quelle arrivate):
+
+| | gen. 0 | gen. 4 | gen. 9 | gen. 19 | gen. 30 |
+|---|---|---|---|---|---|
+| **terra**, velocità media (mm/s) | 0,03 | 2,2 | 7,6 | 4,8 | 10,9 |
+| terra, velocità massima | 0,22 | 19 | 45 | 20 | 60 |
+| terra, frazione d'osso | 0,21 | 0,01 | 0,01 | 0,03 | 0,02 |
+| **acqua**, velocità media (mm/s) | 0,23 | 0,87 | 1,4 | 0,97 | — |
+| acqua, velocità massima | 2,0 | 2,6 | 17 | 6,1 | — |
+| acqua, frazione d'osso | 0,32 | 0,34 | 0,17 | 0,09 | — |
+
+**Che cosa emerge senza essere scritto:**
+
+- **la locomozione**: la velocità cresce di due ordini di grandezza sulla terra e di quasi uno in acqua, perché porta più incontri col cibo;
+- **i corpi molli e muscolari**: l'osso viene abbandonato. Costa e appesantisce, e a questa taglia (mm) e con questi compiti (strisciare per il cibo) non serve. Uno scheletro dovrebbe emergere dove la rigidità paga, per esempio sotto la gravità a taglie maggiori o nel morso, che qui è ancora semplificato;
+- **le bocche**: quasi tutti gli elementi ne hanno una (0,95–1,00).
+
+**Limiti dichiarati.**
+
+- I corpi arrivano al tetto di calcolo di 24 elementi: **il tetto frena l'evoluzione della taglia**.
+- Una generazione costa ~1 minuto di calcolo.
+- La forma del moto (strisciare, rotolare, saltare) non è ancora classificata: serve una misura dalla traiettoria del baricentro e dei contatti col suolo.

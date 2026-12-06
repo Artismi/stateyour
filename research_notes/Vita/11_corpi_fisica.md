@@ -84,6 +84,21 @@ Le prove girano col motore dell'app (`node strumenti/nodo.cjs test/test_vita_cor
 - Le facce danno resistenza anisotropa, la condizione fisica di pinne e ali.
 - Nessuna di queste soluzioni è scritta. Sono possibilità della fisica che l'evoluzione (P10) potrà trovare o no.
 
+## Correzioni dopo l'evoluzione (prototipo 12)
+
+Aggiunte, perché la selezione le ha sfruttate:
+
+- **legge di Hill**: accorciamento ≤ 10 L/s;
+- **muscolo che solo tira**: molla passiva più elemento contrattile;
+- **viscosità del tessuto**: Kelvin–Voigt, η = 10 Pa·s;
+- **attrito una volta sola dopo i vincoli**.
+
+Dopo le correzioni:
+
+- passano la caduta libera, Stokes, la velocità quadratica, il galleggiamento, l'appoggio, la faccia;
+- la capesante è ancora riprodotta, con rapporto 3·10⁻⁷;
+- **la prova 6 (nel vuoto i muscoli non spostano il baricentro) è fallita di poco**: 3,5·10⁻¹² m in 1 s contro la soglia di 10⁻¹² m. È arrotondamento (10⁻¹⁰ relativo) delle operazioni in più della viscosità, non una forza esterna. **La soglia non è stata allargata**: la prova resta rossa e dichiarata. Una forma esattamente conservativa in virgola mobile resta da trovare.
+
 ## Passi successivi
 
 - **Aggancio a P10.** Lo sviluppo e la GRN costruiscono il corpo: elementi, legami, facce, tipo di tessuto dal genoma (molle, osso, muscolo, conduzione). I sensori sono contatto, flusso, luce, chimica e deformazione dei legami.
