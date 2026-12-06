@@ -1,6 +1,7 @@
 // analisi_collasso.mjs — applica M2–M4 del dossier 5 §3 a strumenti/misure/collasso_mpm.jsonl e stampa i confronti.
 import { readFileSync } from 'node:fs';
-const R = readFileSync(new URL('misure/collasso_mpm.jsonl', import.meta.url), 'utf8').trim().split('\n').map(JSON.parse);
+const R = readFileSync(new URL(process.argv[2] ?? 'misure/collasso_mpm.jsonl', import.meta.url), 'utf8').trim().split('\n').map(JSON.parse);
+const H = process.argv[3]; if (H) for (const r of R) r.corsa = r.fronti[H]; // fronte a spessore h_f (§7.2)
 const E0 = R[0].E, serie = R.filter((r) => r.ris === 16 && r.E === E0).sort((a, b) => a.a - b.a);
 let ok = true; const prova = (n, c, i = '') => { console.log(`${c ? 'passa    ' : 'NON passa'} ${n} ${i}`); if (!c) ok = false; };
 prova('M2 zero saturazioni in tutte le corse', R.every((r) => !r.saturazioni[0] && !r.saturazioni[1]));
