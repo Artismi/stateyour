@@ -266,3 +266,25 @@ nel passo in cui nascono, come nello schema reversibile di Fröhner & Noé 2018 
 e due. Le soglie non cambiano.
 
 **R1 non è toccato:** ha p₋ = 0, quindi non ci sono scioglimenti.
+
+### b.2 Esiti finali B1/B2 [misurato] (`strumenti/misure/raf_binari.jsonl`, 200 istanze per n, normalizzazione p·|R⁺| di §b.1)
+
+| n | \|R\| | f* | f_A (Hordijk et al. 2011) | scarto | soglia | esito |
+|---|---|---|---|---|---|---|
+| 7 | 2568 | 1,211 ± 0,015 | 1,229 | −0,018 | 0,042 | passa |
+| 8 | 6152 | 1,253 ± 0,010 | 1,248 | +0,005 | 0,027 | passa |
+| 9 | 14344 | 1,279 ± 0,007 | 1,267 | +0,012 | 0,019 | passa |
+| 10 | 32776 | 1,296 ± 0,005 | 1,286 | +0,010 | 0,014 | passa |
+| 11 | 73736 | 1,311 ± 0,003 | 1,305 | +0,006 | 0,008 | passa |
+| 12 | 163848 | 1,327 ± 0,003 | 1,324 | +0,003 | 0,008 | passa |
+
+**B1:** passa per tutti gli n da 7 a 12.
+
+**B2** (solo confronto, senza soglia):
+
+| | misurata | pubblicata (Tab. 1) |
+|---|---|---|
+| pendenza | 0,0219 ± 0,0025 | 0,0189 |
+| intercetta | 1,0715 | 1,0970 |
+
+La pendenza differisce di 1,2σ: il campione regge la crescita lineare ma non distingue le due pendenze.
