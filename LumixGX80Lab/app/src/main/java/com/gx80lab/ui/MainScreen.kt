@@ -46,7 +46,8 @@ import kotlin.math.roundToInt
 
 /** Modalità creative: una sola attiva alla volta; tutte condividono esposizione, pellicola e strati. */
 enum class LabMode(val label: String) {
-    BRUSH("Pennello"),
+    GESTURE("Gesto di luce"),
+    BRUSH("Ritocco"),
     ZONE("Zone"),
     SLIT("Slit-scan"),
     FOCUS("Fuoco mosso"),
@@ -90,10 +91,12 @@ data class LabState(
     val cameraType: CameraType = CameraType.GX80,
     val camera: LiveCameraSettings = LiveCameraSettings(),
     val film: FilmProfile = FilmProfile.NONE,
-    val mode: LabMode = LabMode.BRUSH,
+    val mode: LabMode = LabMode.GESTURE,
+    val shootOnRelease: Boolean = true,
+    val showLiveUnder: Boolean = true,
     val brushSize: Float = 0.06f,
     val brushHardness: Float = 0.2f,
-    val brushIntensity: Float = 0.5f,
+    val brushIntensity: Float = 0.7f,
     val brushBlend: ZoneBlendMode = ZoneBlendMode.SOFT_ALPHA,
     val slitPosition: Float = 0.5f,
     val slitWidth: Int = 2,
@@ -116,6 +119,9 @@ class LabUi(
     val activeLayer: Bitmap?,
     val layers: List<LayerInfo>,
     val renderNonce: Int,
+    val pendingStrokes: List<List<Offset>>,
+    val queued: Int,
+    val exposures: Int,
     val status: String,
     val connected: Boolean,
     val busy: Boolean,
@@ -130,6 +136,13 @@ class LabActions(
     val onShootLayer: () -> Unit,
     val onShutterOnly: () -> Unit,
     val onCaptureZone: () -> Unit,
+    val onGestureStart: (Float, Float) -> Unit,
+    val onGestureMove: (Float, Float) -> Unit,
+    val onGestureEnd: () -> Unit,
+    val onExposeNow: () -> Unit,
+    val onExposeFull: () -> Unit,
+    val onDiscardStrokes: () -> Unit,
+    val onNewImage: () -> Unit,
     val onBrushStart: (Float, Float) -> Unit,
     val onBrushMove: (Float, Float) -> Unit,
     val onBrushEnd: () -> Unit,
@@ -175,12 +188,15 @@ fun Gx80LabScreen(ui: LabUi, act: LabActions) {
     }
 
     val modeAction: Pair<String, () -> Unit> = when (state.mode) {
-        LabMode.BRUSH -> "DIPINGI" to { menuOpen = false; painting = true }
+        LabMode.GESTURE -> (if (state.shootOnRelease) "ESPONI TUTTO" else "◉ ESPONI") to
+            (if (state.shootOnRelease) act.onExposeFull else act.onExposeNow)
+        LabMode.BRUSH -> "RITOCCA" to { menuOpen = false; painting = true }
         LabMode.ZONE -> "FONDI ZONA" to act.onCaptureZone
         LabMode.SLIT -> (if (state.slitRunning) "FERMA" else "AVVIA") to { act.onToggleSlitScan(!state.slitRunning) }
         LabMode.FOCUS -> "AVVIA POSA" to act.onFocusPullShot
         LabMode.TRIGGER -> (if (state.audioActive) "SPEGNI" else "ASCOLTA") to { act.onToggleAudioTrigger(!state.audioActive) }
     }
+    val gesture = state.mode == LabMode.GESTURE
     val view = if (painting) PreviewView.RESULT else state.view
     val plateAspect = ui.plate.width.toFloat() / ui.plate.height
 
@@ -209,25 +225,26 @@ fun Gx80LabScreen(ui: LabUi, act: LabActions) {
                     .aspectRatio(plateAspect)
                     .background(Color.Black)
                     .border(1.dp, if (painting) Amber else Line)
-                    .pointerInput(painting) {
-                        if (!painting) {
-                            detectTapGestures(onTap = { menuOpen = !menuOpen })
-                        } else {
+                    .pointerInput(painting, gesture) {
+                        val start: (Float, Float) -> Unit = if (gesture) act.onGestureStart else act.onBrushStart
+                        val move: (Float, Float) -> Unit = if (gesture) act.onGestureMove else act.onBrushMove
+                        val end: () -> Unit = if (gesture) act.onGestureEnd else act.onBrushEnd
+                        if (painting || gesture) {
                             detectDragGestures(
                                 onDragStart = { p ->
                                     brushPointerPx = p
-                                    act.onBrushStart((p.x / size.width).coerceIn(0f, 1f), (p.y / size.height).coerceIn(0f, 1f))
+                                    start((p.x / size.width).coerceIn(0f, 1f), (p.y / size.height).coerceIn(0f, 1f))
                                 },
                                 onDrag = { change, _ ->
                                     change.consume()
                                     brushPointerPx = change.position
-                                    act.onBrushMove(
+                                    move(
                                         (change.position.x / size.width).coerceIn(0f, 1f),
                                         (change.position.y / size.height).coerceIn(0f, 1f)
                                     )
                                 },
-                                onDragEnd = { brushPointerPx = null; act.onBrushEnd() },
-                                onDragCancel = { brushPointerPx = null; act.onBrushEnd() }
+                                onDragEnd = { brushPointerPx = null; end() },
+                                onDragCancel = { brushPointerPx = null; end() }
                             )
                         }
                     }
@@ -237,6 +254,13 @@ fun Gx80LabScreen(ui: LabUi, act: LabActions) {
                     val dst = IntSize(size.width.roundToInt(), size.height.roundToInt())
                     val noLayers = ui.layers.isEmpty()
                     when {
+                        gesture && view == PreviewView.RESULT -> {
+                            // Live sotto, tavola (solo le parti esposte) sopra, tratti in attesa in ambra
+                            if (state.showLiveUnder) ui.liveFrame?.let {
+                                drawImage(it.asImageBitmap(), dstOffset = IntOffset.Zero, dstSize = dst, alpha = 0.85f)
+                            }
+                            drawImage(ui.plate.asImageBitmap(), dstOffset = IntOffset.Zero, dstSize = dst)
+                        }
                         view == PreviewView.LAYER && ui.activeLayer != null ->
                             drawImage(ui.activeLayer.asImageBitmap(), dstOffset = IntOffset.Zero, dstSize = dst)
                         view == PreviewView.LIVE || (noLayers && ui.liveFrame != null) -> {
@@ -258,7 +282,22 @@ fun Gx80LabScreen(ui: LabUi, act: LabActions) {
                             style = Stroke(2f)
                         )
                     }
-                    if (painting) {
+                    if (gesture) {
+                        val w = state.brushSize * size.width * 2
+                        ui.pendingStrokes.forEach { stroke ->
+                            if (stroke.isEmpty()) return@forEach
+                            val path = androidx.compose.ui.graphics.Path().apply {
+                                moveTo(stroke[0].x * size.width, stroke[0].y * size.height)
+                                stroke.drop(1).forEach { lineTo(it.x * size.width, it.y * size.height) }
+                            }
+                            drawPath(
+                                path, Amber.copy(alpha = 0.35f),
+                                style = Stroke(width = w, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                            )
+                            if (stroke.size == 1) drawCircle(Amber.copy(alpha = 0.35f), w / 2, Offset(stroke[0].x * size.width, stroke[0].y * size.height))
+                        }
+                    }
+                    if (painting || gesture) {
                         brushPointerPx?.let { pt ->
                             val radius = state.brushSize * size.width
                             drawCircle(Amber, radius = radius, center = pt, style = Stroke(2f))
@@ -280,7 +319,8 @@ fun Gx80LabScreen(ui: LabUi, act: LabActions) {
             Readout("f", c.apertureLabel)
             Readout("WB", "${c.kelvin}K")
             Readout("EV", evLabel(c.exposureThirds))
-            Readout("STRATI", "${ui.layers.size}")
+            if (gesture) Readout("ESPOSIZIONI", "${ui.exposures}${if (ui.queued > 0) " +${ui.queued}" else ""}")
+            else Readout("STRATI", "${ui.layers.size}")
             Readout("FILM", filmLabel(state.film))
         }
 
@@ -290,7 +330,14 @@ fun Gx80LabScreen(ui: LabUi, act: LabActions) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (painting) {
+                if (gesture) {
+                    TermButton("▴ MENU", Modifier.weight(1f)) { menuOpen = true }
+                    TermButton("↶ ANNULLA", Modifier.weight(1.1f)) {
+                        if (ui.pendingStrokes.isNotEmpty() && !state.shootOnRelease) act.onDiscardStrokes() else act.onUndo()
+                    }
+                    TermButton(modeAction.first, Modifier.weight(1.5f), primary = true, tall = true, enabled = !ui.busy || state.shootOnRelease) { modeAction.second() }
+                    TermButton("SALVA", Modifier.weight(1f)) { act.onSave() }
+                } else if (painting) {
                     TermButton("▴ MENU", Modifier.weight(1f)) { painting = false; menuOpen = true }
                     TermButton("↶ ANNULLA", Modifier.weight(1.2f)) { act.onUndo() }
                     TermButton("FINE ✓", Modifier.weight(1f), primary = true) { painting = false }
@@ -355,28 +402,43 @@ private fun ControlPanel(ui: LabUi, act: LabActions, modeAction: Pair<String, ()
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // 1 · STRATI: ogni scatto vero è uno strato
-            Section("1  STRATI") {
-                Hint("Ogni SCATTA è una foto vera a piena qualità, con l'esposizione impostata sotto. Il primo scatto è la base; pennello e zone prendono la luce dallo strato attivo. Usa il treppiede.")
-                TermButton(if (ui.busy) "SCATTO IN CORSO…" else "◉ SCATTA NUOVO STRATO", Modifier.fillMaxWidth(), primary = true, tall = true, enabled = !ui.busy) { act.onShootLayer() }
-                if (ui.layers.isNotEmpty()) {
-                    ChipRow("Strato attivo", ui.layers.mapIndexed { i, l -> l.id to "${i + 1}·${l.label}" }, state.activeLayerId) {
-                        set(state.copy(activeLayerId = it))
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TermButton("USA COME BASE", Modifier.weight(1.3f)) { act.onUseAsBase() }
-                        TermButton("↶ ANNULLA", Modifier.weight(1f)) { act.onUndo() }
-                        TermButton("ELIMINA", Modifier.weight(1f)) { act.onDeleteLayer() }
-                    }
-                }
-            }
-
             // 2 · MODALITÀ
-            Section("2  MODALITÀ") {
+            Section("MODALITÀ") {
                 ChipRow(null, LabMode.entries.map { it to it.label }, state.mode) { set(state.copy(mode = it)) }
                 when (state.mode) {
+                    LabMode.GESTURE -> {
+                        Hint("Dipingi sul live dove vuoi la luce: la fotocamera scatta con l'esposizione impostata e nella foto finale entra solo la parte dipinta, in alta qualità. Cambia esposizione e dipingi un'altra zona. Le parti mai dipinte restano nere.")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            T("Scatta quando alzi il dito", modifier = Modifier.weight(1f))
+                            Switch(
+                                checked = state.shootOnRelease,
+                                onCheckedChange = { set(state.copy(shootOnRelease = it)) },
+                                colors = SwitchDefaults.colors(checkedTrackColor = Amber, checkedThumbColor = Color.Black)
+                            )
+                        }
+                        if (!state.shootOnRelease) Hint("Fai più tratti, poi premi ◉ ESPONI per scattarli insieme.")
+                        LabeledSlider("Dimensione pennello", "${(state.brushSize * 100).roundToInt()} %", state.brushSize, 0.01f..0.3f) {
+                            set(state.copy(brushSize = it))
+                        }
+                        LabeledSlider("Durezza bordo", "${(state.brushHardness * 100).roundToInt()} %", state.brushHardness, 0f..1f) {
+                            set(state.copy(brushHardness = it))
+                        }
+                        LabeledSlider("Intensità", "${(state.brushIntensity * 100).roundToInt()} %", state.brushIntensity, 0.05f..1f) {
+                            set(state.copy(brushIntensity = it))
+                        }
+                        ChipRow("Dove si sovrappone a luce già esposta", LabOptions.blends, state.brushBlend) { set(state.copy(brushBlend = it)) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            T("Live sotto le parti non esposte", modifier = Modifier.weight(1f))
+                            Switch(
+                                checked = state.showLiveUnder,
+                                onCheckedChange = { set(state.copy(showLiveUnder = it)) },
+                                colors = SwitchDefaults.colors(checkedTrackColor = Amber, checkedThumbColor = Color.Black)
+                            )
+                        }
+                        TermButton("NUOVA IMMAGINE (svuota tutto)", Modifier.fillMaxWidth()) { act.onNewImage() }
+                    }
                     LabMode.BRUSH -> {
-                        Hint("Dipingi dallo strato attivo sulla tavola, a tutto schermo. Bordo morbido = passaggio senza stacchi.")
+                        Hint("Ritocco: dipingi dallo strato attivo (uno scatto già fatto) sulla tavola, a tutto schermo.")
                         LabeledSlider("Dimensione", "${(state.brushSize * 100).roundToInt()} %", state.brushSize, 0.01f..0.3f) {
                             set(state.copy(brushSize = it))
                         }
@@ -425,8 +487,24 @@ private fun ControlPanel(ui: LabUi, act: LabActions, modeAction: Pair<String, ()
                 TermButton(modeAction.first, Modifier.fillMaxWidth(), primary = true, tall = true) { modeAction.second() }
             }
 
+            // 1 · STRATI: ogni scatto vero è uno strato
+            if (state.mode == LabMode.BRUSH || state.mode == LabMode.ZONE) Section("STRATI (scatti interi)") {
+                Hint("Ogni SCATTA è una foto vera a piena qualità, con l'esposizione impostata sotto. Il primo scatto è la base; pennello e zone prendono la luce dallo strato attivo. Usa il treppiede.")
+                TermButton(if (ui.busy) "SCATTO IN CORSO…" else "◉ SCATTA NUOVO STRATO", Modifier.fillMaxWidth(), primary = true, tall = true, enabled = !ui.busy) { act.onShootLayer() }
+                if (ui.layers.isNotEmpty()) {
+                    ChipRow("Strato attivo", ui.layers.mapIndexed { i, l -> l.id to "${i + 1}·${l.label}" }, state.activeLayerId) {
+                        set(state.copy(activeLayerId = it))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TermButton("USA COME BASE", Modifier.weight(1.3f)) { act.onUseAsBase() }
+                        TermButton("↶ ANNULLA", Modifier.weight(1f)) { act.onUndo() }
+                        TermButton("ELIMINA", Modifier.weight(1f)) { act.onDeleteLayer() }
+                    }
+                }
+            }
+
             // 3 · ESPOSIZIONE
-            Section("3  ESPOSIZIONE") {
+            Section("ESPOSIZIONE") {
                 Hint("Inviata alla fotocamera. Tempo e apertura richiedono la ghiera su M; la compensazione EV vale in P/A/S.")
                 ChipRow("Sensibilità ISO", ExposureScale.iso.map { it to it }, cam.iso) { set(state.copy(camera = cam.copy(iso = it))) }
                 ChipRow("Tempo di posa", ExposureScale.shutter.map { it to it }, cam.shutterLabel) { set(state.copy(camera = cam.copy(shutterLabel = it))) }
@@ -445,13 +523,13 @@ private fun ControlPanel(ui: LabUi, act: LabActions, modeAction: Pair<String, ()
             }
 
             // 4 · PELLICOLA
-            Section("4  PELLICOLA") {
+            Section("PELLICOLA") {
                 Hint("Applicata a pennello, zone, slit e al salvataggio.")
                 ChipRow(null, LabOptions.films, state.film) { set(state.copy(film = it)) }
             }
 
             // 5 · TAVOLA
-            Section("5  TAVOLA") {
+            Section("TAVOLA") {
                 ChipRow("Vista", PreviewView.entries.map { it to it.label }, state.view) { set(state.copy(view = it)) }
                 if (state.view == PreviewView.LIVE || ui.layers.isEmpty()) {
                     LabeledSlider("Opacità tavola sul live", "${(state.plateOpacity * 100).roundToInt()} %", state.plateOpacity, 0f..1f) {
@@ -460,12 +538,13 @@ private fun ControlPanel(ui: LabUi, act: LabActions, modeAction: Pair<String, ()
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     TermButton("SALVA IN GALLERIA", Modifier.weight(1.4f), primary = true) { act.onSave() }
-                    TermButton("RIPARTI DALLA BASE", Modifier.weight(1.4f)) { act.onClearWork() }
+                    if (state.mode == LabMode.GESTURE) TermButton("NUOVA IMMAGINE", Modifier.weight(1.4f)) { act.onNewImage() }
+                    else TermButton("RIPARTI DALLA BASE", Modifier.weight(1.4f)) { act.onClearWork() }
                 }
             }
 
             // 6 · FOTOCAMERA
-            Section("6  FOTOCAMERA") {
+            Section("FOTOCAMERA") {
                 ChipRow(null, CameraType.entries.map { it to it.label }, state.cameraType) { set(state.copy(cameraType = it)) }
                 Hint(
                     when {

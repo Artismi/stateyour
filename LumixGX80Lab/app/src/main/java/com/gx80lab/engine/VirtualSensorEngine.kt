@@ -41,20 +41,121 @@ class VirtualSensorEngine(private val maxLongSide: Int = 3072) {
     // ---------------- Strati ----------------
 
     /** Aggiunge uno scatto. Il primo diventa la base e fissa la risoluzione della tavola. */
-    fun addLayer(source: Bitmap, label: String, maxLayers: Int = 6): Layer {
-        if (layers.isEmpty()) {
+    /** Numero di gesti di esposizione già fusi nella tavola. */
+    var exposures = 0
+        private set
+
+    /** Vero mentre un'esposizione viene fusa in background (blocca il cambio di proporzioni). */
+    @Volatile var exposing = false
+        private set
+
+    fun hasContent() = exposing || exposures > 0 || layers.isNotEmpty()
+
+    private fun resizePlate(w: Int, h: Int) {
+        compositePlate = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        plateCanvas = Canvas(compositePlate)
+        undoSnapshot = null
+        resetPlate()
+    }
+
+    /** Finché la tavola è vuota, ne adatta le proporzioni a quelle del live. */
+    fun matchAspect(w: Int, h: Int) {
+        if (hasContent() || w <= 0 || h <= 0) return
+        val newH = (1280f * h / w).roundToInt()
+        if (width != 1280 || height != newH) resizePlate(1280, newH)
+    }
+
+    /**
+     * Aggiunge uno scatto come strato. Se la tavola è vuota ne fissa la risoluzione;
+     * [asBase] lo stende su tutta la tavola.
+     */
+    fun addLayer(source: Bitmap, label: String, asBase: Boolean = true, maxLayers: Int = 4): Layer {
+        if (!hasContent()) {
             val (w, h) = fit(source.width, source.height)
-            compositePlate = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            plateCanvas = Canvas(compositePlate)
-            undoSnapshot = null
+            resizePlate(w, h)
         }
         val scaled = if (source.width == width && source.height == height) source
         else Bitmap.createScaledBitmap(source, width, height, true)
         val layer = Layer(nextId++, scaled, label)
-        if (layers.size >= maxLayers) layers.removeAt(1.coerceAtMost(layers.size - 1))
+        if (layers.size >= maxLayers) layers.removeAt(0)
         layers += layer
-        if (layers.size == 1) useAsBase(layer)
+        if (asBase && layers.size == 1 && exposures == 0) useAsBase(layer)
         return layer
+    }
+
+    /**
+     * Gesto di esposizione: dalla foto vera entra nella tavola solo la parte dipinta,
+     * con bordo morbido. [strokes] sono tratti in coordinate normalizzate; [full] espone tutto il fotogramma.
+     */
+    fun exposeGesture(source: Bitmap, strokes: List<List<PointF>>, spec: BrushSpec, profile: FilmProfile, full: Boolean = false) {
+        val first = !hasContent()
+        exposing = true
+        try { exposeGestureInner(source, strokes, spec, profile, full, first) } finally { exposing = false }
+    }
+
+    private fun exposeGestureInner(source: Bitmap, strokes: List<List<PointF>>, spec: BrushSpec, profile: FilmProfile, full: Boolean, first: Boolean) {
+        if (first) {
+            val (w, h) = fit(source.width, source.height)
+            resizePlate(w, h)
+        }
+        snapshot()
+        val shader = sourceShader(source, profile)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { xfermode = xfer(spec.blend) }
+        if (full || strokes.isEmpty()) {
+            paint.shader = shader
+            plateCanvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        } else {
+            val mask = Bitmap.createBitmap(width, height, Bitmap.Config.ALPHA_8)
+            val mc = Canvas(mask)
+            val radius = max(2f, spec.size * width)
+            val spacing = max(1f, radius * SPACING)
+            val hard = spec.hardness.coerceIn(0f, 0.98f)
+            val perDab = 1f - (1f - spec.intensity.coerceIn(0.01f, 1f)).pow(SPACING)
+            val alpha = (perDab * 255).roundToInt().coerceIn(1, 255)
+            val dabPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+            fun dab(x: Float, y: Float) {
+                dabPaint.shader = RadialGradient(
+                    x, y, radius,
+                    intArrayOf(Color.BLACK, Color.BLACK, Color.argb(90, 0, 0, 0), Color.TRANSPARENT),
+                    floatArrayOf(0f, hard, hard + (1 - hard) * 0.5f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                dabPaint.alpha = alpha
+                mc.drawCircle(x, y, radius, dabPaint)
+            }
+            for (stroke in strokes) {
+                if (stroke.isEmpty()) continue
+                var lx = stroke[0].x * width
+                var ly = stroke[0].y * height
+                dab(lx, ly)
+                var carry = 0f
+                for (k in 1 until stroke.size) {
+                    val x = stroke[k].x * width
+                    val y = stroke[k].y * height
+                    val dist = hypot(x - lx, y - ly)
+                    var d = spacing - carry
+                    while (d <= dist) {
+                        val t = d / dist
+                        dab(lx + (x - lx) * t, ly + (y - ly) * t)
+                        d += spacing
+                    }
+                    carry = dist - (d - spacing)
+                    lx = x; ly = y
+                }
+            }
+            paint.shader = ComposeShader(shader, BitmapShader(mask, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP), PorterDuff.Mode.DST_IN)
+            plateCanvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+            mask.recycle()
+        }
+        exposures++
+    }
+
+    /** Ricomincia da zero: tavola vuota, nessuna esposizione, nessuno strato. */
+    fun newImage() {
+        layers.clear()
+        exposures = 0
+        undoSnapshot = null
+        resetPlate()
     }
 
     fun removeLayer(layer: Layer) {

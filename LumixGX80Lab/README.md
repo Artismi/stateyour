@@ -20,6 +20,9 @@ Questo archivio include già `.github/workflows/build-apk.yml`:
 2. Apri la scheda **Actions > Build Lumix GX80 Lab APK** ed esegui il workflow.
 3. Scarica l'artifact `LumixGX80Lab-debug-apk` contenente `app-debug.apk` da installare sullo smartphone.
 
+## Gesto di luce (modalità principale)
+Dipingi col dito sul live dove vuoi la luce. Quando alzi il dito la fotocamera scatta con l'esposizione impostata, l'app scarica la foto vera e nella tavola entra **solo la parte dipinta**, in alta qualità e con bordo morbido. Cambi esposizione, dipingi un'altra zona: un'altra esposizione si aggiunge. Le parti mai dipinte restano nere; **SALVA** registra l'insieme in alta risoluzione. Con l'interruttore "Scatta quando alzi il dito" spento puoi fare più tratti e scattarli insieme con ◉ ESPONI. "ESPONI TUTTO" espone l'intero fotogramma (ad esempio come fondo).
+
 ## Interfaccia
 Un solo schermo: riga di stato in alto, preview al centro, lettura esposizione e quattro comandi in basso: **▴ MENU · azione della modalità · ◉ SCATTA · SALVA**.
 Toccando la preview o MENU si apre un unico pannello a scomparsa (la preview si riduce sopra):

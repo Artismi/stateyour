@@ -46,6 +46,15 @@ class MainActivity : ComponentActivity() {
     private var connectJob: Job? = null
     private var liveConfirmed = false
 
+    // Gesti di esposizione: tratti in attesa e coda di scatti da fondere
+    private val pendingStrokes = mutableStateListOf<List<androidx.compose.ui.geometry.Offset>>()
+    private var currentStroke = mutableListOf<androidx.compose.ui.geometry.Offset>()
+    private class ExposureJob(val strokes: List<List<PointF>>, val settings: LiveCameraSettings, val spec: BrushSpec, val film: FilmProfile, val full: Boolean)
+    private val jobs = ArrayDeque<ExposureJob>()
+    private var queued by mutableIntStateOf(0)
+    private var exposures by mutableIntStateOf(0)
+    private var jobRunner: Job? = null
+
     private var pendingAudioStart = false
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok && pendingAudioStart) startAudioTrigger() else if (!ok) statusText = "Permesso microfono negato"
@@ -77,6 +86,9 @@ class MainActivity : ComponentActivity() {
                         activeLayer = active?.bitmap,
                         layers = engine.layers.map { LayerInfo(it.id, it.label) },
                         renderNonce = renderNonce,
+                        pendingStrokes = pendingStrokes.toList(),
+                        queued = queued,
+                        exposures = exposures,
                         status = statusText,
                         connected = connected,
                         busy = busy,
@@ -90,6 +102,23 @@ class MainActivity : ComponentActivity() {
                         onShootLayer = ::shootLayer,
                         onShutterOnly = ::shutterOnly,
                         onCaptureZone = ::applyZone,
+                        onGestureStart = { nx, ny ->
+                            currentStroke = mutableListOf(androidx.compose.ui.geometry.Offset(nx, ny))
+                            pendingStrokes += currentStroke.toList()
+                        },
+                        onGestureMove = { nx, ny ->
+                            currentStroke += androidx.compose.ui.geometry.Offset(nx, ny)
+                            if (pendingStrokes.isNotEmpty()) pendingStrokes[pendingStrokes.lastIndex] = currentStroke.toList()
+                        },
+                        onGestureEnd = { if (labState.shootOnRelease) exposeNow(full = false) },
+                        onExposeNow = { exposeNow(full = false) },
+                        onExposeFull = { exposeNow(full = true) },
+                        onDiscardStrokes = { pendingStrokes.clear(); statusText = "Tratti cancellati" },
+                        onNewImage = {
+                            engine.newImage(); pendingStrokes.clear(); exposures = 0
+                            liveFrame?.let { engine.matchAspect(it.width, it.height) }
+                            renderNonce++; statusText = "Nuova immagine"
+                        },
                         onBrushStart = ::brushStart,
                         onBrushMove = { nx, ny -> engine.brushMove(nx, ny); renderNonce++ },
                         onBrushEnd = { engine.brushEnd() },
@@ -212,9 +241,76 @@ class MainActivity : ComponentActivity() {
             statusText = "Collegata · live attivo"
         }
         liveFrame = frame
+        engine.matchAspect(frame.width, frame.height)
         val s = labState
         if (s.slitRunning) engine.appendSlitScanColumn(frame, s.slitPosition, s.slitWidth, s.film)
         renderNonce++
+    }
+
+    // ---------------- Gesti di esposizione ----------------
+
+    /** Trasforma i tratti in attesa (o tutto il fotogramma) in uno scatto in coda. */
+    private fun exposeNow(full: Boolean) {
+        val s = labState
+        val strokes = pendingStrokes.map { st -> st.map { PointF(it.x, it.y) } }
+        if (!full && strokes.isEmpty()) { statusText = "Dipingi prima sul live dove vuoi la luce"; return }
+        pendingStrokes.clear()
+        jobs.addLast(ExposureJob(strokes, s.camera, BrushSpec(s.brushSize, s.brushHardness, s.brushIntensity, s.brushBlend), s.film, full))
+        queued = jobs.size
+        renderNonce++
+        runJobs()
+    }
+
+    private fun runJobs() {
+        if (jobRunner?.isActive == true) return
+        jobRunner = lifecycleScope.launch {
+            busy = true
+            try {
+                while (jobs.isNotEmpty()) {
+                    val job = jobs.first()
+                    val n = exposures + 1
+                    val src = acquirePhoto(job.settings, "Esposizione $n") ?: run {
+                        // fallita: i tratti tornano in attesa per riprovare
+                        jobs.removeFirst()
+                        job.strokes.forEach { st -> pendingStrokes += st.map { androidx.compose.ui.geometry.Offset(it.x, it.y) } }
+                        null
+                    } ?: continue
+                    withContext(Dispatchers.Default) {
+                        engine.exposeGesture(src, job.strokes, job.spec, job.film, job.full)
+                    }
+                    val label = "E$n ${job.settings.shutterLabel} f${job.settings.apertureLabel}"
+                    val layer = engine.addLayer(src, label, asBase = false)
+                    if (layer.bitmap !== src) src.recycle()
+                    jobs.removeFirst()
+                    exposures = engine.exposures
+                    queued = jobs.size
+                    renderNonce++
+                    statusText = "Esposizione $n fusa · ${engine.width}×${engine.height}"
+                }
+            } finally {
+                queued = jobs.size
+                busy = false
+            }
+        }
+    }
+
+    /** Scatta e scarica la foto vera; offline usa una simulazione sulla demo. */
+    private suspend fun acquirePhoto(settings: LiveCameraSettings, what: String): Bitmap? {
+        val b = backend
+        if (!connected || b == null) {
+            statusText = "$what simulata (non collegata)"
+            return simulatedExposure(demoFrame(), settings)
+        }
+        val r = b.captureAndFetch(settings) { msg -> runOnUiThread { statusText = "$what · $msg" } }
+        val bytes = r.bytes ?: run {
+            statusText = "$what non riuscita: ${r.error}"
+            return null
+        }
+        statusText = "$what · elaboro la foto (${bytes.size / 1024} KB)..."
+        return withContext(Dispatchers.Default) { decodeLarge(bytes) } ?: run {
+            statusText = "$what: foto non leggibile"
+            null
+        }
     }
 
     // ---------------- Strati ----------------
