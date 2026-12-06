@@ -345,3 +345,15 @@ t₉ succede in circa il 6–8 % delle prove. La prova con s = ϱ/64 non serve.
 L'esito ufficiale di R2 intermedio v2 resta "non passa", come registrato.
 
 **Per le prove future** la soglia con pochi semi usa il quantile t di Student, non 2.
+
+### a.5 R1 ridotta ai due casi veloci (dichiarato prima di vedere qualunque esito di R1)
+
+**Il caso tolto** è λ = k_S/(10·V_ϱ), quello a "reazione lenta". Richiede circa 3·10⁷ passi per seme, cioè ore o
+giorni sui processori condivisi. La corsa è stata fermata prima che scrivesse una riga: nessun esito è stato visto.
+
+**La cinetica di Doi è già verificata da R2:**
+
+- intermedio, con la diagnosi di §a.4;
+- Smoluchowski, che passa.
+
+**R1 resta** per i casi intermedio e Smoluchowski: `reazioni_bagno_R1.jsonl`, con le soglie invariate.

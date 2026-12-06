@@ -7,7 +7,7 @@ const media = (v) => v.reduce((a, b) => a + b, 0) / v.length, se = (v) => { cons
 const casi = { 'reazione': kS / (10 * Vr), 'intermedio': D / rho ** 2, 'Smoluchowski': Infinity };
 if (prova === 'R1') {
   const L = 40, V = L ** 3, N = 100;
-  for (const [nome, lambda] of Object.entries(casi)) {
+  for (const [nome, lambda] of Object.entries(casi).filter(([n]) => !soloCaso || soloCaso.split(',').includes(n))) {
     const kL = kScatola(kDoi(lambda, rho, D), D, L), pPiu = isFinite(lambda) ? -Math.expm1(-lambda * dt) : 1;
     const T = 400 / ((kL * N * N) / V), passi = Math.ceil(T / dt), ks = [];
     for (let z = 1; z <= semi; z++) { const r = simulaDoi({ nA: N, nB: N, L, DA, DB, rho, pPiu, dt, passi, seme: z, reinserisci: true, ogni: 1e9 }); ks.push((r.eventi * V) / (passi * dt * N * N)); }
