@@ -180,9 +180,8 @@ export function prestazione(o, gen, { sviluppo = 2, finestra = 10, dt = 2e-3 } =
   // bocche: forza del morso dai muscoli legati all'elemento-bocca (σ_muscolo·A·attivazione media), rigidità della bocca
   const A = Math.PI * W.s * W.s, bocche = [];
   for (let i = 0; i < C.n; i++) if (C.g[i][5] > 0) { let F = 0; C.legami.forEach((l, q) => { if (l.muscolo && (l.i === i || l.j === i)) F += LEGGI.sigmaMuscolo * A * attSomma[q]; }); bocche.push({ F, b: C.b[i], r: punta(W.s, C.b[i], C.g[i][7]) }); }
-  // la superficie della preda: l'elemento esposto (meno di 6 legami) più debole
-  const nl = new Int32Array(C.n); for (const l of C.legami) { nl[l.i]++; nl[l.j]++; }
-  let bDebole = 1; for (let i = 0; i < C.n; i++) if (nl[i] < 6) bDebole = Math.min(bDebole, C.b[i]);
+  // la superficie della preda: a questa taglia quasi ogni elemento è in superficie; si prende il più debole di tutti
+  let bDebole = 1; for (let i = 0; i < C.n; i++) bDebole = Math.min(bDebole, C.b[i]);
   return { morsi: bocche, bDebole, n: C.n, v: Math.hypot(sx, sy) / finestra, P: lav / finestra, R, osso: C.b.filter((b) => b > 0.5).length, bocche: C.g.filter((g) => g[5] > 0).length, b: C.b.slice(), corpo: C };
 }
 
