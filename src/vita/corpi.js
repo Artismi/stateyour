@@ -1,5 +1,6 @@
 // corpi.js — CORPI E AMBIENTE: le leggi da cui possono emergere nuoto, volo, salto, morso, ossa, nervi. Dossier: research_notes/Vita/11_corpi_fisica.md.
 //
+// Muscolo = molla passiva del tessuto (L0) + elemento contrattile che SOLO TIRA (forza ≤ σA, velocità ≤ Hill).
 // Elementi di tessuto (sfere di raggio s) legati ai vicini; proprietà dal genoma (P10). Ambiente dal luogo: fluido (acqua,
 // aria o vuoto) con ρ e μ(T), gravità g, suolo con attrito. Integrazione XPBD (Macklin, Müller e Chentanez 2016) con
 // resistenza implicita (stabile dalle cellule ai metri). Nessun numero casuale; ordine dei vincoli fisso.
@@ -8,6 +9,7 @@ export const LEGGI = Object.freeze({
   Cn: 1.28, // lastra piana normale al flusso (Hoerner 1965)
   sigmaMuscolo: 0.3e6, // Pa, stress massimo (banda 0,1–0,4 MPa)
   contrazione: 0.3, // accorciamento massimo
+  etaTessuto: 10, // Pa·s, viscosità del tessuto (Kelvin–Voigt; banda 1–100 per i tessuti molli, dichiarata)
   vMaxMuscolo: 10, // lunghezze al secondo: velocità massima d'accorciamento (Hill 1938; banda 2–20 per i muscoli veloci)
   rendimentoMuscolo: 0.25,
   Emolle: 1e4, Eosso: 17e9, rhoMolle: 1050, rhoOsso: 2000, // Pa, kg/m³ (Currey 2002 per l'osso)
@@ -63,27 +65,42 @@ export function passo(A, corpi, dt, iter = 8) {
     }
     // XPBD
     const x0 = B.x.slice(), xp = B.x; for (let q = 0; q < 3 * n; q++) xp[q] += dt * B.v[q];
-    for (const l of B.legami) { l.lam = 0; // la lunghezza a riposo attiva segue il comando alla velocità massima di Hill
+    const spinta = new Float64Array(n);
+    for (const l of B.legami) { l.lam = 0; l.lamA = 0; // la lunghezza a riposo attiva segue il comando alla velocità massima di Hill
       if (l.muscolo) { const bers = l.L0 * (1 - L.contrazione * Math.max(0, Math.min(1, l.att))), lr = l.Lr ?? l.L0, mx = L.vMaxMuscolo * l.L0 * dt; l.Lr = lr + Math.max(-mx, Math.min(mx, bers - lr)); } }
     for (let it = 0; it < iter; it++) {
       for (const l of B.legami) {
-        const { i, j } = l, d = [0, 1, 2].map((k) => xp[3 * i + k] - xp[3 * j + k]), r = Math.hypot(...d); if (!(r > 0)) continue;
-        const Lr = l.muscolo ? l.Lr : l.L0, Ar = Math.PI * Math.min(B.s[i], B.s[j]) ** 2;
-        const wi = 1 / B.m[i], wj = 1 / B.m[j], at = l.L0 / (l.E * Ar) / (dt * dt), C = r - Lr;
-        let dl = (-C - at * l.lam) / (wi + wj + at);
-        if (l.muscolo) { const lmax = L.sigmaMuscolo * Ar * dt * dt; const nuovo = Math.max(-lmax, Math.min(lmax, l.lam + dl)); dl = nuovo - l.lam; }
+        // parte passiva: molla del tessuto con lunghezza a riposo fissa L0 (spinge e tira)
+        const { i, j } = l, wi = 1 / B.m[i], wj = 1 / B.m[j], Ar = Math.PI * Math.min(B.s[i], B.s[j]) ** 2;
+        let d = [0, 1, 2].map((k) => xp[3 * i + k] - xp[3 * j + k]), r = Math.hypot(...d); if (!(r > 0)) continue;
+        const at = l.L0 / (l.E * Ar) / (dt * dt), dl = (-(r - l.L0) - at * l.lam) / (wi + wj + at);
         l.lam += dl; for (let k = 0; k < 3; k++) { xp[3 * i + k] += (wi * dl * d[k]) / r; xp[3 * j + k] -= (wj * dl * d[k]) / r; }
+        // parte attiva (muscolo): SOLO TRAZIONE verso la lunghezza attiva Lr, forza ≤ σ·A (λ ∈ [−λmax, 0])
+        if (!l.muscolo) continue;
+        d = [0, 1, 2].map((k) => xp[3 * i + k] - xp[3 * j + k]); r = Math.hypot(...d); if (!(r > 0)) continue;
+        const lmax = L.sigmaMuscolo * Ar * dt * dt, la = l.lamA ?? 0, C = r - l.Lr;
+        let dA = (-C) / (wi + wj); const nuovo = Math.max(-lmax, Math.min(0, la + dA)); dA = nuovo - la; l.lamA = nuovo;
+        for (let k = 0; k < 3; k++) { xp[3 * i + k] += (wi * dA * d[k]) / r; xp[3 * j + k] -= (wj * dA * d[k]) / r; }
       }
-      if (A.suolo) for (let i = 0; i < n; i++) {
-        const pen = B.s[i] - xp[3 * i + 2]; if (!(pen > 0)) continue;
-        xp[3 * i + 2] = B.s[i];
-        const tx = xp[3 * i] - x0[3 * i], ty = xp[3 * i + 1] - x0[3 * i + 1], tt = Math.hypot(tx, ty), lim = A.attrito * pen;
-        const k = tt <= lim ? 1 : lim / tt; xp[3 * i] -= k * tx; xp[3 * i + 1] -= k * ty;
-      }
+      if (A.suolo) for (let i = 0; i < n; i++) { const pen = B.s[i] - xp[3 * i + 2]; if (pen > 0) { xp[3 * i + 2] = B.s[i]; spinta[i] += pen; } }
+    }
+    // attrito di Coulomb una volta sola, dopo i vincoli (Müller et al. 2007): lo spostamento sul piano rispetto all'inizio del
+    // passo è annullato fino a μ·(compenetrazione totale), ridotto oltre
+    if (A.suolo) for (let i = 0; i < n; i++) {
+      if (!(spinta[i] > 0) && xp[3 * i + 2] > B.s[i] * (1 + 1e-9)) continue;
+      const tx = xp[3 * i] - x0[3 * i], ty = xp[3 * i + 1] - x0[3 * i + 1], tt = Math.hypot(tx, ty), lim = A.attrito * spinta[i];
+      if (tt > 0) { const k = tt <= lim ? 1 : lim / tt; xp[3 * i] -= k * tx; xp[3 * i + 1] -= k * ty; }
     }
     for (let q = 0; q < 3 * n; q++) B.v[q] = (xp[q] - x0[q]) / dt;
+    // viscosità del tessuto (Kelvin–Voigt): smorza la velocità relativa lungo ogni legame, implicita, conserva la quantità di moto
+    for (const l of B.legami) {
+      const { i, j } = l, d = [0, 1, 2].map((k) => xp[3 * i + k] - xp[3 * j + k]), r = Math.hypot(...d); if (!(r > 0)) continue;
+      const nh = d.map((u) => u / r), wi = 1 / B.m[i], wj = 1 / B.m[j], c = (L.etaTessuto * Math.PI * Math.min(B.s[i], B.s[j]) ** 2) / l.L0;
+      const vr = [0, 1, 2].reduce((s, k) => s + (B.v[3 * i + k] - B.v[3 * j + k]) * nh[k], 0), f = (dt * c * (wi + wj)) / (1 + dt * c * (wi + wj)), D = vr * f / (wi + wj);
+      for (let k = 0; k < 3; k++) { B.v[3 * i + k] -= wi * D * nh[k]; B.v[3 * j + k] += wj * D * nh[k]; }
+    }
     // lavoro muscolare positivo (accorciamento sotto trazione) / rendimento
-    for (const l of B.legami) if (l.muscolo) { const Fm = -l.lam / (dt * dt), r0 = Math.hypot(...[0, 1, 2].map((k) => x0[3 * l.i + k] - x0[3 * l.j + k])), r1 = Math.hypot(...[0, 1, 2].map((k) => xp[3 * l.i + k] - xp[3 * l.j + k]));
+    for (const l of B.legami) if (l.muscolo) { const Fm = -(l.lamA ?? 0) / (dt * dt), r0 = Math.hypot(...[0, 1, 2].map((k) => x0[3 * l.i + k] - x0[3 * l.j + k])), r1 = Math.hypot(...[0, 1, 2].map((k) => xp[3 * l.i + k] - xp[3 * l.j + k]));
       if (Fm > 0 && r1 < r0) B.lavoro += (Fm * (r0 - r1)) / L.rendimentoMuscolo; }
   }
   contatti(corpi);

@@ -37,5 +37,13 @@ for (const [nome, fl] of [['acqua', 'acqua'], ['terra', 'aria']]) for (const k o
   prova('due scale: senza muscoli velocità nulla', p.v < 1e-9, `${p.v.toExponential(1)} m/s`);
 }
 
+// 8. (aggiunta dopo il moto perpetuo trovato: un corpo a 41 mm/s con lavoro zero) un corpo sviluppato con molti elementi e
+//    muscoli spenti, sul suolo in aria, non si muove in orizzontale nella finestra: v < 10⁻⁶ m/s
+{
+  const gen = new Float64Array(NGEN2); gen[3 * 30 + 29] = -50; gen[6 * 30 + 29] = 50; gen[0 * 30 + 29] = 50; gen[2 * 30 + 29] = 0; gen[1 * 30 + 29] = 0;
+  const p = prestazione({ indirizzo: 'cosmo 1/prova evoluzione/passivo', fluido: 'aria', lato: 0.05, alto: 0.03, s: 1e-3 }, gen, { finestra: 5 });
+  prova('corpo passivo: nessun moto perpetuo', p && p.n > 4 && p.v < 1e-6, p ? `${p.n} elementi, v = ${p.v.toExponential(1)} m/s` : 'non vitale');
+}
+
 console.log(falliti ? `\n${falliti} prove fallite` : '\ntutte le prove passano');
 process.exit(falliti ? 1 : 0);
