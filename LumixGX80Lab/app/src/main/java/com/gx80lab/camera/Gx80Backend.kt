@@ -64,15 +64,15 @@ class Gx80Backend(
 
     override suspend fun capture() = cgi.captureFrame()
 
-    override suspend fun captureAndFetch(s: LiveCameraSettings, onStatus: (String) -> Unit): FetchResult {
+    override suspend fun captureAndFetch(s: LiveCameraSettings, focusPullSteps: Int, onStatus: (String) -> Unit): FetchResult {
         val errors = cgi.applySettings(s)
-        if (errors.isNotEmpty()) onStatus("Attenzione: ${errors.joinToString(" · ")}")
-        val shot = cgi.captureFrame()
+        if (errors.isNotEmpty()) onStatus("attenzione: ${errors.joinToString(" · ")}")
+        onStatus("scatto ${s.shutterLabel}…")
+        val shot = if (focusPullSteps > 0) cgi.executeLongExposureFocusPull(steps = focusPullSteps) else cgi.captureFrame()
         if (!shot.ok) return FetchResult(null, "scatto rifiutato: ${shot.error}")
         val wait = (ExposureScale.seconds(s.shutterLabel) * 1000).toLong() + 2000
-        onStatus("Scatto in corso (${s.shutterLabel})...")
         delay(wait)
-        onStatus("Scarico la foto originale dalla GX80...")
+        onStatus("scarico la foto…")
         cgi.paused = true
         return try {
             cgi.playMode()
@@ -87,8 +87,6 @@ class Gx80Backend(
             cgi.paused = false
         }
     }
-
-    override suspend fun focusPull(steps: Int) = cgi.executeLongExposureFocusPull(steps = steps)
 
     override fun disconnect() {
         connected = false

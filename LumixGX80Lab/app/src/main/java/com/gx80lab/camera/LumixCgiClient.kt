@@ -106,13 +106,13 @@ class LumixCgiClient(
     }
 
     /** Legge i valori effettivi (getsetting). */
-    suspend fun readSettings(): String {
+    suspend fun readSettings(): CameraReadback {
         fun value(r: CamReply) = Regex("<settingvalue[^>]*?=\"([^\"]*)\"").find(r.raw)?.groupValues?.get(1)
             ?: r.raw.replace(Regex("<[^>]+>"), " ").trim().take(24).ifBlank { null }
         val iso = value(get("mode=getsetting&type=iso", quiet = true))
         val sh = value(get("mode=getsetting&type=shtrspeed", quiet = true))?.let { code -> SHUTTER.entries.firstOrNull { it.value == code }?.key ?: code }
         val f = value(get("mode=getsetting&type=focal", quiet = true))?.let { code -> APERTURE.entries.firstOrNull { it.value == code }?.key ?: code }
-        return "ISO ${iso ?: "?"} · T ${sh ?: "?"} · f/${f ?: "?"}"
+        return CameraReadback(iso, sh, f)
     }
 
     private fun thirds(n: Int): String = if (n % 3 == 0) "${n / 3}" else "$n/3"

@@ -19,6 +19,16 @@ data class CamReply(val ok: Boolean, val raw: String) {
             ?: raw.substringBefore(',').take(60).ifBlank { "nessuna risposta" }
 }
 
+/** Valori letti dalla fotocamera (null = non letto). */
+data class CameraReadback(val iso: String? = null, val shutter: String? = null, val aperture: String? = null) {
+    fun matches(key: String, wanted: String): Boolean? {
+        val got = when (key) { "iso" -> iso; "shutter" -> shutter; "aperture" -> aperture; else -> null } ?: return null
+        if (got.equals(wanted, true)) return true
+        val a = got.toDoubleOrNull(); val b = wanted.toDoubleOrNull()
+        return a != null && b != null && kotlin.math.abs(a - b) < 0.05
+    }
+}
+
 class FetchResult(val bytes: ByteArray?, val error: String?, val source: String? = null)
 
 /** Valori comuni a tutte le fotocamere (etichette). */
@@ -62,15 +72,13 @@ interface CameraBackend {
     suspend fun applySettings(s: LiveCameraSettings, force: Boolean = false): List<String>
 
     /** Legge dalla fotocamera i valori effettivi. */
-    suspend fun readSettings(): String
+    suspend fun readSettings(): CameraReadback
 
     /** Scatto semplice (la foto resta sulla scheda). */
     suspend fun capture(): CamReply
 
     /** Scatta e scarica il JPEG a piena qualità. */
-    suspend fun captureAndFetch(s: LiveCameraSettings, onStatus: (String) -> Unit): FetchResult
-
-    suspend fun focusPull(steps: Int): CamReply
+    suspend fun captureAndFetch(s: LiveCameraSettings, focusPullSteps: Int, onStatus: (String) -> Unit): FetchResult
 
     fun disconnect()
 }

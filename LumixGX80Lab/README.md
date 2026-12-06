@@ -20,20 +20,27 @@ Questo archivio include già `.github/workflows/build-apk.yml`:
 2. Apri la scheda **Actions > Build Lumix GX80 Lab APK** ed esegui il workflow.
 3. Scarica l'artifact `LumixGX80Lab-debug-apk` contenente `app-debug.apk` da installare sullo smartphone.
 
-## Gesto di luce (modalità principale)
-Dipingi col dito sul live dove vuoi la luce. Quando alzi il dito la fotocamera scatta con l'esposizione impostata, l'app scarica la foto vera e nella tavola entra **solo la parte dipinta**, in alta qualità e con bordo morbido. Cambi esposizione, dipingi un'altra zona: un'altra esposizione si aggiunge. Le parti mai dipinte restano nere; **SALVA** registra l'insieme in alta risoluzione. Con l'interruttore "Scatta quando alzi il dito" spento puoi fare più tratti e scattarli insieme con ◉ ESPONI. "ESPONI TUTTO" espone l'intero fotogramma (ad esempio come fondo).
+## Come funziona (v3) — quattro parole
+Vedi **DESIGN.md** per l'analisi completa. Tutto ruota attorno a quattro concetti:
+- **Immagine** – quella che stai costruendo e che salverai. Parte nera.
+- **Esposizione** – uno scatto vero della fotocamera (ISO, tempo, diaframma, bianco, EV).
+- **Area** – dove quell'esposizione entra: *Pennello*, *Sfumatura* (come un filtro graduato) o *Tutto*. Bordo morbido regolabile.
+- **Fusione** – come entra: Normale, Schiarisci, Scurisci, Somma luce.
+
+Il ciclo è uno solo: **regola l'esposizione → dipingi l'area → la luce entra solo lì.** Quando alzi il dito la fotocamera scatta, l'app scarica il JPEG originale e lo applica solo nell'area dipinta. La riga con la freccia (→) sotto i comandi dice sempre cosa succederà.
 
 ## Interfaccia
-Un solo schermo: riga di stato in alto, preview al centro, lettura esposizione e quattro comandi in basso: **▴ MENU · azione della modalità · ◉ SCATTA · SALVA**.
-Toccando la preview o MENU si apre un unico pannello a scomparsa (la preview si riduce sopra):
-1. **Strati** – ogni ◉ SCATTA fa una foto vera e la scarica a piena qualità (fino a 3072 px di lato). Il primo scatto è la base; pennello e zone prendono la luce dallo *strato attivo*. Annulla, usa come base, elimina.
-2. **Modalità** – Pennello (dimensione, durezza del bordo, intensità per passata, fusione Normale/Schiarisci/Scurisci/Somma luce), Zone (con sfumatura del bordo, come un filtro graduato), Slit-scan, Fuoco mosso (solo GX80), Scatto a suono.
-3. **Esposizione** – ISO, tempo, apertura, bianco, EV inviati alla fotocamera, con i valori riletti dalla fotocamera.
-4. **Pellicola** – unica per pennello, zone, slit e salvataggio.
-5. **Tavola** – vista Risultato / Strato attivo / Live, salva (JPEG 95), riparti dalla base.
-6. **Fotocamera** – Panasonic GX80 o Sony a6000, collega, scatto su scheda, registro dei comandi con le risposte della fotocamera.
+Dall'alto verso il basso, in ordine di importanza:
+1. **Stato** – collegata/offline e ultimo messaggio (tocca per il menu).
+2. **Mirino** – IMMAGINE (quello che salverai, con l'area in arancio) o MIRINO (solo il live).
+3. **Luce da** – ◉ NUOVO SCATTO oppure un'esposizione già fatta (E1, E2…) da riusare in un'altra area, senza riscattare.
+4. **Esposizione** – i valori inviati alla fotocamera; in rosso "cam: …" se la fotocamera ha un valore diverso (ghiera non su M?).
+5. **Area** – strumento e pennello (dimensione, bordo, intensità, fusione).
+6. **Azioni** – ≡ altro · ↶ annulla (prima l'area, poi l'ultima esposizione) · ◉ ESPONI · SALVA.
 
-Esempio: scatto 1 esposto per lo sfondo, scatto 2 esposto per il soggetto in primo piano; con il pennello morbido (durezza bassa, intensità 40–60 %) si dipinge il soggetto dallo strato 2 senza stacchi netti.
+Ogni valore si tocca e si apre un solo pannello in basso, con una spiegazione dell'effetto; il pennello mostra un campione sul mirino. **≡** contiene: fotocamera (GX80/Sony, collega, valori letti, registro), immagine (esponi al rilascio, nuova immagine) ed esperimenti (fuoco mosso, slit-scan, esponi al suono). La pellicola si sceglie solo al **SALVA**, con anteprima: il file viene ricalcolato dai JPEG originali a piena risoluzione e le annullate non costano nulla (motore non distruttivo).
+
+Esempio: E1 esposta per il cielo con *Tutto*; poi tempo più lungo e pennello morbido sul soggetto in primo piano; poi *Sfumatura* dall'alto con fusione *Scurisci* per recuperare il cielo.
 
 ## Collegamento alla Fotocamera
 1. **GX80:** ghiera dei modi su **M** (tempo e apertura dall'app funzionano solo in M; la compensazione EV solo in P/A/S). MENU/SET → *Setup* (icona chiave inglese) → *Wi-Fi* → *Funzione Wi-Fi* → *Nuova connessione* → *Scatto e visione remoti* (in inglese *Remote Shooting & View*): compare il nome della rete (GX80-xxxxxx) e la password.

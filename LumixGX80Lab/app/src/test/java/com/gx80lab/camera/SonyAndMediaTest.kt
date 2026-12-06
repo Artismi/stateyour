@@ -82,9 +82,10 @@ class SonyAndMediaTest {
             assertTrue(calls.contains("setWhiteBalance[\"Color Temperature\",true,5500]"))
             assertTrue(calls.contains("setExposureCompensation[-1]"))
             assertEquals(listOf("Apertura 3 valore non valido"), errs)
-            assertEquals("ISO 800 · T 1/60 · f/5.6", sony.readSettings())
+            assertEquals(CameraReadback("800", "1/60", "5.6"), sony.readSettings())
+            assertEquals(true, sony.readSettings().matches("aperture", "5.6"))
 
-            val r = sony.captureAndFetch(LiveCameraSettings(iso = "auto", shutterLabel = "2\"", apertureLabel = "4", kelvin = 5500, exposureThirds = -1)) {}
+            val r = sony.captureAndFetch(LiveCameraSettings(iso = "auto", shutterLabel = "2\"", apertureLabel = "4", kelvin = 5500, exposureThirds = -1), 0) {}
             assertEquals("JPEGDATA", String(r.bytes!!))
             println(calls.joinToString("\n"))
         } finally {

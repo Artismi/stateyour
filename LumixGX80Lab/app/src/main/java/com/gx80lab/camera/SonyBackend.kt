@@ -144,11 +144,11 @@ class SonyBackend(
         return if (v < 10) String.format(java.util.Locale.US, "%.1f", v) else v.toInt().toString()
     }
 
-    override suspend fun readSettings(): String {
+    override suspend fun readSettings(): CameraReadback {
         val iso = call("getIsoSpeedRate", quiet = true).first?.optString(0)
         val sh = call("getShutterSpeed", quiet = true).first?.optString(0)
         val f = call("getFNumber", quiet = true).first?.optString(0)
-        return "ISO ${iso ?: "?"} · T ${sh ?: "?"} · f/${f ?: "?"}"
+        return CameraReadback(iso?.let { if (it.equals("AUTO", true)) "auto" else it }, sh, f)
     }
 
     private suspend fun takePicture(s: LiveCameraSettings?): Pair<String?, String?> {
@@ -167,13 +167,13 @@ class SonyBackend(
         return CamReply(err == null, url ?: err ?: "")
     }
 
-    override suspend fun captureAndFetch(s: LiveCameraSettings, onStatus: (String) -> Unit): FetchResult {
+    override suspend fun captureAndFetch(s: LiveCameraSettings, focusPullSteps: Int, onStatus: (String) -> Unit): FetchResult {
         val errors = applySettings(s)
-        if (errors.isNotEmpty()) onStatus("Attenzione: ${errors.joinToString(" · ")}")
-        onStatus("Scatto in corso (${s.shutterLabel})...")
+        if (errors.isNotEmpty()) onStatus("attenzione: ${errors.joinToString(" · ")}")
+        onStatus("scatto ${s.shutterLabel}…")
         val (url, err) = takePicture(s)
         if (url.isNullOrBlank()) return FetchResult(null, "scatto rifiutato: $err")
-        onStatus("Scarico la foto dalla Sony...")
+        onStatus("scarico la foto…")
         return withContext(Dispatchers.IO) {
             runCatching {
                 val client = http.newBuilder().readTimeout(60, TimeUnit.SECONDS).build()
@@ -184,8 +184,6 @@ class SonyBackend(
             }.getOrElse { FetchResult(null, "download: ${it.message}") }
         }
     }
-
-    override suspend fun focusPull(steps: Int) = CamReply(false, "non supportato dalla Sony")
 
     override fun disconnect() {
         liveJob?.cancel()
