@@ -204,3 +204,34 @@ Chi vince lo dice la corsa.
 - Le regole di cattura sono semplici: la velocità decide l'inseguimento, la pressione di Hertz decide il taglio.
 - Il tetto di 24 elementi resta.
 - Le corse sono a metà.
+
+### Corpi più grandi (tetto 64 elementi) e andature
+
+**Andatura misurata, non comandata.**
+
+- Si misurano tre cose: il tempo in volo (nessun elemento sul suolo), la rotazione del corpo per distanza percorsa e la quota del baricentro.
+- Le classi sono: fermo (< 0,1 mm/s); nuoto (in acqua, staccato dal fondo più del 5% del tempo, o baricentro oltre 3R); salto (in aria, in volo più del 5%); rotolamento (angolo > metà di quello del rotolamento senza slittamento); strisciamento.
+- Le soglie sono di classificazione, non di fisica: dichiarate.
+
+**Instabilità numerica che ha sterminato una popolazione.**
+
+- In acqua, alla generazione 7, un corpo instabile (costo di trasporto 8·10²⁰) ha predato tutti: la popolazione si è estinta.
+- Aggiunta una **guardia fisica**: la potenza meccanica specifica del muscolo non supera ~250 W/kg (Weis-Fogh e Alexander 1977; tetto 500, dichiarato), e nessun elemento supera 10 m/s. Oltre, il corpo è non vitale.
+- **La causa dell'instabilità resta da trovare** (sospetto: convergenza dei vincoli rigidi d'osso nei corpi grandi).
+
+**Risultati** (righe arrivate; terra dalla corsa senza guardia, in cui l'anomalia non era comparsa):
+
+| | acqua g0 | acqua g6 | acqua g11 | terra g0 | terra g4 | terra g13 |
+|---|---|---|---|---|---|---|
+| elementi medi | 36 | 15 | 16 | 35 | 58 | 37 |
+| frazione d'osso | 0,40 | 0,62 | 0,60 | 0,30 | 0,62 | 0,50 |
+| frazione con denti | 0,38 | 0,98 | 0,98 | 0,22 | 0,00 | 0,12 |
+| catture | 41 | 936 | 952 | 24 | 0 | 12 |
+| andatura più frequente | fermo | nuoto (37) | nuoto (31) | fermo | salto | salto (17) |
+| costo di trasporto del più veloce | 240 | 30 | 85 | 21 | 15 | 91 |
+
+**Che cosa emerge senza essere scritto.**
+
+- **In acqua: piccoli nuotatori con i denti.** I corpi restano piccoli (15–18 elementi) pur potendo arrivare a 64. Nuotano a scatti e mordono.
+- **Sulla terra: grandi saltatori con lo scheletro.** I corpi crescono (35–64 elementi) e lo scheletro sale fino al 74%. Saltano; i denti spariscono perché la fuga vince.
+- La differenza viene dalle leggi: in aria la gravità pesa tutta (serve rigidità per un corpo grande che salta), in acqua Archimede la annulla quasi e la resistenza viscosa penalizza i corpi grandi e lenti.
