@@ -518,3 +518,16 @@ Il passo successivo sarebbe μ(I) nell'MPM. Va nei prompt di indagine, non si im
 per a ≳ 2,83), contro Lube (1,2 / 1,9) e contro Staron & Hinch (2,5 / 3,25).
 
 **M4:** come prima.
+
+### 8.3 Esito (7 corse su 8; a = 8 rilanciata dopo l'arresto per limite di tempo) [misurato]
+
+| a | 0,5 | 1 | 1,5 | 2 | 3 | 4 | 6 |
+|---|---|---|---|---|---|---|---|
+| (L∞−L0)/L0 | 0,875 | 1,750 | 2,688 | 3,688 | 5,563 | 7,250 | 10,813 |
+
+- M2 e M4 passano. M3′ a ≤ 1,5 passa (k₁ = 1,78; Dunatunga e Kamrin 2,28).
+- **M3′ a ≥ 3 NON passa**: l'esponente libero è 0,961 ± 0,018, non 2/3; il lineare scarta 0,081, a^(2/3) 0,670.
+- Conclusione: μ(I) da sola, a risoluzione 16, non dà il regime a^(2/3) che Dunatunga e Kamrin ottengono con la stessa
+  legge. Restano due cause possibili, non distinte da questa serie: la risoluzione (loro ≥ 4 volte più fine) e la
+  coesione numerica al fronte. Non apro altre serie senza una domanda del coordinatore: per il pianeta basta il
+  regime a ≤ 1,5, che passa.
