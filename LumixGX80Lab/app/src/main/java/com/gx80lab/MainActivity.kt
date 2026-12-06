@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
     private var connected by mutableStateOf(false)
     private var settingsJob: Job? = null
     private var connectJob: Job? = null
+    private var liveConfirmed = false
 
     private var pendingAudioStart = false
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -153,6 +154,7 @@ class MainActivity : ComponentActivity() {
                 return@launch
             }
             cgiClient.recMode()
+            liveConfirmed = false
             if (!udpReceiver.start(lifecycleScope, ::onLiveFrame)) {
                 statusText = "Porta UDP ${udpReceiver.port} occupata"
                 return@launch
@@ -171,10 +173,18 @@ class MainActivity : ComponentActivity() {
                 errors.isNotEmpty() -> "Collegata · rifiutato: ${errors.joinToString(" · ")} (ghiera su M?)"
                 else -> "Collegata · in attesa del live..."
             }
-            // Controllo che il live arrivi davvero
-            delay(4000)
-            if (connected && System.currentTimeMillis() - udpReceiver.lastFrameAt > 4000) {
-                statusText = "Collegata, ma nessun fotogramma live: riprova COLLEGA"
+            // Controllo che il live arrivi davvero; se no, richiede di nuovo lo stream e spiega cosa manca
+            repeat(3) { attempt ->
+                delay(3000)
+                if (!connected) return@launch
+                if (System.currentTimeMillis() - udpReceiver.lastFrameAt < 3000) return@launch
+                cgiClient.recMode()
+                val again = cgiClient.startLiveStream(udpReceiver.port)
+                statusText = when {
+                    udpReceiver.packets == 0 ->
+                        "Nessun dato live dalla GX80 (tentativo ${attempt + 1}/3, stream: ${if (again.ok) "ok" else again.error})"
+                    else -> "Live: ${udpReceiver.packets} pacchetti ma 0 immagini leggibili"
+                }
             }
         }
     }
@@ -187,7 +197,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun onLiveFrame(frame: Bitmap) {
-        if (statusText.startsWith("Collegata · in attesa") || statusText.startsWith("Collegata, ma nessun")) {
+        if (!liveConfirmed) {
+            liveConfirmed = true
             statusText = "Collegata · live attivo"
         }
         liveFrame = frame
@@ -310,7 +321,7 @@ class MainActivity : ComponentActivity() {
     private fun save() {
         val s = labState
         runCatching {
-            val output = FilmEmulationEngine.applyProfile(sensorEngine.compositePlate, s.film)
+            val output = FilmEmulationEngine.applyProfile(sensorEngine.flattened(), s.film)
             saveBitmapToMediaStore(output)
         }.onSuccess {
             val film = LabOptions.films.firstOrNull { it.first == s.film }?.second ?: "STD"

@@ -14,8 +14,19 @@ class VirtualSensorEngine(val width: Int = 1280, val height: Int = 854) {
     }
 
     fun resetPlate() {
-        plateCanvas.drawColor(Color.BLACK)
+        // Trasparente: il live resta visibile sotto finché non ci si dipinge sopra
+        plateCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
         slitCursorX = 0
+    }
+
+    /** Tavola appiattita su fondo nero, per il salvataggio. */
+    fun flattened(): Bitmap {
+        val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        Canvas(out).apply {
+            drawColor(Color.BLACK)
+            drawBitmap(compositePlate, 0f, 0f, null)
+        }
+        return out
     }
 
     fun applyMaskedZone(source: Bitmap, maskRect: RectF, blend: ZoneBlendMode) {

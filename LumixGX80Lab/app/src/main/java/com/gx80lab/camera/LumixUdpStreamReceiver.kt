@@ -14,6 +14,10 @@ class LumixUdpStreamReceiver(val port: Int = 49152) {
 
     @Volatile var lastFrameAt: Long = 0L
         private set
+    @Volatile var packets: Int = 0
+        private set
+    @Volatile var frames: Int = 0
+        private set
 
     /** Apre la porta subito (prima di chiedere lo stream), poi riceve in background. */
     fun start(scope: CoroutineScope, onFrame: (Bitmap) -> Unit): Boolean {
@@ -27,6 +31,8 @@ class LumixUdpStreamReceiver(val port: Int = 49152) {
             }
         }.getOrNull() ?: return false
         socket = s
+        packets = 0
+        frames = 0
         streamJob = scope.launch(Dispatchers.IO) {
             val buffer = ByteArray(65535)
             val packet = DatagramPacket(buffer, buffer.size)
@@ -35,11 +41,13 @@ class LumixUdpStreamReceiver(val port: Int = 49152) {
                     packet.length = buffer.size
                     s.receive(packet)
                     val len = packet.length
+                    packets++
                     val soi = findJpegStart(buffer, len)
                     if (soi >= 0) {
                         val bmp = BitmapFactory.decodeByteArray(buffer, soi, len - soi)
                         if (bmp != null) {
                             lastFrameAt = System.currentTimeMillis()
+                            frames++
                             withContext(Dispatchers.Main) { onFrame(bmp) }
                         }
                     }
