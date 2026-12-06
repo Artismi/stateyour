@@ -32,7 +32,7 @@ Toccando la preview o **MENU** si apre un unico pannello a scomparsa (la preview
 Con **Pennello luce → DIPINGI** il menu si chiude e la preview torna a tutto schermo: si dipinge col dito, **FINE** per tornare. Senza fotocamera c'è un'immagine demo per provare pennello e zone. Il tasto Indietro chiude il menu.
 
 ## Collegamento alla Fotocamera
-1. **GX80:** ghiera dei modi su **M** (tempo e apertura dall'app funzionano solo in M; la compensazione EV solo in P/A/S). Menu Wi-Fi → *Funzione Wi-Fi* → *Ripresa remota e visualizzazione*: compare il nome della rete (GX80-xxxxxx) e la password.
+1. **GX80:** ghiera dei modi su **M** (tempo e apertura dall'app funzionano solo in M; la compensazione EV solo in P/A/S). MENU/SET → *Setup* (icona chiave inglese) → *Wi-Fi* → *Funzione Wi-Fi* → *Nuova connessione* → *Scatto e visione remoti* (in inglese *Remote Shooting & View*): compare il nome della rete (GX80-xxxxxx) e la password.
 2. **Telefono:** Impostazioni Wi-Fi → rete della GX80. Se Android avvisa "nessuna connessione a internet", scegli di **restare connesso**.
 3. **App:** ☰ MENU → 5 FOTOCAMERA → **COLLEGA**. La prima volta la GX80 chiede sullo schermo di accettare il dispositivo "GX80 Lab …": conferma (l'app attende fino a 45 s).
 4. La riga di stato diventa **● Collegata · live attivo**. Se un valore viene rifiutato la riga lo dice (es. `Tempo err_param`).

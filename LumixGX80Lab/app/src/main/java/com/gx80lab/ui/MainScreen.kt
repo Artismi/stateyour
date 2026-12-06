@@ -489,7 +489,7 @@ private fun ControlPanel(
             Section("5  FOTOCAMERA") {
                 Hint(
                     if (connected) "Collegata via Wi-Fi a 192.168.54.1. Tempo e apertura funzionano con la ghiera su M."
-                    else "1. GX80: ghiera su M, menu Wi-Fi → Funzione Wi-Fi → Ripresa remota e visualizzazione.\n" +
+                    else "1. GX80: ghiera su M. MENU/SET → Setup (chiave inglese) → Wi-Fi → Funzione Wi-Fi → Nuova connessione → Scatto e visione remoti (Remote Shooting & View).\n" +
                         "2. Telefono: Impostazioni Wi-Fi → rete GX80-… (mantieni connessione anche senza internet).\n" +
                         "3. Qui: COLLEGA, poi conferma sullo schermo della fotocamera."
                 )
