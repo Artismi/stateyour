@@ -78,7 +78,7 @@ export function passo(A, corpi, dt, iter = 8) {
         // parte attiva (muscolo): SOLO TRAZIONE verso la lunghezza attiva Lr, forza ≤ σ·A (λ ∈ [−λmax, 0])
         if (!l.muscolo) continue;
         d = [0, 1, 2].map((k) => xp[3 * i + k] - xp[3 * j + k]); r = Math.hypot(...d); if (!(r > 0)) continue;
-        const lmax = L.sigmaMuscolo * Ar * dt * dt, la = l.lamA ?? 0, C = r - l.Lr;
+        const lmax = L.sigmaMuscolo * Ar * Math.max(0, Math.min(1, l.att)) * dt * dt, la = l.lamA ?? 0, C = r - l.Lr;
         let dA = (-C) / (wi + wj); const nuovo = Math.max(-lmax, Math.min(0, la + dA)); dA = nuovo - la; l.lamA = nuovo;
         for (let k = 0; k < 3; k++) { xp[3 * i + k] += (wi * dA * d[k]) / r; xp[3 * j + k] -= (wj * dA * d[k]) / r; }
       }
