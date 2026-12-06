@@ -56,5 +56,15 @@ for (const [nome, fl] of [['acqua', 'acqua'], ['terra', 'aria']]) for (const k o
   prova('osso contro osso: il dente non è più resistente della corazza', !(resistenza(1) > resistenza(1)));
 }
 
+// 12. (aggiunta dopo il moto gratuito di corpi passivi) 20 genomi casuali in fila, muscoli spenti (gene 3 a −50), sul suolo in aria.
+//     La prima forma («v < 10⁻⁶ m/s») era un'attesa sbagliata: un corpo passivo può cadere su un fianco. La legge è che un corpo
+//     passivo NON GUADAGNA energia meccanica (cinetica + potenziale): ΔE ≤ 10⁻¹² J. Riscritta dopo aver visto i dati (dichiarato).
+{
+  const { serie } = await import('../src/camera/eredita.js'); const u = serie('cosmo 1/prova evoluzione/passivi', 'genomi'); let k = 0, peggio = 0, quanti = 0;
+  for (let i = 0; i < 20; i++) { const gen = Float64Array.from({ length: NGEN2 }, () => Math.sqrt(-2 * Math.log(1 - u(2 * k))) * Math.cos(2 * Math.PI * u(2 * k++ + 1))); gen.fill(0, 3 * 30, 4 * 30); gen[3 * 30 + 29] = -50;
+    const p = prestazione({ indirizzo: `cosmo 1/prova evoluzione/passivo ${i}`, fluido: 'aria', lato: 0.05, alto: 0.03, s: 1e-3, nmax: 64 }, gen, { finestra: 5 }); if (!p) continue; quanti++; peggio = Math.max(peggio, p.E1 - p.E0); }
+  prova('corpi passivi casuali: nessun guadagno d\'energia', peggio <= 1e-12, `${quanti} corpi, ΔE massimo ${peggio.toExponential(1)} J`);
+}
+
 console.log(falliti ? `\n${falliti} prove fallite` : '\ntutte le prove passano');
 process.exit(falliti ? 1 : 0);

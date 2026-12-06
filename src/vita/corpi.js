@@ -15,6 +15,9 @@ export const LEGGI = Object.freeze({
   Emolle: 1e4, Eosso: 17e9, rhoMolle: 1050, rhoOsso: 2000, // Pa, kg/m³ (Currey 2002 per l'osso)
 });
 
+/** Interruttori diagnostici (tutti spenti di norma): servono a trovare una sorgente d'energia spegnendo un pezzo di fisica alla volta. */
+export const DIAG = { noAttrito: false, noViscosita: false, noContattoInterno: false, noFacce: false, noPassivo: false, noAnelastico: true, spintaSomma: false, noAppoggio: false };
+
 /** Viscosità e densità del fluido. fluido: 'acqua' | 'aria' | 'vuoto'; T (K), p (Pa). */
 export function fluido(nome, T = 298.15, p = 101325) {
   if (nome === 'acqua') return { nome, rho: 997, mu: 2.414e-5 * Math.pow(10, 247.8 / (T - 140)) };
@@ -52,7 +55,7 @@ export function passo(A, corpi, dt, iter = 8) {
   for (const B of corpi) {
     const n = B.n, f = new Float64Array(3 * n);
     // pressione sulle facce (pinne, ali): lungo la normale, esplicita
-    if (F.rho > 0) for (const [i, j, k] of B.facce) {
+    if (F.rho > 0 && !DIAG.noFacce) for (const [i, j, k] of B.facce) {
       const p = (q, d) => B.x[3 * q + d], e1 = [0, 1, 2].map((d) => p(j, d) - p(i, d)), e2 = [0, 1, 2].map((d) => p(k, d) - p(i, d));
       const nn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], a2 = Math.hypot(...nn); if (!(a2 > 0)) continue;
       const nh = nn.map((u) => u / a2), area = a2 / 2, vc = [0, 1, 2].map((d) => (B.v[3 * i + d] + B.v[3 * j + d] + B.v[3 * k + d]) / 3), vn = vc[0] * nh[0] + vc[1] * nh[1] + vc[2] * nh[2];
@@ -63,8 +66,11 @@ export function passo(A, corpi, dt, iter = 8) {
       f[3 * i + 2] += -B.m[i] * A.g + F.rho * V * A.g; // peso e spinta di Archimede
       for (let d = 0; d < 3; d++) B.v[3 * i + d] = (B.v[3 * i + d] + (dt * f[3 * i + d]) / B.m[i]) / (1 + (dt * c) / B.m[i]);
     }
+    // appoggio: un elemento già sul suolo non può scendere (la reazione normale regge il peso): niente affondamento e
+    // niente proiezione a ogni passo, cioè niente tremolio numerico che l'attrito o il fluido trasformerebbero in moto
+    if (A.suolo && !DIAG.noAppoggio) for (let i = 0; i < n; i++) if (B.x[3 * i + 2] <= B.s[i] * (1 + 1e-9) && B.v[3 * i + 2] < 0) B.v[3 * i + 2] = 0;
     // XPBD
-    const x0 = B.x.slice(), xp = B.x; for (let q = 0; q < 3 * n; q++) xp[q] += dt * B.v[q];
+    const x0 = B.x.slice(), xp = B.x, vzPrima = new Float64Array(n); for (let i = 0; i < n; i++) vzPrima[i] = B.v[3 * i + 2]; for (let q = 0; q < 3 * n; q++) xp[q] += dt * B.v[q];
     const spinta = new Float64Array(n);
     for (const l of B.legami) { l.lam = 0; l.lamA = 0; // la lunghezza a riposo attiva segue il comando alla velocità massima di Hill
       if (l.muscolo) { const bers = l.L0 * (1 - L.contrazione * Math.max(0, Math.min(1, l.att))), lr = l.Lr ?? l.L0, mx = L.vMaxMuscolo * l.L0 * dt; l.Lr = lr + Math.max(-mx, Math.min(mx, bers - lr)); } }
@@ -82,18 +88,29 @@ export function passo(A, corpi, dt, iter = 8) {
         let dA = (-C) / (wi + wj); const nuovo = Math.max(-lmax, Math.min(0, la + dA)); dA = nuovo - la; l.lamA = nuovo;
         for (let k = 0; k < 3; k++) { xp[3 * i + k] += (wi * dA * d[k]) / r; xp[3 * j + k] -= (wj * dA * d[k]) / r; }
       }
-      if (A.suolo) for (let i = 0; i < n; i++) { const pen = B.s[i] - xp[3 * i + 2]; if (pen > 0) { xp[3 * i + 2] = B.s[i]; spinta[i] += pen; } }
-    }
-    // attrito di Coulomb una volta sola, dopo i vincoli (Müller et al. 2007): lo spostamento sul piano rispetto all'inizio del
-    // passo è annullato fino a μ·(compenetrazione totale), ridotto oltre
-    if (A.suolo) for (let i = 0; i < n; i++) {
-      if (!(spinta[i] > 0) && xp[3 * i + 2] > B.s[i] * (1 + 1e-9)) continue;
-      const tx = xp[3 * i] - x0[3 * i], ty = xp[3 * i + 1] - x0[3 * i + 1], tt = Math.hypot(tx, ty), lim = A.attrito * spinta[i];
-      if (tt > 0) { const k = tt <= lim ? 1 : lim / tt; xp[3 * i] -= k * tx; xp[3 * i + 1] -= k * ty; }
+      // gli elementi sono sfere solide: nessuna compenetrazione anche dentro lo stesso corpo (con i legami e il suolo, a ogni iterazione)
+      if (!DIAG.noContattoInterno) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+        const d = [xp[3 * i] - xp[3 * j], xp[3 * i + 1] - xp[3 * j + 1], xp[3 * i + 2] - xp[3 * j + 2]], r = Math.hypot(d[0], d[1], d[2]), sm = B.s[i] + B.s[j]; if (!(r < sm && r > 0)) continue;
+        const wi = 1 / B.m[i], wj = 1 / B.m[j], c = (sm - r) / (wi + wj); for (let k = 0; k < 3; k++) { xp[3 * i + k] += (wi * c * d[k]) / r; xp[3 * j + k] -= (wj * c * d[k]) / r; }
+      }
+      if (A.suolo) for (let i = 0; i < n; i++) { const pen = B.s[i] - xp[3 * i + 2]; if (pen > 0) { xp[3 * i + 2] = B.s[i]; spinta[i] = DIAG.spintaSomma ? spinta[i] + pen : Math.max(spinta[i], pen); } }
     }
     for (let q = 0; q < 3 * n; q++) B.v[q] = (xp[q] - x0[q]) / dt;
+    // contatto anelastico col suolo: la spinta di proiezione corregge la posizione ma non diventa velocità (niente rimbalzo
+    // numerico, che a ogni passo iniettava energia); un elemento appoggiato non può avere velocità verso il basso
+    // ATTRITO DI COULOMB A LIVELLO DI VELOCITÀ (Macklin, Müller e Chentanez 2016): l'impulso normale del suolo in questo passo
+    // è m·spinta/dt; l'attrito toglie al più μ volte quell'impulso alla velocità tangenziale, senza mai invertirla: è
+    // dissipativo per costruzione e non può raddrizzare tremolii in moto (l'attrito sulle posizioni lo faceva)
+    if (A.suolo && !DIAG.noAttrito) for (let i = 0; i < n; i++) {
+      if (!(spinta[i] > 0)) continue;
+      const vx = B.v[3 * i], vy = B.v[3 * i + 1], vt = Math.hypot(vx, vy); if (!(vt > 0)) continue;
+      const k = Math.max(0, 1 - (A.attrito * spinta[i]) / dt / vt); B.v[3 * i] = vx * k; B.v[3 * i + 1] = vy * k;
+    }
+    // CONTATTO ANELASTICO: il suolo non dà a un elemento più velocità verso l'alto di quella con cui entrava nel passo (la
+    // proiezione corregge la posizione, non crea rimbalzo); vale solo per gli elementi corretti dal suolo in questo passo
+    if (A.suolo && !DIAG.noAnelastico) for (let i = 0; i < n; i++) if (spinta[i] > 0) B.v[3 * i + 2] = Math.min(B.v[3 * i + 2], Math.max(0, vzPrima[i]));
     // viscosità del tessuto (Kelvin–Voigt): smorza la velocità relativa lungo ogni legame, implicita, conserva la quantità di moto
-    for (const l of B.legami) {
+    if (!DIAG.noViscosita) for (const l of B.legami) {
       const { i, j } = l, d = [0, 1, 2].map((k) => xp[3 * i + k] - xp[3 * j + k]), r = Math.hypot(...d); if (!(r > 0)) continue;
       const nh = d.map((u) => u / r), wi = 1 / B.m[i], wj = 1 / B.m[j], c = (L.etaTessuto * Math.PI * Math.min(B.s[i], B.s[j]) ** 2) / l.L0;
       const vr = [0, 1, 2].reduce((s, k) => s + (B.v[3 * i + k] - B.v[3 * j + k]) * nh[k], 0), f = (dt * c * (wi + wj)) / (1 + dt * c * (wi + wj)), D = vr * f / (wi + wj);

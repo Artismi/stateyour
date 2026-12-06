@@ -235,3 +235,29 @@ Chi vince lo dice la corsa.
 - **In acqua: piccoli nuotatori con i denti.** I corpi restano piccoli (15–18 elementi) pur potendo arrivare a 64. Nuotano a scatti e mordono.
 - **Sulla terra: grandi saltatori con lo scheletro.** I corpi crescono (35–64 elementi) e lo scheletro sale fino al 74%. Saltano; i denti spariscono perché la fuga vince.
 - La differenza viene dalle leggi: in aria la gravità pesa tutta (serve rigidità per un corpo grande che salta), in acqua Archimede la annulla quasi e la resistenza viscosa penalizza i corpi grandi e lenti.
+
+### La caccia al moto gratuito (dopo la correzione del muscolo)
+
+Con il muscolo corretto (forza attiva ∝ attivazione) la guardia non scattava quasi più, ma sulla terra il più veloce aveva **costo di trasporto zero**: corpi che si muovevano senza lavoro. Diagnosi, passo per passo, con interruttori diagnostici in `corpi.js` (`DIAG`):
+
+1. **Raddrizzatore: l'attrito sulle posizioni.** Spento, la velocità dei corpi passivi crollava di 100–1000 volte.
+   - Sostituito con l'**attrito di Coulomb a livello di velocità** (Macklin et al. 2016), dissipativo per costruzione.
+2. **Sorgente: corpi precompressi.** I legami nascevano con la lunghezza del momento; con la crescita le lunghezze a riposo diventavano incompatibili (dal 20% al 250%). Restava un serbatoio elastico di ~10⁻³ J che non trovava quiete.
+   - Aggiunto il **rimodellamento a fine crescita** (rilassamento delle tensioni dei tessuti, viscoelasticità alla Maxwell, Fung 1993): ogni legame prende come lunghezza a riposo la distanza raggiunta.
+3. **Sfere compenetrate.** Gli elementi dello stesso corpo potevano sovrapporsi, e il rimodellamento fissava legami fra sfere sovrapposte: il contatto le separava di scatto.
+   - Aggiunti il **contatto solido dentro il corpo** (a ogni iterazione) e un **rilassamento statico** delle posizioni prima del rimodellamento.
+   - Dopo: energia cinetica di un corpo di 64 elementi, isolato e partito da fermo, 6·10⁻¹⁷ J; appoggiato al suolo, 3·10⁻¹² J.
+4. **Tentativi falliti, lasciati spenti e dichiarati:**
+   - contatto anelastico per sottrazione della spinta (gonfiava l'attrito);
+   - contatto anelastico per limite di velocità;
+   - più iterazioni del risolutore (effetto non monotono: non era convergenza).
+
+**Prove nuove** (dopo il fatto, dichiarato):
+
+| # | Prova | Esito |
+|---|---|---|
+| 8 | corpo passivo di 24 elementi | v = 3,8·10⁻¹⁵ m/s |
+| 12, prima forma | «v < 10⁻⁶ m/s» su 20 corpi passivi casuali | **attesa sbagliata**: un corpo passivo può cadere su un fianco. I 7 che si muovevano ancora perdevano tutti energia meccanica (Δ da −7,6·10⁻⁸ a −1,1·10⁻⁶ J, lavoro zero) |
+| 12, legge giusta | un corpo passivo non guadagna energia meccanica: ΔE ≤ 10⁻¹² J | massimo 0: passa. Riscritta dopo aver visto i dati |
+
+**Conseguenza.** I risultati sulla terra di questa sezione e delle precedenti vanno rifatti: le velocità erano in parte gonfiate dal moto gratuito.

@@ -62,7 +62,8 @@ function aggiungi(W, B, p, b, gInit = null) {
   const n = B.n, cp = (A, k) => { const N = new Float64Array(A.length + k); N.set(A); return N; };
   B.x = cp(B.x, 3); B.v = cp(B.v, 3); B.m = cp(B.m, 1); B.s = cp(B.s, 1); B.x.set(p, 3 * n); B.m[n] = massa(W, b); B.s[n] = W.s; B.b.push(b); B.g.push(gInit ? Float64Array.from(gInit) : new Float64Array(NG)); B.n++;
   const vic = [];
-  for (let j = 0; j < n; j++) { const r = Math.hypot(B.x[3 * j] - p[0], B.x[3 * j + 1] - p[1], B.x[3 * j + 2] - p[2]); if (r < 2.4 * W.s) { vic.push(j); B.legami.push({ i: j, j: n, L0: r, E: LEGGI.Emolle * Math.pow(LEGGI.Eosso / LEGGI.Emolle, Math.min(b, B.b[j])), muscolo: b < 0.5 || B.b[j] < 0.5, att: 0, lam: 0 }); } } // muscolo: basta un capo molle (si inserisce sull'osso: mascelle, leve)
+  for (let j = 0; j < n; j++) { const r = Math.hypot(B.x[3 * j] - p[0], B.x[3 * j + 1] - p[1], B.x[3 * j + 2] - p[2]); if (r < 2.4 * W.s) { vic.push(j); B.legami.push({ i: j, j: n, L0: Math.max(r, 2 * W.s), // mai più corto del contatto fra due sfere solide
+         E: LEGGI.Emolle * Math.pow(LEGGI.Eosso / LEGGI.Emolle, Math.min(b, B.b[j])), muscolo: b < 0.5 || B.b[j] < 0.5, att: 0, lam: 0 }); } } // muscolo: basta un capo molle (si inserisce sull'osso: mascelle, leve)
   const legato = (a, c) => B.legami.some((l) => (l.i === a && l.j === c) || (l.i === c && l.j === a));
   for (let a = 0; a < vic.length; a++) for (let c = a + 1; c < vic.length; c++) if (legato(vic[a], vic[c])) B.facce.push([vic[a], vic[c], n]);
 }
@@ -169,6 +170,18 @@ export function prestazione(o, gen, { sviluppo = 2, finestra = 10, dt = 2e-3 } =
   const W = mondo({ ...o, genoma: gen, fondatori: 1, cibo0: 0, flussoCibo: 0 }), B = W.org[0]; B.S = Infinity; W.soloSviluppo = true; // lo sviluppo è pagato dal genitore
   for (let k = 0, N = Math.round(sviluppo / dt); k < N; k++) passo(W, dt);
   const C = W.org[0]; if (!C) return null; C.S = Infinity; C.lavoro = 0; W.crescitaFerma = true;
+  // RIMODELLAMENTO alla fine della crescita (rilassamento delle tensioni dei tessuti, viscoelasticità alla Maxwell: Fung 1993):
+  // ogni legame prende come lunghezza a riposo la distanza raggiunta, mai meno del contatto. Senza, il corpo esce dallo
+  // sviluppo precompresso e frustrato (legami fra 0,2 e 2,5 volte il riposo) e quell'energia elastica si scarica in moto gratuito
+  // prima un rilassamento STATICO (solo posizioni, nessuna velocità): le sfere sovrapposte si separano e nessuna scende sotto il suolo
+  for (let it = 0; it < 200; it++) { let fatto = true;
+    for (let i = 0; i < C.n; i++) for (let j = i + 1; j < C.n; j++) { const d = [0, 1, 2].map((q) => C.x[3 * i + q] - C.x[3 * j + q]), r = Math.hypot(...d), sm = C.s[i] + C.s[j];
+      if (r < sm * (1 - 1e-9) && r > 0) { fatto = false; const wi = 1 / C.m[i], wj = 1 / C.m[j], c = (sm - r) / (wi + wj); for (let q = 0; q < 3; q++) { C.x[3 * i + q] += (wi * c * d[q]) / r; C.x[3 * j + q] -= (wj * c * d[q]) / r; } } }
+    for (let i = 0; i < C.n; i++) if (C.x[3 * i + 2] < C.s[i]) { C.x[3 * i + 2] = C.s[i]; fatto = false; }
+    if (fatto) break; }
+  for (const l of C.legami) { const r = Math.hypot(C.x[3 * l.i] - C.x[3 * l.j], C.x[3 * l.i + 1] - C.x[3 * l.j + 1], C.x[3 * l.i + 2] - C.x[3 * l.j + 2]); l.L0 = r; l.Lr = l.L0; }
+  for (let q = 0; q < 3 * C.n; q++) C.v[q] = 0; // e parte da fermo
+  const energia = () => { let E = 0; for (let q = 0; q < C.n; q++) E += 0.5 * C.m[q] * (C.v[3 * q] ** 2 + C.v[3 * q + 1] ** 2 + C.v[3 * q + 2] ** 2) + C.m[q] * W.A.g * C.x[3 * q + 2]; return E; }, E0 = energia();
   const bar = () => { let M = 0; const c = [0, 0]; for (let i = 0; i < C.n; i++) { M += C.m[i]; c[0] += C.m[i] * C.x[3 * i]; c[1] += C.m[i] * C.x[3 * i + 1]; } return c.map((u) => u / M); };
   const c0 = bar(); let lav = 0, giri = 0, sx = 0, sy = 0; const lx = W.lato;
   let prec = c0;
@@ -198,7 +211,7 @@ export function prestazione(o, gen, { sviluppo = 2, finestra = 10, dt = 2e-3 } =
   // rotolamento senza slittamento (distanza/R); altrimenti strisciamento o camminata; fermo sotto 0,1 mm/s
   const Nf = Math.round(finestra / dt), dist = Math.hypot(sx, sy), v = dist / finestra;
   const andatura = v < 1e-4 ? 'fermo' : quota > 3 * R ? 'nuoto' : volo / Nf > 0.05 ? (W.A.F.rho > 100 ? 'nuoto' : 'salto') : rot > 0.5 * (dist / R) ? 'rotolamento' : 'strisciamento';
-  return { andatura, volo: volo / Nf, quota, rot, morsi: bocche, bDebole, n: C.n, v: Math.hypot(sx, sy) / finestra, P: lav / finestra, R, osso: C.b.filter((b) => b > 0.5).length, bocche: C.g.filter((g) => g[5] > 0).length, b: C.b.slice(), corpo: C };
+  return { E0, E1: energia(), andatura, volo: volo / Nf, quota, rot, morsi: bocche, bDebole, n: C.n, v: Math.hypot(sx, sy) / finestra, P: lav / finestra, R, osso: C.b.filter((b) => b > 0.5).length, bocche: C.g.filter((g) => g[5] > 0).length, b: C.b.slice(), corpo: C };
 }
 
 /**
@@ -210,7 +223,7 @@ export function evolvi(o, { generazioni = 20, popolazione0 = 20, Tgen = 86400, a
   let pop = Array.from({ length: popolazione0 }, () => Float64Array.from({ length: NGEN2 }, () => gauss(u, k++)));
   const storia = [], Wm = mondo({ ...o, fondatori: 0 }), Tm = o.T ?? 298.15, sigma = o.sigma ?? 0.1;
   for (let gnr = 0; gnr < generazioni && pop.length; gnr++) {
-    const pr = pop.map((g) => prestazione(o, g, { finestra }));
+    const pr = pop.map((g) => { const p = prestazione(o, g, { finestra }); if (p) o.alPrestazione?.(g, p); return p; });
     const vivi = pr.map((p, i) => ({ p, g: pop[i] })).filter((x) => x.p && x.p.bocche > 0);
     const costoCorpo = (p) => p.b.reduce((s, b) => s + costo(Wm, b), 0), mant = (p) => (mantenimento(Tm) * p.b.reduce((s, b) => s + carb(Wm, b), 0)) / (478 * 3600);
     // incontri per unità di densità (m²/s) e cadute sull'impronta (C-mol/s)
