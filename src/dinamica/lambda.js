@@ -40,11 +40,12 @@ function passo(t) {
   return null;
 }
 
-/** Forma normale con al più maxPassi passi e grandezza ≤ maxGrandezza; altrimenti null. */
-export function normalizza(t, { maxPassi = 1000, maxGrandezza = 1000 } = {}) {
+/** Forma normale con al più maxPassi passi β e grandezza ≤ maxGrandezza (controllata ogni `ogni` passi e alla fine);
+ *  altrimenti null. */
+export function normalizza(t, { maxPassi = 1000, maxGrandezza = 1000, ogni = 1 } = {}) {
   for (let k = 0; k <= maxPassi; k++) {
-    if (grandezza(t) > maxGrandezza) return null;
-    const u = passo(t); if (!u) return t; t = u;
+    if (k % ogni === 0 && grandezza(t) > maxGrandezza) return null;
+    const u = passo(t); if (!u) return grandezza(t) > maxGrandezza ? null : t; t = u;
   }
   return null;
 }
