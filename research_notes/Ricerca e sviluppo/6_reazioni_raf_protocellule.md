@@ -247,3 +247,22 @@ all'equilibrio.
 - si rilancia solo il caso λ = ∞ (`reazioni_bagno_R2_smoluchowski.jsonl`), con la stessa soglia 2σ.
 
 Il caso intermedio aveva già una corsa sufficiente: 28 ns contro 44 ns, quindi circa 29 tempi veri. Resta com'è.
+
+### a.2 Seconda correzione dichiarata: un difetto del codice, non della soglia
+
+**Il rilancio di §a.1** (`reazioni_bagno_R2_smoluchowski_senza_esclusione.jsonl`), con la durata giusta, dà a λ = ∞
+⟨n_C⟩ = 18,69 ± 0,15 contro 10,11. Non passa, e ora sbaglia **per eccesso**.
+
+**La causa** è in `simulaDoi`. Le particelle A e B nate da uno scioglimento sono per costruzione dentro la sfera ϱ, e
+nello stesso passo venivano provate come associazione. Con p₊ = 1 si riunivano quasi sempre: lo scioglimento efficace
+era molto più raro di p₋ e il bilancio dettagliato K_passo = V_ϱ·p₊/p₋ non valeva più.
+
+A λ intermedio p₊ ≈ 10⁻⁴ e l'effetto è trascurabile, per questo quel caso passava.
+
+**La correzione:** ogni candidato fa al più una mossa per passo. Le particelle nate da uno scioglimento non reagiscono
+nel passo in cui nascono, come nello schema reversibile di Fröhner & Noé 2018 (J Phys Chem B 122:11240) [a memoria].
+
+**Cosa si rilancia:** R2 per **entrambi** i casi (`reazioni_bagno_R2_v2.jsonl`), perché il codice è cambiato per tutti
+e due. Le soglie non cambiano.
+
+**R1 non è toccato:** ha p₋ = 0, quindi non ci sono scioglimenti.

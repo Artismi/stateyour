@@ -79,16 +79,20 @@ export function simulaDoi(o) {
   for (let n = 0; n < passi; n++) {
     // 1. moto browniano
     for (let i = 0; i < x.length; i++) { const s = sig[tipo[i]]; if (s) for (let d = 0; d < 3; d++) x[i][d] = avvolgi(x[i][d] + s * gauss()); }
-    // 2. dissociazioni C → A + B (prima delle associazioni: una C nata in questo passo non si scioglie subito)
+    // 2. dissociazioni C → A + B (prima delle associazioni: una C nata in questo passo non si scioglie subito). Le due
+    //    particelle nate qui NON reagiscono nello stesso passo: ogni candidato fa al più una mossa per passo, come nello schema
+    //    reversibile di Fröhner & Noé 2018 (J Phys Chem B 122:11240) [a memoria]; senza questo, a p₊ = 1 la coppia appena
+    //    sciolta (è dentro ϱ per costruzione) si riuniva subito e il bilancio dettagliato saltava (dossier 6 §a.2).
+    const nati = new Set();
     if (pMeno > 0) for (let i = x.length - 1; i >= 0; i--) if (tipo[i] === 2 && caso() < pMeno) {
       let u; do { u = [2 * caso() - 1, 2 * caso() - 1, 2 * caso() - 1]; } while (u[0] ** 2 + u[1] ** 2 + u[2] ** 2 > 1);
-      const c = x[i]; tipo[i] = 0; x[i] = c.map((v, d) => avvolgi(v + (u[d] * rho) / 2)); metti(1, c.map((v, d) => avvolgi(v - (u[d] * rho) / 2))); inversi++;
+      const c = x[i]; tipo[i] = 0; x[i] = c.map((v, d) => avvolgi(v + (u[d] * rho) / 2)); metti(1, c.map((v, d) => avvolgi(v - (u[d] * rho) / 2))); nati.add(i); nati.add(x.length - 1); inversi++;
     }
     // 3. associazioni A + B → C: griglia di celle ≥ ϱ; ogni A prende il primo B libero nella sfera (ordine fisso)
     const celle = new Map(), chiave = (p) => { const a = Math.floor(p[0] / lc) % nc, b = Math.floor(p[1] / lc) % nc, c = Math.floor(p[2] / lc) % nc; return (a * nc + b) * nc + c; };
-    for (let i = 0; i < x.length; i++) if (tipo[i] === 1) { const k = chiave(x[i]); if (!celle.has(k)) celle.set(k, []); celle.get(k).push(i); }
+    for (let i = 0; i < x.length; i++) if (tipo[i] === 1 && !nati.has(i)) { const k = chiave(x[i]); if (!celle.has(k)) celle.set(k, []); celle.get(k).push(i); }
     const via = new Set(); const nuovi = [];
-    for (let i = 0; i < x.length; i++) if (tipo[i] === 0) {
+    for (let i = 0; i < x.length; i++) if (tipo[i] === 0 && !nati.has(i)) {
       const a = Math.floor(x[i][0] / lc), b = Math.floor(x[i][1] / lc), c = Math.floor(x[i][2] / lc);
       let preso = -1;
       for (let da = -1; da <= 1 && preso < 0; da++) for (let db = -1; db <= 1 && preso < 0; db++) for (let dc = -1; dc <= 1 && preso < 0; dc++) {
