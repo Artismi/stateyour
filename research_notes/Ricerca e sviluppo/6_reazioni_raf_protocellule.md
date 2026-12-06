@@ -72,3 +72,38 @@ Soglia: 2σ, senza margine di passo, perché K_passo è esatto per costruzione.
 **R3 — Confronto, non prova.** Per le reazioni bimolecolari di un sistema di `reazioni.js` (il luogo predefinito del
 mare), la frazione con k₊ sopra il limite di diffusione 4πDϱ. I raggi vengono dal volume molecolare; il limite si
 confronta con il valore tipico di 10⁹–10¹⁰ M⁻¹s⁻¹ [a memoria, Atkins].
+
+## b. RAF: la rilevazione di `reazioni.js` sul modello dei polimeri binari — soglie, fissate prima di misurare
+
+**Riferimento.** Hordijk, Kauffman e Steel 2011, Int. J. Mol. Sci. 12, 3085 [letto, copia PMC3116177].
+
+**Il modello:**
+
+- polimeri binari di lunghezza fino a n;
+- legature e scissioni come reazioni distinte;
+- il cibo sono le stringhe di lunghezza ≤ 2 ("all bit strings up to length two in our simulations");
+- ogni molecola catalizza ogni reazione con probabilità p;
+- f è il numero medio di reazioni catalizzate da una molecola. Che valga f = p·|R| lo ricavo io: l'articolo non lo
+  scrive per il modello casuale.
+
+**I loro numeri.**
+
+- Il punto di transizione è P_n = 0,50.
+- Per "un RAF qualsiasi" il fit della Tab. 1 è f_A(n) = 1,0970 + 0,0189 n, su n = 7–20, con 100–1000 istanze per n.
+- Il testo: f_A(20) = 1,475, e "each molecule only needs to catalyze (on average) between one and two reactions".
+- I singoli punti stanno solo nella figura 2, e non li ho.
+
+**Il nostro calcolo.**
+
+- Il RAF lo cerca `maxRAF` di `reazioni.js` (Hordijk e Steel 2004), senza modifiche.
+- Accoppiamento monotono: ogni coppia molecola–reazione ha un tiro u, ed è catalisi se u < p. La soglia f_c di ogni
+  istanza si trova per bisezione: 12 dimezzamenti su f_max = 4, cioè una risoluzione di 0,001.
+- Le istanze vanno da 200 per ogni n ∈ {7, …, 12}, con semi 1–200. Oltre n = 12 il costo cresce come 2ⁿ: dichiarato.
+- f*(n) è la mediana delle f_c. Il suo errore σ viene dall'intervallo d'ordine binomiale al 68 %: le istanze di
+  rango 100 ± √(200·¼).
+
+**Soglie:**
+
+- **B1** — per ogni n: |f*(n) − f_A(n)| ≤ 2√2 σ. Il √2 tratta il loro punto come affetto da un errore pari al nostro:
+  non danno né le barre né il numero esatto di istanze per n.
+- **B2** — confronto: la pendenza dei minimi quadrati di f*(n) su n = 7–12 contro 0,0189.
