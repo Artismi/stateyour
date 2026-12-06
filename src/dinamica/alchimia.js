@@ -55,15 +55,25 @@ export function creaReattore(par = {}, seme = 714321) {
   const metti = (k) => { if (!copie.has(k)) { copie.set(k, 0); chiavi.push(k); chiavi.sort(); } copie.set(k, copie.get(k) + 1); totale++; };
   const togli = (k) => { const n = copie.get(k) - 1; totale--; if (n === 0) { copie.delete(k); chiavi.splice(chiavi.indexOf(k), 1); } else copie.set(k, n); };
   const scegli = () => { const P = caso() * totale; let s = 0; for (const k of chiavi) { s += copie.get(k); if (s >= P) return k; } return chiavi[chiavi.length - 1]; };
-  const stat = { urti: 0, elastici: 0, copie: 0, limiti: 0, filtro: 0 };
+  const stat = { urti: 0, elastici: 0, copie: 0, limiti: 0, filtro: 0, memoria: 0 };
+  // Memoria degli urti: il prodotto di (A)B dipende solo da A e B (riduzione deterministica), quindi si calcola una volta.
+  // Esatta: nessun numero casuale è consumato dentro il calcolo del prodotto. Svuotata oltre 2²⁰ voci (solo memoria).
+  const id = new Map(), memo = new Map();
+  const idDi = (k) => { let i = id.get(k); if (i === undefined) { i = id.size; id.set(k, i); } return i; };
+  const prodotto = (a, b) => {
+    if (memo.size >= 1 << 20) { memo.clear(); id.clear(); }
+    const chiave = idDi(a) * 2 ** 26 + idDi(b), m = memo.get(chiave);
+    if (m !== undefined) { stat.memoria++; return m; }
+    const ta = leggi(a); let r;
+    if (!cominciaConLambda(ta)) r = 'filtro';
+    else { const t = nf(A(ta, leggi(b)), p); r = !t ? 'limiti' : !cominciaConLambda(t) ? 'filtro' : scrivi(t); }
+    memo.set(chiave, r); return r;
+  };
   /** Prodotto di (A)B con filtri e regola della copia; null se elastico (e il motivo in stat). */
   const reazione = (a, b, conta = true) => {
-    const ta = leggi(a), tb = leggi(b);
-    if (!cominciaConLambda(ta)) { if (conta) stat.filtro++; return null; }
-    const r = nf(A(ta, tb), p);
-    if (!r) { if (conta) stat.limiti++; return null; }
-    if (!cominciaConLambda(r)) { if (conta) stat.filtro++; return null; }
-    const k = scrivi(r);
+    const k = prodotto(a, b);
+    if (k === 'filtro') { if (conta) stat.filtro++; return null; }
+    if (k === 'limiti') { if (conta) stat.limiti++; return null; }
     if (k === a || k === b) { if (conta) stat.copie++; if (p.probCopia < 1 && !(p.probCopia > 0 && caso() < p.probCopia)) return null; }
     return k;
   };
@@ -86,11 +96,25 @@ export function creaReattore(par = {}, seme = 714321) {
       const S = new Set(chiavi), fatti = new Set();
       for (const a of chiavi) for (const b of chiavi) {
         if (a === b && copie.get(a) === 1) continue;
-        const ta = leggi(a); if (!cominciaConLambda(ta)) continue;
-        const r = nf(A(ta, leggi(b)), p); if (!cominciaConLambda(r)) continue;
-        const k = scrivi(r); if (k !== a && k !== b && S.has(k)) fatti.add(k);
+        const k = prodotto(a, b); if (k !== 'filtro' && k !== 'limiti' && k !== a && k !== b && S.has(k)) fatti.add(k);
       }
       return { chiuso: fatti.size === S.size, prodotti: fatti.size, elementi: S.size };
+    },
+    /** Nucleo autoproducente (dossier 10 §Nucleo): si tolgono ripetutamente gli elementi non prodotti da nessuna coppia
+     *  ordinata del sottoinsieme corrente (senza copie), fino al punto fisso; è il più grande sottoinsieme chiuso
+     *  (unico: l'unione di due chiusi è chiusa), come maxRAF per le reti di reazioni. */
+    nucleo() {
+      let T = new Set(chiavi);
+      for (;;) {
+        const fatti = new Set();
+        for (const a of T) for (const b of T) {
+          if (a === b && copie.get(a) === 1) continue;
+          const k = prodotto(a, b); if (k !== 'filtro' && k !== 'limiti' && k !== a && k !== b && T.has(k)) fatti.add(k);
+        }
+        if (fatti.size === T.size) break; T = fatti;
+      }
+      const elementi = [...T].sort(), copieNucleo = elementi.reduce((s, k) => s + copie.get(k), 0);
+      return { elementi: elementi.length, copie: copieNucleo, frazione: copieNucleo / totale, esempi: elementi.slice(0, 5) };
     },
   };
 }

@@ -136,3 +136,17 @@ passare.
   autoproducente), sull'esempio di `maxRAF` per le reti di reazioni. Va fissato prima di misurare.
 - **Il riduttore.** Copia il termine a ogni passo. Con condivisione di sottotermini o una macchina a grafi come
   l'originale, 10000 passi tornerebbero praticabili.
+
+## Corse lunghe (fissato prima)
+
+**Memoria degli urti.** Il prodotto di (A)B si calcola una volta sola, e il risultato è identico: stessi conteggi e
+stessa diversità sulla corsa L0 seme 4, impronta di Al3 invariata.
+
+**Nucleo autoproducente.** È il più grande sottoinsieme in cui ogni elemento è prodotto da una coppia ordinata del
+sottoinsieme stesso, senza copie. Si ottiene togliendo gli elementi non prodotti finché non resta un punto fisso, come
+`maxRAF`.
+
+- Un'organizzazione L1 c'è se il nucleo ha **almeno 2 elementi**: è il criterio "più di un'espressione" di Mathis §3.1.
+- Il nucleo si calcola se la diversità è ≤ 200; sopra si scrive "non valutato", come per Al2.
+
+**Serie:** L0 e L1, semi 1–5, 10⁶ urti, il resto invariato. File `strumenti/misure/alchimia_1e6.jsonl`.
