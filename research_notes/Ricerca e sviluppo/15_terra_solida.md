@@ -44,6 +44,15 @@ cui Pattison ricava la curva: non è una prova indipendente, solo di trascrizion
 Inizio degli scisti verdi 300–450 °C, 2–10 kbar; prehnite-pumpellyite 250–350 °C [letto solo su Wikipedia: dato debole].
 Il 300 °C del ramo principale è dentro l'intervallo, ma resta senza manuale.
 
-## 6. Cosa resta
+## 6. Vulcanismo I: la colata come corrente viscosa (lava.js)
+∂h/∂t = ∇·(c h³ ∇(h+b)) + sorgenti, c = g/3ν (lubrificazione; Huppert 1982 [a memoria, in lettura]).
+La soluzione di similitudine assiale a portata costante è DERIVATA qui (tiro dal fronte, bisezione su η_N): η_N = 0,71466,
+raggio di girazione adimensionale 0,45442 [misurato]; coincide con il 0,715 che ricordo di Huppert (confronto, non prova).
+L0: volume della soluzione 1 − 2,1e-6 < 1e-4 PASSA. L1 (soglia prima: dx/R_g): griglia 128², r_N ≈ 40 celle,
+R_g 25,409 contro 25,434, errore 1,0e-3 < 3,9e-2 PASSA; volume/Qt = 1,000000000. (Passo limitato anche a 0,5 nelle prime fasi,
+quando h è nulla: solo un tetto al passo, non entra nella fisica.)
+Manca: raffreddamento, soglia di Bingham e viscosità dalla composizione (Giordano, Russell e Dingwell 2008): fonti in lettura.
+
+## 7. Cosa resta
 Facies complete (serve un manuale: Winter o Bucher e Grapes non accessibili); vulcanismo (camera e eruzione);
 agganci al coordinatore: flessione al posto dell'Airy locale e dell'edificio vulcanico «senza rigidità», ROERING al posto di K_d.
