@@ -1,6 +1,6 @@
 # Consegna della chat «vita» alla chat principale
 
-*Ramo `claude/vita`. Chiusura del 6 dicembre 2026, sopra il commit 4436303.*
+*Ramo `claude/vita`. Prima chiusura del 6 dicembre 2026 sopra il commit 4436303; **aggiornata il 7 dicembre 2026** con i prototipi 12 e 13 (sezione «Aggiornamento» in fondo).*
 
 Questa chat chiude qui il suo lavoro. Il ramo resta fermo finché la chat principale non lo unisce o riassegna il seguito.
 
@@ -54,3 +54,60 @@ Questa chat chiude qui il suo lavoro. Il ramo resta fermo finché la chat princi
   - la dissipazione degli autotrofi con il trasporto inverso d'elettroni (5);
   - la potenza basale delle cellule quasi ferme (5);
   - ΔCp e HKF per le sorgenti calde (5).
+
+
+## Aggiornamento del 7 dicembre 2026 (passaggio di mano)
+
+Dopo la prima consegna il lavoro è ripreso su richiesta dell'utente, con l'obiettivo che **la forma degli organismi emerga da genoma, cellule e leggi fisiche**, senza essere scritta.
+
+### Nuovo
+
+| # | Che cosa | Codice | Dossier |
+|---|---|---|---|
+| 12 | **corpi dal genoma nel mondo fisico**. Una GRN in ogni elemento di tessuto (1 mm) decide crescita, adesione, muscolo, mineralizzazione, bocca e affilatura; ogni elemento riceve la media degli stati dei vicini (la via del nervo). **Due scale**: una finestra fisica di secondi e un bilancio di vita in forma chiusa (incontri di Gerritsen–Strickler, decadimento del detrito, mantenimento di P5). **Morso fisico**: forza dei muscoli della bocca, pressione di Hertz, affilatura, resistenze dei tessuti. Andatura misurata dalla traiettoria. Prove: carbonio, determinismo, corpi passivi che non guadagnano energia | `src/vita/evoluzione.js` | `12_corpi_evolutivi.md` |
+| 13 | **il corpo fatto di cellule**. Un elemento è la media delle sue ~5·10⁶ cellule. Tipi cellulari dalla differenziazione dell'elemento; zoom ad albero a ottanti **conservativo** (conteggi per tipo esatti, stato genico dei figli = padre + correzione a media nulla); rigidità dell'elemento dalle cellule con la legge di Lichtenecker, identica a quella della fisica. `descriviElemento` collega un corpo vivo allo zoom | `src/vita/tessuti.js` | `13_tessuti_cellule.md` |
+| 11 (correzioni) | trovate dall'evoluzione stessa, che sfrutta ogni falla. Elenco qui sotto | `src/vita/corpi.js` | `11_corpi_fisica.md`, `12_corpi_evolutivi.md` |
+
+**Correzioni a 11:**
+
+- legge di Hill (velocità massima d'accorciamento);
+- muscolo = molla passiva + elemento contrattile che **solo tira**, con forza ∝ attivazione;
+- viscosità del tessuto (Kelvin–Voigt);
+- contatto solido fra elementi dello stesso corpo;
+- attrito di Coulomb **a livello di velocità**;
+- rilassamento statico e rimodellamento a fine crescita (tolgono il moto gratuito alla radice);
+- guardia sulla potenza specifica del muscolo (Weis-Fogh e Alexander 1977). Con le correzioni non scatta più: era una toppa sopra l'errore del muscolo.
+
+### Stato delle prove (ricontrollato il 7 dicembre, motore dell'app)
+
+16 file `test/test_vita*.mjs`; 15 verdi. **Uno rosso, dichiarato:** in `test_vita_corpi.mjs` la prova «nel vuoto i muscoli non spostano il baricentro» dà 3,2·10⁻¹² m contro la soglia di 10⁻¹² m.
+
+- È arrotondamento in virgola mobile delle operazioni in più (viscosità, contatti), non una forza: la quantità di moto vale ~4·10⁻¹⁴ kg·m/s.
+- La soglia **non** è stata allargata.
+- Va trovata una forma che conservi la quantità di moto esattamente, oppure va deciso con l'utente.
+- Fino ad allora **`test_vita_corpi.mjs` non va messo in `npm test`**; gli altri 15 sì.
+
+### Risultati con la fisica corretta (da prendere come primi segnali, non come conclusioni)
+
+- **Acqua:** emergono piccoli **nuotatori** (~4 elementi, il nuoto all'85–98%). I **denti** spariscono per 14 generazioni, poi tornano con un'ondata di predazione (fino a 804 catture per generazione). Costo di trasporto 20–50.
+- **Terra:** la popolazione **si estingue alla prima generazione**. I «saltatori con scheletro» delle corse precedenti dipendevano dal moto gratuito, ora tolto. Da rifare con più fondatori e generazioni prima di concludere.
+- Nessuna corsa è arrivata alle 40 generazioni previste: i tempi di calcolo sono di ~1 minuto per generazione.
+
+### Agganci nuovi per la chat principale
+
+10. **Vista dei corpi:** un livello per gli organismi del luogo (corpi del 12) e, sotto, lo zoom nelle cellule del 13 (`radice`, `figli`, `cellule`, `descriviElemento`). Posizioni in metri e raggi veri, come in `FORMATO.md`.
+11. **Prove:** le nuove `test_vita_evoluzione.mjs` e `test_vita_tessuti.mjs` possono entrare in `npm test` (circa 1–2 minuti la prima).
+
+### Seguito (per chi riprende)
+
+1. **Cellule ordinate dentro i tessuti.** Oggi in una foglia dello zoom le cellule sono disposte a caso. Vanno allineate ai segnali e ai legami: fibre lungo i muscoli, osso dove il segnale d'asse lo vuole.
+2. **Crescita dalle cellule.** Il corpo oggi cresce per elementi. Più coerente una crescita di cellule (come nel 10) che sopra il pixel si riassume in elementi, con le stesse leggi.
+3. **Terra.** Capire se l'estinzione è un risultato o un limite (popolazione, fondatori, flusso di cibo sul suolo, disidratazione non modellata).
+4. **Velocità di calcolo.** Popolazioni più grandi, worker paralleli e griglia di vicinato: sono la condizione per transizioni evolutive (pluricellulari che si riproducono, scheletri, corazze).
+5. **Fonti da leggere.** Sono valori oggi dichiarati come scelte e non ancora letti:
+   - costanti numeriche della teoria metabolica (Hemmingsen 1960; Gillooly 2001: i valori stanno nei grafici, non nel testo);
+   - viscosità dei tessuti;
+   - k di decadimento del detrito (Westrich e Berner 1984);
+   - tenacità e perforazione per il morso;
+   - raggio delle punte dello smalto.
+6. **Prompt di ricerca.** L'utente ha chiesto un prompt di ricerca approfondita su questi temi (morfogenesi multiscala, meccanica dei tessuti, energetica, metodi numerici senza energia spuria). I risultati vanno usati per sostituire le scelte dichiarate.
