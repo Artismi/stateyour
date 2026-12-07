@@ -96,3 +96,22 @@ Il limite di P8 riappare dentro il corpo senza essere scritto. Oltre quel raggio
 | 7 | bilancio dell'O₂ allo stazionario con avvezione: ingresso per diffusione + ingresso col liquido − consumo − uscita col liquido | ≤ 10⁻⁹ relativo |
 | 8 | dopo il ciclo, la frazione di moduli senza O₂ del corpo a 1,5 R è minore di quella con la sola diffusione (17,0%) | strettamente minore; si riporta per giro |
 | 9 | il corpo a 0,7 R resta senza condotti | proprietà |
+
+### Passo 2b: risultati
+
+**Tutte le prove passano.**
+
+| # | Esito |
+|---|---|
+| 7 | bilancio dell'O₂ 2,6·10⁻¹⁵. Allo stazionario il 66,4% entra dalla superficie per diffusione e il 33,6% arriva coi condotti |
+| 8 | moduli senza O₂ per giro: 19,4% → 11,2% → 8,6% → 6,2% → **4,1%**, con circa 900–918 condotti. La pompa costa 1,8·10⁻⁸ W, lo 0,85% dell'O₂ consumato |
+| 9 | il corpo a 0,7 R resta senza condotti e senza anossia |
+
+**Nota dichiarata.** Il 19,4% del giro 0 è sul reticolo di passo R/4; il 17,0% della prova 6 era su R/8. È la stessa grandezza a una risoluzione diversa.
+
+**Il ciclo non è ancora all'equilibrio dopo 4 giri.** L'anossia scende ancora del 2% per giro. Servono più giri, o un criterio d'arresto, per sapere se arriva a zero o si ferma a un valore residuo. Questo resta aperto.
+
+**Che cosa vuol dire.**
+- I vasi nati dalla domanda portano davvero ossigeno.
+- Il nucleo anossico si riduce di quasi cinque volte.
+- La pompa costa meno dell'1% dell'energia che i vasi rendono disponibile. È il motivo fisico per cui, oltre il raggio di diffusione, avere una circolazione conviene.
