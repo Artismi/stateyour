@@ -185,6 +185,40 @@ class SonyBackend(
         }
     }
 
+    override suspend fun bulbOpen(onStatus: (String) -> Unit): CamReply {
+        onStatus("imposto BULB…")
+        call("setShutterSpeed", JSONArray().put("BULB"))
+        onStatus("apro l'otturatore (ghiera su M)…")
+        val (_, err) = call("startBulbShooting", timeoutSec = 15)
+        return CamReply(err == null, err ?: "ok")
+    }
+
+    override suspend fun bulbCloseAndFetch(onStatus: (String) -> Unit): FetchResult {
+        onStatus("chiudo l'otturatore…")
+        val (_, err) = call("stopBulbShooting", timeoutSec = 15)
+        if (err != null) return FetchResult(null, "chiusura rifiutata: $err")
+        onStatus("scarico la foto…")
+        // L'URL della foto arriva come evento: lo recupero da getEvent (indice 5 = takePicture).
+        var url: String? = null
+        repeat(8) {
+            if (url != null) return@repeat
+            val (ev, _) = call("getEvent", JSONArray().put(false), timeoutSec = 10, quiet = true)
+            url = ev?.optJSONObject(5)?.optJSONArray("takePictureUrl")?.optString(0)
+                ?: ev?.optJSONArray(5)?.optJSONObject(0)?.optJSONArray("takePictureUrl")?.optString(0)
+            if (url.isNullOrBlank()) { url = null; delay(500) }
+        }
+        val photo = url ?: return FetchResult(null, "foto salvata sulla scheda (URL non ricevuto)")
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val client = http.newBuilder().readTimeout(60, TimeUnit.SECONDS).build()
+                client.newCall(Request.Builder().url(photo).build()).execute().use { resp ->
+                    if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                    FetchResult(resp.body?.bytes(), null, photo)
+                }
+            }.getOrElse { FetchResult(null, "download: ${it.message}") }
+        }
+    }
+
     override fun disconnect() {
         liveJob?.cancel()
         liveJob = null

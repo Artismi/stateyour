@@ -88,6 +88,33 @@ class Gx80Backend(
         }
     }
 
+    override suspend fun bulbOpen(onStatus: (String) -> Unit): CamReply {
+        onStatus("apro l'otturatore (serve ghiera su B)…")
+        val r = cgi.bulbOpen()
+        if (r.ok) cgi.paused = true
+        return r
+    }
+
+    override suspend fun bulbCloseAndFetch(onStatus: (String) -> Unit): FetchResult {
+        onStatus("chiudo l'otturatore…")
+        val close = cgi.bulbClose()
+        if (!close.ok) { cgi.paused = false; return FetchResult(null, "chiusura rifiutata: ${close.error}") }
+        delay(2000)
+        onStatus("scarico la foto…")
+        return try {
+            cgi.playMode()
+            delay(1200)
+            val r = media.fetchLatestJpeg()
+            log("download posa B → ${r.url?.substringAfterLast('/') ?: r.error}")
+            FetchResult(r.bytes, r.error, r.url)
+        } finally {
+            cgi.recMode()
+            delay(500)
+            cgi.startLiveStream(udp.port)
+            cgi.paused = false
+        }
+    }
+
     override fun disconnect() {
         connected = false
         cgi.disconnect()

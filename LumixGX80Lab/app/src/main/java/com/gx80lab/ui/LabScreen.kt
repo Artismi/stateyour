@@ -619,6 +619,13 @@ private fun MenuContent(ui: LabUiState, dispatch: (LabAction) -> Unit) {
                 }
             }
             Toggle("Esponi al suono", "Un suono forte espone l'area disegnata (come premere ◉ ESPONI).", ui.soundTrigger) { dispatch(LabAction.SoundTrigger(it)) }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                T("Posa B / lunga" + if (ui.bulbRunning) " · ${ui.bulbElapsed}s" else "", size = 13, bold = true, color = if (ui.bulbRunning) Amber else Fg)
+                Hint("Un vero fotogramma lungo comandato dal telefono: apri, dipingi con la luce, chiudi quando vuoi. Sperimentale — la fotocamera deve essere in M con la ghiera su B.")
+                Btn(if (ui.bulbRunning) "■ CHIUDI OTTURATORE" else "● APRI OTTURATORE (B)", Modifier.fillMaxWidth(), primary = ui.bulbRunning) {
+                    dispatch(LabAction.Bulb(!ui.bulbRunning))
+                }
+            }
         }
         Spacer(Modifier.height(4.dp))
     }

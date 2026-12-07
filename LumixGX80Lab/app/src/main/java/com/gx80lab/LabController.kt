@@ -60,6 +60,8 @@ data class LabUiState(
     val slitPreview: Bitmap? = null,
     val slitPosition: Float = 0.5f,
     val soundTrigger: Boolean = false,
+    val bulbRunning: Boolean = false,
+    val bulbElapsed: Int = 0,
     val liveNonce: Int = 0
 ) {
     val sourceCard get() = exposures.firstOrNull { it.id == source }
@@ -90,6 +92,7 @@ sealed interface LabAction {
     data class Slit(val start: Boolean) : LabAction
     data class SetSlitPosition(val x: Float) : LabAction
     data class SoundTrigger(val on: Boolean) : LabAction
+    data class Bulb(val start: Boolean) : LabAction
 }
 
 // ======================= Controller =======================
@@ -165,6 +168,7 @@ class LabController(
             is LabAction.Slit -> if (a.start) slitStart() else slitStop()
             is LabAction.SetSlitPosition -> set { copy(slitPosition = a.x) }
             is LabAction.SoundTrigger -> soundTrigger(a.on)
+            is LabAction.Bulb -> if (a.start) bulbStart() else bulbStop()
         }
     }
 
@@ -225,6 +229,7 @@ class LabController(
         backend?.disconnect()
         if (ui.connected) set { copy(connected = false) }
         if (ui.slitRecording) slitStop()
+        if (ui.bulbRunning) { bulbJob?.cancel(); set { copy(bulbRunning = false) } }
     }
 
     private fun setCamera(s: LiveCameraSettings) {
@@ -481,6 +486,62 @@ class LabController(
             publishImage()
             set { copy(source = e.id, slitPreview = null) }
             status("Slit-scan pronto come esposizione ${e.label}: disegna dove farlo entrare", StatusLevel.OK)
+        }
+    }
+
+    // Posa B / lunga (sperimentale): otturatore aperto finché l'utente non chiude.
+    private var bulbJob: Job? = null
+
+    private fun bulbStart() {
+        if (ui.bulbRunning) return
+        if (ui.slitRecording) slitStop()
+        set { copy(bulbRunning = true, bulbElapsed = 0) }
+        bulbJob = scope.launch {
+            val b = backend
+            if (b != null && ui.connected) {
+                val r = b.bulbOpen { msg -> scope.launch(Dispatchers.Main) { status("Posa B · $msg", StatusLevel.WORK) } }
+                if (!r.ok) {
+                    set { copy(bulbRunning = false) }
+                    status("Posa B rifiutata: ${r.error} · serve M con ghiera su B", StatusLevel.ERROR)
+                    return@launch
+                }
+            } else {
+                status("Posa B simulata (non collegata) · premi di nuovo per chiudere", StatusLevel.WORK)
+            }
+            val start = System.currentTimeMillis()
+            while (isActive && ui.bulbRunning) {
+                set { copy(bulbElapsed = ((System.currentTimeMillis() - start) / 1000).toInt()) }
+                status("Posa B aperta · ${ui.bulbElapsed}s (chiudi quando vuoi)", StatusLevel.WORK)
+                delay(1000)
+            }
+        }
+    }
+
+    private fun bulbStop() {
+        if (!ui.bulbRunning) return
+        val seconds = ui.bulbElapsed
+        set { copy(bulbRunning = false) }
+        bulbJob?.cancel()
+        scope.launch {
+            val b = backend
+            val label = "B${seconds}s"
+            val exposure: Exposure = if (b != null && ui.connected) {
+                val r = b.bulbCloseAndFetch { msg -> scope.launch(Dispatchers.Main) { status("Posa B · $msg", StatusLevel.WORK) } }
+                val bytes = r.bytes ?: run {
+                    status("Posa B non riuscita: ${r.error}", StatusLevel.ERROR)
+                    return@launch
+                }
+                status("Posa B · elaboro ${bytes.size / 1024} KB…", StatusLevel.WORK)
+                withContext(render) { composer.addExposure(bytes, label, ui.camera) }
+            } else {
+                val sim = simulate(demoFrame(), ui.camera.copy(shutterLabel = "${seconds.coerceAtLeast(1)}\""))
+                withContext(render) { composer.addExposure(sim, label, ui.camera) }
+            }
+            withContext(render) { composer.apply(Op(exposure.id, listOf(MaskElement.Full), Blend.NORMAL)) }
+            if (composer.aspect != null && kotlin.math.abs(composer.aspect!! - ui.aspect) > 0.01f) setAspect(composer.aspect!!)
+            publishImage()
+            set { copy(source = exposure.id) }
+            status("Posa B di ${seconds}s entrata come ${exposure.label} · ${exposure.fullWidth}×${exposure.fullHeight}", StatusLevel.OK)
         }
     }
 

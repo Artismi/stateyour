@@ -119,6 +119,18 @@ class LumixCgiClient(
 
     suspend fun captureFrame() = get("mode=camcmd&value=capture")
 
+    /**
+     * Posa B via Wi-Fi (SPERIMENTALE, da verificare sulla GX80): la fotocamera deve essere
+     * in M con la ghiera su B. Su molte Lumix "camcmd capture" apre l'otturatore in B e un
+     * secondo "camcmd capture" (o capture_cancel) lo chiude.
+     */
+    suspend fun bulbOpen() = get("mode=camcmd&value=capture")
+    suspend fun bulbClose(): CamReply {
+        val r = get("mode=camcmd&value=capture")
+        if (!r.ok) return get("mode=camcmd&value=capture_cancel")
+        return r
+    }
+
     suspend fun stepFocus(direction: String = "tele-normal") =
         get("mode=camctrl&type=focus&value=$direction")
 

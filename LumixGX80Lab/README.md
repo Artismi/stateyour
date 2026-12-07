@@ -38,7 +38,7 @@ Dall'alto verso il basso, in ordine di importanza:
 5. **Area** – strumento e pennello (dimensione, bordo, intensità, fusione).
 6. **Azioni** – ≡ altro · ↶ annulla (prima l'area, poi l'ultima esposizione) · ◉ ESPONI · SALVA.
 
-Ogni valore si tocca e si apre un solo pannello in basso, con una spiegazione dell'effetto; il pennello mostra un campione sul mirino. **≡** contiene: fotocamera (GX80/Sony, collega, valori letti, registro), immagine (esponi al rilascio, nuova immagine) ed esperimenti (fuoco mosso, slit-scan, esponi al suono). La pellicola si sceglie solo al **SALVA**, con anteprima: il file viene ricalcolato dai JPEG originali a piena risoluzione e le annullate non costano nulla (motore non distruttivo).
+Ogni valore si tocca e si apre un solo pannello in basso, con una spiegazione dell'effetto; il pennello mostra un campione sul mirino. **≡** contiene: fotocamera (GX80/Sony, collega, valori letti, registro), immagine (esponi al rilascio, nuova immagine) ed esperimenti (fuoco mosso, slit-scan, esponi al suono, posa B/lunga). La pellicola si sceglie solo al **SALVA**, con anteprima: il file viene ricalcolato dai JPEG originali a piena risoluzione e le annullate non costano nulla (motore non distruttivo).
 
 Esempio: E1 esposta per il cielo con *Tutto*; poi tempo più lungo e pennello morbido sul soggetto in primo piano; poi *Sfumatura* dall'alto con fusione *Scurisci* per recuperare il cielo.
 
@@ -46,6 +46,9 @@ Esempio: E1 esposta per il cielo con *Tutto*; poi tempo più lungo e pennello mo
 Oltre ai film integrati (Kodachrome, Portra, Tri-X, Cianotipia, Negativo, Glitch), l'app include 8 look LUT `.cube` originali — Aerochrome (finto IR), Bleach Bypass, Teal & Orange, Gold 200, Tungsten 800, Faded, Blue Hour, Infrarosso B/N — applicati alla **foto vera** a piena risoluzione, non all'anteprima. Si scelgono nel pannello **SALVA**, con anteprima nel mirino.
 
 Puoi aggiungere le **tue LUT `.cube`**: copiale nella cartella `Android/data/com.gx80lab/files/LUTS` del telefono; compaiono nel selettore contrassegnate con “·”. Le LUT incluse sono creazioni originali (vedi `assets/luts/NOTICES.txt`); i nomi delle pellicole indicano solo lo stile approssimato e non implicano alcun marchio.
+
+## Posa B / lunga dal telefono (sperimentale)
+Un vero fotogramma lungo, comandato dal telefono senza installare nulla in fotocamera. In **≡ → Esperimenti → Posa B** premi **● APRI OTTURATORE**, dipingi la scena con la luce per il tempo che vuoi (i secondi scorrono a schermo) e premi **■ CHIUDI**: l'app scarica il JPEG autentico e lo fa entrare nell'immagine come una normale esposizione (poi lo puoi mascherare col pennello). Richiede la fotocamera in **M con la ghiera su B**; è sperimentale perché il comando B via Wi-Fi non è garantito su ogni firmware GX80. Non collegata, la posa viene simulata per provare il flusso.
 
 ## Collegamento alla Fotocamera
 1. **GX80:** ghiera dei modi su **M** (tempo e apertura dall'app funzionano solo in M; la compensazione EV solo in P/A/S). MENU/SET → *Setup* (icona chiave inglese) → *Wi-Fi* → *Funzione Wi-Fi* → *Nuova connessione* → *Scatto e visione remoti* (in inglese *Remote Shooting & View*): compare il nome della rete (GX80-xxxxxx) e la password.

@@ -80,5 +80,11 @@ interface CameraBackend {
     /** Scatta e scarica il JPEG a piena qualità. */
     suspend fun captureAndFetch(s: LiveCameraSettings, focusPullSteps: Int, onStatus: (String) -> Unit): FetchResult
 
+    /** Posa lunga / B (sperimentale): apre l'otturatore ora. */
+    suspend fun bulbOpen(onStatus: (String) -> Unit): CamReply
+
+    /** Posa lunga / B: chiude l'otturatore, attende e scarica il JPEG vero. */
+    suspend fun bulbCloseAndFetch(onStatus: (String) -> Unit): FetchResult
+
     fun disconnect()
 }
