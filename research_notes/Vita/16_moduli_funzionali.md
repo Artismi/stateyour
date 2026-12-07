@@ -79,3 +79,22 @@ La selezione (P10, P12) non vede nomi: vede il bilancio di carbonio, cioè cibo 
 1. Chiudere P15: ossigeno portato dai condotti; osso.
 2. Il modulo funzionale generico: struttura ad albero di scala qualunque, parametri, figli ripetuti per reazione–diffusione.
 3. La prima funzione da misurare: la vista, dopo aver letto le fonti.
+
+## Movimenti interni e organi di presa: dalla stessa fisica dei corpi (P11), con quattro leggi in più
+
+Peristalsi, mandibola e masticazione, tentacoli e ventose non si scrivono. Sono soluzioni possibili se la fisica contiene quello che le rende vantaggiose. Che cosa c'è già e che cosa manca:
+
+| Soluzione possibile | Che cosa la rende vantaggiosa (legge) | C'è già? | Legge da aggiungere | Fonte |
+|---|---|---|---|---|
+| **peristalsi** (onda di contrazione lungo un tubo) | il contenuto avanza e si rimescola, quindi più cibo arriva alla parete per unità di tempo. Un'onda viaggiante nasce da oscillatori accoppiati: GRN con accoppiamento fra moduli vicini (il «nervo» di P11) | muscolo, accoppiamento, Stokes | flusso del contenuto in un tubo che si deforma (lubrificazione, Shapiro et al. 1969) | [da leggere] |
+| **mandibola e masticazione** | due moduli rigidi con un'articolazione sono una leva (rapporto dei bracci = forza contro velocità). Masticare spezza il cibo: più superficie, digestione più rapida (velocità ∝ superficie delle particelle) | osso, muscolo che tira, Hertz, resistenze | (1) **articolazione**: contatto fra moduli rigidi con superficie che scorre; (2) **frattura del cibo** in particelle con superficie che cresce, e digestione ∝ superficie | Lucas, *Dental Functional Morphology* [da leggere] |
+| **tentacolo** (idrostato muscolare) | si allunga, si piega e si torce senza scheletro, perché il volume è costante e i muscoli trasversali e longitudinali si oppongono | muscoli, tessuto viscoso | (3) **volume costante per modulo** (vincolo d'incomprimibilità nell'XPBD) | Kier e Smith 1985 [da leggere] |
+| **ventosa** | una coppa sigillata su una superficie: se il muscolo ne allarga la cavità, la pressione dentro scende e la ventosa aderisce. Il limite è la pressione ambiente (in acqua anche la cavitazione) | coppa per invaginazione (modulo), contatto col suolo | (4) **pressione di una cavità chiusa** (fluido incomprimibile o gas, sigillo per contatto) | Kier e Smith 1990; Tramacere et al. [da leggere] |
+
+**Il criterio resta quello di sempre.**
+- Le quattro leggi in più sono fisica generale (vincoli, contatti, pressione, superficie) e valgono per ogni modulo.
+- Mandibola, tentacolo e ventosa sono nomi dati dopo, quando la misura trova la funzione (presa, taglio, aderenza).
+- Condizionalità attesa:
+  - senza cibo duro o grosso la masticazione non paga;
+  - senza superfici a cui aderire la ventosa non serve;
+  - senza un tubo digerente lungo non c'è peristalsi.
