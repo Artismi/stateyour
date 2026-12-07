@@ -261,3 +261,61 @@ Con il muscolo corretto (forza attiva ∝ attivazione) la guardia non scattava q
 | 12, legge giusta | un corpo passivo non guadagna energia meccanica: ΔE ≤ 10⁻¹² J | massimo 0: passa. Riscritta dopo aver visto i dati |
 
 **Conseguenza.** I risultati sulla terra di questa sezione e delle precedenti vanno rifatti: le velocità erano in parte gonfiate dal moto gratuito.
+
+## Seguito 3 — la terra: risultato o limite del modello? (8 dicembre)
+
+### Fonti
+
+- **Costo di trasporto della corsa.** Taylor, Heglund e Maloiy 1982 (JEB 97, 1): costo netto 0,533·M^−0,316 ml O₂ g⁻¹ h⁻¹ per km/h. Convertito con 20,1 J/ml dà **10,7·M^−0,316 J kg⁻¹ m⁻¹** [C da un valore R]. Full e Tu (1990, 1991) e Full 1991 estendono la stessa funzione a più di 150 animali con zampe, artropodi compresi [Va, da recensioni che li citano]. La primaria non è stata letta.
+- **Nuoto.** Schmidt-Nielsen 1972 (Science 177, 222) è letto sul PDF: per una stessa massa il costo decresce da corsa a volo a nuoto, ma la retta del nuoto sta solo in figura (Fig. 1 e 4), senza coefficienti nel testo [V].
+  - Per la corsa nei mammiferi il testo dà la pendenza −0,40.
+  - I coefficienti del nuoto e del volo del rapporto esterno restano **non verificati** e non sono usati.
+- **Disidratazione.** Le fonti sono elencate nella testata di `disidratazione()` in `evoluzione.js`: Maxwell, Ranz–Marshall, Massman per D_v, `vaporeSaturo` di leggi.js, Thorson 1955 per la perdita letale. Tutte [R], tranne `vaporeSaturo` che è codice del progetto.
+
+### Che cosa è stato aggiunto (`src/vita/evoluzione.js`)
+
+1. **`disidratazione()`.**
+   - Un tessuto senza cuticola evapora come acqua libera.
+   - Flusso J = 2π·s·Sh·D_v·Δc per elemento, con Sh di Ranz–Marshall che dipende dalla velocità.
+   - Δc viene dalla pressione di vapore saturo del progetto e dall'umidità del luogo, `o.umidita`, che è **un ingresso**.
+   - Tempo di sopravvivenza all'asciutto: t_d = f·m_acqua/J, con f in banda 0,3–0,5; si usa l'estremo favorevole.
+   - Se la parte asciutta della generazione, `o.asciutto` (di suo tutta la generazione), supera t_d, l'individuo non lascia figli.
+2. **La fascia intertidale non è inventata.** È `o.asciutto`, la parte fuori dall'acqua, e va presa dal ciclo delle maree o del bagnato del luogo (`maree.js` esiste: **aggancio** da cablare).
+3. **`o.alBilancio`.** Un aggancio di sola misura: il bilancio di carbonio per individuo, cioè cibo, mantenimento, moto, predazione, perdite.
+4. **Script `strumenti/vita/terra.mjs`.** Lancia acqua e terra con la configurazione delle prove e stampa i bilanci.
+
+### Prove (tolleranze fissate prima; `test_vita_evoluzione.mjs`: 13 su 13 verdi, `test_vita_corpi.mjs` verde)
+
+| # | Prova | Tolleranza | Esito |
+|---|---|---|---|
+| 13 | a v = 0 il flusso è la legge di Maxwell n·4π·s·D·Δc | 10⁻¹² | 0; t_d = 250–416 s a 25 °C e umidità 0,5 |
+| 14 | con l'aria satura (U = 1) il flusso è 0 e una generazione sulla terra è identica a quella senza disidratazione | identità | ok |
+
+### Esiti
+
+Sono primi segnali, non conclusioni. Le scelte di calcolo sono dichiarate e non tarate:
+- 20 fondatori;
+- finestra di 10 s;
+- popolazione al più 60;
+- 12 generazioni;
+- flussoArea 10⁻⁶ C-mol m⁻² s⁻¹, la configurazione delle prove.
+
+1. **Senza disidratazione la terra NON si estingue.** Con 20 fondatori la popolazione sulla terra regge 12 generazioni (20 → 28 → 60 → 26 → 20 → 40 → … → 60). Il salto cresce da 3 a 36–40 individui su 60. Già alla generazione 0 sei individui su 11 hanno un bilancio positivo.
+   - **L'estinzione alla prima generazione riportata il 7 dicembre dipendeva quindi dalla configurazione della corsa** (fondatori, flusso di cibo), che non è registrata nel repository. Non dipendeva dalla fisica corretta.
+   - L'acqua, nella stessa configurazione, regge 12 generazioni con il nuoto in maggioranza (23–44 individui).
+2. **Con la disidratazione la terra si estingue subito,** con umidità 0,5 e nessun bagnato: 11 individui con bocca su 11 sono disidratati alla generazione 0. È un risultato delle leggi, non un limite del modello: un tessuto bagnato di 1 mm perde l'acqua letale in 4–7 minuti, molto meno di una generazione. Per vivere sulla terra a questa taglia servono:
+   - aria quasi satura;
+   - un bagnato frequente: periodi asciutti più corti di t_d;
+   - oppure una cuticola, che il genoma oggi non può fare.
+3. **Il costo di trasporto simulato non è quello degli animali.**
+   - Sulla terra il più economico (18,6 mg, 9,6 cm/s) costa **36 J kg⁻¹ m⁻¹**. La legge di Taylor a quella massa dà **≈ 335**: il modello è circa **9 volte più economico**.
+   - Causa probabile: nel modello si paga solo il lavoro positivo del muscolo diviso per il rendimento. Manca il costo di **generare forza**, cioè sostenere il peso e le contrazioni isometriche (Kram e Taylor 1990, Nature 346, 265 [R]), che negli animali piccoli domina.
+   - In acqua i nuotatori della generazione 0 costano ≈ 2·10³ J kg⁻¹ m⁻¹: il nuoto simulato è **più caro** della corsa simulata. Nella realtà è l'opposto (Schmidt-Nielsen 1972). Quindi oggi il modello favorisce la terra per un difetto energetico, non per la fisica.
+
+### Che cosa resta
+
+- **Il costo di generare forza.** Va aggiunto al muscolo con una legge misurata: costo isometrico per tipo di fibra (Crow e Kushmerick 1982, da leggere); il costo ∝ peso/tempo di contatto (Kram e Taylor 1990). Poi va rifatto il confronto con la legge di Taylor.
+- **I coefficienti del nuoto da una primaria** (Videler 1993; Videler e Nolet 1990) per il confronto in acqua.
+- **Gli agganci:** l'umidità e il ciclo del bagnato del luogo, da `meteo.js` e `maree.js`.
+- **Un gene di cuticola** con la resistenza all'evaporazione misurata (Hadley 1994, da leggere). Senza, la terra asciutta resta inabitabile per corpi di 1 mm, ed è giusto così.
+- **Corse più lunghe** (40 generazioni) e più indirizzi, prima di trarre conclusioni.
