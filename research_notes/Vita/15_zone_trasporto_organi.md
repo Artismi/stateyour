@@ -241,3 +241,16 @@ Il crollo è fisica corretta: una colonna molle non sta in piedi. La prova però
 - Dopo l'ultimo strato si fanno ancora 15 giri.
 - A ogni aggiunta il corpo si ricostruisce: le lunghezze a riposo diventano quelle correnti, che è il rilassamento di P12, dichiarato.
 - Prove R4 e R5 con le stesse soglie.
+
+### Passo 4c: risultati
+
+| # | Esito |
+|---|---|
+| R4 (crescita) | **ROSSA**: base 0,000 / 0,213 / 0,075 |
+| R5 (crescita) | formalmente «ok», ma **senza significato**: il rapporto è infinito perché la base a N = 10 è 0. Non lo conto come passato |
+
+**Altezze finali**: 1,9, 0,7 e 0,9 cm, contro i 2, 4 e 8 cm previsti. Anche crescendo, le colonne oltre i 2 cm crollano.
+
+**Perché** (diagnosi). Il limite d'altezza di una colonna sotto il proprio peso è quello di Greenhill (1881): L ≈ 1,986·(E·I/q)^{1/3}. Per un tessuto da 10 kPa con sezione 4 × 4 mm vale circa **2 cm**. Oltre quell'altezza una colonna molle si piega da sola, qualunque cosa faccia dopo. Una mineralizzazione di 0,05 ogni 3 giri arriva troppo tardi rispetto a uno strato ogni 3 giri.
+
+**Il dato fisico emerso.** Sulla terra un corpo di tessuto molle non supera circa 2 cm d'altezza senza un sostegno. Oltre quel limite serve uno scheletro già presente **prima** del carico, non uno che risponde al carico dopo. Il meccanostato da solo non basta: lo scheletro deve essere anche **anticipato dal genoma** (b dello sviluppo, P12), e il rimodellamento lo rifinisce. È la divisione fra sviluppo genetico e adattamento al carico che si osserva negli organismi veri. Prossimo passo, da fissare prima: il b iniziale dal genoma più il meccanostato, in evoluzione.
