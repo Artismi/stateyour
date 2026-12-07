@@ -153,7 +153,10 @@ export function passo(A, corpi, dt, iter = 8) {
     // costo isometrico: ∝ attivazione e volume del muscolo (sezione della forza × lunghezza a riposo), indipendente dal lavoro
     for (const l of B.legami) if (l.muscolo) { const a = Math.max(0, Math.min(1, l.att)); if (a > 0) { const V = Math.PI * Math.min(B.s[l.i], B.s[l.j]) ** 2 * l.L0, e = L.costoIsometrico * L.rhoMuscolo * V * a * dt; B.lavoro += e; B.costoIso = (B.costoIso ?? 0) + e; } }
     for (const l of B.legami) if (l.muscolo) { const Fm = -(l.lamA ?? 0) / (dt * dt), r0 = Math.hypot(...[0, 1, 2].map((k) => x0[3 * l.i + k] - x0[3 * l.j + k])), r1 = Math.hypot(...[0, 1, 2].map((k) => xp[3 * l.i + k] - xp[3 * l.j + k]));
-      if (Fm > 0 && r1 < r0) B.lavoro += (Fm * (r0 - r1)) / L.rendimentoMuscolo; }
+      if (Fm > 0 && r1 < r0) { B.lavoro += (Fm * (r0 - r1)) / L.rendimentoMuscolo;
+        // potenza meccanica specifica del muscolo (W per kg di muscolo): il massimo misurato è ~400 W/kg (Askew e Marsh 2001 [R]);
+        // si annota il massimo del corpo, per controllare che le velocità raggiunte non vengano da potenze impossibili
+        const mM = L.rhoMuscolo * Math.PI * Math.min(B.s[l.i], B.s[l.j]) ** 2 * l.L0, Ps = (Fm * (r0 - r1)) / dt / mM; if (!(B.potenzaSpecificaMax >= Ps)) B.potenzaSpecificaMax = Ps; } }
   }
   contatti(corpi);
 }
