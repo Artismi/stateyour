@@ -1,8 +1,8 @@
 // test_vita_fauna.mjs — dossier 17, passo 3: fauna indirizzabile. Poche prove, sulle proprietà che contano.
-import { comunita, popolazione, individuo, termica, ramoAnimali } from '../src/vita/fauna.js';
+import { comunita, popolazione, individuo, termica, ramoAnimali, massaMinimaEndotermo } from '../src/vita/fauna.js';
 let falliti = 0;
 const prova = (nome, ok, info = '') => { console.log(`${ok ? 'ok  ' : 'NO  '} ${nome}${info ? ' — ' + info : ''}`); if (!ok) falliti++; };
-const africa = { indirizzo: 'cosmo 1/prova/africa', areaTerra: 3.0e7, T: 303.15, g: 9.81, radice: { lato: 100 } }, aperto = { 'cosmo 1/prova/africa/vita/animali': 1 };
+const africa = { indirizzo: 'cosmo 1/prova/africa', areaTerra: 3.0e7, T: 303.15, Tfreddo: 288.15, npp: 500, g: 9.81, radice: { lato: 100 } }, aperto = { 'cosmo 1/prova/africa/vita/animali': 1 };
 
 // 1. ramo: senza aprirlo non ci sono animali (peso ignoto); aperto, la specie più grande degli erbivori è l'elefante in potenza
 {
@@ -29,6 +29,12 @@ const africa = { indirizzo: 'cosmo 1/prova/africa', areaTerra: 3.0e7, T: 303.15,
 {
   const g35 = termica(4000, 308.15), g15 = termica(4000, 288.15), p15 = termica(0.02, 288.15);
   prova('termica: elefante al caldo disperde, topo al fresco isola', g35.eccesso > 1 && g15.eccesso < g35.eccesso && p15.eccesso < 1 && termica(4000, 303.15).eccesso > termica(40, 303.15).eccesso, `eccesso 4 t a 35 °C ${g35.eccesso.toFixed(2)}, a 15 °C ${g15.eccesso.toFixed(2)}; 20 g a 15 °C ${p15.eccesso.toFixed(3)}`);
+}
+// 5. emergenti: la massa minima di un endotermo a 15 °C cade fra 1 e 3 g (il toporagno etrusco, il più piccolo, pesa ~1,8 g);
+//    il numero di specie erbivore dell'Africa viene dall'energia e sta fra 10 e 1000 (ordine delle faune vere [R])
+{
+  const m = massaMinimaEndotermo(288.15) * 1000, nErb = comunita(africa, aperto).filter((x) => x.dieta === 'erbivoro').length;
+  prova('emergenti: massa minima e numero di specie', m >= 1 && m <= 3 && nErb >= 10 && nErb <= 1000, `massa minima ${m.toFixed(2)} g; ${nErb} specie erbivore`);
 }
 console.log(falliti ? `\n${falliti} prove fallite` : '\ntutte le prove passano');
 process.exit(falliti ? 1 : 0);

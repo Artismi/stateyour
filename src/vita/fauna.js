@@ -23,22 +23,57 @@ import { forma, velocitaAndatura } from './forma_animali.js';
 import { binomiale } from './tessuti.js';
 import { poisson } from './gillespie.js';
 
-// ---------- PARAMETRI: tutti qui, con la loro natura. [V] letto; [R] da leggere; [LIBERO] scelta dichiarata, da sostituire
-export const PARAMETRI = Object.freeze({
-  massaMinima: { endotermo: 0.002, ectotermo: 0.0002 }, // kg: il più piccolo endotermo ~2 g (toporagno etrusco; limite termico, Pearson 1948 [R]); ectotermi [LIBERO]
-  speciePerArea: { c: 0.6, z: 0.25 }, // S = c·A^z per gruppo (A in km²): z ≈ 0,25 (Arrhenius 1921; Rosenzweig 1995 [R]); c [LIBERO]
-  kleiber: 3.39, // W·kg^−0,75: metabolismo basale dei mammiferi (Kleiber 1932: 70 kcal/d·kg^−0,75 [C])
-  meeh: 0.1, // m²·kg^−2/3: superficie del corpo S = k·M^(2/3) (Meeh 1879, mammiferi ~0,09–0,11 [R])
-  convezione: 10, // W/(m²·K): scambio per convezione e irraggiamento a riposo [R, ordine dei manuali]; il sole non è contato
-  tCorpo: 310.15, // K, endotermi (37 °C)
-  vita: { c: 11.6, b: 0.2 }, // anni: durata massima della vita ∝ M^0,2 (Lindstedt e Calder 1981 [R: coefficiente da leggere])
-  adulto: 0.15, // frazione della vita per arrivare alla taglia adulta [LIBERO; da West, Brown ed Enquist 2001]
-  scheletro: { c: 0.061, b: 1.09 }, // massa dello scheletro (kg) = 0,061·M^1,09 (Prange, Anderson e Rahn 1979 [R])
-  muscolo: 0.45, // frazione di muscolo (Calder 1984 [R])
-  altezzaAnca: 0.2, // m·kg^−1/3: h = c·M^(1/3) a similitudine geometrica [LIBERO; il coefficiente va letto in Alexander 1979]
-  rapportoSessi: 0.5, // Fisher 1930 [R]
+// ---------- LEGGI (costanti di leggi misurate: [V] letta, [R] da rileggere) e ciò che resta da far emergere
+// Ciò che prima era scelto ora EMERGE dal luogo:
+//   · quante specie → dall'energia: NPP del luogo × frazione consumata × assimilazione, divisa per l'energia di una
+//     specie, cioè densità di Damuth × metabolismo di campo di Nagy (equivalenza energetica: D·FMR ≈ costante in M);
+//   · massa minima di un endotermo → dove la massima produzione di calore (scope × Kleiber) pareggia la perdita con la
+//     conduttanza misurata di pelle e pelo (Herreid e Kessel 1967) alla temperatura del luogo;
+//   · scambio di calore → dal vento e dalla taglia: convezione forzata su un cilindro (Churchill e Bernstein 1977) +
+//     irraggiamento linearizzato 4εσT³.
+export const LEGGI = Object.freeze({
+  kleiber: 3.39, // W·kg^−0,75, metabolismo basale dei mammiferi (Kleiber 1932: 70 kcal/d·kg^−0,75 [C])
+  nagy: { c: 8.9, b: 0.734 }, // W, kg: metabolismo di campo degli euteri, FMR = 4,82·M_g^0,734 kJ/d (Nagy 1987 [R]) in W e kg [C]
+  conduttanza: 5.58e-3, // W·g^−1·K^−1·M_g^0,5: C = 1,0·M_g^−0,5 ml O₂ g⁻¹ h⁻¹ °C⁻¹ (Herreid e Kessel 1967 [R]), 20,1 J/ml O₂ [C]
+  scope: 6, // produzione massima di calore sostenibile / basale (metabolismo di vetta, 5–7 [R]; banda)
+  meeh: 0.1, // m²·kg^−2/3, superficie S = k·M^(2/3) (Meeh 1879 [R])
+  tCorpo: 310.15, // K
+  emissivita: 0.95, // pelle e pelo nell'infrarosso [R]
+  energiaCarbonio: 39e3, // J per g di C vegetale: ~2,2 g secchi per g C × 17,5 kJ/g secco [R]
+  consumoErbivori: 0.18, // frazione della NPP consumata dagli erbivori terrestri (Cebrian 1999, mediana [R]; banda 0,1–0,3)
+  assimilazione: 0.5, // erbivori [R]
+  efficienzaTrofica: 0.1, // Pauly e Christensen 1995 (10,13%, banda 2–24%) [R]
+  vita: { c: 11.6, b: 0.2 }, // anni ∝ M^0,2 (Lindstedt e Calder 1981 [R]) — DA FAR EMERGERE: tempo metabolico ∝ M/B
+  rapportoSessi: 0.5, // teorema di Fisher (1930) a pari costo dei figli: non un parametro
 });
-const GRUPPI = [['erbivoro', 'endotermo'], ['carnivoro', 'endotermo'], ['carnivoro', 'ectotermo']]; // quelli che animali.js copre
+// ANCORA SCELTI (da far emergere, con la legge che dovrà darli):
+//   · adulto (frazione della vita per crescere): da West, Brown ed Enquist 2001, τ = 4·M^¼/a con a = B₀/E_m (E_m costo
+//     di costruzione dei tessuti) — da leggere;
+//   · m0 (massa alla nascita, 5%): dall'allometria della massa neonatale (Robbins e Robbins 1979 [R]) — da leggere;
+//   · altezza d'anca: dallo sviluppo (12–14) o dall'allometria delle ossa (Alexander 1979) — da leggere;
+//   · scheletro e muscolo: dalla meccanica della forma (sforzo d'osso con fattore di sicurezza, Biewener) — da derivare;
+//   · massa delle specie: dalla diffusione cladogenetica del log-massa sull'albero (Clauset e Erwin 2008 [R]), con il
+//     muro della massa minima e il tetto di Burness — da scrivere su albero_vita.js.
+export const SCELTI = Object.freeze({ adulto: 0.15, m0: 0.05, altezzaAnca: 0.2, scheletro: { c: 0.061, b: 1.09 }, muscolo: 0.45 });
+const PARAMETRI = { ...LEGGI, ...SCELTI };
+
+/** Massa minima (kg) di un endotermo alla temperatura dell'aria Ta: scope·basale = conduttanza·ΔT, per grammo. */
+export function massaMinimaEndotermo(Ta) {
+  const dT = LEGGI.tCorpo - Ta; if (!(dT > 0)) return 0;
+  const k = (LEGGI.scope * LEGGI.kleiber * Math.pow(1000, 0.25)) / 1000; // W/g a 1 g (basale per grammo ∝ M_g^−¼)
+  return Math.pow((LEGGI.conduttanza * dT) / k, 4) / 1000; // da s·k·M_g^−¼ = C·M_g^−½·ΔT
+}
+/** Energia di una specie di massa M per km² (W/km²): densità di Damuth × metabolismo di campo (Nagy). */
+export const energiaSpecie = (M) => densita(M).centrale * LEGGI.nagy.c * Math.pow(M, LEGGI.nagy.b);
+/** Coefficiente di scambio (W/m²/K) di un corpo di diametro d (m) nel vento v (m/s) nell'aria a T (K). */
+export function scambio(d, v = 0, T = 298.15) {
+  const k = 0.0263 * Math.pow(T / 300, 0.8), nu = 1.57e-5 * Math.pow(T / 300, 1.75), Pr = 0.71; // aria [R, tavole]
+  const Re = (Math.max(v, 0.1) * d) / nu; // (0,1 m/s: la convezione naturale a riposo ne fa le veci, ordine [R])
+  const Nu = 0.3 + (0.62 * Math.sqrt(Re) * Math.cbrt(Pr)) / Math.pow(1 + Math.pow(0.4 / Pr, 2 / 3), 0.25) * Math.pow(1 + Math.pow(Re / 282000, 5 / 8), 4 / 5); // Churchill e Bernstein 1977
+  return (Nu * k) / d + 4 * LEGGI.emissivita * 5.670374419e-8 * T ** 3;
+}
+
+const GRUPPI = [['erbivoro', 'endotermo'], ['carnivoro', 'endotermo']]; // quelli che animali.js copre e di cui l'energia è scritta (ectotermi: da fare)
 
 const uniforme = (indirizzo, nome) => serie(indirizzo, `vita/fauna/${nome}`)(0);
 
@@ -55,11 +90,18 @@ export function ramoAnimali(luogo, rami = null) {
  * minima e la massima [LIBERO: le distribuzioni vere sono asimmetriche, Brown e Nicoletto 1991 [R]].
  */
 export function comunita(luogo, rami = null) {
-  if (!ramoAnimali(luogo, rami).esito) return [];
-  const out = [], g = luogo.g ?? 9.81, P = PARAMETRI;
+  if (!ramoAnimali(luogo, rami).esito || !(luogo.npp > 0)) return [];
+  const out = [], g = luogo.g ?? 9.81, L = LEGGI;
+  // energia per km² che arriva agli erbivori e ai carnivori (W/km²): NPP (gC m⁻² anno⁻¹) → W/km²
+  const npp = (luogo.npp * L.energiaCarbonio * 1e6) / 3.15576e7, aErb = npp * L.consumoErbivori * L.assimilazione, aCarn = aErb * L.efficienzaTrofica;
   for (const [dieta, termia] of GRUPPI) {
     const tp = tagliaPossibile(luogo, { dieta, termia }); if (!(tp.massa > 0)) continue;
-    const Mmin = P.massaMinima[termia], Mmax = Math.max(tp.massa, Mmin), S = Math.max(1, Math.round(P.speciePerArea.c * Math.pow(luogo.areaTerra, P.speciePerArea.z)));
+    // il pavimento termico si calcola nel momento più freddo del luogo (luogo.Tfreddo: notte, inverno — ingresso dal clima).
+    // LIMITE: al caldo questa legge non dà pavimento (la massa minima tende a 0); serve un'altra legge (organi, cellule) — aperto
+    const Mmin = massaMinimaEndotermo(luogo.Tfreddo ?? luogo.T ?? 298.15), Mmax = Math.max(tp.massa, Mmin);
+    // quante specie: l'energia disponibile divisa per quella di una specie alla massa geometrica media (D·FMR ~ costante)
+    const Mmed = Math.sqrt(Mmin * Mmax), Esp = energiaSpecie(Mmed) * (dieta === 'carnivoro' ? 0.1 : 1);
+    const S = Math.max(1, Math.floor((dieta === 'erbivoro' ? aErb : aCarn) / Esp));
     for (let j = 0; j < S; j++) {
       const id = `${luogo.indirizzo}/fauna/${dieta} ${termia}/specie ${j}`;
       const M = j === 0 ? Mmax : Math.pow(10, Math.log10(Mmin) + uniforme(id, 'massa') * (Math.log10(Mmax) - Math.log10(Mmin)));
@@ -71,10 +113,10 @@ export function comunita(luogo, rami = null) {
 
 /** Tutto ciò che di una specie viene dalle leggi, data la massa adulta. */
 export function specie(id, dieta, termia, M, luogo, g = 9.81) {
-  const P = PARAMETRI, f = forma(M, { g }), h = P.altezzaAnca * Math.cbrt(M), d = densita(M);
+  const P = PARAMETRI, f = forma(M, { g }), h = SCELTI.altezzaAnca * Math.cbrt(M), d = densita(M);
   // densità: Damuth vale per i consumatori primari; per i carnivori si divide per l'efficienza trofica ~10% (Pauly e Christensen 1995 [R])
-  const dens = dieta === 'erbivoro' ? d.centrale : d.centrale * 0.1;
-  return { id, dieta, termia, massa: M, densita: dens, forma: f, altezzaAnca: h, andature: velocitaAndatura(h, g), termica: termica(M, luogo.T ?? 298.15, termia), vita: P.vita.c * Math.pow(M, P.vita.b), composizione: composizione(M) };
+  const dens = dieta === 'erbivoro' ? d.centrale : d.centrale * LEGGI.efficienzaTrofica;
+  return { id, dieta, termia, massa: M, densita: dens, forma: f, altezzaAnca: h, andature: velocitaAndatura(h, g), termica: termica(M, luogo.T ?? 298.15, termia, luogo.vento ?? 0), vita: P.vita.c * Math.pow(M, P.vita.b), composizione: composizione(M) };
 }
 
 /**
@@ -82,11 +124,11 @@ export function specie(id, dieta, termia, M, luogo, g = 9.81) {
  * → { produzione (W), dissipazione (W), eccesso = B/dissipazione: > 1 vuol dire che serve altra superficie (orecchie, pelle
  *   nuda, acqua) o meno isolamento; < 1 che serve isolamento (pelo, grasso) }. Gli ectotermi seguono l'ambiente: null.
  */
-export function termica(M, Taria, termia = 'endotermo') {
+export function termica(M, Taria, termia = 'endotermo', vento = 0) {
   if (termia !== 'endotermo') return null;
-  const P = PARAMETRI, B = P.kleiber * Math.pow(M, 0.75), S = P.meeh * Math.pow(M, 2 / 3), dT = P.tCorpo - Taria, D = dT > 0 ? P.convezione * S * dT : 0;
-  const eccesso = D > 0 ? B / D : Infinity;
-  return { produzione: B, superficie: S, dissipazione: D, eccesso, serve: eccesso > 1 ? 'più superficie che disperde (orecchie, pelle nuda) o acqua' : 'isolamento (pelo, grasso)' };
+  const S = LEGGI.meeh * Math.pow(M, 2 / 3), d = Math.cbrt(M / 1000), h = scambio(d, vento, Taria); // d: diametro di un corpo d'acqua di massa M [C]
+  const B = LEGGI.kleiber * Math.pow(M, 0.75), dT = LEGGI.tCorpo - Taria, D = dT > 0 ? h * S * dT : 0, eccesso = D > 0 ? B / D : Infinity;
+  return { produzione: B, superficie: S, scambio: h, dissipazione: D, eccesso, serve: eccesso > 1 ? 'più superficie che disperde (orecchie, pelle nuda) o acqua' : 'isolamento (pelo, grasso)' };
 }
 
 /** Composizione per lo sviluppo (tessuti.js): frazioni di massa di osso, muscolo e resto. */
@@ -124,10 +166,10 @@ export function individuo(luogo, via, j, k, { t = 0, rami = null, pop = null } =
   const p = pop ?? popolazione(luogo, via, rami), s = p.specie[j];
   if (!s || !(k >= 0 && k < p.conteggi[j])) return null;
   const posto = `${p.nodo}/specie ${j}/posto ${k}`, fase = uniforme(posto, 'fase'), vivi = t + fase * s.vita, gen = Math.floor(vivi / s.vita), eta = vivi - gen * s.vita;
-  const id = `${posto}/generazione ${gen}`, M = s.massa, m0 = 0.05 * M, tau = (PARAMETRI.adulto * s.vita) / 4; // m0: nascita al 5% [LIBERO]
+  const id = `${posto}/generazione ${gen}`, M = s.massa, m0 = SCELTI.m0 * M, tau = (PARAMETRI.adulto * s.vita) / 4; // m0: nascita al 5% [LIBERO]
   const massa = M * Math.pow(1 - (1 - Math.pow(m0 / M, 0.25)) * Math.exp(-eta / tau), 4);
   const posizione = [p.origine[0] + uniforme(id, 'x') * p.lato, p.origine[1] + uniforme(id, 'y') * p.lato]; // km nella regione
   const sesso = uniforme(id, 'sesso') < PARAMETRI.rapportoSessi ? 'femmina' : 'maschio';
   const g = luogo.g ?? 9.81, f = forma(massa, { g }), h = PARAMETRI.altezzaAnca * Math.cbrt(massa);
-  return { id, specie: s.id, generazione: gen, eta, massa, sesso, posizione, forma: f, altezzaAnca: h, andature: velocitaAndatura(h, g), termica: termica(massa, luogo.T ?? 298.15, s.termia), composizione: composizione(massa), seme: id };
+  return { id, specie: s.id, generazione: gen, eta, massa, sesso, posizione, forma: f, altezzaAnca: h, andature: velocitaAndatura(h, g), termica: termica(massa, luogo.T ?? 298.15, s.termia, luogo.vento ?? 0), composizione: composizione(massa), seme: id };
 }

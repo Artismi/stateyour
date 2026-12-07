@@ -171,3 +171,22 @@ individuo(luogo, t, ramo, k) =
 - Il carico del sole nella termica.
 - L'acqua e il mare (Burness non li copre), per l'ippopotamo anfibio e la fauna acquatica.
 - Il collegamento della stirpe con `albero_vita.js`.
+
+## Passo 3b: parametri resi emergenti (`fauna.js`)
+
+**Che cosa ora emerge dal luogo:**
+- **Numero di specie, dall'energia.** NPP del luogo × frazione consumata dagli erbivori × assimilazione, diviso l'energia di una specie, che è densità di Damuth × metabolismo di campo di Nagy. Dall'equivalenza energetica D·FMR ≈ 850 W/km², quasi costante in M.
+  - Esito: Africa con NPP 500 gC m⁻² anno⁻¹ dà **66 specie erbivore**.
+  - I carnivori si fermano con l'efficienza trofica.
+- **Massa minima di un endotermo, dalla termica.** È la massa a cui scope × Kleiber pareggia la conduttanza misurata di pelle e pelo (Herreid e Kessel 1967) alla temperatura più fredda del luogo.
+  - Esito: **1,33 g a 15 °C**; il più piccolo mammifero vero, il toporagno etrusco, pesa ~1,8 g.
+  - **Limite:** al caldo questa legge non dà un pavimento, serve un'altra legge (organi, cellule).
+- **Scambio di calore, da vento e taglia.** Convezione forzata su un cilindro (Churchill e Bernstein 1977) più irraggiamento.
+
+**Ancora scelti** (in `SCELTI`, ciascuno con la legge che dovrà darlo):
+- età adulta e massa alla nascita: crescita di West, Brown ed Enquist; Robbins e Robbins;
+- altezza d'anca: sviluppo o Alexander 1979;
+- scheletro e muscolo: meccanica della forma;
+- **distribuzione delle masse fra le specie** (uniforme in log): diffusione cladogenetica di Clauset ed Erwin 2008 sull'albero della vita.
+
+**Difetto aperto:** l'ultimo punto spiega i ~56 000 individui/km² della bolla. L'energia è coerente per costruzione, ma troppe specie stanno vicino alla massa minima, dove la densità di Damuth è altissima. È il prossimo da far emergere.
