@@ -247,3 +247,24 @@ Le prove della fauna (6) restano verdi.
 - Il modello misurato produce la coda dei giganti in un insieme di ~5000 specie in 60 Ma. Qui le stirpi vengono da un albero locale di 4·S ≈ 260 candidate: gli estremi non si raggiungono.
 - Il passo giusto è che **la comunità del luogo sia un campione del pool continentale** (l'albero intero del gruppo, migliaia di specie). La probabilità di presenza deve venire dall'**areale**, che cresce con la massa: da leggere, per esempio in Brown 1995, *Macroecology* [R].
 - Prima di questo, l'elefante in potenza resta permesso dalla fisica ma non generato.
+
+## Passo 4c: pool continentale e areali (`fauna.js`)
+
+**Che cosa fa:**
+- **Pool del continente.** Le stirpi vengono dal modello misurato di Clauset ed Erwin sull'albero del gruppo, con la selezione fisica.
+- **Areale.** Segue il vincolo triangolare di Brown e Maurer (1989 [R]): la massa fissa il **minimo** dell'areale, non la media. La pendenza media è ~0,1 con R² 0,02 (PMC3772909 [Va]).
+  - Il minimo **emerge**: A_min = MVP/D(M), con MVP ≈ 4169 individui (Traill et al. 2007 [R]) e D la densità di Damuth.
+  - Fra il minimo e il continente l'areale è uniforme in log [SCELTO].
+- **Presenza nel luogo.** Una specie c'è con probabilità areale/continente, estratta per indirizzo.
+- **Dimensione del pool.** È N = S/⟨f⟩, perché le specie attese nel luogo siano quelle che l'energia regge.
+
+**Esiti (Africa):**
+- **Pool di ~970 specie per gruppo** (i mammiferi africani veri sono ~1100).
+- **Con 3000 stirpi candidate il modello genera giganti fino a 2,8 t** (99° percentile 1,3 t). Con 300 si fermava a 14 kg: i giganti emergono solo in un pool grande, come in Clauset ed Erwin.
+- **Nel luogo:** 66 erbivori presenti, il più grande di 167 kg; carnivori fino a 163 kg.
+
+Le prove della fauna (6) restano verdi.
+
+**Che cosa manca:**
+- **La distribuzione degli areali sopra il minimo** (oggi uniforme in log) dà areali mediani piccoli alle specie grandi: il 2,5% del continente per 3 t, mentre gli areali veri dei grandi mammiferi sono di solito vasti. Va letta (Brown e Maurer 1989; PanTHERIA, PMC3619465). È probabilmente ciò che separa i 167 kg locali dalle tonnellate del pool.
+- **La popolazione minima vitale** di Traill et al. 2007 va letta.

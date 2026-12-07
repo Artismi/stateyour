@@ -104,11 +104,28 @@ export function comunita(luogo, rami = null) {
     // quante specie: l'energia disponibile divisa per quella di una specie alla massa geometrica media (D·FMR ~ costante)
     const Mmed = Math.sqrt(Mmin * Mmax), Esp = energiaSpecie(Mmed) * (dieta === 'carnivoro' ? 0.1 : 1);
     const S = Math.max(1, Math.floor((dieta === 'erbivoro' ? aErb : aCarn) / Esp));
-    // LE MASSE EMERGONO DAL GENOMA (genoma.js): stirpi sull'albero del gruppo (età luogo.etaGruppo, Ma), genoma browniano,
-    // lettura poligenica, selezione ai limiti fisici. Si guardano 4·S stirpi candidate (scelta di calcolo: quelle in più
-    // sono le stirpi estinte per selezione) e si tengono le prime S vitali; se sono meno di S, l'energia resta in parte inusata.
-    const base = `${luogo.indirizzo}/fauna/${dieta} ${termia}`, st = stirpi({ indirizzo: base, pianeta: luogo.pianeta ?? luogo.indirizzo, T: luogo.etaGruppo ?? 66, Mmin, Mmax, S0: 4 * S });
-    for (const j of st.vitali.slice(0, S)) { const sj = st.specie[j], sp = specie(`${base}/specie ${j}`, dieta, termia, sj.massa, luogo, g); sp.genoma = sj.genoma; sp.profondita = sj.H; out.push(sp); }
+    // IL POOL CONTINENTALE E LA COMUNITÀ DEL LUOGO.
+    // · Le specie del continente (luogo.continente, area luogo.areaTerra) sono stirpi sull'albero del gruppo con il modello
+    //   misurato di Clauset ed Erwin (genoma.js); la selezione fisica (muro termico, tetto di Burness) le filtra.
+    // · AREALE: vincolo triangolare di Brown e Maurer (1989, Science 243, 1145 [R]): la massa non fissa l'areale medio (pendenza
+    //   ~0,1, R² 0,02: PMC3772909 [Va]) ma il MINIMO, che qui EMERGE: l'area che regge una popolazione minima vitale,
+    //   A_min = MVP/D(M) (Damuth). MVP: mediana ~4169 individui (Traill et al. 2007 [R]). Fra A_min e il continente l'areale
+    //   è uniforme in log [SCELTO, compatibile con lo spazio triangolare; da leggere].
+    // · PRESENZA nel luogo: con probabilità f = areale/continente, estratta per indirizzo (la stessa specie è presente o no
+    //   in un luogo in modo coerente fra le scale del luogo: dipende dall'areale e dal luogo, non dallo zoom).
+    // · DIMENSIONE DEL POOL: tale che le specie attese nel luogo siano S, quelle che l'energia regge: N = S/⟨f⟩ (⟨f⟩ alla
+    //   massa mediana del gruppo, stimata dal pool stesso in due passate). Si guardano 3·N stirpi candidate (calcolo).
+    const MVP = 4169, cont = luogo.continente ?? luogo.indirizzo, base = `${cont}/fauna/${dieta} ${termia}`, Ac = luogo.areaTerra;
+    const fMin = (M) => Math.min(1, MVP / ((dieta === 'erbivoro' ? densita(M).centrale : densita(M).centrale * LEGGI.efficienzaTrofica) * Ac));
+    const fMedia = (M) => { const a = fMin(M); return a >= 1 ? 1 : (1 - a) / -Math.log(a); }; // media di f uniforme in log su [a, 1]
+    let N = Math.ceil(S / fMedia(Math.sqrt(Mmin * Mmax))), st = stirpi({ indirizzo: base, pianeta: luogo.pianeta ?? cont, T: luogo.etaGruppo ?? 66, Mmin, Mmax, S0: 3 * N });
+    const masse = st.vitali.map((j) => st.specie[j].massa).sort((x, y) => x - y);
+    if (masse.length) { N = Math.ceil(S / fMedia(masse[masse.length >> 1])); st = stirpi({ indirizzo: base, pianeta: luogo.pianeta ?? cont, T: luogo.etaGruppo ?? 66, Mmin, Mmax, S0: 3 * N }); }
+    for (const j of st.vitali.slice(0, N)) {
+      const sj = st.specie[j], id = `${base}/specie ${j}`, a = fMin(sj.massa), f = Math.exp(Math.log(a) * (1 - uniforme(id, 'areale', rami)));
+      if (uniforme(`${luogo.indirizzo}/${id}`, 'presenza', rami) >= f) continue;
+      const sp = specie(id, dieta, termia, sj.massa, luogo, g); sp.genoma = sj.genoma; sp.profondita = sj.H; sp.areale = f * Ac; out.push(sp);
+    }
   }
   return out;
 }
