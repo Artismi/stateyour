@@ -129,3 +129,45 @@ individuo(luogo, t, ramo, k) =
 - l'esponente di snellezza come banda per gruppo;
 - l'altezza d'anca dalla massa (manca il coefficiente, da Alexander 1979);
 - il bilancio termico (orecchie, pelle, vita in acqua dell'ippopotamo).
+
+## Passo 3: la fauna indirizzabile (`src/vita/fauna.js`), progettata e scritta in un colpo
+
+### Interfaccia
+
+- **`comunita(luogo, rami)`:** le specie del luogo per gruppo trofico, come funzione dell'indirizzo. Per ogni specie: massa adulta (la più grande da Burness), densità di Damuth (per i carnivori ÷10, Pauly e Christensen), forma e andature (Biewener, Froude), bilancio termico, durata della vita, composizione dei tessuti.
+- **`popolazione(luogo, via, rami)`:** i conteggi per specie nella bolla raggiunta da `via`, la sequenza dei quadranti dello zoom.
+  - Nascono una volta alla radice (Poisson di densità × area).
+  - Scendono con **binomiali esatte**: la somma dei quattro figli è il padre, esattamente.
+- **`individuo(luogo, via, j, k, { t })`:** il k-esimo individuo della specie j. Ha età, massa (crescita di West, Brown ed Enquist), sesso, posizione, forma, andature, termica, composizione e un seme per lo sviluppo (12–14).
+  - Ogni «posto» k ha una fase nella vita della specie. Con t l'individuo invecchia; dopo una vita intera il posto è di un nuovo individuo, con la generazione nel suo indirizzo.
+- **Ramo:** l'evento `<luogo>/vita/animali` ha **peso ignoto**. Chiuso, nessun animale; aperto, la fauna che la fisica permette.
+- **Parametri senza fonte letta:** tutti in `PARAMETRI`, con la loro natura ([R] o [LIBERO]).
+  - massa minima;
+  - specie per area (z = 0,25 [R], c libero);
+  - Kleiber;
+  - Meeh;
+  - convezione;
+  - vita;
+  - età adulta;
+  - scheletro di Prange;
+  - muscolo;
+  - altezza d'anca;
+  - distribuzione delle masse fra le specie, uniforme in logaritmo [LIBERO].
+
+### Prove (4, sulle proprietà che contano)
+
+1. **Ramo.** Chiuso, non ci sono animali. Aperto sull'Africa (3·10⁷ km², 30 °C): 132 specie. L'erbivoro più grande pesa **3632 kg**, ha arti colonnari e nessuna fase aerea; densità 0,204/km², vita 60 anni. È l'elefante in potenza.
+2. **Zoom conservativo.** Padre = somma esatta dei figli per ogni specie, su tre livelli.
+3. **Individuo nel tempo.** È deterministico; poco dopo è lo stesso, più vecchio e non più leggero; dopo una vita è un altro.
+4. **Termica.**
+   - Un animale di 4 t a 35 °C deve disperdere 3,4 volte di più di quanto la pelle faccia a riposo all'ombra: orecchie, pelle nuda, acqua.
+   - Lo stesso animale a 15 °C, eccesso 0,31: deve isolarsi.
+   - Uno di 20 g a 15 °C (0,11) deve isolarsi di più.
+
+### Da verificare
+
+- La densità totale nella bolla: ~46 000 individui/km², dominati dalle specie piccole, ciascuna sulla linea di Damuth. La somma su tutte le specie va controllata con dati di comunità.
+- La distribuzione delle masse fra le specie, che oggi è uniforme in logaritmo (libera).
+- Il carico del sole nella termica.
+- L'acqua e il mare (Burness non li copre), per l'ippopotamo anfibio e la fauna acquatica.
+- Il collegamento della stirpe con `albero_vita.js`.
