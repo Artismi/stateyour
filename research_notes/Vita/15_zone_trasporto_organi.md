@@ -277,3 +277,13 @@ Il crollo è fisica corretta: una colonna molle non sta in piedi. La prova però
 - Un corpo (n. 12) diventa non vitale col meccanostato. Causa non indagata.
 
 **Prossimo:** mettere il meccanostato dentro l'evoluzione, con il costo di carbonio dell'osso (P12), e misurare se i lignaggi col meccanostato spendono meno osso a parità di sostegno. Prova da fissare prima, contando solo i corpi che cambiano.
+
+### Passo 6 fissato prima della misura: meccanostato dentro l'evoluzione (esplorativo)
+
+- **Montaggio.** `evolvi` di P12 con 8 generazioni, 10 fondatori, finestra di 2 s, s = 1 mm, flussoArea 10⁻⁶, qCibo 5·10⁻⁶, σ = 0,1.
+  - Ambienti: acqua e terra (aria).
+  - Con e senza `dopoSviluppo`: 5 giri di meccanostato, poi velocità a zero.
+  - Il costo dell'osso è quello di P12. Calcolato sulla b dopo il rimodellamento, paga davvero l'osso tenuto.
+- **Che cosa si confronta.** Lo stesso indirizzo, quindi gli stessi fondatori.
+  - Per generazione: popolazione, frazione d'elementi con b > 0,5 (`osso`), v media.
+- **Natura della misura.** È esplorativa: un solo seme per caso, nessuna soglia di conferma. Si riporta. Se emerge un effetto, la conferma si fissa dopo, con più semi.
