@@ -41,13 +41,16 @@ export function risolvi(P) {
   }
   const E = P.rho.map((r) => P.Emax * r ** 3), els = Array.from({ length: P.nx * P.ny }, (_, e) => nodiElem(P, e).flatMap((n) => [2 * n, 2 * n + 1]));
   const A = (x, y) => { y.fill(0); els.forEach((dof, e) => { for (let a = 0; a < 8; a++) { let s = 0; for (let b = 0; b < 8; b++) s += P.Ke[a][b] * x[dof[b]]; y[dof[a]] += E[e] * s; } }); for (let i = 0; i < N; i++) if (fisso[i]) y[i] = x[i]; };
-  const u = new Float64Array(N), r = Float64Array.from(f, (x, i) => (fisso[i] ? 0 : x)), d = r.slice(), Ad = new Float64Array(N);
-  let rr = r.reduce((s, x) => s + x * x, 0); const r0 = Math.sqrt(rr);
-  for (let it = 0; it < 20 * N && Math.sqrt(rr) > 1e-12 * r0; it++) {
+  // partenza calda dalla soluzione precedente (P.u): stessa soluzione, molte meno iterazioni nel rimodellamento
+  const u = P.u?.length === N ? Float64Array.from(P.u) : new Float64Array(N), Au = new Float64Array(N); A(u, Au);
+  const r = Float64Array.from(f, (x, i) => (fisso[i] ? 0 : x - Au[i])), d = r.slice(), Ad = new Float64Array(N);
+  let rr = r.reduce((s, x) => s + x * x, 0); const r0 = Math.sqrt(f.reduce((s, x, i) => s + (fisso[i] ? 0 : x * x), 0));
+  for (let it = 0; it < 20 * N && Math.sqrt(rr) > (P.tol ?? 1e-12) * r0; it++) {
     A(d, Ad); const a = rr / d.reduce((s, x, i) => s + x * Ad[i], 0);
     for (let i = 0; i < N; i++) { u[i] += a * d[i]; r[i] -= a * Ad[i]; }
     const nr = r.reduce((s, x) => s + x * x, 0), b = nr / rr; rr = nr; for (let i = 0; i < N; i++) d[i] = r[i] + b * d[i];
   }
+  P.u = u;
   const U = els.map((dof, e) => { let s = 0; for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) s += u[dof[a]] * P.Ke[a][b] * u[dof[b]]; return (0.5 * E[e] * s) / P.h ** 2; });
   return { u, U };
 }

@@ -15,7 +15,8 @@ const prova = (nome, ok, info = '') => { console.log(`${ok ? 'ok  ' : 'NO  '} ${
 const Pf = lamina({ carico: 'flessione' }), rf = rimodella(Pf), Pt = lamina({ carico: 'trazione' }), rt = rimodella(Pt);
 const bf = bordoCentro(Pf), bt = bordoCentro(Pt);
 prova('flessione: osso ai bordi (bordo/centro > 1,5)', bf > 1.5, `${bf.toFixed(2)}; Δρ medio ultimo passo ${rf.storia.at(-1).toExponential(1)}`);
-prova('trazione: osso uniforme (bordo/centro < 1,1)', bt < 1.1, `${bt.toFixed(3)}; Δρ medio ultimo passo ${rt.storia.at(-1).toExponential(1)}`);
+// la soglia del dossier è «uniforme»: la prima stesura controllava solo bt < 1,1 e faceva passare 0,010 (errore di scrittura della prova, corretto)
+prova('trazione: osso uniforme (1/1,1 < bordo/centro < 1,1)', bt < 1.1 && bt > 1 / 1.1, `${bt.toFixed(3)}; Δρ medio ultimo passo ${rt.storia.at(-1).toExponential(1)}`);
 const mappa = (P) => Array.from({ length: P.ny }, (_, j) => Array.from({ length: P.nx }, (_, i) => ' .:-=+*#%@'[Math.min(9, Math.floor(P.rho[(P.ny - 1 - j) * P.nx + i] * 10))]).join('')).join('\n     ');
 console.log('     flessione (incastro a sinistra):\n     ' + mappa(Pf) + '\n     trazione:\n     ' + mappa(Pt));
 

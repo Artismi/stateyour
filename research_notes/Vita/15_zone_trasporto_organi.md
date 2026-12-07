@@ -127,7 +127,7 @@ Il limite di P8 riappare dentro il corpo senza essere scritto. Oltre quel raggio
 | Caso | Soglia | Esito |
 |---|---|---|
 | flessione (mensola) | bordo/centro > 1,5 a metà campata | **1,00**: a metà campata non c'è osso né al bordo né al centro |
-| trazione | bordo/centro < 1,1 | **0,010**: tutto l'osso si raccoglie in un'unica barra lungo l'asse del carico, il resto si riassorbe |
+| trazione | uniforme: 1/1,1 < bordo/centro < 1,1 (la prima stesura della prova controllava solo il limite superiore e dava «ok» a 0,010: errore di scrittura, corretto per aderire al dossier) | **0,010**: tutto l'osso si raccoglie in un'unica barra lungo l'asse del carico, il resto si riassorbe |
 
 **Che cosa è successo davvero** (mappe di densità nell'uscita della prova):
 - In **flessione** la regola costruisce una **struttura a traliccio**: due correnti densi al bordo vicino all'incastro, dove il momento è massimo, che si spostano verso l'interno e diventano diagonali verso il carico. È la forma delle strutture di Michell e delle trabecole, non la trave a I che avevo immaginato. A metà campata, dove misuravo, le righe di bordo sono vuote.
