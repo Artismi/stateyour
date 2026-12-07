@@ -45,6 +45,14 @@ Questa è la prova che non sono scritti.
 4. Tendini, quando la ripartizione col lavoro dell'altra chat su P13 è chiara.
 5. Zone: misura e immagine.
 
+## Passo 2 fissato prima della misura: condotti adattivi
+
+- **Domanda di flusso.** Un modulo senza ossigeno (C = 0 nello stazionario diffusivo) richiama liquido in proporzione all'O₂ che gli manca: q = (M·V − afflusso diffusivo)/C_s. Il liquido parte dalla superficie, dove è all'equilibrio col mezzo; la superficie è la sorgente, ripartita in parti uguali sui moduli di bordo. È la forma della risposta all'ipossia (HIF/VEGF: Shweiki et al. 1992; Carmeliet 2000). Dichiarata: è un modello, ma vale per tutti i moduli e non sceglie dove.
+- **Flusso.** Kirchhoff sul reticolo, con conduttanza C = πr⁴/(8μh). Fra moduli senza condotto c'è un minimo interstiziale (Darcy): C_min = k·h/μ, con k = 10⁻¹⁷ m² [LIBERO, ordine dei tessuti molli].
+- **Adattamento** (Hu e Cai 2013). L'energia è E = Σ (Q²/C + c₀C^γ). La pompa paga Q²/C; il liquido costa b·πr²h, quindi γ = ½ e c₀ = b·π·h·√(8μh/π). (Errore di trascrizione corretto prima della misura valida: la prima stesura moltiplicava per h e divideva c₀ per h, sbagliando le unità.) La legge locale è d ln C/dt = α·(Q²/C² − c₀γ·C^{γ−1}), con C ≥ C_min. b [LIBERO]: la prova 6 deve reggere su tutta la banda b ∈ {10², 10⁴, 10⁶} W/m³.
+- **Condotto.** Un lato con C > 10·C_min.
+- **Accoppiamento non ancora chiuso.** In questo passo i condotti nascono dalla domanda ma non portano ancora O₂ per avvezione; lo fa il passo 2b.
+
 ## Risultati
 
 ### Passo 1: ossigeno nel corpo a moduli (`src/vita/trasporto.js`, `test/test_vita_trasporto.mjs`)

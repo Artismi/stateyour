@@ -89,3 +89,61 @@ export function sfera(R, h) {
 
 /** Frazione di moduli ipossici (C < soglia). */
 export const ipossici = (C, soglia) => C.reduce((s, x) => s + (x < soglia ? 1 : 0), 0) / C.length;
+
+// ── PASSO 2: CONDOTTI ADATTIVI (Hu e Cai 2013; Tero et al. 2007). Nessun vaso scritto: ogni lato del reticolo ha una conduttanza
+// che cresce col flusso che lo attraversa e si atrofizza (costo del liquido) dove non passa niente; il flusso nasce dalla domanda
+// dei moduli senza ossigeno (risposta all'ipossia). La legge di Murray NON è imposta: si misura.
+
+/** Pressioni su un grafo (lati {i, j, C}) con portate nette q (Σq = 0), nodo 0 a pressione 0: gradiente coniugato. */
+export function pressioni(N, lati, q, { tol = 1e-12, max = 20000 } = {}) {
+  const A = (x, y) => { y.fill(0); for (const l of lati) { const d = l.C * (x[l.i] - x[l.j]); y[l.i] += d; y[l.j] -= d; } y[0] = x[0]; };
+  const p = new Float64Array(N), r = Float64Array.from(q), Ap = new Float64Array(N); r[0] = 0;
+  const d = r.slice(); let rr = r.reduce((s, x) => s + x * x, 0); const r0 = Math.sqrt(rr) || 1;
+  for (let it = 0; it < max && Math.sqrt(rr) > tol * r0; it++) {
+    A(d, Ap); const a = rr / d.reduce((s, x, i) => s + x * Ap[i], 0);
+    for (let i = 0; i < N; i++) { p[i] += a * d[i]; r[i] -= a * Ap[i]; }
+    const nuovo = r.reduce((s, x) => s + x * x, 0), b = nuovo / rr; rr = nuovo; for (let i = 0; i < N; i++) d[i] = r[i] + b * d[i];
+  }
+  return p;
+}
+
+/** Domanda d'ossigeno non soddisfatta per modulo (mol/s) dallo stazionario diffusivo: M·V − afflusso, solo dove C = 0. */
+export function deficit(G, C) {
+  const { F } = flussi(G, C);
+  return G.nodi.map((n, i) => (C[i] > 0 ? 0 : Math.max(0, consumo(n, 1) * n.V - F[i])));
+}
+
+/**
+ * Rete adattiva sul reticolo del corpo. G: grafo di corpoReticolo; dom: domanda per nodo (mol/s); Cs: O₂ del liquido (mol/m³).
+ * o: { h, mu, k (permeabilità, m²), b (W/m³, costo del liquido), passi, alfa }. → { lati: [{ i, j, C, Q }], Cmin, condotti }
+ */
+export function reteAdattiva(G, dom, Cs, { h, mu = 8.9e-4, k = 1e-17, b = 1e4, gamma = 0.5, passi = 3000, alfa = 0.05 } = {}) {
+  const N = G.nodi.length, Cmin = (k * h) / mu, c0 = b * Math.PI * h * Math.sqrt((8 * mu * h) / Math.PI); // b·πr²h = c0·C^½ con C = πr⁴/(8μh)
+  const lati = G.lati.map((l) => ({ i: l.i, j: l.j, C: Cmin, Q: 0 })), bordo = [...new Set(G.bordi.map((x) => x.i))];
+  const q = new Float64Array(N), tot = dom.reduce((s, x) => s + x / Cs, 0);
+  dom.forEach((x, i) => (q[i] -= x / Cs)); for (const i of bordo) q[i] += tot / bordo.length;
+  if (!(tot > 0)) return { lati, Cmin, condotti: 0, portata: 0 };
+  for (let t = 0; t < passi; t++) {
+    const p = pressioni(N, lati, q);
+    let sMax = 0; for (const l of lati) { l.Q = l.C * (p[l.i] - p[l.j]); const s = (l.Q * l.Q) / (l.C * l.C) / (c0 * gamma * l.C ** (gamma - 1)); sMax = Math.max(sMax, s); }
+    // passo in ln C con la scala del termine di costo: stabile e indipendente dalle unità
+    for (const l of lati) { const g = (l.Q * l.Q) / (l.C * l.C) / (c0 * gamma * l.C ** (gamma - 1)) - 1; l.C = Math.max(Cmin, l.C * Math.exp(alfa * Math.max(-1, Math.min(1, g)))); }
+  }
+  const p = pressioni(N, lati, q); for (const l of lati) l.Q = l.C * (p[l.i] - p[l.j]);
+  return { lati, Cmin, condotti: lati.filter((l) => l.C > 10 * Cmin).length, portata: tot };
+}
+
+/** Esponente di Murray misurato alle biforcazioni (un lato entrante, due uscenti, tutti condotti): x con r0^x = r1^x + r2^x. */
+export function esponenteMurray(rete) {
+  const cond = rete.lati.filter((l) => l.C > 10 * rete.Cmin), per = new Map();
+  for (const l of cond) for (const [n, s] of [[l.i, -1], [l.j, 1]]) (per.get(n) ?? per.set(n, []).get(n)).push({ r: l.C ** 0.25, entra: s * l.Q > 0, Q: Math.abs(l.Q) });
+  const xs = [];
+  for (const v of per.values()) {
+    if (v.length !== 3) continue; const e = v.filter((x) => x.entra), u = v.filter((x) => !x.entra);
+    const [g, a, c] = e.length === 1 ? [e[0], u[0], u[1]] : u.length === 1 ? [u[0], e[0], e[1]] : [];
+    if (!g || Math.min(a.Q, c.Q) < 0.05 * g.Q) continue;
+    let lo = 0.5, hi = 20; const f = (x) => g.r ** x - a.r ** x - c.r ** x; if (f(lo) * f(hi) > 0) continue;
+    for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (f(lo) * f(m) <= 0) hi = m; else lo = m; } xs.push((lo + hi) / 2);
+  }
+  xs.sort((x, y) => x - y); return { mediana: xs.length ? xs[xs.length >> 1] : null, n: xs.length };
+}

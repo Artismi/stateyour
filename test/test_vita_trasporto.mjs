@@ -1,6 +1,6 @@
 // test_vita_trasporto.mjs — ossigeno dentro il corpo a moduli (trasporto.js). Soglie fissate nel dossier 15 prima della misura.
 // node strumenti/nodo.cjs test/test_vita_trasporto.mjs
-import { grafo, passo, bilancio, stazionario, corpoReticolo, sfera, ipossici } from '../src/vita/trasporto.js';
+import { grafo, passo, bilancio, stazionario, corpoReticolo, sfera, ipossici, deficit, reteAdattiva, esponenteMurray, pressioni } from '../src/vita/trasporto.js';
 import { D_O2 } from '../src/vita/profili.js';
 import { raggioMassimo, ossigenoSciolto, consumoMinimo, RHO_C_TESSUTO } from '../src/vita/ecosistemi.js';
 
@@ -31,6 +31,27 @@ const T = 298.15, pO2 = 0.21, Cs = ossigenoSciolto(pO2, T), M = consumoMinimo(T,
   const h = Rmax / 8, prova6 = (k) => { const G = corpoReticolo(sfera(k * Rmax, h), h, { Cest: Cs, Vmax: M }), s = stazionario(G); return { f: ipossici(s.C, 1e-300), C: s.C, n: G.nodi.length }; };
   const p = prova6(0.7), g = prova6(1.5), centro = Math.min(...p.C) / Cs, atteso = 1 - 0.49;
   prova('anossia solo oltre √(6DC/M)', p.f === 0 && g.f > 0, `R = ${(Rmax * 1e3).toFixed(2)} mm; a 0,7 R: 0 su ${p.n} moduli, C centro ${centro.toFixed(3)} Cs (forma chiusa ${atteso.toFixed(3)}); a 1,5 R: ${(100 * g.f).toFixed(1)}% su ${g.n} moduli senza O₂`);
+}
+
+// 3. anello di Tero: due vie fra sorgente (0) e pozzo (1), corta (2 lati) e lunga (4 lati): sopravvive la corta
+{
+  const G = { nodi: Array.from({ length: 5 }, () => ({ V: 1 })), lati: [{ i: 0, j: 2 }, { i: 2, j: 1 }, { i: 0, j: 3 }, { i: 3, j: 4 }, { i: 4, j: 1 }].map((l) => ({ ...l, g: 1 })), bordi: [{ i: 0 }] };
+  // il bordo è il nodo 0 (sorgente); la domanda è al nodo 1
+  const r = reteAdattiva(G, [0, 1e-12, 0, 0, 0], 0.25, { h: 1e-4 }), Cc = Math.min(r.lati[0].C, r.lati[1].C), Cl = Math.max(r.lati[2].C, r.lati[3].C, r.lati[4].C);
+  prova('Tero: sopravvive la via corta', Cc > 10 * r.Cmin && Cl <= 1.0000001 * r.Cmin, `corta ${(Cc / r.Cmin).toExponential(2)} C_min, lunga ${(Cl / r.Cmin).toFixed(3)} C_min`);
+}
+// 6 e 4. condotti solo dove serve; esponente di Murray misurato
+{
+  const h = Rmax / 4, corpo = (k) => { const G = corpoReticolo(sfera(k * Rmax, h), h, { Cest: Cs, Vmax: M }); return { G, dom: deficit(G, stazionario(G).C) }; };
+  const piccolo = corpo(0.7), grande = corpo(1.5); let ok = true, info = [], murray = null;
+  for (const b of [1e2, 1e4, 1e6]) {
+    const rp = reteAdattiva(piccolo.G, piccolo.dom, Cs, { h, b }), rg = reteAdattiva(grande.G, grande.dom, Cs, { h, b });
+    if (!(rp.condotti === 0 && rg.condotti > 0)) ok = false;
+    const m = esponenteMurray(rg); if (b === 1e4) murray = m;
+    info.push(`b ${b.toExponential(0)}: piccolo ${rp.condotti}, grande ${rg.condotti}/${rg.lati.length} lati (Murray ${m.mediana?.toFixed(2) ?? '—'} su ${m.n})`);
+  }
+  prova('condotti solo nel corpo che ne ha bisogno', ok, info.join('; '));
+  prova('esponente di Murray emergente 3 ± 0,3', murray.mediana !== null && Math.abs(murray.mediana - 3) <= 0.3, `${murray.mediana?.toFixed(3)} su ${murray.n} biforcazioni`);
 }
 
 console.log(falliti ? `\n${falliti} prove fallite` : '\ntutte le prove passano');
