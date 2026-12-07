@@ -120,3 +120,93 @@ Dopo la prima consegna il lavoro è ripreso su richiesta dell'utente, con l'obie
   - A fine passo una traslazione uniforme riporta lì baricentro e quantità di moto. Non tocca la geometria interna; lo stesso avviene dopo la viscosità.
 - **Esito:** deriva di 9·10⁻¹⁷ m, contro una soglia di 10⁻¹². La soglia non è cambiata.
 - **Prove:** tutte le `test_vita_*.mjs` sono verdi. Quelle dei tessuti si rilanciano col seguito 1, che è in corso. Ora **`test_vita_corpi.mjs` può entrare in `npm test`**.
+
+## Aggiornamento del 7 dicembre 2026, sera: prototipi 14–16 (passaggio di consegne)
+
+Ramo `claude/vita`, ultimo commit di questa parte `8e3609a`. Tutto è nei dossier 14, 15 e 16, con soglie fissate prima e rossi dichiarati.
+
+### File nuovi (solo questa chat)
+
+- **Codice**: `src/vita/moduli.js`, `trasporto.js`, `osso.js`, `rimodella.js`, `giunti.js`.
+- **Prove**: `test/test_vita_moduli.mjs`, `test_vita_trasporto.mjs`, `test_vita_osso.mjs`, `test_vita_rimodella.mjs`, `test_vita_rimodella_corpi.mjs`, `test_vita_giunti.mjs`.
+- **Immagini**: `research_notes/Vita/immagini/1–5_*.png`. Script in `research_notes/Vita/strumenti_immagini/`.
+
+### Ritocchi a file condivisi
+
+Entrambi sono neutri: senza opzione, il comportamento è identico.
+
+- **`src/vita/forme.js`**
+  - `separaPezzi`: un organismo è fatto solo di cellule connesse. Le taglie di P10 riportate prima erano gonfiate.
+  - Opzione `modulo` (P14). Con `modulo = 1` l'impronta SHA-256 è identica a prima.
+- **`src/vita/evoluzione.js`**: una riga, l'aggancio `o.dopoSviluppo?.(W, C)` dopo lo sviluppo e il rilassamento. Le 13 prove di P12 sono state rieseguite: verdi.
+
+### Che cosa funziona (verde)
+
+**P14 moduli** (7/7)
+- Il corpo si simula a «celle» di scala di n cellule: 8,9× più veloce per cellula.
+- Lo zoom modulo → cellule → molecole della RAF conserva esattamente conteggi, medie e carbonio.
+- Velocità di reazione `null`; reazioni con specie non seguite `attiva: null`.
+
+**P15 trasporto e vasi** (tutto verde)
+- O₂ conservato (1,9·10⁻¹⁴) e Krogh corretto (2,4·10⁻⁵).
+- Anossia solo oltre il raggio di diffusione di P8.
+- Condotti adattivi (Hu e Cai) solo nei corpi che ne hanno bisogno.
+- **Esponente di Murray emergente 3,005.**
+- I condotti portano O₂: anossia da 19,4% a 4,1% in 4 giri. Pompa allo 0,85% dell'O₂.
+
+**P15 osso** (regola di Huiskes)
+- Il solutore a elementi finiti differisce dell'1% da Timoshenko.
+- Gradiente coniugato precondizionato: da minuti a secondi.
+- Il reclutamento di superficie dà contorni lisci (rapporto 0,716).
+- Immagine 5: traliccio in flessione, fusto con epifisi in trazione.
+
+**P15 meccanostato** (Frost) nei corpi di P11
+- Legge lo sforzo dai moltiplicatori XPBD.
+- Osso alla base sulla terra; nessuno in acqua neutra.
+
+### Che cosa è rosso o aperto (dichiarato, soglie non toccate)
+
+**Osso, prova 5.** Prevedevo una trave a I in flessione e osso uniforme in trazione. La regola invece fa tralicci e barre.
+- Correzione dichiarata: la prova di trazione controllava un solo limite.
+
+**Meccanostato**
+- R1 e R2: con lo sforzo vero il gradiente è giusto ma piccolo.
+- 4b e 4c: oltre circa 2 cm una colonna molle si piega sotto il proprio peso (Greenhill) prima che l'osso si formi.
+- Ne segue che lo scheletro deve essere anche genetico, non solo una risposta al carico.
+
+**Articolazioni (16a, 16b)**
+- Rosse in entrambe le varianti.
+- Il peso fra ossificazione di base e termine meccanico non è letto: servono Carter e Wong 1988 e Carter e Beaupré.
+- **Non tarare guardando i risultati.**
+
+**Meccanostato nei corpi evoluti**
+- Passo 5: M2 «verde» solo formalmente, perché la soglia era debole (dichiarato). L'osso si ridistribuisce.
+- Passo 6, esplorativo con n = 1:
+  - in acqua meno osso a parità di popolazione;
+  - sulla terra la stirpe col meccanostato si estingue.
+- Servono ≥ 5 semi e il meccanostato durante il moto.
+
+**Ciclo vasi–anossia**: ancora non all'equilibrio dopo 4 giri.
+
+### Da segnalare alla chat dei corpi (P11/P12)
+
+- **Velocità sulla terra sospette.** Nell'esperimento del passo 6 (`strumenti_immagini/evoluzione_meccanostato_uscita.txt`) corpi di pochi mm arrivano a 20–134 mm/s. Da verificare con la guardia e il costo di trasporto.
+- **Residuo dei vincoli XPBD.** Con 8 iterazioni, i legami molto rigidi (17 GPa) restano geometricamente stirati senza portare sforzo. Chi misura la deformazione dalla lunghezza la sovrastima. Va usato λ.
+
+### Progetto non ancora codificato (dossier 16)
+
+- **Modulo funzionale** di scala qualunque.
+- **Parametri** solo composizione, geometria e suddivisione; proprietà calcolate.
+- **Etichette** («occhio», «dente», «intestino»…) date dopo, misurando la funzione.
+- **Simmetrie** come operatori genici: specchio, rivoluzione, traslazione, con valore di posizione.
+- **Viscere** come moduli di scambio.
+- **Quattro leggi fisiche mancanti**: articolazione, frattura del cibo, volume costante (tentacoli), pressione di cavità (ventose).
+- **Fonti da leggere**: Nilsson e Pelger 1994 (letto solo il riassunto), Kier e Smith, Shyer 2013, Kahn 2009, Holló 2015, Weinans 1992, Michell.
+
+### Ordine consigliato per chi riprende
+
+1. Leggere Carter e Wong 1988, poi fissare la variante C delle articolazioni.
+2. Meccanostato durante il moto, con ≥ 5 semi per caso, in acqua e sulla terra.
+3. Osso di partenza dal genoma più il meccanostato contro il limite di Greenhill: lo scheletro deve precedere il carico.
+4. Chiudere il ciclo vasi–anossia (criterio d'arresto) e portare `trasporto.js` dentro i corpi a moduli.
+5. Modulo funzionale generico (dossier 16) e la prima funzione da misurare (vista), solo dopo aver letto le fonti.
