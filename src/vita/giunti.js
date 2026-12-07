@@ -8,9 +8,10 @@ import { elastico, rigidita } from './osso.js';
 
 export const E_CARTILAGINE = 10e6, E_OSSO = 17e9; // Pa [da leggere; banda della cartilagine 1–10 MPa]
 
-export function articolazione({ nx = 60, ny = 24, h = 1e-4, iS = 27, iD = 33, k = 0.5, movimento = true, F = 1, angoli = [-60, -30, 0, 30, 60], ritmo = 0.1, nu = 0.3 } = {}) {
+export function articolazione({ nx = 60, ny = 24, h = 1e-4, iS = 27, iD = 33, k = 0.5, movimento = true, F = 1, angoli = [-60, -30, 0, 30, 60], ritmo = 0.1, nu = 0.3, variante = 'A', nuCart = 0.45 } = {}) {
   const m = new Float64Array(nx * ny); for (let e = 0; e < nx * ny; e++) { const i = e % nx; m[e] = i < iS || i >= iD ? 1 : 0; }
-  return { nx, ny, h, iS, iD, k, movimento, F, angoli, ritmo, nu, m, Ke: rigidita(h, nu), u: {} };
+  const dp = variante === 'B'; // B: deformazione piana, cartilagine quasi incomprimibile (dossier 16b)
+  return { nx, ny, h, iS, iD, k, movimento, F, angoli, ritmo, nu, m, Ke: rigidita(h, nu), u: {}, dp, materiali: dp ? [{ Ke: rigidita(h, nu, true), nu }, { Ke: rigidita(h, nuCart, true), nu: nuCart }] : null };
 }
 
 const E = (G) => G.m.map((x) => E_CARTILAGINE ** (1 - x) * E_OSSO ** x);
@@ -23,9 +24,10 @@ export function indice(G) {
   for (const th of G.angoli) {
     const f = new Float64Array(N), a = (th * Math.PI) / 180;
     for (let j = 0; j <= G.ny; j++) { const d = j * (G.nx + 1) + G.nx, w = (j === 0 || j === G.ny ? 0.5 : 1) / G.ny; f[2 * d] = -G.F * Math.cos(a) * w; f[2 * d + 1] = G.F * Math.sin(a) * w; }
-    const { u, sig } = elastico({ nx: G.nx, ny: G.ny, h: G.h, Ke: G.Ke, E: Ee, fisso, f, u0: G.u[th], tol: 1e-9, nu: G.nu }); G.u[th] = u;
+    const scelta = G.dp ? Uint8Array.from(G.m, (x) => (x < 0.5 ? 1 : 0)) : null;
+    const { u, sig, sz } = elastico({ nx: G.nx, ny: G.ny, h: G.h, Ke: G.Ke, E: Ee, fisso, f, u0: G.u[th], tol: 1e-9, nu: G.nu, materiali: G.materiali, scelta, deformazionePiana: G.dp }); G.u[th] = u;
     for (let e = 0; e < ne; e++) {
-      const sx = sig[3 * e], sy = sig[3 * e + 1], txy = sig[3 * e + 2], sh = (sx + sy) / 3, to = Math.sqrt((sx - sy) ** 2 + sy ** 2 + sx ** 2 + 6 * txy ** 2) / 3;
+      const sx = sig[3 * e], sy = sig[3 * e + 1], s3 = sz[e], txy = sig[3 * e + 2], sh = (sx + sy + s3) / 3, to = Math.sqrt((sx - sy) ** 2 + (sy - s3) ** 2 + (s3 - sx) ** 2 + 6 * txy ** 2) / 3;
       I[e] += (to + G.k * sh) / G.angoli.length; tau[e] += to / G.angoli.length;
     }
   }

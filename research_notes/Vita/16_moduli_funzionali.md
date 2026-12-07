@@ -205,3 +205,11 @@ La causa fisica sta nel montaggio. Una lamina in **sforzo piano** con ν = 0,3 l
 - ν = 0,45 negli elementi con m < 0,5 [da leggere: banda della cartilagine 0,4–0,49], 0,3 nell'osso.
 - Tutto il resto uguale ad A.
 - Prove J1, J2, J3 e robustezza identiche, con le stesse soglie.
+
+### 16b: risultati (variante B)
+
+J1 ok (controllo). **J2 e J3 ROSSE anche in B**, per k = 0,3, 0,5 e 1,0: la zona intermedia si ossifica tutta.
+
+**Diagnosi** (dopo la misura). Con la cartilagine quasi incomprimibile la pressione cresce davvero: σ_h/τ_oct medio passa da −0,26 (A) a **−0,75** (B), e 16 elementi su 144 hanno I < 0, cioè la compressione domina. Ma la regola 0,1·(1 + I/I_ref) frena l'ossificazione solo dove I < −I_ref, e questo non accade in nessun elemento. Il peso relativo fra il ritmo biologico di base e il termine meccanico l'ho scelto io (I_ref = media di |τ|), **senza averlo letto**.
+
+**Che cosa resta da fare.** Leggere la forma vera della regola e le sue costanti: Carter e Wong 1988 (*J Orthop Res*, sviluppo delle articolazioni diartrodiali) e Carter e Beaupré, *Skeletal Function and Form*. Solo dopo si fissa la variante C. Regolare il peso adesso, guardando questi risultati, sarebbe adattare il modello al risultato voluto: non si fa.
