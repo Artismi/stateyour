@@ -1,7 +1,7 @@
 // test_vita_trasporto.mjs — ossigeno dentro il corpo a moduli (trasporto.js). Soglie fissate nel dossier 15 prima della misura.
 // node strumenti/nodo.cjs test/test_vita_trasporto.mjs
-import { grafo, passo, bilancio, stazionario, corpoReticolo, sfera, ipossici, deficit, reteAdattiva, esponenteMurray, pressioni } from '../src/vita/trasporto.js';
-import { D_O2 } from '../src/vita/profili.js';
+import { grafo, passo, bilancio, stazionario, corpoReticolo, sfera, ipossici, deficit, reteAdattiva, esponenteMurray, pressioni, cicloVasi } from '../src/vita/trasporto.js';
+import { D_O2, KJ_PER_O2 } from '../src/vita/profili.js';
 import { raggioMassimo, ossigenoSciolto, consumoMinimo, RHO_C_TESSUTO } from '../src/vita/ecosistemi.js';
 
 let falliti = 0;
@@ -52,6 +52,17 @@ const T = 298.15, pO2 = 0.21, Cs = ossigenoSciolto(pO2, T), M = consumoMinimo(T,
   }
   prova('condotti solo nel corpo che ne ha bisogno', ok, info.join('; '));
   prova('esponente di Murray emergente 3 ± 0,3', murray.mediana !== null && Math.abs(murray.mediana - 3) <= 0.3, `${murray.mediana?.toFixed(3)} su ${murray.n} biforcazioni`);
+}
+
+// 7, 8, 9. il ciclo vasi–anossia
+{
+  const h = Rmax / 4, G = corpoReticolo(sfera(1.5 * Rmax, h), h, { Cest: Cs, Vmax: M }), r = cicloVasi(G, Cs, { h, b: 1e4 }), B = r.bilancio;
+  const d = Math.abs(B.inD + B.inL - B.outL - B.cons) / (B.inD + B.inL);
+  prova('O₂ bilanciato con l\'avvezione', d <= 1e-9, `${d.toExponential(1)}; dalla superficie ${(100 * B.inD / (B.inD + B.inL)).toFixed(1)}%, dai condotti ${(100 * B.inL / (B.inD + B.inL)).toFixed(1)}%`);
+  const KJ = KJ_PER_O2, pompaO2 = r.giri.at(-1).pompa / 0.25 / (KJ * 1e3);
+  prova('i condotti riducono l\'anossia', r.giri.at(-1).anossici < r.giri[0].anossici, r.giri.map((x, i) => `giro ${i}: ${(100 * x.anossici).toFixed(1)}% (${x.condotti} condotti)`).join('; ') + `; pompa ${(r.giri.at(-1).pompa).toExponential(2)} W = ${(100 * pompaO2 / B.cons).toExponential(2)}% dell'O₂ consumato`);
+  const Gp = corpoReticolo(sfera(0.7 * Rmax, h), h, { Cest: Cs, Vmax: M }), rp = cicloVasi(Gp, Cs, { h, b: 1e4, giri: 1 });
+  prova('il corpo piccolo resta senza condotti', rp.giri.every((x) => x.condotti === 0 && x.anossici === 0));
 }
 
 console.log(falliti ? `\n${falliti} prove fallite` : '\ntutte le prove passano');

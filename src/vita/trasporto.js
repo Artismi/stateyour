@@ -147,3 +147,62 @@ export function esponenteMurray(rete) {
   }
   xs.sort((x, y) => x - y); return { mediana: xs.length ? xs[xs.length >> 1] : null, n: xs.length };
 }
+
+// ── PASSO 2b: L'OSSIGENO VIAGGIA NEI CONDOTTI. Avvezione sopravvento lungo i lati con portata Q, liquido che entra in superficie
+// a C_s ed esce dai moduli che lo richiamano (ritorno venoso). Stazionario con C ≥ 0.
+
+/** Portate nette per nodo della rete (q > 0 entra dalla superficie, q < 0 esce dal modulo). */
+export function portate(G, dom, Cs) {
+  const N = G.nodi.length, q = new Float64Array(N), bordo = [...new Set(G.bordi.map((x) => x.i))], tot = dom.reduce((s, x) => s + x / Cs, 0);
+  dom.forEach((x, i) => (q[i] -= x / Cs)); if (tot > 0) for (const i of bordo) q[i] += tot / bordo.length;
+  return q;
+}
+
+/** Stazionario con diffusione, avvezione (lati {i, j, Q}: Q > 0 da i a j), ingressi q e consumo. → { C, bilancio } */
+export function stazionarioAvvettivo(G, rete, q, Cs, { omega = 1.5, tol = 1e-13, max = 2e6 } = {}) {
+  const N = G.nodi.length, C = new Float64Array(N), diag = new Float64Array(N), vic = Array.from({ length: N }, () => []), fonte = new Float64Array(N);
+  for (const l of G.lati) { diag[l.i] += l.g; diag[l.j] += l.g; vic[l.i].push([l.j, l.g]); vic[l.j].push([l.i, l.g]); }
+  for (const b of G.bordi) { diag[b.i] += b.g; fonte[b.i] += b.g * b.C; }
+  for (const l of rete.lati) { const [a, b, Q] = l.Q >= 0 ? [l.i, l.j, l.Q] : [l.j, l.i, -l.Q]; if (Q === 0) continue; diag[a] += Q; vic[b].push([a, Q]); }
+  for (let i = 0; i < N; i++) { if (q[i] > 0) fonte[i] += q[i] * Cs; else diag[i] += -q[i]; }
+  let it = 0, delta = Infinity;
+  for (; it < max && delta > tol * Cs; it++) {
+    delta = 0;
+    for (let i = 0; i < N; i++) {
+      let s = fonte[i]; for (const [j, g] of vic[i]) s += g * C[j];
+      const n = G.nodi[i], nuovo = Math.max(0, C[i] + omega * ((n.Km > 0 ? s / (diag[i] + (n.Vmax * n.V) / (n.Km + Math.max(C[i], 0))) : (s - n.Vmax * n.V) / diag[i]) - C[i]));
+      delta = Math.max(delta, Math.abs(nuovo - C[i])); C[i] = nuovo;
+    }
+  }
+  // bilancio: ingressi (bordo diffusivo, liquido in superficie) − uscita col liquido − consumo effettivo (= afflusso netto dove C = 0)
+  let inD = 0, inL = 0, outL = 0, cons = 0; const F = new Float64Array(N);
+  for (const b of G.bordi) { const x = b.g * (b.C - C[b.i]); inD += x; F[b.i] += x; }
+  for (const l of G.lati) { const x = l.g * (C[l.j] - C[l.i]); F[l.i] += x; F[l.j] -= x; }
+  for (const l of rete.lati) { const [a, b, Q] = l.Q >= 0 ? [l.i, l.j, l.Q] : [l.j, l.i, -l.Q]; F[a] -= Q * C[a]; F[b] += Q * C[a]; }
+  for (let i = 0; i < N; i++) { if (q[i] > 0) { inL += q[i] * Cs; F[i] += q[i] * Cs; } else { outL += -q[i] * C[i]; F[i] -= -q[i] * C[i]; } const M = consumo(G.nodi[i], 1) * G.nodi[i].V; cons += C[i] > 0 ? M : Math.min(M, Math.max(0, F[i])); }
+  return { C, iterazioni: it, bilancio: { inD, inL, outL, cons } };
+}
+
+/**
+ * Il ciclo vasi–anossia: domanda dalla diffusione → rete → stazionario con avvezione → il deficit rimasto si aggiunge alla
+ * domanda → … per `giri` volte. → { giri: [{ anossici, condotti, pompa (W) }], rete, C, bilancio }
+ */
+export function cicloVasi(G, Cs, { giri = 4, ...o } = {}) {
+  let C = stazionario(G).C, dom = deficit(G, C), rete = null, ult = null; const storia = [{ anossici: ipossici(C, 1e-300), condotti: 0, pompa: 0 }];
+  for (let g = 0; g < giri; g++) {
+    rete = reteAdattiva(G, dom, Cs, o); const q = portate(G, dom, Cs); ult = stazionarioAvvettivo(G, rete, q, Cs); C = ult.C;
+    storia.push({ anossici: ipossici(C, 1e-300), condotti: rete.condotti, pompa: rete.lati.reduce((s, l) => s + (l.Q * l.Q) / l.C, 0) });
+    const d = deficitAvvettivo(G, rete, q, Cs, C); dom = dom.map((x, i) => x + d[i]);
+  }
+  return { giri: storia, rete, C, bilancio: ult?.bilancio };
+}
+
+/** Deficit con avvezione: M·V − afflusso netto (diffusione + liquido) dove C = 0. */
+function deficitAvvettivo(G, rete, q, Cs, C) {
+  const N = G.nodi.length, F = new Float64Array(N);
+  for (const b of G.bordi) F[b.i] += b.g * (b.C - C[b.i]);
+  for (const l of G.lati) { const x = l.g * (C[l.j] - C[l.i]); F[l.i] += x; F[l.j] -= x; }
+  for (const l of rete.lati) { const [a, b, Q] = l.Q >= 0 ? [l.i, l.j, l.Q] : [l.j, l.i, -l.Q]; F[a] -= Q * C[a]; F[b] += Q * C[a]; }
+  for (let i = 0; i < N; i++) F[i] += q[i] > 0 ? q[i] * Cs : q[i] * C[i];
+  return G.nodi.map((n, i) => (C[i] > 0 ? 0 : Math.max(0, consumo(n, 1) * n.V - F[i])));
+}

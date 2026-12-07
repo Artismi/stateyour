@@ -83,3 +83,16 @@ Il limite di P8 riappare dentro il corpo senza essere scritto. Oltre quel raggio
 - Un corpo piccolo resta senza vasi.
 
 **Ancora aperto (passo 2b).** Il liquido non porta ancora l'O₂ per avvezione, e il corpo non paga ancora la pompa col muscolo. Il ciclo va chiuso: i condotti riducono l'anossia, l'anossia residua cambia la domanda, e così via fino all'equilibrio.
+
+## Passo 2b fissato prima della misura: i condotti portano l'ossigeno
+
+- **Avvezione.** Il liquido entra dai moduli di superficie alla concentrazione C_s (all'equilibrio col mezzo). Lungo ogni lato porta O₂ alla concentrazione del nodo a monte (schema sopravvento). Esce dai moduli che lo richiamano con la concentrazione del modulo (ritorno venoso, fuori dal bilancio del tessuto).
+- **Stazionario.** Diffusione + avvezione + consumo, con C ≥ 0 (Gauss–Seidel; lo schema sopravvento dà una matrice M: converge).
+- **Ciclo.** Si parte dalla domanda calcolata sulla sola diffusione; si adattano i condotti; si calcola il nuovo stazionario con l'avvezione. Il deficit rimasto si aggiunge alla domanda. Si ripete per 4 giri.
+- **Costo della pompa** Σ Q²/C, convertito in O₂ con KJ_PER_O2 (P6b) e con il rendimento del muscolo del 25% (P11): si riporta, senza soglia.
+
+| # | Prova | Soglia |
+|---|---|---|
+| 7 | bilancio dell'O₂ allo stazionario con avvezione: ingresso per diffusione + ingresso col liquido − consumo − uscita col liquido | ≤ 10⁻⁹ relativo |
+| 8 | dopo il ciclo, la frazione di moduli senza O₂ del corpo a 1,5 R è minore di quella con la sola diffusione (17,0%) | strettamente minore; si riporta per giro |
+| 9 | il corpo a 0,7 R resta senza condotti | proprietà |
