@@ -143,3 +143,21 @@ Il prossimo confronto va fissato prima di misurare, contro una previsione letta:
 - **Trazione.** Ne esce un fusto con un'estremità che si allarga a ventaglio dove il carico è distribuito sul bordo, come la diafisi e l'epifisi di un osso lungo. Fermo: Δρ 1,3·10⁻⁵.
 
 Gli scalini sui contorni sono la griglia, non la regola. Una forma più organica richiede una griglia più fine o elementi non allineati.
+
+### Passo 3b fissato prima della misura: forma organica dal reclutamento di superficie
+
+Le cellule che depongono l'osso (osteoblasti) e quelle che lo riassorbono (osteoclasti) agiscono sulla superficie e si reclutano dai vicini. Nel modello questo diventa un termine diffusivo τ·(ℓ/h)²·∇²ρ nella regola, con ℓ = h [LIBERO; modello, da leggere].
+
+Velocità: gradiente coniugato con precondizionatore diagonale e matrici piatte. La prova dell'osso passa da minuti a 3 s.
+
+| # | Prova | Soglia |
+|---|---|---|
+| 5b | mensola 60 × 15, 160 iterazioni: lunghezza del contorno ρ = 0,5 (quadrati in marcia sui centri) con ℓ = h, divisa per quella con ℓ = 0 | < 0,9 |
+| 5c | massa (Σρ) con ℓ = h rispetto a ℓ = 0 | si riporta |
+
+### Passo 3b: risultati
+
+- **5b passa**: contorno ρ = 0,5 da 222,6 a 159,4 elementi, rapporto **0,716**. Il reclutamento di superficie rende i contorni più lisci senza scrivere la forma.
+- **5c**: la massa cresce di ×1,255, perché la diffusione allarga i correnti.
+- Le prove 5 (flessione e trazione) restano rosse e dichiarate.
+- Velocità: la prova intera passa da circa 30 minuti a 31 s.

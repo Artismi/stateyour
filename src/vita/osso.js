@@ -24,8 +24,8 @@ function rigiditaQ4(h, nu) {
  * Lamina nx × ny elementi di lato h. carico: 'flessione' (mensola incastrata a sinistra, forza verticale F sul bordo destro) o
  * 'trazione' (bordo sinistro su carrelli, forza orizzontale F sul bordo destro). → { nx, ny, h, rho, ... }
  */
-export function lamina({ nx = 40, ny = 10, h = 1e-4, carico = 'flessione', F = 1, Emax = 17e9, nu = 0.3, rho0 = 0.5, rhoMin = 0.01, D = 1e-4, tau = 0.2 }) {
-  return { nx, ny, h, carico, F, Emax, nu, rhoMin, D, tau, rho: new Float64Array(nx * ny).fill(rho0), Ke: rigiditaQ4(h, nu) };
+export function lamina({ nx = 40, ny = 10, h = 1e-4, carico = 'flessione', F = 1, Emax = 17e9, nu = 0.3, rho0 = 0.5, rhoMin = 0.01, D = 1e-4, tau = 0.2, ell = 0, tol }) {
+  return { nx, ny, h, carico, F, Emax, nu, rhoMin, D, tau, ell, tol, rho: new Float64Array(nx * ny).fill(rho0), Ke: rigiditaQ4(h, nu) };
 }
 
 const nodo = (P, i, j) => j * (P.nx + 1) + i;
@@ -39,19 +39,22 @@ export function risolvi(P) {
     if (P.carico === 'flessione') { fisso[2 * s] = fisso[2 * s + 1] = 1; f[2 * d + 1] = -P.F * w; }
     else { fisso[2 * s] = 1; if (j === P.ny >> 1) fisso[2 * s + 1] = 1; f[2 * d] = P.F * w; }
   }
-  const E = P.rho.map((r) => P.Emax * r ** 3), els = Array.from({ length: P.nx * P.ny }, (_, e) => nodiElem(P, e).flatMap((n) => [2 * n, 2 * n + 1]));
-  const A = (x, y) => { y.fill(0); els.forEach((dof, e) => { for (let a = 0; a < 8; a++) { let s = 0; for (let b = 0; b < 8; b++) s += P.Ke[a][b] * x[dof[b]]; y[dof[a]] += E[e] * s; } }); for (let i = 0; i < N; i++) if (fisso[i]) y[i] = x[i]; };
+  const ne = P.nx * P.ny, E = P.rho.map((r) => P.Emax * r ** 3), dof = new Int32Array(8 * ne), Kf = Float64Array.from(P.Ke.flatMap((r) => Array.from(r)));
+  for (let e = 0; e < ne; e++) nodiElem(P, e).forEach((n, a) => { dof[8 * e + 2 * a] = 2 * n; dof[8 * e + 2 * a + 1] = 2 * n + 1; });
+  const A = (x, y) => { y.fill(0); for (let e = 0; e < ne; e++) { const o = 8 * e, Ee = E[e]; for (let a = 0; a < 8; a++) { let s = 0; for (let b = 0; b < 8; b++) s += Kf[8 * a + b] * x[dof[o + b]]; y[dof[o + a]] += Ee * s; } } for (let i = 0; i < N; i++) if (fisso[i]) y[i] = x[i]; };
+  // precondizionatore diagonale (Jacobi): la rigidità va da ρmin³ a 1, la matrice è mal condizionata
+  const Md = new Float64Array(N); for (let e = 0; e < ne; e++) for (let a = 0; a < 8; a++) Md[dof[8 * e + a]] += E[e] * Kf[9 * a]; for (let i = 0; i < N; i++) Md[i] = fisso[i] || !(Md[i] > 0) ? 1 : 1 / Md[i];
   // partenza calda dalla soluzione precedente (P.u): stessa soluzione, molte meno iterazioni nel rimodellamento
   const u = P.u?.length === N ? Float64Array.from(P.u) : new Float64Array(N), Au = new Float64Array(N); A(u, Au);
-  const r = Float64Array.from(f, (x, i) => (fisso[i] ? 0 : x - Au[i])), d = r.slice(), Ad = new Float64Array(N);
-  let rr = r.reduce((s, x) => s + x * x, 0); const r0 = Math.sqrt(f.reduce((s, x, i) => s + (fisso[i] ? 0 : x * x), 0));
+  const r = Float64Array.from(f, (x, i) => (fisso[i] ? 0 : x - Au[i])), z = r.map((x, i) => x * Md[i]), d = z.slice(), Ad = new Float64Array(N);
+  let rz = r.reduce((s, x, i) => s + x * z[i], 0), rr = r.reduce((s, x) => s + x * x, 0); const r0 = Math.sqrt(f.reduce((s, x, i) => s + (fisso[i] ? 0 : x * x), 0));
   for (let it = 0; it < 20 * N && Math.sqrt(rr) > (P.tol ?? 1e-12) * r0; it++) {
-    A(d, Ad); const a = rr / d.reduce((s, x, i) => s + x * Ad[i], 0);
-    for (let i = 0; i < N; i++) { u[i] += a * d[i]; r[i] -= a * Ad[i]; }
-    const nr = r.reduce((s, x) => s + x * x, 0), b = nr / rr; rr = nr; for (let i = 0; i < N; i++) d[i] = r[i] + b * d[i];
+    A(d, Ad); let dAd = 0; for (let i = 0; i < N; i++) dAd += d[i] * Ad[i]; const a = rz / dAd;
+    rr = 0; let nz = 0; for (let i = 0; i < N; i++) { u[i] += a * d[i]; r[i] -= a * Ad[i]; z[i] = r[i] * Md[i]; rr += r[i] * r[i]; nz += r[i] * z[i]; }
+    const b = nz / rz; rz = nz; for (let i = 0; i < N; i++) d[i] = z[i] + b * d[i];
   }
   P.u = u;
-  const U = els.map((dof, e) => { let s = 0; for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) s += u[dof[a]] * P.Ke[a][b] * u[dof[b]]; return (0.5 * E[e] * s) / P.h ** 2; });
+  const U = Array.from({ length: ne }, (_, e) => { const o = 8 * e; let s = 0; for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) s += u[dof[o + a]] * Kf[8 * a + b] * u[dof[o + b]]; return (0.5 * E[e] * s) / P.h ** 2; });
   return { u, U };
 }
 
@@ -69,7 +72,11 @@ export function rimodella(P, passi = 80) {
   let k = null; const storia = [];
   for (let t = 0; t < passi; t++) {
     const { U } = risolvi(P), S = stimolo(P, U); if (k === null) k = S.reduce((s, x) => s + x, 0) / S.length;
-    let dm = 0; for (let e = 0; e < S.length; e++) { const nuovo = Math.min(1, Math.max(P.rhoMin, P.rho[e] + P.tau * (S[e] - k) / k)); dm += Math.abs(nuovo - P.rho[e]) / S.length; P.rho[e] = nuovo; }
+    // reclutamento di superficie (opzione ell, m): le cellule che depongono e riassorbono si reclutano dai vicini, un termine
+    // diffusivo τ·(ℓ/h)²·∇²ρ (bordi senza flusso). ell = 0 è la regola di prima. [modello; ℓ LIBERO]
+    const c = P.ell ? P.tau * (P.ell / P.h) ** 2 : 0, L = new Float64Array(S.length);
+    if (c) for (let e = 0; e < S.length; e++) { const i = e % P.nx, j = (e / P.nx) | 0; let s = 0; for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + di, b = j + dj; if (a >= 0 && b >= 0 && a < P.nx && b < P.ny) s += P.rho[b * P.nx + a] - P.rho[e]; } L[e] = c * s; }
+    let dm = 0; for (let e = 0; e < S.length; e++) { const nuovo = Math.min(1, Math.max(P.rhoMin, P.rho[e] + P.tau * (S[e] - k) / k + L[e])); dm += Math.abs(nuovo - P.rho[e]) / S.length; P.rho[e] = nuovo; }
     storia.push(dm);
   }
   return { storia, k };

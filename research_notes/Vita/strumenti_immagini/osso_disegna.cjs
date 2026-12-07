@@ -2,7 +2,7 @@ const { chromium } = require('playwright'); const fs = require('fs');
 const casi = JSON.parse(fs.readFileSync(__dirname + '/casi.json', 'utf8'));
 const html = `<!doctype html><html><body style="margin:0;background:#0f1115;font-family:system-ui;color:#ddd">
 <div style="padding:24px 30px"><h2 style="margin:0 0 6px">L'osso dove serve (prototipo 15, passo 3)</h2>
-<div style="color:#9aa;font-size:15px;max-width:1100px">Nessuna forma scritta: ogni pezzo di tessuto si mineralizza dove sente lo sforzo e si riassorbe dove non lo sente (regola locale degli osteociti, Huiskes 2000). Sopra: mensola incastrata a sinistra con un peso all'estremità destra. Sotto: trazione lungo l'asse. Densità interpolata con continuità; luce dal gradiente.</div></div>
+<div style="color:#9aa;font-size:15px;max-width:1100px">Nessuna forma scritta: ogni pezzo di tessuto si mineralizza dove sente lo sforzo e si riassorbe dove non lo sente (regola locale degli osteociti, Huiskes 2000). Sopra: mensola incastrata a sinistra con un peso all'estremità destra. Sotto: trazione lungo l'asse. Reclutamento di superficie delle cellule che depongono e riassorbono (ℓ = h). Griglia 120 × 30.</div></div>
 <canvas id="c" width="1200" height="720"></canvas>
 <script>
 const casi=${JSON.stringify(casi)}, cv=document.getElementById('c'), g=cv.getContext('2d');
@@ -15,7 +15,7 @@ function disegna(C, oy, titolo){ const W=1100,H=W*C.ny/C.nx, ox=50, img=g.create
   g.fillStyle='#161a21';g.fillRect(ox-10,oy-10,W+20,H+20);const t=document.createElement('canvas');t.width=W;t.height=img.height;t.getContext('2d').putImageData(img,0,0);g.drawImage(t,ox,oy);
   g.fillStyle='#556';g.fillRect(ox-18,oy-10,8,H+20);g.fillStyle='#ccc';g.font='15px system-ui';g.fillText(titolo,ox,oy+H+30);}
 disegna(casi.flessione,20,'flessione: traliccio — correnti ai bordi presso l\\'incastro, diagonali verso il carico');
-disegna(casi.trazione,380,'trazione: tutto il materiale in un\\'unica barra lungo la linea del carico');
+disegna(casi.trazione,380,'trazione: fusto con epifisi: il materiale segue la linea del carico');
 </script></body></html>`;
 (async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1200,height:900},deviceScaleFactor:2});await p.setContent(html);await p.waitForTimeout(500);
 await p.screenshot({path:'/home/user/stateyour/research_notes/Vita/immagini/5_osso_dal_carico.png',fullPage:true});await b.close();})();
