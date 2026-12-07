@@ -319,3 +319,14 @@ Sono primi segnali, non conclusioni. Le scelte di calcolo sono dichiarate e non 
 - **Gli agganci:** l'umidità e il ciclo del bagnato del luogo, da `meteo.js` e `maree.js`.
 - **Un gene di cuticola** con la resistenza all'evaporazione misurata (Hadley 1994, da leggere). Senza, la terra asciutta resta inabitabile per corpi di 1 mm, ed è giusto così.
 - **Corse più lunghe** (40 generazioni) e più indirizzi, prima di trarre conclusioni.
+
+## Costo isometrico del muscolo e costi di trasporto (8 dicembre)
+
+- **Che cosa è stato aggiunto** (`src/vita/corpi.js`, `LEGGI.costoIsometrico`): tenere una forza ora costa anche senza lavoro, in proporzione ad attivazione e volume del muscolo.
+  - Banda 15–140 W/kg a piena attivazione (Crow e Kushmerick 1982, come riportati dal rapporto esterno; **primaria non letta**: Nature, JEB e il PDF di PMC non sono raggiungibili da qui).
+  - Valore usato: il centro geometrico della banda, 46 W/kg (**scelta dichiarata**).
+  - Prova: il costo vale esattamente q·ρ·V·∫a dt (scarto 10⁻¹²).
+- **Effetto sui costi di trasporto adimensionali, P/(M·g·v).** Una generazione, 20 fondatori, `strumenti/vita/terra.mjs`.
+  - **Terra:** il più economico vale 70, cioè ≈ 690 J/(kg·m), a 18,6 mg. La legge di Taylor dà circa 335 (valore riportato a memoria, non letto). Prima della correzione il costo era circa 9 volte sotto la legge; ora è circa 2 volte sopra. La direzione è giusta, l'entità va verificata sulla primaria.
+  - **Acqua:** il più economico vale ancora 1754: nuotare costa ~25 volte più che camminare, l'opposto della realtà. Il costo isometrico non è la causa. I nuotatori vanno a 10⁻⁴–10⁻³ m/s, cioè la **spinta** è troppo debole.
+- **Causa probabile in acqua:** le facce danno solo la pressione quadratica normale. Mancano la **massa aggiunta** (Lighthill 1971) e la forza circolatoria delle pinne (Sane e Dickinson 2002). È la prossima correzione del fluido, da fare con le fonti lette.
