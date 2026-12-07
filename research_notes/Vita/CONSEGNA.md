@@ -80,7 +80,7 @@ Dopo la prima consegna il lavoro è ripreso su richiesta dell'utente, con l'obie
 
 ### Stato delle prove (ricontrollato il 7 dicembre, motore dell'app)
 
-16 file `test/test_vita*.mjs`; 15 verdi. **Uno rosso, dichiarato:** in `test_vita_corpi.mjs` la prova «nel vuoto i muscoli non spostano il baricentro» dà 3,2·10⁻¹² m contro la soglia di 10⁻¹² m.
+16 file `test/test_vita*.mjs`; 15 verdi. **Uno rosso, dichiarato (RISOLTO l'8 dicembre, vedi sotto):** in `test_vita_corpi.mjs` la prova «nel vuoto i muscoli non spostano il baricentro» dà 3,2·10⁻¹² m contro la soglia di 10⁻¹² m.
 
 - È arrotondamento in virgola mobile delle operazioni in più (viscosità, contatti), non una forza: la quantità di moto vale ~4·10⁻¹⁴ kg·m/s.
 - La soglia **non** è stata allargata.
@@ -111,3 +111,12 @@ Dopo la prima consegna il lavoro è ripreso su richiesta dell'utente, con l'obie
    - tenacità e perforazione per il morso;
    - raggio delle punte dello smalto.
 6. **Prompt di ricerca.** L'utente ha chiesto un prompt di ricerca approfondita su questi temi (morfogenesi multiscala, meccanica dei tessuti, energetica, metodi numerici senza energia spuria). I risultati vanno usati per sostituire le scelte dichiarate.
+
+### Correzione dell'8 dicembre: la prova rossa del baricentro
+
+- **La causa era sistematica, non casuale.** La viscosità dei legami e la predizione x + dt·v arrotondano in modo diverso su elementi di massa e posizione diverse. La quantità di moto cresceva in modo lineare (~3·10⁻¹⁴ kg·m/s in 10⁴ passi) e il baricentro derivava di 2,9·10⁻¹² m.
+- **Correzione in `passo()` di `src/vita/corpi.js`: proiezione sulla legge di conservazione.**
+  - I bersagli si prendono dalla quantità di moto dopo le sole forze esterne e dal baricentro d'inizio passo, più gli impulsi del suolo.
+  - A fine passo una traslazione uniforme riporta lì baricentro e quantità di moto. Non tocca la geometria interna; lo stesso avviene dopo la viscosità.
+- **Esito:** deriva di 9·10⁻¹⁷ m, contro una soglia di 10⁻¹². La soglia non è cambiata.
+- **Prove:** tutte le `test_vita_*.mjs` sono verdi. Quelle dei tessuti si rilanciano col seguito 1, che è in corso. Ora **`test_vita_corpi.mjs` può entrare in `npm test`**.

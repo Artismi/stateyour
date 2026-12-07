@@ -72,6 +72,16 @@ export function passo(A, corpi, dt, iter = 8) {
     // XPBD
     const x0 = B.x.slice(), xp = B.x, vzPrima = new Float64Array(n); for (let i = 0; i < n; i++) vzPrima[i] = B.v[3 * i + 2]; for (let q = 0; q < 3 * n; q++) xp[q] += dt * B.v[q];
     const spinta = new Float64Array(n);
+    // CONSERVAZIONE ESATTA (proiezione sulla legge): legami, contatti interni e viscosità sono antisimmetrici, ma in virgola
+    // mobile ogni correzione arrotonda e lo scarto si accumula (3·10⁻¹² m di deriva del baricentro in 10⁴ passi nel vuoto).
+    // Si annota ciò che le sole forze ESTERNE (predizione con peso, fluido, suolo) fanno al baricentro, e a fine passo si
+    // riporta il baricentro lì con una traslazione uniforme, che non tocca la geometria interna; lo stesso per la quantità di
+    // moto dopo la viscosità. Il bersaglio si ricalcola a ogni passo dalle posizioni vere (resta valido se altri moduli
+    // spostano il corpo): l'errore resta all'ordine dell'ulp e non si accumula.
+    // (bersagli dalla quantità di moto dopo le forze esterne, pE, e dal baricentro d'inizio passo, non da posizioni già arrotondate)
+    let M = 0; const cPred = [0, 0, 0], pE = [0, 0, 0], est = [0, 0, 0];
+    for (let i = 0; i < n; i++) { M += B.m[i]; for (let k = 0; k < 3; k++) { cPred[k] += B.m[i] * x0[3 * i + k]; pE[k] += B.m[i] * B.v[3 * i + k]; } }
+    for (let k = 0; k < 3; k++) cPred[k] += dt * pE[k];
     for (const l of B.legami) { l.lam = 0; l.lamA = 0; // la lunghezza a riposo attiva segue il comando alla velocità massima di Hill
       if (l.muscolo) { const bers = l.L0 * (1 - L.contrazione * Math.max(0, Math.min(1, l.att))), lr = l.Lr ?? l.L0, mx = L.vMaxMuscolo * l.L0 * dt; l.Lr = lr + Math.max(-mx, Math.min(mx, bers - lr)); } }
     for (let it = 0; it < iter; it++) {
@@ -93,9 +103,13 @@ export function passo(A, corpi, dt, iter = 8) {
         const d = [xp[3 * i] - xp[3 * j], xp[3 * i + 1] - xp[3 * j + 1], xp[3 * i + 2] - xp[3 * j + 2]], r = Math.hypot(d[0], d[1], d[2]), sm = B.s[i] + B.s[j]; if (!(r < sm && r > 0)) continue;
         const wi = 1 / B.m[i], wj = 1 / B.m[j], c = (sm - r) / (wi + wj); for (let k = 0; k < 3; k++) { xp[3 * i + k] += (wi * c * d[k]) / r; xp[3 * j + k] -= (wj * c * d[k]) / r; }
       }
-      if (A.suolo) for (let i = 0; i < n; i++) { const pen = B.s[i] - xp[3 * i + 2]; if (pen > 0) { xp[3 * i + 2] = B.s[i]; spinta[i] = DIAG.spintaSomma ? spinta[i] + pen : Math.max(spinta[i], pen); } }
+      if (A.suolo) for (let i = 0; i < n; i++) { const pen = B.s[i] - xp[3 * i + 2]; if (pen > 0) { est[2] += B.m[i] * pen; xp[3 * i + 2] = B.s[i]; spinta[i] = DIAG.spintaSomma ? spinta[i] + pen : Math.max(spinta[i], pen); } }
     }
+    { const c = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) c[k] += B.m[i] * xp[3 * i + k];
+      const dc = [0, 1, 2].map((k) => (c[k] - (cPred[k] + est[k])) / M); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) xp[3 * i + k] -= dc[k]; }
     for (let q = 0; q < 3 * n; q++) B.v[q] = (xp[q] - x0[q]) / dt;
+    { const p = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) p[k] += B.m[i] * B.v[3 * i + k];
+      const dv = [0, 1, 2].map((k) => (p[k] - (pE[k] + est[k] / dt)) / M); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) B.v[3 * i + k] -= dv[k]; }
     // contatto anelastico col suolo: la spinta di proiezione corregge la posizione ma non diventa velocità (niente rimbalzo
     // numerico, che a ogni passo iniettava energia); un elemento appoggiato non può avere velocità verso il basso
     // ATTRITO DI COULOMB A LIVELLO DI VELOCITÀ (Macklin, Müller e Chentanez 2016): l'impulso normale del suolo in questo passo
@@ -110,12 +124,15 @@ export function passo(A, corpi, dt, iter = 8) {
     // proiezione corregge la posizione, non crea rimbalzo); vale solo per gli elementi corretti dal suolo in questo passo
     if (A.suolo && !DIAG.noAnelastico) for (let i = 0; i < n; i++) if (spinta[i] > 0) B.v[3 * i + 2] = Math.min(B.v[3 * i + 2], Math.max(0, vzPrima[i]));
     // viscosità del tessuto (Kelvin–Voigt): smorza la velocità relativa lungo ogni legame, implicita, conserva la quantità di moto
+    const pPrima = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pPrima[k] += B.m[i] * B.v[3 * i + k];
     if (!DIAG.noViscosita) for (const l of B.legami) {
       const { i, j } = l, d = [0, 1, 2].map((k) => xp[3 * i + k] - xp[3 * j + k]), r = Math.hypot(...d); if (!(r > 0)) continue;
       const nh = d.map((u) => u / r), wi = 1 / B.m[i], wj = 1 / B.m[j], c = (L.etaTessuto * Math.PI * Math.min(B.s[i], B.s[j]) ** 2) / l.L0;
       const vr = [0, 1, 2].reduce((s, k) => s + (B.v[3 * i + k] - B.v[3 * j + k]) * nh[k], 0), f = (dt * c * (wi + wj)) / (1 + dt * c * (wi + wj)), D = vr * f / (wi + wj);
       for (let k = 0; k < 3; k++) { B.v[3 * i + k] -= wi * D * nh[k]; B.v[3 * j + k] += wj * D * nh[k]; }
     }
+    { const p = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) p[k] += B.m[i] * B.v[3 * i + k];
+      const dv = [0, 1, 2].map((k) => (p[k] - pPrima[k]) / M); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) B.v[3 * i + k] -= dv[k]; }
     // lavoro muscolare positivo (accorciamento sotto trazione) / rendimento
     for (const l of B.legami) if (l.muscolo) { const Fm = -(l.lamA ?? 0) / (dt * dt), r0 = Math.hypot(...[0, 1, 2].map((k) => x0[3 * l.i + k] - x0[3 * l.j + k])), r1 = Math.hypot(...[0, 1, 2].map((k) => xp[3 * l.i + k] - xp[3 * l.j + k]));
       if (Fm > 0 && r1 < r0) B.lavoro += (Fm * (r0 - r1)) / L.rendimentoMuscolo; }
