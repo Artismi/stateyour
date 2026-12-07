@@ -1,0 +1,79 @@
+// osso.js — L'OSSO DOVE SERVE: rimodellamento guidato dal carico (prototipo 15, passo 3). Dossier: research_notes/Vita/15_zone_trasporto_organi.md.
+//
+// Nessuna forma d'osso scritta. Un pezzo di tessuto (lamina 2D in sforzo piano, elementi finiti bilineari Q4) ha in ogni elemento
+// una densità relativa ρ ∈ [ρmin, 1] e rigidità E = Emax·ρ³ (Carter e Hayes 1977). Regola locale (Huiskes et al. 2000):
+// ogni elemento sente lo stimolo S = Σⱼ e^{−dᵢⱼ/D}·Uⱼ/ρⱼ (U = densità d'energia di deformazione; la somma è la rete degli osteociti
+// di portata D) e cambia densità con dρ/dt = τ·(S − k)/k: si mineralizza dove lo stimolo supera il riferimento, si riassorbe dove è
+// sotto. k = stimolo medio iniziale (il tessuto parte al suo punto di equilibrio medio: dichiarato).
+// Costanti indicative [da leggere]: D, τ, esponente 3.
+
+/** Matrice di rigidità 8×8 di un elemento quadrato di lato h, spessore 1, E = 1, ν (sforzo piano), 2×2 punti di Gauss. */
+function rigiditaQ4(h, nu) {
+  const K = Array.from({ length: 8 }, () => new Float64Array(8)), c = 1 / (1 - nu * nu), Dm = [[c, c * nu, 0], [c * nu, c, 0], [0, 0, c * (1 - nu) / 2]], g = 1 / Math.sqrt(3);
+  for (const xi of [-g, g]) for (const eta of [-g, g]) {
+    const dN = [[-(1 - eta), -(1 - xi)], [1 - eta, -(1 + xi)], [1 + eta, 1 + xi], [-(1 + eta), 1 - xi]].map(([a, b]) => [a / 4 * 2 / h, b / 4 * 2 / h]);
+    const B = [new Float64Array(8), new Float64Array(8), new Float64Array(8)];
+    dN.forEach(([dx, dy], n) => { B[0][2 * n] = dx; B[1][2 * n + 1] = dy; B[2][2 * n] = dy; B[2][2 * n + 1] = dx; });
+    const det = (h / 2) ** 2;
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { let s = 0; for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) s += B[a][i] * Dm[a][b] * B[b][j]; K[i][j] += s * det; }
+  }
+  return K;
+}
+
+/**
+ * Lamina nx × ny elementi di lato h. carico: 'flessione' (mensola incastrata a sinistra, forza verticale F sul bordo destro) o
+ * 'trazione' (bordo sinistro su carrelli, forza orizzontale F sul bordo destro). → { nx, ny, h, rho, ... }
+ */
+export function lamina({ nx = 40, ny = 10, h = 1e-4, carico = 'flessione', F = 1, Emax = 17e9, nu = 0.3, rho0 = 0.5, rhoMin = 0.01, D = 1e-4, tau = 0.2 }) {
+  return { nx, ny, h, carico, F, Emax, nu, rhoMin, D, tau, rho: new Float64Array(nx * ny).fill(rho0), Ke: rigiditaQ4(h, nu) };
+}
+
+const nodo = (P, i, j) => j * (P.nx + 1) + i;
+const nodiElem = (P, e) => { const i = e % P.nx, j = Math.floor(e / P.nx); return [nodo(P, i, j), nodo(P, i + 1, j), nodo(P, i + 1, j + 1), nodo(P, i, j + 1)]; };
+
+/** Spostamenti per gradiente coniugato (vincoli per azzeramento dei gradi bloccati). → { u, U (energia per volume per elemento) } */
+export function risolvi(P) {
+  const nn = (P.nx + 1) * (P.ny + 1), N = 2 * nn, f = new Float64Array(N), fisso = new Uint8Array(N);
+  for (let j = 0; j <= P.ny; j++) {
+    const s = nodo(P, 0, j), d = nodo(P, P.nx, j), w = (j === 0 || j === P.ny ? 0.5 : 1) / P.ny;
+    if (P.carico === 'flessione') { fisso[2 * s] = fisso[2 * s + 1] = 1; f[2 * d + 1] = -P.F * w; }
+    else { fisso[2 * s] = 1; if (j === P.ny >> 1) fisso[2 * s + 1] = 1; f[2 * d] = P.F * w; }
+  }
+  const E = P.rho.map((r) => P.Emax * r ** 3), els = Array.from({ length: P.nx * P.ny }, (_, e) => nodiElem(P, e).flatMap((n) => [2 * n, 2 * n + 1]));
+  const A = (x, y) => { y.fill(0); els.forEach((dof, e) => { for (let a = 0; a < 8; a++) { let s = 0; for (let b = 0; b < 8; b++) s += P.Ke[a][b] * x[dof[b]]; y[dof[a]] += E[e] * s; } }); for (let i = 0; i < N; i++) if (fisso[i]) y[i] = x[i]; };
+  const u = new Float64Array(N), r = Float64Array.from(f, (x, i) => (fisso[i] ? 0 : x)), d = r.slice(), Ad = new Float64Array(N);
+  let rr = r.reduce((s, x) => s + x * x, 0); const r0 = Math.sqrt(rr);
+  for (let it = 0; it < 20 * N && Math.sqrt(rr) > 1e-12 * r0; it++) {
+    A(d, Ad); const a = rr / d.reduce((s, x, i) => s + x * Ad[i], 0);
+    for (let i = 0; i < N; i++) { u[i] += a * d[i]; r[i] -= a * Ad[i]; }
+    const nr = r.reduce((s, x) => s + x * x, 0), b = nr / rr; rr = nr; for (let i = 0; i < N; i++) d[i] = r[i] + b * d[i];
+  }
+  const U = els.map((dof, e) => { let s = 0; for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) s += u[dof[a]] * P.Ke[a][b] * u[dof[b]]; return (0.5 * E[e] * s) / P.h ** 2; });
+  return { u, U };
+}
+
+/** Stimolo sentito dagli osteociti: S_i = Σ_j e^{−d_ij/D}·U_j/ρ_j. */
+function stimolo(P, U) {
+  const n = P.nx * P.ny, S = new Float64Array(n), cen = (e) => [(e % P.nx) + 0.5, Math.floor(e / P.nx) + 0.5], R = Math.ceil((4 * P.D) / P.h);
+  for (let e = 0; e < n; e++) { const [x, y] = cen(e);
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const i = x - 0.5 + dx, j = y - 0.5 + dy; if (i < 0 || j < 0 || i >= P.nx || j >= P.ny) continue;
+      const q = j * P.nx + i; S[e] += Math.exp((-Math.hypot(dx, dy) * P.h) / P.D) * (U[q] / P.rho[q]); } }
+  return S;
+}
+
+/** Rimodellamento per `passi` iterazioni. → { storia: [cambiamento medio |Δρ| per passo] } */
+export function rimodella(P, passi = 80) {
+  let k = null; const storia = [];
+  for (let t = 0; t < passi; t++) {
+    const { U } = risolvi(P), S = stimolo(P, U); if (k === null) k = S.reduce((s, x) => s + x, 0) / S.length;
+    let dm = 0; for (let e = 0; e < S.length; e++) { const nuovo = Math.min(1, Math.max(P.rhoMin, P.rho[e] + P.tau * (S[e] - k) / k)); dm += Math.abs(nuovo - P.rho[e]) / S.length; P.rho[e] = nuovo; }
+    storia.push(dm);
+  }
+  return { storia, k };
+}
+
+/** Rapporto bordo/centro a metà campata: media delle due righe estreme / media delle due righe centrali. */
+export function bordoCentro(P) {
+  const i = P.nx >> 1, r = (j) => P.rho[j * P.nx + i], m = P.ny >> 1;
+  return ((r(0) + r(P.ny - 1)) / 2) / ((r(m - 1) + r(m)) / 2);
+}

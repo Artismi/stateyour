@@ -115,3 +115,25 @@ Il limite di P8 riappare dentro il corpo senza essere scritto. Oltre quel raggio
 - I vasi nati dalla domanda portano davvero ossigeno.
 - Il nucleo anossico si riduce di quasi cinque volte.
 - La pompa costa meno dell'1% dell'energia che i vasi rendono disponibile. È il motivo fisico per cui, oltre il raggio di diffusione, avere una circolazione conviene.
+
+### Passo 3: osso dal carico (`src/vita/osso.js`, `test/test_vita_osso.mjs`)
+
+**Modello.** Lamina 40 × 10 elementi Q4 di 0,1 mm, in sforzo piano. E = 17 GPa·ρ³ (Carter e Hayes). Stimolo degli osteociti con portata D = 0,1 mm (Huiskes et al. 2000), riferimento k = stimolo medio iniziale, 80 iterazioni. Le costanti sono indicative, da leggere.
+
+**Controllo del solutore.** Mensola omogenea: freccia −1,563·10⁻⁸ m contro −1,579·10⁻⁸ m di Timoshenko (con taglio) e −1,506·10⁻⁸ m di Eulero–Bernoulli. Scarto dell'1%: il solutore è giusto.
+
+**Prova 5: ROSSA in entrambe le parti.** Le soglie non si toccano.
+
+| Caso | Soglia | Esito |
+|---|---|---|
+| flessione (mensola) | bordo/centro > 1,5 a metà campata | **1,00**: a metà campata non c'è osso né al bordo né al centro |
+| trazione | bordo/centro < 1,1 | **0,010**: tutto l'osso si raccoglie in un'unica barra lungo l'asse del carico, il resto si riassorbe |
+
+**Che cosa è successo davvero** (mappe di densità nell'uscita della prova):
+- In **flessione** la regola costruisce una **struttura a traliccio**: due correnti densi al bordo vicino all'incastro, dove il momento è massimo, che si spostano verso l'interno e diventano diagonali verso il carico. È la forma delle strutture di Michell e delle trabecole, non la trave a I che avevo immaginato. A metà campata, dove misuravo, le righe di bordo sono vuote.
+- In **trazione** la regola concentra tutto in una sola barra: ρ = 1 nelle due righe centrali, il minimo altrove. Con E ∝ ρ³ e carico in parallelo, un elemento più denso prende più carico, quindi più stimolo, quindi diventa più denso. L'uniformità è un equilibrio **instabile**. Questa instabilità dei modelli di rimodellamento è nota in letteratura (Weinans et al. 1992 [da leggere]), ma io non l'avevo prevista quando ho fissato la soglia.
+- In flessione non c'è ancora convergenza: Δρ medio 5,4·10⁻³ all'ultimo passo.
+
+**L'attesa era sbagliata, non la misura.** La previsione «bordi densi in flessione, uniforme in trazione» veniva dall'intuizione del continuo. La regola locale invece trova strutture discrete, cioè barre e tralicci, che portano il carico con meno materiale. Le due prove restano rosse e dichiarate.
+
+Il prossimo confronto va fissato prima di misurare, contro una previsione letta: la topologia di Michell per la mensola, oppure la distribuzione trabecolare di Huiskes 2000. Va letta prima.
