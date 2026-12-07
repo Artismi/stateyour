@@ -35,11 +35,16 @@ Sono espressioni geniche della GRN (P10), lette dal contesto locale: segnali, ca
 
 ## Le etichette si danno dopo, misurando
 
-«Occhio», «dente», «pelo», «scaglia», «unghia», «tendine», «vaso» **non esistono nel codice**. Un modulo riceve un nome solo quando le leggi fisiche applicate alla sua forma gli danno quella funzione:
+«Occhio», «dente», «pelo», «scaglia», «unghia», «tendine», «vaso», «intestino», «polmone», «branchia», «orecchio», «rene» **non esistono nel codice**. Un modulo riceve un nome solo quando le leggi fisiche applicate alla sua forma gli danno quella funzione:
 - **occhio**: un modulo con fotorecettori e una geometria che dà risoluzione angolare (fotoni per recettore e angolo d'accettanza, dall'ottica);
 - **dente**: un modulo mineralizzato con punta, che con la pressione di Hertz rompe il tessuto della preda (P12);
 - **pelo o scaglia**: un modulo ripetuto sulla superficie che cambia lo scambio di calore, l'attrito o la resistenza al taglio;
-- **vaso**: un condotto con flusso (P15).
+- **vaso**: un condotto con flusso (P15);
+- **intestino**: una cavità interna, aperta all'esterno, in cui il cibo viene trattenuto e assorbito;
+- **polmone o branchia**: una superficie sottile, ripiegata o ramificata, dove l'O₂ passa dal mezzo al liquido dei condotti;
+- **orecchio**: un modulo la cui risposta meccanica alla pressione o allo spostamento del mezzo arriva ai nervi.
+
+**Le viscere seguono lo stesso principio.** Sono moduli di scambio: superficie grande in volume piccolo, pagata in carbonio. Nascono solo dove il rapporto superficie/volume del corpo non basta: la stessa pressione fisica che in P15 fa nascere i vasi oltre il raggio di diffusione. Un corpo piccolo assorbe e respira dalla pelle, e non ha né intestino né polmoni.
 
 ## Da dove vengono le forme: tre meccanismi, tutti locali
 
@@ -58,6 +63,10 @@ La selezione (P10, P12) non vede nomi: vede il bilancio di carbonio, cioè cibo 
 | isolare | conduzione attraverso uno strato d'aria intrappolata | Fourier; da leggere | — |
 | proteggere | taglio e punzonatura di una lamina mineralizzata | da leggere | — |
 | trasportare | P15 | P15 | [R] |
+| assorbire il cibo (intestino) | il cibo trattenuto in un tubo è assorbito per diffusione e trasporto attraverso la parete (Berg–Purcell, P10), con flusso del contenuto e tempo di transito; il guadagno cresce con la superficie interna. Pieghe e villi nascono per instabilità meccanica di una lamina vincolata dal muscolo liscio (Shyer et al. 2013) | da leggere | [da leggere] |
+| scambiare gas (polmone, branchia) | Fick attraverso una membrana sottile: flusso = D·S·ΔC/spessore; ventilazione e perfusione pagate in muscolo; ramificazione con la regola adattiva di P15 | Fick; da leggere (Weibel) | [R] / [da leggere] |
+| sentire (orecchio, linea laterale) | una membrana o una massa accoppiata al fluido risponde alla pressione o allo spostamento (risonanza, smorzamento); il passaggio aria–liquido perde energia per mancato adattamento d'impedenza, e leve e rapporti d'area lo recuperano | acustica (impedenza); da leggere | [da leggere] |
+| regolare l'acqua e i sali (rene, ghiandole) | osmosi attraverso le membrane, con costo del pompaggio ionico; serve solo dove il mezzo ha un'osmolarità diversa dai tessuti (acqua dolce, mare, terra secca) | van 't Hoff; da leggere | [da leggere] |
 
 ## Validazione prevista (soglie da fissare quando le fonti saranno lette)
 
