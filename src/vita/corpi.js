@@ -12,6 +12,11 @@ export const LEGGI = Object.freeze({
   etaTessuto: 10, // Pa·s, viscosità del tessuto (Kelvin–Voigt; banda 1–100 per i tessuti molli, dichiarata)
   vMaxMuscolo: 10, // lunghezze al secondo: velocità massima d'accorciamento (Hill 1938; banda 2–20 per i muscoli veloci)
   rendimentoMuscolo: 0.25,
+  // COSTO ISOMETRICO: tenere una forza costa anche senza lavoro (ATP dei ponti trasversali e delle pompe del calcio). Banda
+  // 15–140 W per kg di muscolo a piena attivazione (lenti–veloci, topo a 35 °C: Crow e Kushmerick 1982, J. Gen. Physiol. 79,
+  // 147, come riportati dal rapporto esterno; la primaria NON è stata letta: da verificare). Valore usato: il centro
+  // geometrico della banda, √(15·140) ≈ 46 W/kg (scelta dichiarata). Senza, un corpo che sostiene il peso non paga nulla.
+  costoIsometrico: 46, rhoMuscolo: 1060, // W/kg a piena attivazione; kg/m³ (Mendez e Keys 1960 [R])
   Emolle: 1e4, Eosso: 17e9, rhoMolle: 1050, rhoOsso: 2000, // Pa, kg/m³ (Currey 2002 per l'osso)
 });
 
@@ -134,6 +139,8 @@ export function passo(A, corpi, dt, iter = 8) {
     { const p = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) p[k] += B.m[i] * B.v[3 * i + k];
       const dv = [0, 1, 2].map((k) => (p[k] - pPrima[k]) / M); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) B.v[3 * i + k] -= dv[k]; }
     // lavoro muscolare positivo (accorciamento sotto trazione) / rendimento
+    // costo isometrico: ∝ attivazione e volume del muscolo (sezione della forza × lunghezza a riposo), indipendente dal lavoro
+    for (const l of B.legami) if (l.muscolo) { const a = Math.max(0, Math.min(1, l.att)); if (a > 0) { const V = Math.PI * Math.min(B.s[l.i], B.s[l.j]) ** 2 * l.L0, e = L.costoIsometrico * L.rhoMuscolo * V * a * dt; B.lavoro += e; B.costoIso = (B.costoIso ?? 0) + e; } }
     for (const l of B.legami) if (l.muscolo) { const Fm = -(l.lamA ?? 0) / (dt * dt), r0 = Math.hypot(...[0, 1, 2].map((k) => x0[3 * l.i + k] - x0[3 * l.j + k])), r1 = Math.hypot(...[0, 1, 2].map((k) => xp[3 * l.i + k] - xp[3 * l.j + k]));
       if (Fm > 0 && r1 < r0) B.lavoro += (Fm * (r0 - r1)) / L.rendimentoMuscolo; }
   }

@@ -39,5 +39,12 @@ const battito = (B, A, T, cicli, dt) => { const c0 = baricentro(B); for (let k =
   const vn = N.v[2], vp = P.v[0]; prova('una faccia frena di più lungo la normale', 0.1 - vn > 2 * (0.1 - vp), `Δv normale ${(0.1 - vn).toExponential(2)}, nel piano ${(0.1 - vp).toExponential(2)} m/s`);
 }
 
+// 9. costo isometrico: un muscolo attivo per 1 s costa esattamente q·ρ·V·∫a dt (entro 10⁻¹² relativo), anche senza lavoro
+{
+  const B = manubrio(0.01, 0.005, 1000), A = ambiente({ fluido: 'vuoto', suolo: false, g: 0 }), dt = 1e-3; B.legami[0].att = 0.5;
+  for (let k = 0; k < 1000; k++) passo(A, [B], dt);
+  const l = B.legami[0], atteso = LEGGI.costoIsometrico * LEGGI.rhoMuscolo * Math.PI * 0.005 ** 2 * l.L0 * 0.5 * 1;
+  prova('costo isometrico', Math.abs(B.costoIso / atteso - 1) <= 1e-12, `${B.costoIso.toExponential(4)} J contro ${atteso.toExponential(4)}`);
+}
 console.log(falliti ? `\n${falliti} prove fallite` : '\ntutte le prove passano');
 process.exit(falliti ? 1 : 0);
