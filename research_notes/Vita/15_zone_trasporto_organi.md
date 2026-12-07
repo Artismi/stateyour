@@ -47,4 +47,14 @@ Questa è la prova che non sono scritti.
 
 ## Risultati
 
-(da scrivere dopo la misura)
+### Passo 1: ossigeno nel corpo a moduli (`src/vita/trasporto.js`, `test/test_vita_trasporto.mjs`)
+
+Scelta fissata prima di misurare: «senza ossigeno» vuol dire C = 0, cioè anossia.
+
+| # | Esito |
+|---|---|
+| 1 | **prima misura rossa**: 3,9·10⁻¹¹ contro 10⁻¹². Diagnosi: la deriva cresce coi passi, e i bilanci erano sommati in modo ingenuo (35 milioni di addendi in un accumulatore 130 volte la scorta). Correzione: somma compensata di Neumaier per passo. Ora **1,9·10⁻¹⁴**. La soglia non è cambiata; la fisica dello stato non è cambiata |
+| 2 | Krogh: 2,4·10⁻⁵ contro la forma chiusa (400 anelli) |
+| 6 (senza condotti) | raggio massimo di P8: 0,39 mm. A 0,7 R: nessun modulo senza O₂ su 739, centro a 0,513 Cs contro 0,510 della forma chiusa per la sfera. A 1,5 R: il **17%** dei moduli è senza O₂ |
+
+Il limite di P8 riappare dentro il corpo senza essere scritto. Oltre quel raggio un corpo pieno ha un nucleo anossico: è la pressione da cui, nei casi necessari, devono nascere i condotti.
