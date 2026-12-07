@@ -39,23 +39,41 @@ export function risolvi(P) {
     if (P.carico === 'flessione') { fisso[2 * s] = fisso[2 * s + 1] = 1; f[2 * d + 1] = -P.F * w; }
     else { fisso[2 * s] = 1; if (j === P.ny >> 1) fisso[2 * s + 1] = 1; f[2 * d] = P.F * w; }
   }
-  const ne = P.nx * P.ny, E = P.rho.map((r) => P.Emax * r ** 3), dof = new Int32Array(8 * ne), Kf = Float64Array.from(P.Ke.flatMap((r) => Array.from(r)));
+  const E = P.rho.map((r) => P.Emax * r ** 3), { u, U } = elastico({ nx: P.nx, ny: P.ny, h: P.h, Ke: P.Ke, E, fisso, f, u0: P.u, tol: P.tol });
+  P.u = u; return { u, U };
+}
+
+/** Matrice di rigidità Q4 esportata per altri moduli (giunti.js). */
+export const rigidita = rigiditaQ4;
+
+/**
+ * Solutore elastico generico su lamina nx × ny (Q4, sforzo piano): moduli E per elemento, gradi fissi, forze nodali.
+ * Gradiente coniugato con precondizionatore diagonale, partenza da u0. → { u, U (energia per volume), sig ([σx, σy, τxy] per elemento, al centro) }
+ */
+export function elastico({ nx, ny, h, Ke, E, fisso, f, u0, tol = 1e-12, nu = 0.3 }) {
+  const P = { nx, ny }, N = 2 * (nx + 1) * (ny + 1), ne = nx * ny, dof = new Int32Array(8 * ne), Kf = Float64Array.from(Ke.flatMap((r) => Array.from(r)));
   for (let e = 0; e < ne; e++) nodiElem(P, e).forEach((n, a) => { dof[8 * e + 2 * a] = 2 * n; dof[8 * e + 2 * a + 1] = 2 * n + 1; });
   const A = (x, y) => { y.fill(0); for (let e = 0; e < ne; e++) { const o = 8 * e, Ee = E[e]; for (let a = 0; a < 8; a++) { let s = 0; for (let b = 0; b < 8; b++) s += Kf[8 * a + b] * x[dof[o + b]]; y[dof[o + a]] += Ee * s; } } for (let i = 0; i < N; i++) if (fisso[i]) y[i] = x[i]; };
-  // precondizionatore diagonale (Jacobi): la rigidità va da ρmin³ a 1, la matrice è mal condizionata
+  // precondizionatore diagonale (Jacobi): la rigidità varia di molti ordini di grandezza, la matrice è mal condizionata
   const Md = new Float64Array(N); for (let e = 0; e < ne; e++) for (let a = 0; a < 8; a++) Md[dof[8 * e + a]] += E[e] * Kf[9 * a]; for (let i = 0; i < N; i++) Md[i] = fisso[i] || !(Md[i] > 0) ? 1 : 1 / Md[i];
-  // partenza calda dalla soluzione precedente (P.u): stessa soluzione, molte meno iterazioni nel rimodellamento
-  const u = P.u?.length === N ? Float64Array.from(P.u) : new Float64Array(N), Au = new Float64Array(N); A(u, Au);
+  // partenza calda (u0): stessa soluzione, molte meno iterazioni nei cicli di rimodellamento
+  const u = u0?.length === N ? Float64Array.from(u0) : new Float64Array(N), Au = new Float64Array(N); A(u, Au);
   const r = Float64Array.from(f, (x, i) => (fisso[i] ? 0 : x - Au[i])), z = r.map((x, i) => x * Md[i]), d = z.slice(), Ad = new Float64Array(N);
-  let rz = r.reduce((s, x, i) => s + x * z[i], 0), rr = r.reduce((s, x) => s + x * x, 0); const r0 = Math.sqrt(f.reduce((s, x, i) => s + (fisso[i] ? 0 : x * x), 0));
-  for (let it = 0; it < 20 * N && Math.sqrt(rr) > (P.tol ?? 1e-12) * r0; it++) {
+  let rz = r.reduce((s, x, i) => s + x * z[i], 0), rr = r.reduce((s, x) => s + x * x, 0); const r0 = Math.sqrt(f.reduce((s, x, i) => s + (fisso[i] ? 0 : x * x), 0)) || 1;
+  for (let it = 0; it < 20 * N && Math.sqrt(rr) > tol * r0; it++) {
     A(d, Ad); let dAd = 0; for (let i = 0; i < N; i++) dAd += d[i] * Ad[i]; const a = rz / dAd;
     rr = 0; let nz = 0; for (let i = 0; i < N; i++) { u[i] += a * d[i]; r[i] -= a * Ad[i]; z[i] = r[i] * Md[i]; rr += r[i] * r[i]; nz += r[i] * z[i]; }
     const b = nz / rz; rz = nz; for (let i = 0; i < N; i++) d[i] = z[i] + b * d[i];
   }
-  P.u = u;
-  const U = Array.from({ length: ne }, (_, e) => { const o = 8 * e; let s = 0; for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) s += u[dof[o + a]] * Kf[8 * a + b] * u[dof[o + b]]; return (0.5 * E[e] * s) / P.h ** 2; });
-  return { u, U };
+  const U = new Float64Array(ne), sig = new Float64Array(3 * ne), c = 1 / (1 - nu * nu);
+  for (let e = 0; e < ne; e++) {
+    const o = 8 * e; let s = 0; for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) s += u[dof[o + a]] * Kf[8 * a + b] * u[dof[o + b]]; U[e] = (0.5 * E[e] * s) / h ** 2;
+    // deformazioni al centro (ξ = η = 0): derivate delle funzioni di forma ±1/(2h)
+    const dx = [-1, 1, 1, -1].map((x) => x / (2 * h)), dy = [-1, -1, 1, 1].map((x) => x / (2 * h)); let ex = 0, ey = 0, gxy = 0;
+    for (let a = 0; a < 4; a++) { const ux = u[dof[o + 2 * a]], uy = u[dof[o + 2 * a + 1]]; ex += dx[a] * ux; ey += dy[a] * uy; gxy += dy[a] * ux + dx[a] * uy; }
+    sig[3 * e] = E[e] * c * (ex + nu * ey); sig[3 * e + 1] = E[e] * c * (ey + nu * ex); sig[3 * e + 2] = (E[e] / (2 * (1 + nu))) * gxy;
+  }
+  return { u, U, sig };
 }
 
 /** Stimolo sentito dagli osteociti: S_i = Σ_j e^{−d_ij/D}·U_j/ρ_j. */

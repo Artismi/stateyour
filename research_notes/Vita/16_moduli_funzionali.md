@@ -163,3 +163,45 @@ Gli operatori si compongono: uno specchio di una serie traslata dà coppie di za
 **Prova prevista** (condizionalità). Si misura la simmetria dei corpi evoluti, cioè lo scarto fra il corpo e la sua immagine per ogni operatore, e la si confronta con il modo di vita misurato: moto direzionale contro moto nullo.
 - Attesa: bilaterale dove il moto è direzionale, radiale dove il corpo è fermo o alla deriva.
 - Se non va così, si riporta. Le soglie si fissano dopo aver letto le fonti.
+
+## Prototipo 16a fissato prima della misura: articolazione dal movimento (`src/vita/giunti.js`, `test/test_vita_giunti.mjs`)
+
+**Montaggio.** Lamina 60 × 24 elementi di 0,1 mm, solutore di `osso.js`.
+- Due pezzi d'osso (colonne < 27 e ≥ 33) separati da una zona intermedia di cartilagine (colonne 27–32).
+- Mineralizzazione m ∈ [0, 1], con E = E_c^{1−m}·E_o^m (Lichtenecker, come P13). E_c = 10 MPa [da leggere], E_o = 17 GPa.
+- Bordo sinistro incastrato.
+
+**Movimento.** I muscoli tirano il pezzo destro verso l'articolazione con forze a più angoli θ ∈ {−60°, −30°, 0°, 30°, 60°}: sono i cicli di carico di un movimento. Senza movimento non ci sono cicli.
+
+**Regola locale** (indice osteogenico di Carter e Beaupré [da leggere]).
+- I = media sui cicli di (τ_oct + k·σ_h), con k = 0,5 (banda 0,3–1).
+- Il taglio favorisce l'ossificazione, la compressione idrostatica (σ_h < 0) la frena.
+- Il fronte d'ossificazione avanza solo accanto all'osso: un elemento con un vicino m ≥ 0,5 cambia di 0,1·(1 + I/I_ref) per passo, limitato a [0, 1]. I_ref = media di |τ_oct| nella zona intermedia al primo passo col movimento.
+- Senza cicli I = 0: l'ossificazione procede al ritmo di base. È la biologia di Kahn et al. 2009 scritta come regola, quindi la prova J1 è un controllo della regola, non una scoperta.
+- 60 passi.
+
+| # | Prova | Soglia |
+|---|---|---|
+| J1 | senza movimento: m medio nella zona intermedia | > 0,9 (fusione; controllo della regola) |
+| J2 | con movimento: ogni riga ha almeno un elemento della zona intermedia con m < 0,5 | proprietà (giunto) |
+| J3 | forma: si interpolano con una parabola x(y) le due superfici ossee (ultima colonna m ≥ 0,5 da sinistra, prima da destra). Curvature c_S e c_D dello stesso segno (una convessa contro l'altra concava) e \|c\|·(ny/2)² > 0,5 elementi per entrambe | proprietà |
+| — | robustezza: J2 e J3 per k = 0,3 e 1,0 | si riporta |
+
+### 16a: risultati (variante A, sforzo piano, ν = 0,3 ovunque)
+
+| # | Esito |
+|---|---|
+| J1 | ok: fusione, m medio 1,000 (controllo della regola) |
+| J2 | **ROSSA**: anche col movimento la zona intermedia si ossifica tutta (m medio 1,000); per k = 0,3 e 1,0 lo stesso |
+| J3 | **ROSSA**: nessuna superficie, curvature nulle |
+
+**Diagnosi** (misurata dopo, non cambia l'esito). Nella zona intermedia σ_h medio è −128 Pa contro τ_oct medio 486 Pa: la compressione è solo il 26% del taglio, e I > 0 in tutti i 144 elementi. Con la regola 0,1·(1 + I/I_ref) un giunto non può sopravvivere se I non scende sotto −I_ref.
+
+La causa fisica sta nel montaggio. Una lamina in **sforzo piano** con ν = 0,3 lascia la cartilagine libera di espandersi fuori dal piano. La cartilagine vera invece è quasi incomprimibile (ν vicino a 0,5) ed è confinata fra le ossa, quindi sotto carico la sua pressione idrostatica è alta. La variante A sottostima proprio la grandezza che, secondo la teoria di Carter, protegge il giunto.
+
+### 16b fissato prima della misura: variante B, deformazione piana e cartilagine quasi incomprimibile
+
+- Deformazione piana (σ_z = ν(σ_x + σ_y) entra nella pressione idrostatica).
+- ν = 0,45 negli elementi con m < 0,5 [da leggere: banda della cartilagine 0,4–0,49], 0,3 nell'osso.
+- Tutto il resto uguale ad A.
+- Prove J1, J2, J3 e robustezza identiche, con le stesse soglie.
