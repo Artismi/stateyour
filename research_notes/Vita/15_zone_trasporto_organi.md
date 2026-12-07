@@ -66,3 +66,20 @@ Scelta fissata prima di misurare: «senza ossigeno» vuol dire C = 0, cioè anos
 | 6 (senza condotti) | raggio massimo di P8: 0,39 mm. A 0,7 R: nessun modulo senza O₂ su 739, centro a 0,513 Cs contro 0,510 della forma chiusa per la sfera. A 1,5 R: il **17%** dei moduli è senza O₂ |
 
 Il limite di P8 riappare dentro il corpo senza essere scritto. Oltre quel raggio un corpo pieno ha un nucleo anossico: è la pressione da cui, nei casi necessari, devono nascere i condotti.
+
+### Passo 2: condotti adattivi
+
+**Tutte le prove passano.**
+
+| # | Esito |
+|---|---|
+| 3 | anello di Tero: sopravvive la via corta; la lunga torna al minimo interstiziale |
+| 6 | corpo a 0,7 R: **nessun condotto**, per tutti e tre i valori di b. Corpo a 1,5 R: condotti su 922, 898 e 297 dei 2436 lati per b = 10², 10⁴, 10⁶ W/m³ (con liquido più caro, una rete più rada) |
+| 4 | esponente di Murray **emergente**: 3,005, mediana su 138 biforcazioni (b = 10⁴); 3,00 a b = 10²; 2,83 a b = 10⁶ |
+
+**Che cosa vuol dire.**
+- I vasi non sono scritti. Compaiono solo nel corpo troppo grande per la diffusione e partono dalla domanda dei moduli senza ossigeno.
+- La loro forma ramificata obbedisce alla legge di Murray dei vasi veri (r³ si conserva alle biforcazioni), come effetto della legge locale.
+- Un corpo piccolo resta senza vasi.
+
+**Ancora aperto (passo 2b).** Il liquido non porta ancora l'O₂ per avvezione, e il corpo non paga ancora la pompa col muscolo. Il ciclo va chiuso: i condotti riducono l'anossia, l'anossia residua cambia la domanda, e così via fino all'equilibrio.
