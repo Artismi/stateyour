@@ -61,5 +61,14 @@ const battito = (B, A, T, cicli, dt) => { const c0 = baricentro(B); for (let k =
   const basso = -forzaFaccia(W, A1, 1e-7) / (16 * W.mu * a * 1e-7), alto = -forzaFaccia(W, 1e-4, 10) / (0.5 * W.rho * LEGGI.Cn * 1e-4 * 100);
   prova('faccia: Stokes a Re → 0, quadratica ad alto Re', Math.abs(basso - 1) <= 1e-3 && Math.abs(alto - 1) <= 0.02, `${basso.toFixed(6)}, ${alto.toFixed(4)}`);
 }
+// 12. curva di Hill: la potenza meccanica specifica del muscolo non supera il massimo della curva, max u(1−u)/(1+u/k)·σ·v_max/ρ,
+//     più il 5% per la discretizzazione (tolleranza fissata prima); battito a pieno comando nel vuoto
+{
+  const B = manubrio(0.01, 0.005, 1000), A = ambiente({ fluido: 'vuoto', suolo: false, g: 0 }), dt = 1e-4;
+  for (let k = 0; k < 20000; k++) { const f = ((k * dt) % 0.2) / 0.2; B.legami[0].att = f < 0.5 ? 1 : 0; passo(A, [B], dt); }
+  let pm = 0; for (let u = 0; u <= 1; u += 1e-4) pm = Math.max(pm, (u * (1 - u)) / (1 + u / LEGGI.kHill));
+  const lim = (pm * LEGGI.sigmaMuscolo * LEGGI.vMaxMuscolo) / LEGGI.rhoMuscolo;
+  prova('potenza del muscolo entro la curva di Hill', B.potenzaSpecificaMax <= 1.05 * lim, `${B.potenzaSpecificaMax.toFixed(0)} W/kg, limite ${lim.toFixed(0)}`);
+}
 console.log(falliti ? `\n${falliti} prove fallite` : '\ntutte le prove passano');
 process.exit(falliti ? 1 : 0);

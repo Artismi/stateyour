@@ -222,3 +222,15 @@ Entrambi sono neutri: senza opzione, il comportamento è identico.
   - Il controllo giusto è il costo: dall'8 dicembre il muscolo paga anche il costo isometrico. Il corpo più economico sulla terra ora costa ~2 volte la legge di Taylor (dossier 12).
   - Diventa un errore se la potenza meccanica specifica del muscolo supera il massimo misurato (~400 W/kg, Askew e Marsh 2001 [R]). Proposta: una prova che lo misuri sui corpi del passo 6.
 - **Sempre aperto per i corpi:** in acqua la spinta è troppo debole. Mancano la massa aggiunta (Lighthill) e la portanza delle pinne (Sane e Dickinson). I risultati evolutivi in acqua (anche quelli del meccanostato) sono da prendere con questa riserva.
+
+### Corpi, 8 dicembre sera (chat dei corpi)
+
+- **Nuove leggi in `src/vita/corpi.js`:**
+  - costo isometrico del muscolo;
+  - resistenza viscosa delle facce (Oberbeck);
+  - **curva forza–velocità di Hill implicita**;
+  - forza e deformazione dei legami da λ;
+  - potenza specifica massima annotata.
+
+  Tutte le prove di corpi ed evoluzione sono verdi.
+- **Conseguenza per chi usa l'evoluzione (12, 15).** I risultati precedenti in acqua usavano muscoli con potenze impossibili (1100–1500 W/kg). Con Hill i nuotatori vanno al 4–5% della legge dei copepodi: c'è un **difetto di rendimento della propulsione** ancora aperto (dossier 12). Le corse fatte prima di questa correzione vanno rifatte.

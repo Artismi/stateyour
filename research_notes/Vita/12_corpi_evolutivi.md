@@ -341,3 +341,22 @@ Sono primi segnali, non conclusioni. Le scelte di calcolo sono dichiarate e non 
   - I nuotatori vanno a 0,2–0,5 mm/s, contro i ~8 mm/s della legge dei copepodi a pari lunghezza.
   - Ma la generazione 0 è fatta di **fondatori casuali**, non evoluti: il confronto onesto si fa con nuotatori **selezionati** per molte generazioni.
 - **Prossimo passo:** misurare v contro la legge di Kiørboe sui migliori nuotatori dopo ≥ 20 generazioni, con più semi. Solo se il difetto resta si cerca la causa nel motore: frequenza e ampiezza del battito, contrazione massima 0,3, rapporto fra pinna e corpo.
+
+## Curva forza–velocità di Hill e potenza dei muscoli (8 dicembre)
+
+Corsa in acqua: 20 generazioni, 40 fondatori, un seme. È deterministica e si ripete uguale.
+
+- **Prima della correzione.** I migliori nuotatori raggiungevano la legge dei copepodi: v/v_legge = 0,13–1,6, con L ≈ 8 mm e v fino a 26 mm/s. Ma lo facevano con una potenza meccanica specifica di **1100–1500 W/kg**, contro circa 400 nei muscoli veri (Askew e Marsh 2001 [R]).
+- **La causa.** Il muscolo aveva un limite di velocità, ma la forza non calava con la velocità: mancava la curva forza–velocità. La potenza poteva arrivare a σ·v_max/ρ ≈ 2800 W/kg.
+- **La correzione** (`src/vita/corpi.js`). Curva di Hill (1938) f_V = (1 − u)/(1 + u/k), con k = a/F₀ = 0,25 (banda 0,15–0,35).
+  - È **implicita**: u è l'accorciamento già avvenuto nel passo, aggiornato a ogni iterazione.
+  - La prima versione esplicita, con u preso dal passo precedente, lasciava passare 12 214 W/kg, perché un muscolo rigido scatta in un solo passo.
+  - Prova nuova: potenza ≤ 1,05 × il massimo della curva (≈ 270 W/kg con σ = 0,3 MPa e v_max = 10 L/s). Esito: verde.
+- **Dopo la correzione.** La potenza è realistica (15–139 W/kg), ma i nuotatori selezionati vanno a **0,46–0,67 mm/s**, cioè **4–5%** della legge dei copepodi a pari lunghezza.
+  - Quindi il raggiungimento della legge di prima veniva da una potenza impossibile.
+  - **Il difetto vero è il rendimento della propulsione**, circa 20 volte sotto.
+- **Cause da studiare,** senza tarare nulla:
+  - le «zampe» sono elementi di 1 mm (le zampe dei copepodi sono di 0,1–0,5 mm e battono a decine di Hz);
+  - v_max = 10 L/s può essere basso per i muscoli dei crostacei: è da leggere sulle fonti;
+  - la contrazione massima di 0,3;
+  - 20 generazioni potrebbero non bastare.

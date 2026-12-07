@@ -12,6 +12,7 @@ export const LEGGI = Object.freeze({
   etaTessuto: 10, // Pa·s, viscosità del tessuto (Kelvin–Voigt; banda 1–100 per i tessuti molli, dichiarata)
   vMaxMuscolo: 10, // lunghezze al secondo: velocità massima d'accorciamento (Hill 1938; banda 2–20 per i muscoli veloci)
   rendimentoMuscolo: 0.25,
+  kHill: 0.25, // a/F₀ della curva di Hill (Hill 1938; banda 0,15–0,35)
   // COSTO ISOMETRICO: tenere una forza costa anche senza lavoro (ATP dei ponti trasversali e delle pompe del calcio). Banda
   // 15–140 W per kg di muscolo a piena attivazione (lenti–veloci, topo a 35 °C: Crow e Kushmerick 1982, J. Gen. Physiol. 79,
   // 147, come riportati dal rapporto esterno; la primaria NON è stata letta: da verificare). Valore usato: il centro
@@ -106,7 +107,13 @@ export function passo(A, corpi, dt, iter = 8) {
         // parte attiva (muscolo): SOLO TRAZIONE verso la lunghezza attiva Lr, forza ≤ σ·A (λ ∈ [−λmax, 0])
         if (!l.muscolo) continue;
         d = [0, 1, 2].map((k) => xp[3 * i + k] - xp[3 * j + k]); r = Math.hypot(...d); if (!(r > 0)) continue;
-        const lmax = L.sigmaMuscolo * Ar * Math.max(0, Math.min(1, l.att)) * dt * dt, la = l.lamA ?? 0, C = r - l.Lr;
+        // CURVA FORZA–VELOCITÀ DI HILL (1938): la forza massima cala con la velocità d'accorciamento u = v/v_max (dal passo
+        // precedente, esplicita): f_V = (1 − u)/(1 + u/k), k = a/F₀ = 0,25. Senza, la potenza arrivava a σ·v_max/ρ (~2800 W/kg,
+        // misurati 1100–1500 nei corpi evoluti, contro ~400 dei muscoli veri); con, il massimo è ≈ 0,0955·σ·v_max/ρ.
+        // (implicita: u dall'accorciamento già avvenuto in questo passo, a ogni iterazione; il muscolo rigido scatta in un passo solo)
+        if (l.r0 === undefined || it === 0) l.r0 = Math.hypot(x0[3 * i] - x0[3 * j], x0[3 * i + 1] - x0[3 * j + 1], x0[3 * i + 2] - x0[3 * j + 2]);
+        const uV = Math.min(1, Math.max(0, (l.r0 - r) / dt / (L.vMaxMuscolo * l.L0))), fV = (1 - uV) / (1 + uV / L.kHill);
+        const lmax = L.sigmaMuscolo * Ar * Math.max(0, Math.min(1, l.att)) * fV * dt * dt, la = l.lamA ?? 0, C = r - l.Lr;
         let dA = (-C) / (wi + wj); const nuovo = Math.max(-lmax, Math.min(0, la + dA)); dA = nuovo - la; l.lamA = nuovo;
         for (let k = 0; k < 3; k++) { xp[3 * i + k] += (wi * dA * d[k]) / r; xp[3 * j + k] -= (wj * dA * d[k]) / r; }
       }
