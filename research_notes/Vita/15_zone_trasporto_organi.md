@@ -216,3 +216,28 @@ Velocità: gradiente coniugato con precondizionatore diagonale e matrici piatte.
 - Ma è piccolo. Una colonna di 2 cm di tessuto pesa circa 200 Pa alla base, e basta pochissimo osso per portare la deformazione sotto la soglia di Frost.
 - Le soglie R1 e R2 erano fissate su una stima grossolana; la prima misura sembrava confermarle, ma era un artefatto. Restano rosse e dichiarate.
 - Il risultato fisico è sensato: **un corpo piccolo sulla terra ha bisogno di poco scheletro**. La prova giusta per lo scheletro è la scala (colonne più alte, gravità più forte), da fissare prima e misurare.
+
+### Passo 4b fissato prima della misura: lo scheletro cresce con la taglia
+
+Stessa colonna 2 × 2 sulla terra, con N strati ∈ {10, 20, 40} (altezza 2, 4, 8 cm), 30 giri.
+
+| # | Prova | Soglia |
+|---|---|---|
+| R4 | b medio dello strato di base strettamente crescente con N | proprietà |
+| R5 | b di base a N = 40 almeno doppio di quello a N = 10 | ≥ 2× |
+
+### Passo 4b: risultati
+
+**R4 e R5 ROSSE**: osso di base 0,100 (N = 10), 0,050 (N = 20), 0,050 (N = 40).
+
+**Diagnosi** (dopo la misura). Le colonne alte di tessuto molle (10 kPa) **crollano** nella prima finestra, prima che il rimodellamento possa agire. A N = 40 l'altezza scende da 8,0 a 1,42 cm, con 18 mm di sbandamento laterale. La forza che arriva alla base è il 3% del peso, contro il 62% a N = 10: il peso finisce a terra di lato, non lungo la colonna.
+
+Il crollo è fisica corretta: una colonna molle non sta in piedi. La prova però era mal concepita. Un organismo vero non nasce alto e molle: **cresce mentre si mineralizza**, e il carico aumenta piano piano insieme all'osso.
+
+### Passo 4c fissato prima della misura: crescita e mineralizzazione insieme
+
+- Si parte da N = 4 strati.
+- Ogni 3 giri si aggiunge uno strato molle in cima, fino a N = 10, 20 o 40.
+- Dopo l'ultimo strato si fanno ancora 15 giri.
+- A ogni aggiunta il corpo si ricostruisce: le lunghezze a riposo diventano quelle correnti, che è il rilassamento di P12, dichiarato.
+- Prove R4 e R5 con le stesse soglie.
