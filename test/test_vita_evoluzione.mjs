@@ -1,6 +1,7 @@
 // test_vita_evoluzione.mjs — prototipo 12: corpi dal genoma dentro le leggi fisiche.
 // Tolleranze fissate nel dossier 12_corpi_evolutivi.md prima della misura. node strumenti/nodo.cjs test/test_vita_evoluzione.mjs [secondi]
-import { mondo, passo, carbonio, statistiche, NGEN2, evolvi, prestazione, hertz, punta, rigidita, resistenza, R_MIN } from '../src/vita/evoluzione.js';
+import { mondo, passo, carbonio, statistiche, NGEN2, evolvi, prestazione, hertz, punta, rigidita, resistenza, R_MIN, disidratazione, ACQUA_TESSUTO, R_VAPORE } from '../src/vita/evoluzione.js';
+import { vaporeSaturo } from '../src/camera/leggi.js';
 
 let falliti = 0;
 const prova = (nome, ok, info = '') => { console.log(`${ok ? 'ok  ' : 'NO  '} ${nome}${info ? ' — ' + info : ''}`); if (!ok) falliti++; };
@@ -64,6 +65,16 @@ for (const [nome, fl] of [['acqua', 'acqua'], ['terra', 'aria']]) for (const k o
   for (let i = 0; i < 20; i++) { const gen = Float64Array.from({ length: NGEN2 }, () => Math.sqrt(-2 * Math.log(1 - u(2 * k))) * Math.cos(2 * Math.PI * u(2 * k++ + 1))); gen.fill(0, 3 * 30, 4 * 30); gen[3 * 30 + 29] = -50;
     const p = prestazione({ indirizzo: `cosmo 1/prova evoluzione/passivo ${i}`, fluido: 'aria', lato: 0.05, alto: 0.03, s: 1e-3, nmax: 64 }, gen, { finestra: 5 }); if (!p) continue; quanti++; peggio = Math.max(peggio, p.E1 - p.E0); }
   prova('corpi passivi casuali: nessun guadagno d\'energia', peggio <= 1e-12, `${quanti} corpi, ΔE massimo ${peggio.toExponential(1)} J`);
+}
+
+// 13–14. (seguito 3; tolleranze fissate prima) disidratazione: a v = 0 il flusso è quello di Maxwell, n·4π·s·D·Δc, entro 10⁻¹²;
+//        con l'aria satura (U = 1) nessun flusso e, sulla terra, una generazione identica a quella senza disidratazione
+{
+  const T = 298.15, s = 1e-3, D = 2.178e-5 * Math.pow(T / 273.15, 1.81), dc = (vaporeSaturo(T) / (R_VAPORE * T)) * 0.5, d = disidratazione({ s, n: 3, v: 0, T, umidita: 0.5 });
+  const e = Math.abs(d.J / (3 * 4 * Math.PI * s * D * dc) - 1); prova('disidratazione: legge di Maxwell a v = 0', e <= 1e-12 && d.Sh === 2, `${e.toExponential(1)}; t_d ${d.tempo.map((x) => x.toFixed(0)).join('–')} s`);
+  const o = { indirizzo: 'cosmo 1/prova evoluzione/secco', fluido: 'aria', lato: 0.05, alto: 0.03, s: 1e-3, flussoArea: 1e-6, areaHabitat: 1, qCibo: 5e-6, sigma: 0.1 };
+  const a = evolvi(o, { generazioni: 1, popolazione0: 4, finestra: 2 }), b = evolvi({ ...o, umidita: 1 }, { generazioni: 1, popolazione0: 4, finestra: 2 });
+  prova('aria satura: nessuna perdita, generazione identica', disidratazione({ s, n: 1, umidita: 1 }).J === 0 && JSON.stringify(a) === JSON.stringify(b));
 }
 
 console.log(falliti ? `\n${falliti} prove fallite` : '\ntutte le prove passano');

@@ -12,6 +12,24 @@ import { ambiente as fareAmbiente, passo as fisica, LEGGI } from './corpi.js';
 import { serie } from '../camera/eredita.js';
 import { mantenimento, dissipazione } from './organismi.js';
 import { poisson } from './gillespie.js';
+import { vaporeSaturo } from '../camera/leggi.js';
+import { fluido as fluidoDi } from './corpi.js';
+
+// DISIDRATAZIONE (seguito 3). Un tessuto senza cuticola evapora come una superficie d'acqua libera (Spotila e Berman 1976 per la
+// pelle degli anfibi [R]). Per un elemento sferico di raggio s nell'aria: flusso J = 2π·s·Sh·D_v·Δc (Maxwell 1877 per Sh = 2),
+// Sh = 2 + 0,6·Re^½·Sc^⅓ (Ranz e Marshall 1952, Chem. Eng. Prog. 48, 141 [R]), D_v = 2,178·10⁻⁵·(T/273,15)^1,81·(p₀/p) m²/s
+// (Massman 1998, Atmos. Environ. 32, 1111 [R]), Δc = p_sat(T)/(R_v·T)·(1 − U), p_sat da leggi.js, U l'umidità relativa del
+// luogo (INGRESSO: aggancio al meteo, non inventata). Acqua del tessuto 0,7 della massa umida [R, banda 0,65–0,8]; perdita
+// letale 0,3–0,5 dell'acqua (Thorson 1955, Ecology 36, 100, per gli anfibi [R]): BANDA, si usa l'estremo favorevole (0,5).
+// Il tempo di sopravvivenza all'asciutto è t_d = f·m_acqua/J; chi resta all'asciutto più a lungo (o.asciutto, s: la parte
+// della generazione fuori dall'acqua, dal ciclo delle maree o del bagnato del luogo — aggancio) muore senza figli.
+export const ACQUA_TESSUTO = 0.7, PERDITA_LETALE = [0.3, 0.5], R_VAPORE = 461.52;
+export function disidratazione({ s, n, v = 0, T = 298.15, p = 101325, umidita }) {
+  const F = fluidoDi('aria', T, p), D = 2.178e-5 * Math.pow(T / 273.15, 1.81) * (101325 / p), Re = (2 * s * v * F.rho) / F.mu, Sc = F.mu / (F.rho * D);
+  const Sh = 2 + 0.6 * Math.sqrt(Re) * Math.cbrt(Sc), dc = (vaporeSaturo(T) / (R_VAPORE * T)) * Math.max(0, 1 - umidita), J = n * 2 * Math.PI * s * Sh * D * dc;
+  const mAcqua = n * ACQUA_TESSUTO * LEGGI.rhoMolle * (4 * Math.PI * s ** 3) / 3;
+  return { J, Sh, tempo: PERDITA_LETALE.map((f) => (J > 0 ? (f * mAcqua) / J : Infinity)) };
+}
 
 // MORSO: forza dei muscoli legati alla bocca; pressione di contatto di Hertz (1882; Johnson 1985) fra la bocca e l'elemento
 // della preda; l'elemento si strappa se la pressione supera la resistenza del tessuto (molle 1 MPa, banda 0,1–10, dichiarata;
@@ -247,7 +265,10 @@ export function evolvi(o, { generazioni = 20, popolazione0 = 20, Tgen = 86400, a
     const figli = [];
     vivi.forEach((x, i) => {
       const guadagno = assimilazione * (n * tasso(x.p) + caduta(x.p)) * scala - mant(x.p) - x.p.P / 478e3 + (pred[i] ?? 0) - (perso[i] ?? 0);
-      const lam = Math.max(0, guadagno * Tgen) / costoCorpo(x.p), nf = Math.min(20, poisson(lam, o.indirizzo, `vita/evoluzione/due scale/figli/${gnr}/${i}`));
+      o.alBilancio?.({ gnr, i, cibo: assimilazione * (n * tasso(x.p) + caduta(x.p)) * scala, mant: mant(x.p), moto: x.p.P / 478e3, pred: pred[i] ?? 0, perso: perso[i] ?? 0, guadagno, costo: costoCorpo(x.p), p: x.p });
+      const secco = (o.fluido === 'aria' && o.umidita !== undefined) ? disidratazione({ s: Wm.s, n: x.p.n, v: x.p.v, T: Tm, umidita: o.umidita }) : null;
+      x.disidratato = secco ? secco.tempo[1] < (o.asciutto ?? Tgen) : false;
+      const lam = x.disidratato ? 0 : Math.max(0, guadagno * Tgen) / costoCorpo(x.p), nf = Math.min(20, poisson(lam, o.indirizzo, `vita/evoluzione/due scale/figli/${gnr}/${i}`));
       for (let f = 0; f < nf; f++) { const g = x.g.slice(); for (let q = 0; q < NGEN2; q++) g[q] += sigma * gauss(um, km++); figli.push(g); }
       x.lam = lam;
     });
@@ -255,7 +276,7 @@ export function evolvi(o, { generazioni = 20, popolazione0 = 20, Tgen = 86400, a
     const bilancio = Math.abs((consumo(n) + kdec * A * n) / apporto - 1);
     const piu = vivi.reduce((a, x) => (x.p.v > (a?.p.v ?? -1) ? x : a), null), massaP = piu ? piu.p.corpo.m.reduce((u, m) => u + m, 0) : 0;
     const andature = {}; for (const x of vivi) andature[x.p.andatura] = (andature[x.p.andatura] ?? 0) + 1;
-    const st = { andature, cotPiuVeloce: piu && piu.p.v > 0 ? piu.p.P / (massaP * (Wm.A.g || 9.81) * piu.p.v) : null, catture, denti: media((x) => (x.p.morsi.some((m) => m.b > 0.5 && m.r < 1e-4) ? 1 : 0)), corazza: media((x) => x.p.bDebole), bilancio, generazione: gnr, popolazione: pop.length, conBocca: vivi.length, n, elementi: media((x) => x.p.n), v: media((x) => x.p.v), vMax: Math.max(0, ...vivi.map((x) => x.p.v)), osso: media((x) => x.p.osso / x.p.n), bocche: media((x) => x.p.bocche / x.p.n), R: media((x) => x.p.R), lam: media((x) => x.lam) };
+    const st = { disidratati: vivi.filter((x) => x.disidratato).length, andature, cotPiuVeloce: piu && piu.p.v > 0 ? piu.p.P / (massaP * (Wm.A.g || 9.81) * piu.p.v) : null, catture, denti: media((x) => (x.p.morsi.some((m) => m.b > 0.5 && m.r < 1e-4) ? 1 : 0)), corazza: media((x) => x.p.bDebole), bilancio, generazione: gnr, popolazione: pop.length, conBocca: vivi.length, n, elementi: media((x) => x.p.n), v: media((x) => x.p.v), vMax: Math.max(0, ...vivi.map((x) => x.p.v)), osso: media((x) => x.p.osso / x.p.n), bocche: media((x) => x.p.bocche / x.p.n), R: media((x) => x.p.R), lam: media((x) => x.lam) };
     storia.push(st); if (cb) cb(st);
     pop = figli.slice(0, 60); // tetto di calcolo (non una legge): la densità del cibo regola già la popolazione
   }
