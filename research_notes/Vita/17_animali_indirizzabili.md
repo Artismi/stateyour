@@ -220,3 +220,30 @@ Con questi valori dichiarati, dal genoma emergono solo **animali piccoli**: mass
 - **La causa:** σ, la massa del fondatore e il tempo della radiazione non sono letti. Dopo il limite K–Pg la massa massima dei mammiferi sale di ~3 ordini in ~25 Ma (Smith et al. 2010 [R]).
 - **Non si tarano per far comparire elefanti.** Si leggono Alroy 1998 (Science 280, 731: la regola di Cope nei mammiferi fossili), Clauset ed Erwin 2008 e Smith et al. 2010, che misurano proprio questa diffusione.
 - **Una possibilità da verificare** sulle stesse fonti: una spinta verso masse maggiori (la regola di Cope) diventerebbe una legge misurata.
+
+## Passo 4b: il modello di Clauset ed Erwin letto e applicato (`genoma.js`)
+
+**Fonte letta:** Clauset ed Erwin 2008, Science 321, 399, nella versione arXiv:0901.0251, testo e codice dell'appendice [V].
+- A ogni speciazione x_D = λ·x_A, con ln λ ~ N(μ, σ²), σ = 0,63.
+- μ = δ = 0,04 sopra 10^1,30 g. Sotto, μ = −(c₁/c₂)·log₁₀x + c₁ + δ, con c₁ = 0,33.
+- Rischio d'estinzione per evento β·x^ρ, con β = 1/5000 e ρ = 0,025.
+- Fondatore di 40 g; vita media di una specie 1,6 Ma; minimo ≈ 2 g.
+- I parametri sono stimati su 1106 coppie antenato–discendente di mammiferi fossili nordamericani. Il modello riproduce le 4002 masse dei mammiferi terrestri su sette ordini di grandezza.
+
+**Come entra nel progetto:**
+- Lungo i rami dell'albero le speciazioni sono un processo di Poisson di ritmo 1/ν. A ognuna il genoma fa un passo: nella direzione letta come massa, esattamente il passo del modello; nelle altre direzioni, rumore con lo stesso σ.
+- Il muro inferiore è il pavimento termico del luogo; il tetto è quello di Burness.
+- La massa resta una lettura del genoma.
+- I parametri `SCELTI` di prima (σ = 0,08, fondatore a 3 × il minimo) sono stati sostituiti dai valori misurati.
+
+**Esito (Africa):**
+- erbivori da 18 g a 5,3 kg, mediana 0,28 kg;
+- carnivori fino a 12 kg;
+- densità scesa da ~437 000 a ~27 000 individui/km².
+
+Le prove della fauna (6) restano verdi.
+
+**Che cosa manca per i giganti (strutturale, non un numero):**
+- Il modello misurato produce la coda dei giganti in un insieme di ~5000 specie in 60 Ma. Qui le stirpi vengono da un albero locale di 4·S ≈ 260 candidate: gli estremi non si raggiungono.
+- Il passo giusto è che **la comunità del luogo sia un campione del pool continentale** (l'albero intero del gruppo, migliaia di specie). La probabilità di presenza deve venire dall'**areale**, che cresce con la massa: da leggere, per esempio in Brown 1995, *Macroecology* [R].
+- Prima di questo, l'elefante in potenza resta permesso dalla fisica ma non generato.
