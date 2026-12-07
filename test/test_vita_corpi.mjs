@@ -70,5 +70,14 @@ const battito = (B, A, T, cicli, dt) => { const c0 = baricentro(B); for (let k =
   const lim = (pm * LEGGI.sigmaMuscolo * LEGGI.vMaxMuscolo) / LEGGI.rhoMuscolo;
   prova('potenza del muscolo entro la curva di Hill', B.potenzaSpecificaMax <= 1.05 * lim, `${B.potenzaSpecificaMax.toFixed(0)} W/kg, limite ${lim.toFixed(0)}`);
 }
+// 13. idrodinamica: doppietto di sfere uguali a contatto che sedimenta in regime di Stokes. Fattore di resistenza λ = F/(6πμaU):
+//     lungo l'asse esatto 0,645 (Stimson e Jeffery 1926), entro il 5% (RPY dà 0,615); e meno della sfera isolata (λ = 1)
+{
+  const a = 1e-5, rho = 1100, W = fluido('acqua'), A = ambiente({ fluido: 'acqua', suolo: false, g: 9.81 });
+  const B = corpo({ x: [[0, 0, 0], [0, 0, 2 * a]], s: [a, a], rho: [rho, rho], legami: [{ i: 0, j: 1, E: 1e3 }] });
+  for (let k = 0; k < 4000; k++) passo(A, [B], 2e-5);
+  const U = -(B.v[2] + B.v[5]) / 2, Fnet = (rho - W.rho) * (4 / 3) * Math.PI * a ** 3 * 9.81, lam = Fnet / (6 * Math.PI * W.mu * a * U);
+  prova('idrodinamica: doppietto lungo l\'asse (Stimson e Jeffery 0,645)', Math.abs(lam / 0.645 - 1) <= 0.05, `λ = ${lam.toFixed(3)}`);
+}
 console.log(falliti ? `\n${falliti} prove fallite` : '\ntutte le prove passano');
 process.exit(falliti ? 1 : 0);

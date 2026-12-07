@@ -22,7 +22,7 @@ export const LEGGI = Object.freeze({
 });
 
 /** Interruttori diagnostici (tutti spenti di norma): servono a trovare una sorgente d'energia spegnendo un pezzo di fisica alla volta. */
-export const DIAG = { noAttrito: false, noViscosita: false, noContattoInterno: false, noFacce: false, noPassivo: false, noAnelastico: true, spintaSomma: false, noAppoggio: false };
+export const DIAG = { noIdrodinamica: false, noAttrito: false, noViscosita: false, noContattoInterno: false, noFacce: false, noPassivo: false, noAnelastico: true, spintaSomma: false, noAppoggio: false };
 
 /** Viscosità e densità del fluido. fluido: 'acqua' | 'aria' | 'vuoto'; T (K), p (Pa). */
 export function fluido(nome, T = 298.15, p = 101325) {
@@ -74,10 +74,23 @@ export function passo(A, corpi, dt, iter = 8) {
       // Re ≈ 1–30 spingevano ~10 volte meno dei copepodi veri (crociera v = 10^0,38·L^0,93 mm/s, Kiørboe et al. 2010, fig. 5).
       const Fn = forzaFaccia(F, area, vn); for (const q of [i, j, k]) for (let d = 0; d < 3; d++) f[3 * q + d] += (Fn * nh[d]) / 3;
     }
+    // INTERAZIONE IDRODINAMICA FRA LE SFERE (Rotne e Prager 1969; Yamakawa 1970): la sfera j che trascina il fluido con la forza
+    // F_j muove il fluido attorno alla sfera i con u_i = Σ_j T_ij·F_j, T_ij = [(1 + 2ā²/3r²)·I + (1 − 2ā²/r²)·r̂r̂]/(8πμr)
+    // (ā = raggio medio della coppia, r ≥ 2ā; dentro si usa r = 2ā). La resistenza di i è sulla velocità RELATIVA al fluido:
+    // le sfere vicine si schermano. Senza, un corpo di N sfere pagava ~N volte la resistenza di una sola (doppietto a contatto
+    // lungo l'asse: 0,645 della sfera isolata, Stimson e Jeffery 1926; RPY dà 0,615). F_j è quella del passo prima (esplicita
+    // nel ritardo di un passo, implicita nella resistenza propria). Vale per Stokes; a Re finito è un'approssimazione dichiarata.
+    const u = new Float64Array(3 * n);
+    if (F.mu > 0 && n > 1 && B.Fd && B.Fd.length === 3 * n && !DIAG.noIdrodinamica) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      if (i === j) continue; const d = [0, 1, 2].map((k) => B.x[3 * i + k] - B.x[3 * j + k]), a = (B.s[i] + B.s[j]) / 2, r = Math.max(2 * a, Math.hypot(...d)), rh = d.map((x) => x / Math.max(1e-300, Math.hypot(...d)));
+      const c1 = (1 + (2 * a * a) / (3 * r * r)) / (8 * Math.PI * F.mu * r), c2 = (1 - (2 * a * a) / (r * r)) / (8 * Math.PI * F.mu * r), Fj = [B.Fd[3 * j], B.Fd[3 * j + 1], B.Fd[3 * j + 2]], rF = rh[0] * Fj[0] + rh[1] * Fj[1] + rh[2] * Fj[2];
+      for (let k = 0; k < 3; k++) u[3 * i + k] += c1 * Fj[k] + c2 * rh[k] * rF;
+    }
+    if (!B.Fd || B.Fd.length !== 3 * n) B.Fd = new Float64Array(3 * n);
     for (let i = 0; i < n; i++) {
-      const V = (4 * Math.PI * B.s[i] ** 3) / 3, vi = Math.hypot(B.v[3 * i], B.v[3 * i + 1], B.v[3 * i + 2]), c = resistenzaSfera(F, B.s[i], vi);
+      const V = (4 * Math.PI * B.s[i] ** 3) / 3, vr = Math.hypot(B.v[3 * i] - u[3 * i], B.v[3 * i + 1] - u[3 * i + 1], B.v[3 * i + 2] - u[3 * i + 2]), c = resistenzaSfera(F, B.s[i], vr);
       f[3 * i + 2] += -B.m[i] * A.g + F.rho * V * A.g; // peso e spinta di Archimede
-      for (let d = 0; d < 3; d++) B.v[3 * i + d] = (B.v[3 * i + d] + (dt * f[3 * i + d]) / B.m[i]) / (1 + (dt * c) / B.m[i]);
+      for (let d = 0; d < 3; d++) { B.v[3 * i + d] = (B.v[3 * i + d] + (dt * (f[3 * i + d] + c * u[3 * i + d])) / B.m[i]) / (1 + (dt * c) / B.m[i]); B.Fd[3 * i + d] = c * (B.v[3 * i + d] - u[3 * i + d]); }
     }
     // appoggio: un elemento già sul suolo non può scendere (la reazione normale regge il peso): niente affondamento e
     // niente proiezione a ogni passo, cioè niente tremolio numerico che l'attrito o il fluido trasformerebbero in moto
