@@ -145,3 +145,9 @@ Si è aggiunta la **predazione per contatto**:
 - il mondo è periodico in x e y.
 
 Va proposto un livello sotto il luogo, «l'acqua della pozza», disegnato dal motore 3D.
+
+## Correzione del 7 dicembre: pezzi staccati
+
+Un organismo contava come «uno» anche le cellule rimaste lontane dopo la divisione (fino a 1 mm), perché condividevano la riserva senza un legame fisico. Ora `separaPezzi` (in `passo`) divide ogni organismo nelle componenti connesse per adesione (distanza < 2,4a). Ogni pezzo staccato diventa un organismo nuovo, con la riserva divisa in proporzione alle cellule.
+
+**Le taglie di P10 riportate prima erano gonfiate.** Dopo la correzione, nel mondo «cosmo 1/prova forme/esp 2» a 8 ore ci sono 179 organismi e 238 cellule; i corpi coerenti più grandi hanno 24, 23 e 8 cellule. Sono tappeti e grappoli multicellulari, non ancora animali. Immagini in `immagini/`.

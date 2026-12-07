@@ -138,7 +138,29 @@ export function passo(W, dt) {
   // morti: corpo e riserva tornano al campo
   if (morti.size) for (const O of W.organismi) if (morti.has(O.id) && O.pos.length) { const q = nodo(W, O.pos[0]); W.C[q] += (O.pos.length * W.qc + O.S) / W.h ** 3; }
   W.organismi = W.organismi.filter((O) => !morti.has(O.id) && O.pos.length > 0).concat(nati);
+  separaPezzi(W);
   diffondi(W, dt); W.t += dt; W.passo++;
+}
+
+/**
+ * Un corpo è fatto di cellule CONNESSE (contatto adesivo, distanza < 2,4a con il riavvolgimento periodico): i pezzi staccati
+ * (dopo un morso a metà di un filamento, o un'adesione che cede) diventano organismi distinti, con i loro genomi e una quota
+ * della riserva proporzionale alle cellule (il carbonio si conserva). Ordine fisso: il pezzo con la prima cella resta l'organismo.
+ */
+function separaPezzi(W) {
+  const nuovi = [], a = W.a, L = W.L, mi = (d) => d - L * Math.round(d / L);
+  for (const O of W.organismi) {
+    const n = O.pos.length; if (n < 2) continue;
+    const comp = new Int32Array(n).fill(-1); let nc = 0;
+    for (let s = 0; s < n; s++) { if (comp[s] >= 0) continue; const coda = [s]; comp[s] = nc;
+      while (coda.length) { const i = coda.pop(); for (let j = 0; j < n; j++) if (comp[j] < 0 && Math.hypot(mi(O.pos[i][0] - O.pos[j][0]), mi(O.pos[i][1] - O.pos[j][1]), O.pos[i][2] - O.pos[j][2]) < 2.4 * a) { comp[j] = nc; coda.push(j); } }
+      nc++; }
+    if (nc === 1) continue;
+    const S = O.S, tieni = (c) => (_, i) => comp[i] === c;
+    for (let c = 1; c < nc; c++) { const pos = O.pos.filter(tieni(c)), stati = O.stati.filter(tieni(c)), geni = O.geni.filter(tieni(c)), N = nuovoOrganismo(W, geni, pos, stati, (S * pos.length) / n); nuovi.push(N); }
+    O.pos = O.pos.filter(tieni(0)); O.stati = O.stati.filter(tieni(0)); O.geni = O.geni.filter(tieni(0)); O.genoma = O.geni[0]; O.S = (S * O.pos.length) / n;
+  }
+  if (nuovi.length) W.organismi = W.organismi.concat(nuovi);
 }
 
 /**
