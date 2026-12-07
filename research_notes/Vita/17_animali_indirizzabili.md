@@ -190,3 +190,33 @@ individuo(luogo, t, ramo, k) =
 - **distribuzione delle masse fra le specie** (uniforme in log): diffusione cladogenetica di Clauset ed Erwin 2008 sull'albero della vita.
 
 **Difetto aperto:** l'ultimo punto spiega i ~56 000 individui/km² della bolla. L'energia è coerente per costruzione, ma troppe specie stanno vicino alla massa minima, dove la densità di Damuth è altissima. È il prossimo da far emergere.
+
+## Passi 4 e 5: genoma emergente, individuo identico nello spazio, nel tempo e nei rami (`genoma.js`, `fauna.js`)
+
+### Genoma delle specie (`genoma.js`)
+
+- **Le specie stanno sull'albero del gruppo** (processo coalescente di `albero_vita.js`, età `luogo.etaGruppo`). Il genoma è un moto browniano lungo i rami: ogni stirpe è il nodo da cui si stacca più una correzione a media nulla. Nei punti interni si usa il ponte browniano esatto.
+- **La massa non ha un gene:** è la lettura poligenica del genoma con una mappa dello sviluppo estratta una volta per pianeta.
+- **La fisica seleziona:** le stirpi fuori da [pavimento termico, tetto di Burness] non sono vitali. Delle 4·S stirpi candidate si tengono le prime S vitali, con S dato dall'energia.
+
+### L'individuo in tutte le sue versioni
+
+- **Nello spazio.** L'identità è il numero K alla radice della regione; i figli ricevono intervalli contigui. La posizione viene dalla discesa nei quadranti finché nel nodo resta solo lui. **Ritrovato due livelli più giù, è identico bit per bit.**
+- **Nel tempo.** Lo scarto del genoma dalla specie è un processo di Ornstein–Uhlenbeck sulle generazioni: è la variazione stazionaria della popolazione, figlio = padre + correzione richiamata verso la media.
+  - Si legge in O(log n) per bisezioni del ponte OU, che è esatto.
+  - Esiti: varianza 0,095 contro 0,09; salto fra due generazioni 1,6·10⁻³ contro 1,8·10⁻³.
+  - La massa adulta dell'individuo è la lettura poligenica del suo genoma.
+- **Negli universi alternativi.** Ogni estrazione passa per i rami. Un ramo sulla posizione di un individuo cambia solo quella: non il suo genoma, né un altro individuo.
+
+**Parametri scelti** (da leggere):
+- σ della diffusione del log-massa (0,08 log₁₀ per √Ma);
+- fondatore a 3 × la massa minima;
+- scarto (0,3) e richiamo (0,01) della variazione individuale.
+
+### RISULTATO APERTO, onesto
+
+Con questi valori dichiarati, dal genoma emergono solo **animali piccoli**: masse da 1,3 g a 39 g, mediana 4,9 g. Non c'è nessun elefante in potenza, che pure è fisicamente possibile (il tetto di Burness è 3,6 t). La densità resta alta.
+
+- **La causa:** σ, la massa del fondatore e il tempo della radiazione non sono letti. Dopo il limite K–Pg la massa massima dei mammiferi sale di ~3 ordini in ~25 Ma (Smith et al. 2010 [R]).
+- **Non si tarano per far comparire elefanti.** Si leggono Alroy 1998 (Science 280, 731: la regola di Cope nei mammiferi fossili), Clauset ed Erwin 2008 e Smith et al. 2010, che misurano proprio questa diffusione.
+- **Una possibilità da verificare** sulle stesse fonti: una spinta verso masse maggiori (la regola di Cope) diventerebbe una legge misurata.

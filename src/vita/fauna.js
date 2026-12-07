@@ -18,10 +18,12 @@
 //   · ciò che è storia è un ramo: l'evento «<luogo>/vita/animali» (0 = nessun animale, come nel mondo di partenza; 1 = sì)
 //     ha PESO IGNOTO. La fisica dice solo se è possibile (abiogenesi aperta, terre emerse, ossigeno: dichiarati).
 import { serie } from '../camera/eredita.js';
+import { logEsatto, cosGiro } from '../camera/eventi.js';
 import { tagliaPossibile, densita } from './animali.js';
 import { forma, velocitaAndatura } from './forma_animali.js';
 import { binomiale } from './tessuti.js';
 import { poisson } from './gillespie.js';
+import { stirpi, mappaSviluppo } from './genoma.js';
 
 // ---------- LEGGI (costanti di leggi misurate: [V] letta, [R] da rileggere) e ciò che resta da far emergere
 // Ciò che prima era scelto ora EMERGE dal luogo:
@@ -75,7 +77,7 @@ export function scambio(d, v = 0, T = 298.15) {
 
 const GRUPPI = [['erbivoro', 'endotermo'], ['carnivoro', 'endotermo']]; // quelli che animali.js copre e di cui l'energia è scritta (ectotermi: da fare)
 
-const uniforme = (indirizzo, nome) => serie(indirizzo, `vita/fauna/${nome}`)(0);
+const uniforme = (indirizzo, nome, rami = null) => serie(indirizzo, `vita/fauna/${nome}`, rami)(0);
 
 /** L'evento del ramo e se la fisica lo permette. luogo.possibile può dire perché no (abiogenesi chiusa, nessuna terra…). */
 export function ramoAnimali(luogo, rami = null) {
@@ -102,11 +104,11 @@ export function comunita(luogo, rami = null) {
     // quante specie: l'energia disponibile divisa per quella di una specie alla massa geometrica media (D·FMR ~ costante)
     const Mmed = Math.sqrt(Mmin * Mmax), Esp = energiaSpecie(Mmed) * (dieta === 'carnivoro' ? 0.1 : 1);
     const S = Math.max(1, Math.floor((dieta === 'erbivoro' ? aErb : aCarn) / Esp));
-    for (let j = 0; j < S; j++) {
-      const id = `${luogo.indirizzo}/fauna/${dieta} ${termia}/specie ${j}`;
-      const M = j === 0 ? Mmax : Math.pow(10, Math.log10(Mmin) + uniforme(id, 'massa') * (Math.log10(Mmax) - Math.log10(Mmin)));
-      out.push(specie(id, dieta, termia, M, luogo, g));
-    }
+    // LE MASSE EMERGONO DAL GENOMA (genoma.js): stirpi sull'albero del gruppo (età luogo.etaGruppo, Ma), genoma browniano,
+    // lettura poligenica, selezione ai limiti fisici. Si guardano 4·S stirpi candidate (scelta di calcolo: quelle in più
+    // sono le stirpi estinte per selezione) e si tengono le prime S vitali; se sono meno di S, l'energia resta in parte inusata.
+    const base = `${luogo.indirizzo}/fauna/${dieta} ${termia}`, st = stirpi({ indirizzo: base, pianeta: luogo.pianeta ?? luogo.indirizzo, T: luogo.etaGruppo ?? 66, Mmin, Mmax, S0: 4 * S });
+    for (const j of st.vitali.slice(0, S)) { const sj = st.specie[j], sp = specie(`${base}/specie ${j}`, dieta, termia, sj.massa, luogo, g); sp.genoma = sj.genoma; sp.profondita = sj.H; out.push(sp); }
   }
   return out;
 }
@@ -144,32 +146,78 @@ export function composizione(M) {
  * preso omogeneo, dichiarato), dalla serie del nodo. La somma dei quattro figli è il padre, esattamente.
  */
 export function popolazione(luogo, via = [], rami = null) {
-  const sp = comunita(luogo, rami), lato0 = luogo.radice?.lato ?? Math.sqrt(luogo.areaTerra);
-  let n = sp.map((s, j) => poisson(s.densita * lato0 * lato0, `${luogo.indirizzo}/fauna/radice`, String(j))), lato = lato0, o = [0, 0], nodo = `${luogo.indirizzo}/fauna/radice`;
+  const sp = comunita(luogo, rami), lato0 = luogo.radice?.lato ?? Math.sqrt(luogo.areaTerra), radice = `${luogo.indirizzo}/fauna/radice`;
+  let n = sp.map((s, j) => poisson(s.densita * lato0 * lato0, radice, String(j))), inizio = sp.map(() => 0), lato = lato0, o = [0, 0], nodo = radice;
   for (const q of via) {
-    const figli = sp.map((_, j) => { const u = serie(nodo, `vita/fauna/ripartizione/${j}`), k = { v: 0 }, out = [0, 0, 0, 0]; let resto = n[j];
-      for (let c = 0; c < 3; c++) { out[c] = binomiale(resto, 1 / (4 - c), u, k); resto -= out[c]; } out[3] = resto; return out; });
-    n = figli.map((f) => f[q]); lato /= 2; o = [o[0] + (q & 1) * lato, o[1] + (q >> 1) * lato]; nodo = `${nodo}/${q}`;
+    const figli = sp.map((_, j) => ripartisci(nodo, j, n[j], rami));
+    inizio = inizio.map((a, j) => a + figli[j].slice(0, q).reduce((x, y) => x + y, 0)); n = figli.map((f) => f[q]);
+    lato /= 2; o = [o[0] + (q & 1) * lato, o[1] + (q >> 1) * lato]; nodo = `${nodo}/${q}`;
   }
-  return { nodo, lato, origine: o, conteggi: n, specie: sp };
+  return { nodo, lato, origine: o, conteggi: n, inizio, specie: sp, radice, lato0 };
+}
+/** I quattro conteggi dei figli di un nodo per la specie j (binomiali esatte successive, aree uguali). */
+function ripartisci(nodo, j, n, rami = null) {
+  const u = serie(nodo, `vita/fauna/ripartizione/${j}`, rami), k = { v: 0 }, out = [0, 0, 0, 0]; let resto = n;
+  for (let c = 0; c < 3; c++) { out[c] = binomiale(resto, 1 / (4 - c), u, k); resto -= out[c]; } out[3] = resto; return out;
+}
+
+// ---------- L'INDIVIDUO: lo stesso in tutte le sue versioni (zoom, tempo, universi alternativi)
+// NELLO SPAZIO: l'identità è il numero K dell'individuo fra quelli della sua specie ALLA RADICE della regione (i figli di un
+// nodo ricevono intervalli contigui di numeri, nell'ordine dei quadranti). La sua posizione si ottiene scendendo i quadranti
+// che contengono K finché nel nodo resta lui solo: è la stessa a qualunque livello di zoom lo si guardi.
+// NEL TEMPO: il «posto» K ha una fase nella vita della specie; a t c'è la generazione ⌊(t + fase·vita)/vita⌋. Il genoma della
+// generazione n è un processo di Ornstein–Uhlenbeck sulle generazioni attorno al genoma della specie (variazione stazionaria
+// della popolazione: ogni figlio è il padre più una correzione a media nulla, richiamata verso la media della specie), letto
+// in O(log n) per bisezioni del PONTE di Ornstein–Uhlenbeck, esatto: ogni generazione si raggiunge saltandoci.
+// NEGLI UNIVERSI ALTERNATIVI: ogni estrazione passa per i rami dell'indirizzo (eventi.js): un ramo cambia solo l'evento
+// suo (il sesso di quell'individuo, un tratto del suo genoma in quella generazione…), tutto il resto resta identico.
+export const VARIAZIONE = Object.freeze({
+  scarto: 0.3, // scarto stazionario del genoma individuale (unità del genoma della specie) [SCELTO: da ereditabilità e varianza additiva, da leggere]
+  richiamo: 0.01, // θ per generazione: richiamo verso la media della specie (deriva e selezione, ~1/N_e) [SCELTO]
+});
+
+/** Il posto dell'individuo K della specie j: nodo foglia, posizione (km), percorso dei quadranti. */
+export function dove(luogo, j, K, rami = null, pop = null) {
+  const p = pop ?? popolazione(luogo, [], rami), s = p.specie[j]; let n = p.conteggi[j], inizio = 0, lato = p.lato0, o = [0, 0], nodo = p.radice; const via = [];
+  if (!(K >= 0 && K < n)) return null;
+  for (let livello = 0; livello < 48 && n > 1; livello++) {
+    const f = ripartisci(nodo, j, n, rami); let q = 0, a = inizio; while (K >= a + f[q]) { a += f[q]; q++; }
+    inizio = a; n = f[q]; lato /= 2; o = [o[0] + (q & 1) * lato, o[1] + (q >> 1) * lato]; nodo = `${nodo}/${q}`; via.push(q);
+  }
+  const id = `${p.radice}/${s.id.split('/').slice(-2).join('/')}/individuo ${K}`;
+  return { id, nodo, via, posizione: [o[0] + uniforme(id, 'x', rami) * lato, o[1] + uniforme(id, 'y', rami) * lato] };
+}
+
+const gauss = (u, i) => Math.sqrt(-2 * logEsatto(1 - u(2 * i))) * cosGiro(u(2 * i + 1)); // (solo operazioni esatte: stessi bit ovunque)
+/** Genoma (scarto dalla specie) della generazione n del posto `id`: ponte di Ornstein–Uhlenbeck per bisezioni, esatto. */
+export function scartoGenoma(id, n, G, rami = null, { scarto = VARIAZIONE.scarto, richiamo = VARIAZIONE.richiamo } = {}) {
+  const A = -(2 ** 30), B = 2 ** 30, s2 = scarto * scarto, th = richiamo;
+  const estremo = (x) => { const u = serie(`${id}/genoma`, `vita/fauna/estremo ${x}`, rami); return Float64Array.from({ length: G }, (_, i) => scarto * gauss(u, i)); };
+  let a = A, b = B, Xa = estremo(A), Xb = estremo(B);
+  while (b - a > 1) {
+    const m = Math.floor((a + b) / 2), E = (d) => Math.exp(-th * d), D = 1 - E(2 * (b - a));
+    const ca = (E(m - a) * (1 - E(2 * (b - m)))) / D, cb = (E(b - m) * (1 - E(2 * (m - a)))) / D, v = (s2 * (1 - E(2 * (m - a))) * (1 - E(2 * (b - m)))) / D;
+    const u = serie(`${id}/genoma`, `vita/fauna/ponte ${a} ${b}`, rami), Xm = Float64Array.from({ length: G }, (_, i) => ca * Xa[i] + cb * Xb[i] + Math.sqrt(Math.max(0, v)) * gauss(u, i));
+    if (n < m) { b = m; Xb = Xm; } else if (n > m) { a = m; Xa = Xm; } else return Xm;
+  }
+  return n === a ? Xa : Xb;
 }
 
 /**
- * L'individuo k della specie j nella bolla `via`, all'istante t (anni da adesso; può essere negativo).
- * L'età: ogni posto k ha una fase uniforme nella vita della specie; l'individuo che lo occupa a t ha età (t + fase·vita) mod
- * vita (popolazione stazionaria a età uniforme fino alla vita massima: semplificazione dichiarata, la mortalità vera
- * decresce con l'età adulta), e generazione ⌊(t + fase·vita)/vita⌋ che entra nel suo indirizzo: stesso posto, nuovo individuo.
- * La crescita nella forma di West, Brown ed Enquist 2001 (Nature 413, 628 [R]): m/M = [1 − (1 − (m0/M)^¼)·e^(−età/τ)]^4,
- * con τ = t_a/4 e t_a = adulto·vita [LIBERO: τ va dalla loro a = B0/E_m, da leggere].
+ * L'individuo K (numero alla radice) della specie j, all'istante t (anni da adesso), nell'universo dei rami.
+ * Accetta anche (via, k): il k-esimo nella bolla `via`, che è l'individuo K = inizio + k: lo stesso a ogni zoom.
  */
 export function individuo(luogo, via, j, k, { t = 0, rami = null, pop = null } = {}) {
   const p = pop ?? popolazione(luogo, via, rami), s = p.specie[j];
   if (!s || !(k >= 0 && k < p.conteggi[j])) return null;
-  const posto = `${p.nodo}/specie ${j}/posto ${k}`, fase = uniforme(posto, 'fase'), vivi = t + fase * s.vita, gen = Math.floor(vivi / s.vita), eta = vivi - gen * s.vita;
-  const id = `${posto}/generazione ${gen}`, M = s.massa, m0 = SCELTI.m0 * M, tau = (PARAMETRI.adulto * s.vita) / 4; // m0: nascita al 5% [LIBERO]
-  const massa = M * Math.pow(1 - (1 - Math.pow(m0 / M, 0.25)) * Math.exp(-eta / tau), 4);
-  const posizione = [p.origine[0] + uniforme(id, 'x') * p.lato, p.origine[1] + uniforme(id, 'y') * p.lato]; // km nella regione
-  const sesso = uniforme(id, 'sesso') < PARAMETRI.rapportoSessi ? 'femmina' : 'maschio';
+  const K = p.inizio[j] + k, w = dove(luogo, j, K, rami), posto = w.id;
+  const fase = uniforme(posto, 'fase', rami), vivi = t + fase * s.vita, gen = Math.floor(vivi / s.vita), eta = vivi - gen * s.vita, id = `${posto}/generazione ${gen}`;
+  // genoma dell'individuo = genoma della specie + scarto OU della sua generazione; la massa adulta ne è la lettura poligenica
+  const G = s.genoma ? s.genoma.length : 8, dg = scartoGenoma(posto, gen, G, rami), wm = mappaSviluppo(luogo.pianeta ?? luogo.indirizzo, G);
+  let lw = 0; for (let i = 0; i < G; i++) lw += wm[i] * dg[i];
+  const genoma = s.genoma ? s.genoma.map((x, i) => x + dg[i]) : dg, M = s.massa * Math.pow(10, lw);
+  const m0 = SCELTI.m0 * M, tau = (PARAMETRI.adulto * s.vita) / 4, massa = M * Math.pow(1 - (1 - Math.pow(m0 / M, 0.25)) * Math.exp(-eta / tau), 4);
+  const sesso = uniforme(id, 'sesso', rami) < PARAMETRI.rapportoSessi ? 'femmina' : 'maschio';
   const g = luogo.g ?? 9.81, f = forma(massa, { g }), h = PARAMETRI.altezzaAnca * Math.cbrt(massa);
-  return { id, specie: s.id, generazione: gen, eta, massa, sesso, posizione, forma: f, altezzaAnca: h, andature: velocitaAndatura(h, g), termica: termica(massa, luogo.T ?? 298.15, s.termia, luogo.vento ?? 0), composizione: composizione(massa), seme: id };
+  return { id, posto, K, specie: s.id, generazione: gen, eta, genoma, massaAdulta: M, massa, sesso, posizione: w.posizione, via: w.via, forma: f, altezzaAnca: h, andature: velocitaAndatura(h, g), termica: termica(massa, luogo.T ?? 298.15, s.termia, luogo.vento ?? 0), composizione: composizione(massa), seme: id };
 }
