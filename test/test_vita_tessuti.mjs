@@ -55,5 +55,21 @@ prova('determinismo', JSON.stringify(figli(R).map((x) => x.conteggi)) === JSON.s
   prova('osso dove il campo lo vuole', Math.abs(mb - R2.b) <= 1e-15 && dx > sx, `media b ${mb.toFixed(4)} = ${R2.b.toFixed(4)}; osso a x > 0: ${dx}, a x < 0: ${sx}`);
 }
 
+// binomiale esatta (BTRS e inversione): media e varianza entro 3 errori standard (4000 estrazioni, indirizzi in fila), e χ² sulla
+// legge esatta per n = 40, p = 0,5 sotto il quantile al 99% (Wilson–Hilferty). Tolleranze fissate prima del codice.
+{
+  const { binomiale } = await import('../src/vita/tessuti.js'), { serie } = await import('../src/camera/eredita.js');
+  for (const [n, p] of [[1000, 0.3], [200, 0.02], [5120000, 0.125], [100, 0.9]]) {
+    const u = serie(`binomiale ${n} ${p}`, 'vita/prova'), k = { v: 0 }, N = 4000, xs = []; for (let i = 0; i < N; i++) xs.push(binomiale(n, p, u, k));
+    const m = xs.reduce((a, b) => a + b) / N, v = xs.reduce((a, b) => a + (b - m) ** 2, 0) / (N - 1), mu = n * p, s2 = n * p * (1 - p), m4 = 3 * s2 * s2 + s2 * (1 - 6 * p * (1 - p));
+    prova(`binomiale n = ${n}, p = ${p}`, Math.abs(m - mu) <= 3 * Math.sqrt(s2 / N) && Math.abs(v - s2) <= 3 * Math.sqrt((m4 - s2 * s2 * (N - 3) / (N - 1)) / N), `media ${m.toFixed(2)} contro ${mu}, varianza ${v.toFixed(2)} contro ${s2.toFixed(2)}`);
+  }
+  const n = 40, u = serie('binomiale chi', 'vita/prova'), k = { v: 0 }, N = 20000, c = new Array(n + 1).fill(0); for (let i = 0; i < N; i++) c[binomiale(n, 0.5, u, k)]++;
+  let lnC = 0, chi = 0, gradi = -1; const pmf = []; for (let x = 0; x <= n; x++) { pmf.push(Math.exp(lnC - n * Math.log(2))); lnC += Math.log((n - x) / (x + 1)); }
+  let oss = 0, att = 0; for (let x = 0; x <= n; x++) { oss += c[x]; att += N * pmf[x]; if (att >= 5) { chi += (oss - att) ** 2 / att; gradi++; oss = 0; att = 0; } }
+  const z = 2.3263, crit = gradi * (1 - 2 / (9 * gradi) + z * Math.sqrt(2 / (9 * gradi))) ** 3;
+  prova('binomiale: χ² sulla legge esatta', chi < crit, `χ² = ${chi.toFixed(1)} con ${gradi} gradi (soglia al 99% ${crit.toFixed(1)})`);
+}
+
 console.log(falliti ? `\n${falliti} prove fallite` : '\ntutte le prove passano');
 process.exit(falliti ? 1 : 0);

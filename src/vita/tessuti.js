@@ -31,6 +31,7 @@
 //    (lineare in n⊗n, quindi esatta sulla media) e si annulla da sola se Q = I/3 (cellule non orientate).
 import { serie } from '../camera/eredita.js';
 import { logEsatto, cosGiro } from '../camera/eventi.js';
+import { expEsatto } from './gillespie.js';
 
 export const ANISOTROPIA_MUSCOLO = 2; // E lungo la fibra / E di traverso per il muscolo passivo [LIBERO: ordine dal rapporto esterno, Takaza et al. 2013, da leggere]
 export const ETA_ESCLUSIONE = 0.25; // frazione di volume dei dischi d'esclusione [LIBERO, sotto il blocco RSA 0,3841]
@@ -89,13 +90,34 @@ export function conteggi(N, f) {
   return Object.fromEntries(TIPI.map((t, i) => [t, base[i]]));
 }
 
+// BINOMIALE ESATTA (prima: approssimazione normale per n ≥ 64, con la somma esatta ma la legge della fluttuazione no).
+// n·p ≥ 10: rigetto trasformato BTRS di Hörmann (1993, J. Stat. Comput. Simul. 46, 101), esatto, con accettazione veloce;
+// altrimenti inversione della cumulata con la ricorrenza P(x+1) = P(x)·(n−x)/(x+1)·p/q da P(0) = q^n. Simmetria per p > ½.
+// ln k! con la tavola fino a 9 e la serie di Stirling oltre (errore < 10⁻¹²). Solo logEsatto/expEsatto: stessi bit ovunque.
+const LNF = (() => { const v = [0]; for (let j = 1; j < 10; j++) v.push(v[j - 1] + logEsatto(j)); return v; })();
+const lnFatt = (j) => (j < 10 ? LNF[j] : (j + 0.5) * logEsatto(j + 1) - (j + 1) + 0.9189385332046728 + 1 / (12 * (j + 1)) - 1 / (360 * (j + 1) ** 3) + 1 / (1260 * (j + 1) ** 5));
+export function binomiale(n, p, u, k) {
+  if (!(p > 0) || n <= 0) return 0; if (p >= 1) return n;
+  if (p > 0.5) return n - binomiale(n, 1 - p, u, k);
+  const q = 1 - p;
+  if (n * p < 10) { let x = 0, P = expEsatto(n * logEsatto(q)), S = P; const v = u(k.v++); while (v >= S && x < n) { P *= ((n - x) / (x + 1)) * (p / q); x++; S += P; } return x; }
+  const spq = Math.sqrt(n * p * q), b = 1.15 + 2.53 * spq, a = -0.0873 + 0.0248 * b + 0.01 * p, c = n * p + 0.5, vr = 0.92 - 4.2 / b;
+  const alfa = (2.83 + 5.1 / b) * spq, lpq = logEsatto(p / q), m = Math.floor((n + 1) * p), h = lnFatt(m) + lnFatt(n - m);
+  for (;;) {
+    const U = u(k.v++) - 0.5, V = u(k.v++), us = 0.5 - Math.abs(U), x = Math.floor(((2 * a) / us + b) * U + c);
+    if (x < 0 || x > n) continue;
+    if (us >= 0.07 && V <= vr) return x;
+    if (logEsatto((V * alfa) / (a / (us * us) + b)) <= h - lnFatt(x) - lnFatt(n - x) + (x - m) * lpq) return x;
+  }
+}
+
 /** Ripartizione multinomiale condizionata di n oggetti in 8 ottanti uguali (binomiali successive, dalla serie u al contatore k). */
 function ripartisci(n, u, k, pr = null) {
   const out = new Array(8).fill(0); let resto = n, usata = 0;
   for (let o = 0; o < 7 && resto > 0; o++) {
     const p = pr ? Math.min(1, Math.max(0, pr[o] / (1 - usata))) : 1 / (8 - o); if (pr) usata += pr[o]; let x = 0;
     if (resto < 64) { for (let i = 0; i < resto; i++) if (u(k.v++) < p) x++; }
-    else { const m = resto * p, sd = Math.sqrt(resto * p * (1 - p)), z = Math.sqrt(-2 * logEsatto(1 - u(k.v++))) * cosGiro(u(k.v++)); x = Math.max(0, Math.min(resto, Math.round(m + sd * z))); }
+    else x = binomiale(resto, p, u, k);
     out[o] = x; resto -= x;
   }
   out[7] += resto; return out;

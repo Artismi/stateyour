@@ -122,3 +122,14 @@ Le tolleranze sono fissate prima.
 - Le fibre continue da una foglia all'altra, cioè i fascicoli: oggi l'asse è coerente perché tutti ereditano lo stesso Q, ma le cellule non sono legate fra loro.
 - L'osso lungo le traiettorie di sforzo dentro l'elemento: Qo viene dai legami, non da un campo di sforzo interno.
 - La crescita del corpo a partire dalle cellule (seguito 2).
+
+## Binomiale esatta nella ripartizione (8 dicembre)
+
+- **Che cosa cambia.** La ripartizione multinomiale fra gli ottanti usava, oltre le 64 cellule, un'approssimazione normale: la somma era esatta, ma la legge della fluttuazione no. Ora è esatta.
+  - `binomiale(n, p, u, k)` usa il rigetto trasformato BTRS di Hörmann (1993, J. Stat. Comput. Simul. 46, 101) [R] quando n·p ≥ 10.
+  - Negli altri casi usa l'inversione della cumulata. Per p > ½ vale la simmetria.
+  - Usa solo `logEsatto` ed `expEsatto`, quindi dà gli stessi bit ovunque.
+- **Prove** (tolleranze fissate prima):
+  - media e varianza entro 3 errori standard per (n, p) = (1000; 0,3), (200; 0,02), (5 120 000; 0,125) e (100; 0,9);
+  - χ² sulla legge esatta con n = 40 e p = 0,5: 21,8 con 22 gradi, contro una soglia al 99% di 40,3.
+- **Che cosa resta:** l'esclusione ai bordi fra foglie vicine; le fibre continue da una foglia all'altra.
