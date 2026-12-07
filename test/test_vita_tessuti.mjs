@@ -1,6 +1,6 @@
 // test_vita_tessuti.mjs — prototipo 13: il corpo fatto di cellule (zoom dentro un elemento di tessuto).
 // Tolleranze fissate nel dossier 13_tessuti_cellule.md prima della misura. node strumenti/nodo.cjs test/test_vita_tessuti.mjs
-import { composizione, rigiditaDa, conteggi, radice, figli, cellule, totale, celluleIn, TIPI } from '../src/vita/tessuti.js';
+import { composizione, rigiditaDa, conteggi, radice, figli, cellule, totale, celluleIn, TIPI, tensore, rigiditaLungo, posizioni } from '../src/vita/tessuti.js';
 import { LEGGI } from '../src/vita/corpi.js';
 
 let falliti = 0;
@@ -28,6 +28,32 @@ const R = radice('cosmo 1/prova tessuti/organismo 0/elemento 3', el);
 }
 // 5. determinismo
 prova('determinismo', JSON.stringify(figli(R).map((x) => x.conteggi)) === JSON.stringify(figli(radice('cosmo 1/prova tessuti/organismo 0/elemento 3', el)).map((x) => x.conteggi)));
+
+// SEGUITO 1 (tolleranze fissate prima): 6. media pesata di Q (muscolo) e Qo (osso) dei figli = padre su 3 livelli, ≤ 10⁻¹²;
+// 7. foglia: media dei tensori delle cellule = tensore del nodo ≤ 10⁻¹², distanza minima ≥ esclusione, dentro il cubo;
+// 8. cellule identiche bit per bit con lo stesso indirizzo; 9. Q = I/3 → anisotropia nulla ≤ 10⁻¹⁵, fibra lungo x → E_x > E_y;
+// 10. campo d'osso: media di b sui figli = padre ≤ 10⁻¹⁵ (senza tagli) e più osso dalla parte del gradiente.
+{
+  const el2 = { ...el, fibra: tensore([[[1, 0.2, 0], 1], [[0.9, -0.1, 0.1], 1]]), carico: tensore([[[0, 0, 1], 2], [[0.1, 0, 1], 1]]), gradB: [100, 0, 0] }; // ∂b/∂x = 100 /m: 0,1 sul millimetro
+  const R2 = radice('cosmo 1/prova tessuti ordinati/elemento 0', el2);
+  let peggio = 0, nodi = [R2];
+  for (let l = 0; l < 3; l++) { const nuovi = []; for (const n of nodi) { const F = figli(n);
+      for (const [t, K] of [['muscolo', 'Q'], ['osso', 'Qo']]) { const W = F.reduce((s, x) => s + x.conteggi[t], 0); if (!W) continue; for (let r = 0; r < 9; r++) peggio = Math.max(peggio, Math.abs(F.reduce((s, x) => s + x.conteggi[t] * x[K][r], 0) / W - n[K][r])); }
+      nuovi.push(...F); } nodi = nuovi; }
+  prova('orientamento: i figli hanno in media il tensore del padre (3 livelli)', peggio <= 1e-12, peggio.toExponential(1));
+  let f = R2; while (totale(f) > 2000) f = figli(f)[0];
+  const C = cellule(f), mus = C.filter((c) => c.tipo === 'muscolo'); let dq = 0; for (let r = 0; r < 9; r++) dq = Math.max(dq, Math.abs(mus.reduce((s, c) => s + c.q[r], 0) / mus.length - f.Q[r]));
+  const n = C.length, d = Math.cbrt((6 * 0.25 * f.lato ** 3) / (Math.PI * n)); let dmin = Infinity;
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) dmin = Math.min(dmin, Math.hypot(C[i].p[0] - C[j].p[0], C[i].p[1] - C[j].p[1], C[i].p[2] - C[j].p[2]));
+  const dentro = C.every((c) => c.p.every((x, k) => Math.abs(x - f.centro[k]) <= f.lato / 2));
+  prova('foglia ordinata: tensore medio = nodo, esclusione rispettata', dq <= 1e-12 && dmin >= d * (1 - 1e-12) && dentro, `${n} cellule, ${mus.length} muscolari; scarto ${dq.toExponential(1)}; distanza minima ${(dmin * 1e6).toFixed(2)} µm ≥ ${(d * 1e6).toFixed(2)} µm; asse ${mus[0].asse.map((x) => x.toFixed(2)).join(',')}`);
+  prova('cellule ordinate: determinismo bit per bit', JSON.stringify(cellule(f)) === JSON.stringify(C));
+  const fc = composizione({ b: 0.2, attivazione: 0.8 }), iso = [1, 0, 0].map((_, k) => rigiditaLungo(fc, [1 / 3, 0, 0, 0, 1 / 3, 0, 0, 0, 1 / 3], [0, 1, 2].map((d) => (d === k ? 1 : 0))));
+  const an = Math.max(...iso.map((x) => Math.abs(x / iso[0] - 1))), Qx = [1, 0, 0, 0, 0, 0, 0, 0, 0], ex = rigiditaLungo(fc, Qx, [1, 0, 0]), ey = rigiditaLungo(fc, Qx, [0, 1, 0]);
+  prova('anisotropia: nulla se le cellule non sono orientate, E lungo la fibra > di traverso', an <= 1e-15 && ex > ey, `isotropo ${an.toExponential(1)}; allineato E_x/E_y = ${(ex / ey).toFixed(3)}`);
+  const F0 = figli(R2), mb = F0.reduce((s, x) => s + x.b, 0) / 8, dx = F0.filter((x) => x.centro[0] > R2.centro[0]).reduce((s, x) => s + x.conteggi.osso, 0), sx = F0.filter((x) => x.centro[0] < R2.centro[0]).reduce((s, x) => s + x.conteggi.osso, 0);
+  prova('osso dove il campo lo vuole', Math.abs(mb - R2.b) <= 1e-15 && dx > sx, `media b ${mb.toFixed(4)} = ${R2.b.toFixed(4)}; osso a x > 0: ${dx}, a x < 0: ${sx}`);
+}
 
 console.log(falliti ? `\n${falliti} prove fallite` : '\ntutte le prove passano');
 process.exit(falliti ? 1 : 0);
