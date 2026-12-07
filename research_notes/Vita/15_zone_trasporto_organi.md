@@ -287,3 +287,19 @@ Il crollo è fisica corretta: una colonna molle non sta in piedi. La prova però
 - **Che cosa si confronta.** Lo stesso indirizzo, quindi gli stessi fondatori.
   - Per generazione: popolazione, frazione d'elementi con b > 0,5 (`osso`), v media.
 - **Natura della misura.** È esplorativa: un solo seme per caso, nessuna soglia di conferma. Si riporta. Se emerge un effetto, la conferma si fissa dopo, con più semi.
+
+### Passo 6: risultati (esplorativi, un seme per caso)
+
+| Caso | Popolazione per generazione | Osso (frazione b > 0,5) | v media |
+|---|---|---|---|
+| terra, senza | 10 → 20 → 4 → 25 → 3 → 34 → 9 → 14 (oscilla, sopravvive) | 0,13–0,22 | 20–134 mm/s |
+| terra, CON | 10 → 20, poi **estinta** alla generazione 2 | 0,21 → 0,13 | 33 → 87 mm/s |
+| acqua, senza | 10 → 49 → 60 (tetto) | 0,11–0,20 | 0,34–0,45 mm/s |
+| acqua, CON | 10 → 37 → 60 (tetto) | **0,09–0,14** | 0,24–0,53 mm/s |
+
+**Lettura** (prudente: n = 1).
+- **In acqua** il meccanostato tiene meno osso (0,11–0,14 contro 0,11–0,20 nelle ultime generazioni), a popolazione uguale e velocità simile o un po' più alta. È coerente col passo 5: l'osso superfluo si toglie.
+- **Sulla terra** la stirpe col meccanostato si estingue alla seconda generazione, quella senza sopravvive oscillando. Alla generazione 0, a parità di fondatori, la velocità media è 33 contro 70 mm/s: il rimodellamento a muscoli fermi può irrigidire o ammorbidire proprio gli elementi che servono al moto. Ma con un seme solo non si distingue da un caso.
+- **Da guardare a parte.** Le velocità sulla terra (fino a 134 mm/s per corpi di pochi mm) sono alte. È materia di P12 e dell'altra chat, non di questo passo; lo segnalo nella consegna.
+
+**Prossimo** (da fissare prima): più semi (≥ 5 per caso), e il meccanostato applicato **durante** la finestra di moto, coi muscoli attivi, invece che a muscoli fermi.
