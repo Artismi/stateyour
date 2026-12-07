@@ -70,3 +70,62 @@ individuo(luogo, t, ramo, k) =
 - **Quali piani corporei nascono su un altro pianeta.** I vertebrati, i quattro arti e la proboscide sono storia, non legge: sono rami.
 - **Il ritmo dell'innovazione.** I tempi fra le grandi transizioni (pluricellularità, scheletri, terra) seguono il modello dei «passi difficili» del rapporto principale, con pesi dichiarati.
 - **Il rendimento del nuoto nel motore fisico** (dossier 12) è ancora ~20 volte sotto il vero. Finché resta così, le corse evolutive servono a trovare le leggi, non a dare le forme. Le forme vengono dal § 4.
+
+## Passo 1 — taglia possibile e densità (8 dicembre)
+
+- **Codice:** `src/vita/animali.js` (`tagliaPossibile`, `densita`).
+- **Prova:** `test/test_vita_animali.mjs` (5 controlli, verdi col motore dell'app).
+
+### Fonti e stato di lettura
+
+| Fonte | Che cosa dà | Stato |
+|---|---|---|
+| **Damuth 1981**, Nature 290, 699 | log D = −0,75·log W(g) + 4,23 (307 mammiferi consumatori primari, r = −0,86, errore standard della pendenza 0,026), e la tab. 1 con 15 regressioni per comunità | **[V]**, PDF aperto ([copia](https://pdodds.w3.uvm.edu/files/papers/others/1981/damuth1981a.pdf)). L'etichetta dell'asse D non si legge: individui/km² è dedotto dalla coerenza con le densità note [C] |
+| **Burness, Diamond e Flannery 2001**, PNAS 98, 14518 | erbivori endotermi M = 0,47·A^0,52 (r² = 0,61); carnivori endotermi 0,05·A^0,47 (r² = 0,81); carnivori ectotermi 0,25·A^0,47 (r² = 0,78) | **[Va]**: coefficienti da frammenti del testo riportati in modo concorde. PNAS, PMC ed Europe PMC non sono raggiungibili da qui (Cloudflare, reCAPTCHA, 403) |
+| **Smith et al. 2010**, Science 330, 1216 (tempo dopo l'estinzione, temperatura) | — | **non letto** [R]: la copia aperta (doc.rero.ch) risponde 503 |
+| **Payne et al. 2009**, PNAS 106, 24 (ossigeno) | — | **non letto** [R]: Europe PMC 500, PNAS bloccato |
+
+### Esiti (tolleranze fissate prima)
+
+1. **Coefficienti:** riprodotti esattamente (10⁻¹²).
+2. **Ordine a 10⁶ km²:** erbivoro endotermo 620 > carnivoro ectotermo 165 > carnivoro endotermo 33 kg, come nel riassunto di Burness.
+3. **Prova d'insieme, Africa** (3,04·10⁷ km² [R]): erbivoro più grande **3656 kg**, linea centrale. Cade fra 10³ e 10⁴ kg: l'elefante «in potenza» c'è.
+4. **Ambienti e gruppi non coperti:** il mare, l'acqua dolce e gli erbivori ectotermi danno `null` con il perché, mai un numero inventato.
+5. **Damuth:** la linea centrale è esatta. A 4 t la densità è 0,19 /km², nella banda delle comunità 0,017–1,2 /km².
+
+### Che cosa resta
+
+- **La banda di dispersione di Burness.** Da r² non si ricava senza la varianza di log A, che non è stata letta.
+- **Gli erbivori ectotermi.** La loro equazione non è stata letta.
+- **I fattori tempo, temperatura e ossigeno** (Smith 2010, Payne 2009): vanno letti e sono ingressi del luogo da cablare.
+- **Acqua dolce e mare:** serve un'altra fonte.
+- **L'ippopotamo «in potenza».** Si aggiungerà con la stessa legge di terra, perché l'ippopotamo pascola a terra. La sua vita in acqua è un bilancio termico (§ 3.6), ancora da fare.
+
+## Passo 2: la forma data la massa e la gravità (`src/vita/forma_animali.js`)
+
+**Fonti lette:**
+- Biewener 2005, J. Exp. Biol. 208, 1665: testo, riassunto e fig. 3;
+- Kokshenev e Christiansen 2009, arXiv:0909.1516: riassunto e testo.
+
+**Leggi:**
+- **Vantaggio meccanico degli arti:** EMA = 0,27·M^0,24–0,26 (fig. 3).
+  - Lo sforzo d'osso resta costante fra 0,04 e 300 kg. Oltre, i mammiferi molto grandi hanno ossa più tozze e una locomozione ridotta (riassunto di Biewener).
+  - Regola dichiarata: sopra M_s = 300 kg l'EMA non cresce più, e lo sforzo a forma geometrica cresce ∝ (M/M_s)^0,28.
+- **Robustezza delle ossa:** d/l cresce come la radice dello sforzo in eccesso. La fase aerea è possibile solo se lo sforzo non supera quello dei piccoli.
+- **Ossa e gravità:** l ∝ d^0,89 per la maggior parte dei mammiferi. Nell'elefante asiatico λ = 0,839; in quello africano λ è più vicino a ½. Lo sforzo scala come g.
+- **Andature:** somiglianza di Froude. I valori 0,5 e 2–3 sono [R], da leggere in Alexander e Jayes 1983.
+
+**Prove** (5, verdi):
+
+| # | Prova | Esito |
+|---|---|---|
+| 1 | EMA a 1 kg e a 100 kg | 0,27 e 0,854 |
+| 2 | sforzo fra 0,04 e 300 kg | rapporto 1,31 ≤ 1,4 |
+| 3 | elefante in potenza (5 t) | ossa più tozze di ×1,36, nessuna fase aerea, arti colonnari; un animale di 100 kg ha la fase aerea |
+| 4 | g raddoppiata | sforzo esattamente ×2; a 100 kg si perde la fase aerea |
+| 5 | Froude | velocità di passaggio coerente |
+
+**Che cosa resta:**
+- l'esponente di snellezza come banda per gruppo;
+- l'altezza d'anca dalla massa (manca il coefficiente, da Alexander 1979);
+- il bilancio termico (orecchie, pelle, vita in acqua dell'ippopotamo).
