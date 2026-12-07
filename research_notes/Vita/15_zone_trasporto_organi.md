@@ -161,3 +161,7 @@ Velocità: gradiente coniugato con precondizionatore diagonale e matrici piatte.
 - **5c**: la massa cresce di ×1,255, perché la diffusione allarga i correnti.
 - Le prove 5 (flessione e trazione) restano rosse e dichiarate.
 - Velocità: la prova intera passa da circa 30 minuti a 31 s.
+
+**Immagine a 120 × 30 con ℓ = h** (`immagini/5_osso_dal_carico.png`, 240 iterazioni).
+- **Trazione.** Fusto liscio con l'estremità che si allarga a curva continua. Fermo: Δρ 3,6·10⁻¹⁰.
+- **Flessione.** Due correnti lisci che partono dai bordi dell'incastro e si uniscono a forcella in un unico fusto verso il carico. **Non è ancora fermo**: Δρ 2,5·10⁻². Il blocco pieno all'estremità destra è la zona dove si applica il carico (forze sui nodi del bordo); non è una forma che l'osso abbia trovato. Va letto come un artefatto del vincolo.
