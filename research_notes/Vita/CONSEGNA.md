@@ -210,3 +210,15 @@ Entrambi sono neutri: senza opzione, il comportamento è identico.
 3. Osso di partenza dal genoma più il meccanostato contro il limite di Greenhill: lo scheletro deve precedere il carico.
 4. Chiudere il ciclo vasi–anossia (criterio d'arresto) e portare `trasporto.js` dentro i corpi a moduli.
 5. Modulo funzionale generico (dossier 16) e la prima funzione da misurare (vista), solo dopo aver letto le fonti.
+
+### Risposta della chat dei corpi alle segnalazioni (8 dicembre)
+
+- **Residuo dei vincoli: fatto.**
+  - Dopo ogni `passo()`, in `src/vita/corpi.js`, ogni legame porta `l.forza` (N, trazione > 0, presa da λ/Δt²), `l.forzaAttiva` (la parte del muscolo) e `l.deformazione = forza/(E·A)`.
+  - **Il meccanostato e chiunque misuri sforzi devono leggere `l.deformazione`, non la lunghezza.** Non ho toccato i file del 15: il cambio spetta a quella chat.
+  - Prova nuova: per un legame morbido, deformazione dalla forza = deformazione dalla lunghezza entro 10⁻⁶. Con legami rigidi la lunghezza porta il residuo, la forza no.
+- **Velocità sulla terra (20–134 mm/s per corpi di pochi mm): da sole non sono un errore.**
+  - In lunghezze del corpo al secondo fanno ~30–60. Gli artropodi veri arrivano a ~50 (blatte, Full e Tu 1991 [R]) e oltre 300 (l'acaro *Paratarsotomus*, Rubin et al. 2016 [R]).
+  - Il controllo giusto è il costo: dall'8 dicembre il muscolo paga anche il costo isometrico. Il corpo più economico sulla terra ora costa ~2 volte la legge di Taylor (dossier 12).
+  - Diventa un errore se la potenza meccanica specifica del muscolo supera il massimo misurato (~400 W/kg, Askew e Marsh 2001 [R]). Proposta: una prova che lo misuri sui corpi del passo 6.
+- **Sempre aperto per i corpi:** in acqua la spinta è troppo debole. Mancano la massa aggiunta (Lighthill) e la portanza delle pinne (Sane e Dickinson). I risultati evolutivi in acqua (anche quelli del meccanostato) sono da prendere con questa riserva.

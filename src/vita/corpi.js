@@ -138,6 +138,10 @@ export function passo(A, corpi, dt, iter = 8) {
     }
     { const p = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) p[k] += B.m[i] * B.v[3 * i + k];
       const dv = [0, 1, 2].map((k) => (p[k] - pPrima[k]) / M); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) B.v[3 * i + k] -= dv[k]; }
+    // FORZA DEI LEGAMI DAL MOLTIPLICATORE (Macklin, Müller e Chentanez 2016: f = λ/Δt²), non dalla lunghezza: con poche
+    // iterazioni un legame molto rigido resta stirato più di quanto la forza dica (residuo dei vincoli). Chi misura sforzi
+    // e deformazioni (meccanostato, rottura) legga l.forza (N, trazione > 0) e l.deformazione = forza/(E·A).
+    for (const l of B.legami) { const Ar = Math.PI * Math.min(B.s[l.i], B.s[l.j]) ** 2; l.forza = -l.lam / (dt * dt); l.forzaAttiva = -(l.lamA ?? 0) / (dt * dt); l.deformazione = l.forza / (l.E * Ar); }
     // lavoro muscolare positivo (accorciamento sotto trazione) / rendimento
     // costo isometrico: ∝ attivazione e volume del muscolo (sezione della forza × lunghezza a riposo), indipendente dal lavoro
     for (const l of B.legami) if (l.muscolo) { const a = Math.max(0, Math.min(1, l.att)); if (a > 0) { const V = Math.PI * Math.min(B.s[l.i], B.s[l.j]) ** 2 * l.L0, e = L.costoIsometrico * L.rhoMuscolo * V * a * dt; B.lavoro += e; B.costoIso = (B.costoIso ?? 0) + e; } }

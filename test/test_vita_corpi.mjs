@@ -46,5 +46,13 @@ const battito = (B, A, T, cicli, dt) => { const c0 = baricentro(B); for (let k =
   const l = B.legami[0], atteso = LEGGI.costoIsometrico * LEGGI.rhoMuscolo * Math.PI * 0.005 ** 2 * l.L0 * 0.5 * 1;
   prova('costo isometrico', Math.abs(B.costoIso / atteso - 1) <= 1e-12, `${B.costoIso.toExponential(4)} J contro ${atteso.toExponential(4)}`);
 }
+// 10. forza dei legami dal moltiplicatore: per un legame morbido (vincolo risolto) la deformazione da forza = quella da lunghezza
+//     entro 10⁻⁶ relativo; è la grandezza che chi misura sforzi deve leggere (con legami rigidi la lunghezza ha un residuo)
+{
+  const B = corpo({ x: [[0, 0, 0], [0.03, 0, 0]], v: [[-0.01, 0, 0], [0.01, 0, 0]], s: [0.01, 0.01], rho: [1000, 1000], legami: [{ i: 0, j: 1, E: 1e5 }] }), A = ambiente({ fluido: 'vuoto', suolo: false, g: 0 });
+  for (let k = 0; k < 50; k++) passo(A, [B], 1e-4);
+  const l = B.legami[0], r = Math.hypot(B.x[3] - B.x[0], B.x[4] - B.x[1], B.x[5] - B.x[2]), eL = (r - l.L0) / l.L0;
+  prova('deformazione dalla forza = dalla lunghezza (legame morbido)', Math.abs(l.deformazione / eL - 1) <= 1e-6, `${l.deformazione.toExponential(4)} contro ${eL.toExponential(4)}`);
+}
 console.log(falliti ? `\n${falliti} prove fallite` : '\ntutte le prove passano');
 process.exit(falliti ? 1 : 0);
