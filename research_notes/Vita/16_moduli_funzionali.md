@@ -140,3 +140,26 @@ Fra due moduli rigidi c'è una zona intermedia di tessuto molle. Che cosa divent
 - **condizionalità**: due pezzi rigidi senza muscoli fra loro si fondono, con muscoli si articolano;
 - **forma**: un moto su un asse dà una superficie cilindrica, un moto su due assi una superficie sferica (curvature misurate);
 - **congruenza**: dopo il rimodellamento le curvature delle due superfici sono opposte (convessa contro concava).
+
+## Simmetrie: specchiate, rivolte, traslate
+
+Ogni nodo dell'albero dei moduli può generare i figli con un **operatore di ripetizione**. È un gene come gli altri, con parametri continui:
+
+- **specchio**: un piano, cioè la simmetria bilaterale (sinistra e destra);
+- **rivoluzione**: un asse e un numero n di copie ruotate di 2π/n (simmetria radiale: meduse, stelle marine, petali); n può anche essere grande, cioè una superficie di rivoluzione;
+- **traslazione**: un passo e un numero di copie lungo un asse (segmenti, vertebre, anelli, zampe in serie);
+- **identità**: nessuna ripetizione (un pezzo unico, anche asimmetrico).
+
+Gli operatori si compongono: uno specchio di una serie traslata dà coppie di zampe in ogni segmento.
+
+**Le copie possono differire.** Ogni copia riceve un valore di posizione: l'indice lungo la serie, il lato, l'angolo. La GRN lo legge come un ingresso in più, come i geni Hox lungo i segmenti. Così una serie di zampe uguali può diventare antenne, chele, zampe e pinne senza un nuovo operatore. Anche la simmetria rotta, come la chela più grande di un granchio violinista, è possibile: basta che il lato entri nella GRN.
+
+**Nessuna simmetria è scritta: quale vince lo decidono la fisica e il costo.**
+- **Economia del genoma.** Una descrizione ripetuta costa meno geni e meno mutazioni da sbagliare. La ripetizione paga sempre un po', ma non decide la forma.
+- **Moto direzionale.** Chi si muove in una direzione in un fluido o sul suolo ha un davanti e un dietro, un sopra e un sotto, ma nessuna ragione fisica per distinguere sinistra e destra. Bilaterale atteso.
+- **Vita ferma, o alla deriva in un fluido isotropo.** Non c'è una direzione privilegiata attorno all'asse verticale. Radiale atteso (Holló 2015 [da leggere]).
+- **Corpi lunghi che ondulano o camminano.** Segmenti ripetuti, ognuno con i suoi muscoli e i suoi giunti. Traslazione attesa.
+
+**Prova prevista** (condizionalità). Si misura la simmetria dei corpi evoluti, cioè lo scarto fra il corpo e la sua immagine per ogni operatore, e la si confronta con il modo di vita misurato: moto direzionale contro moto nullo.
+- Attesa: bilaterale dove il moto è direzionale, radiale dove il corpo è fermo o alla deriva.
+- Se non va così, si riporta. Le soglie si fissano dopo aver letto le fonti.
