@@ -98,3 +98,45 @@ Peristalsi, mandibola e masticazione, tentacoli e ventose non si scrivono. Sono 
   - senza cibo duro o grosso la masticazione non paga;
   - senza superfici a cui aderire la ventosa non serve;
   - senza un tubo digerente lungo non c'è peristalsi.
+
+## I parametri non sono liberi: le proprietà vengono dal materiale e dalla struttura
+
+Un modulo non può avere qualunque combinazione di parametri. **I parametri liberi**, cioè quelli che i geni scelgono, sono solo:
+- la composizione: tipi di cellula, matrice, mineralizzazione;
+- la geometria: forma, strati, orientamento;
+- la suddivisione in figli.
+
+**Le proprietà meccaniche si calcolano, non si scelgono.**
+- La rigidità del materiale viene dalla composizione (legge di miscela, già in P13). Un modulo d'osso ha E di decine di GPa: non può essere flessibile.
+- La flessibilità di un pezzo è E·I/L³ (trave), quindi dipende dalla geometria.
+- Un pezzo rigido si piega **solo se è fatto di figli**: segmenti rigidi separati da materiale molle o da contatti. La suddivisione può essere:
+  - microscopica: giunzioni fra spicole o fra placche;
+  - macroscopica: vertebre, falangi, anelli.
+  
+  Allora si piega dove sono i giunti e come i giunti permettono.
+- Le correlazioni fra proprietà sono quelle dei materiali veri: rigidità, resistenza, densità e costo crescono insieme con la mineralizzazione (mappe di Ashby) [da leggere]. Un materiale rigido e leggero e gratuito non esiste.
+
+## Le articolazioni emergono dal movimento: niente forma scritta
+
+Fra due moduli rigidi c'è una zona intermedia di tessuto molle. Che cosa diventa lo decidono le stesse regole locali di rimodellamento di P15, guidate dal carico e dal moto:
+
+1. **Movimento o fusione.** Se i muscoli muovono ciclicamente i due pezzi l'uno rispetto all'altro, la zona resta molle e si apre una cavità: un giunto. Se non si muovono, la zona si mineralizza e i pezzi si fondono. Negli embrioni senza contrazione muscolare le articolazioni non si formano o si fondono (Kahn et al. 2009; Nowlan et al. 2010) [da leggere].
+2. **Forma delle superfici.** La crescita della cartilagine dipende dalla pressione di contatto e dal taglio:
+   - la pressione idrostatica ciclica mantiene la cartilagine;
+   - il taglio e la pressione bassa favoriscono l'ossificazione.
+   
+   Le superfici diventano congruenti per la storia del contatto (Carter e Beaupré, *Skeletal Function and Form*; Heegaard et al. 1999) [da leggere].
+3. **Tipo di giunto.** La sfera e coppa, la cerniera, la sella o il giunto piatto non si scelgono. Vengono dall'ampiezza e dalle direzioni del moto imposto dai muscoli che l'evoluzione ha messo lì:
+   - un moto lungo un solo asse dovrebbe dare una cerniera;
+   - un moto in tutte le direzioni, una sfera.
+   
+   È una previsione da verificare, non una regola.
+
+**Leggi da aggiungere:**
+- crescita e mineralizzazione della zona intermedia in funzione della pressione idrostatica e del taglio ciclici (forma di Carter e Beaupré, costanti da leggere);
+- usura e crescita della superficie di contatto (Hertz con rimodellamento).
+
+**Prove previste:**
+- **condizionalità**: due pezzi rigidi senza muscoli fra loro si fondono, con muscoli si articolano;
+- **forma**: un moto su un asse dà una superficie cilindrica, un moto su due assi una superficie sferica (curvature misurate);
+- **congruenza**: dopo il rimodellamento le curvature delle due superfici sono opposte (convessa contro concava).
