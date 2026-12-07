@@ -199,6 +199,7 @@ export function prestazione(o, gen, { sviluppo = 2, finestra = 10, dt = 2e-3 } =
     if (fatto) break; }
   for (const l of C.legami) { const r = Math.hypot(C.x[3 * l.i] - C.x[3 * l.j], C.x[3 * l.i + 1] - C.x[3 * l.j + 1], C.x[3 * l.i + 2] - C.x[3 * l.j + 2]); l.L0 = r; l.Lr = l.L0; }
   for (let q = 0; q < 3 * C.n; q++) C.v[q] = 0; // e parte da fermo
+  o.dopoSviluppo?.(W, C); // aggancio facoltativo (P15 passo 5: meccanostato dopo lo sviluppo); senza opzione nulla cambia
   const energia = () => { let E = 0; for (let q = 0; q < C.n; q++) E += 0.5 * C.m[q] * (C.v[3 * q] ** 2 + C.v[3 * q + 1] ** 2 + C.v[3 * q + 2] ** 2) + C.m[q] * W.A.g * C.x[3 * q + 2]; return E; }, E0 = energia();
   const bar = () => { let M = 0; const c = [0, 0]; for (let i = 0; i < C.n; i++) { M += C.m[i]; c[0] += C.m[i] * C.x[3 * i]; c[1] += C.m[i] * C.x[3 * i + 1]; } return c.map((u) => u / M); };
   const c0 = bar(); let lav = 0, giri = 0, sx = 0, sy = 0; const lx = W.lato;

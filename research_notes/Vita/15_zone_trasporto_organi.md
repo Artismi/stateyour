@@ -254,3 +254,17 @@ Il crollo è fisica corretta: una colonna molle non sta in piedi. La prova però
 **Perché** (diagnosi). Il limite d'altezza di una colonna sotto il proprio peso è quello di Greenhill (1881): L ≈ 1,986·(E·I/q)^{1/3}. Per un tessuto da 10 kPa con sezione 4 × 4 mm vale circa **2 cm**. Oltre quell'altezza una colonna molle si piega da sola, qualunque cosa faccia dopo. Una mineralizzazione di 0,05 ogni 3 giri arriva troppo tardi rispetto a uno strato ogni 3 giri.
 
 **Il dato fisico emerso.** Sulla terra un corpo di tessuto molle non supera circa 2 cm d'altezza senza un sostegno. Oltre quel limite serve uno scheletro già presente **prima** del carico, non uno che risponde al carico dopo. Il meccanostato da solo non basta: lo scheletro deve essere anche **anticipato dal genoma** (b dello sviluppo, P12), e il rimodellamento lo rifinisce. È la divisione fra sviluppo genetico e adattamento al carico che si osserva negli organismi veri. Prossimo passo, da fissare prima: il b iniziale dal genoma più il meccanostato, in evoluzione.
+
+### Passo 5 fissato prima della misura: osso genetico + meccanostato nei corpi evoluti
+
+- **Aggancio** in `evoluzione.js`: `o.dopoSviluppo?.(W, C)`, dopo lo sviluppo e il rilassamento, prima della finestra di misura. È una sola riga; senza opzione nulla cambia (prove di P12 da rieseguire).
+- **Montaggio.** 20 genomi casuali (serie «cosmo 1/prova rimodella/genomi»), terra (aria), s = 1 mm, nmax 64, finestra 5 s.
+  - A: solo l'osso del genoma.
+  - B: lo stesso, più 10 giri del meccanostato (passo 4, sforzo dai moltiplicatori) dopo lo sviluppo, a muscoli fermi nell'ultimo stato.
+  - Dopo il meccanostato le velocità si azzerano.
+
+| # | Prova | Soglia |
+|---|---|---|
+| M1 | nessun guadagno d'energia nei corpi B (E1 − E0 ≤ 10⁻¹² J, la stessa legge di P12 per i passivi) | si riporta (i muscoli sono attivi) |
+| M2 | fra i genomi vitali in A e in B, la quota media del baricentro in B è ≥ quella in A | in almeno il 60% |
+| M3 | b medio in B rispetto ad A | si riporta |
