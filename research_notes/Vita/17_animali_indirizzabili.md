@@ -1,0 +1,72 @@
+# 17 — Animali indirizzabili: l'individuo come funzione del luogo, del tempo e del ramo
+
+*Progetto, 8 dicembre 2026, senza codice. Richiesta dell'utente: «animali veri». La generazione deve avere un indirizzo nello spaziotempo, come individuo, per vedere direttamente gli organismi sviluppati nella bolla spaziotemporale. Servono le regole per un elefante o un ippopotamo in potenza.*
+
+**Marche:** come nei dossier precedenti. [R] vuol dire da leggere sulla primaria prima del codice.
+
+## 1. Il principio: non far girare l'evoluzione, interrogarla
+
+Le corse dei prototipi 10–15 servono a **trovare e provare le leggi** (che cosa può nascere, quanto costa, che cosa vince). Per vedere animali in un luogo e in un istante qualsiasi non si simulano miliardi di anni: si usa la stessa idea di `albero_vita.js` (Lambert e Stadler 2013, già fatto). La storia è un **campione pigro per indirizzo**, condizionato da leggi in forma chiusa; si istanzia solo ciò che si guarda.
+
+```
+individuo(luogo, t, ramo, k) =
+  stirpe   ← albero della vita del pianeta alla data t (albero_vita.js), ristretto alle specie del luogo (biogeografia)
+  specie   ← nicchia del luogo: energia disponibile, ambiente (acqua/terra/aria), temperatura, O₂
+  taglia   ← distribuzione delle masse della comunità, tagliata dai limiti fisici del luogo e del tempo (§ 3)
+  piano    ← piano corporeo della stirpe (simmetria, appendici, scheletro) come stato ereditato, con i rami dichiarati
+  forma    ← leggi di scala della forma (§ 4) applicate a quel piano e a quella massa
+  corpo    ← sviluppo da genoma e cellule (12–14), con i parametri fissati dalla forma: zoom fino alle cellule (13) e alle molecole
+```
+
+- **k** è l'indice dell'individuo nella popolazione del luogo. Il numero di individui è una variabile di Poisson con media data dalla densità di popolazione (§ 3.4).
+- Ogni scelta casuale è `serie(indirizzo, 'vita/animali/…')`.
+- Il figlio è il padre più una correzione a media nulla. Il «padre» dell'individuo è la media della sua specie nel luogo; quello della specie è la media della sua stirpe.
+
+## 2. Che cosa è ramo, che cosa è legge
+
+| Che cosa | Natura | Trattamento |
+|---|---|---|
+| Comparsa di vertebrati, tetrapodi, mammiferi, proboscidati… | storia (un solo campione, la Terra) | **rami con peso ignoto o dichiarato**; la disuguaglianza fisica dice solo se il ramo è *possibile* (O₂, terre emerse, tempo) |
+| Massa massima possibile in un luogo | **legge** (energia, area, gravità, ossigeno, calore) | forma chiusa (§ 3) |
+| Forma del corpo data la massa e il piano | **legge di scala** con dispersione misurata | forma chiusa (§ 4) |
+| Quale specie di quella taglia, e come si chiama | contingenza | campione per indirizzo |
+
+**Un elefante «in potenza»** è dunque un punto possibile dell'insieme: terra emersa, un erbivoro di 10³–10⁴ kg, con quattro arti colonnari e una proboscide. Che *esista* in un dato pianeta e in una data epoca è un ramo. **Che sia possibile, e con quale forma, lo dicono le leggi.**
+
+## 3. Regole di taglia (quanto può essere grande un animale lì e allora)
+
+1. **Energia e area** (Burness, Diamond e Flannery 2001, PNAS 98, 14518 [R]). La massa massima dei grandi vertebrati terrestri cresce con l'area di terra disponibile e cala con il fabbisogno metabolico. Gli erbivori arrivano più in alto dei carnivori, e gli ectotermi più in alto degli endotermi. È una regressione su dati misurati: legge con dispersione. Ingressi: le terre emerse del pianeta (c'è già) e la produttività primaria (dal 6a, 7a e 8).
+2. **Tempo dopo una radiazione** (Smith et al. 2010, Science 330, 1216 [R]). Dopo l'estinzione di fine Cretaceo la massa massima dei mammiferi cresce in ~25 Ma fino a un tetto fissato da temperatura e area. Ingresso: il tempo dall'ultima grande estinzione, cioè dagli eventi del pianeta (impatti, vulcanismo).
+3. **Ossigeno** (Krogh e il dossier 8; Payne et al. 2009, PNAS 106, 24 [R], per la massa massima che sale con l'O₂ nella storia della Terra).
+4. **Densità di popolazione** (Damuth 1981, Nature 290, 699 [R]): D ∝ M^(−0,75), con un coefficiente misurato per i mammiferi erbivori. Dà quanti individui ci sono nella bolla, cioè la media di Poisson per k.
+5. **Gravità del pianeta.** Lo sforzo nelle ossa cresce come M^(1/3)·g a forma simile. Il tetto meccanico si sposta con g (Biewener 1989, Science 245, 45 [R]: la postura più eretta mantiene lo sforzo dell'osso entro un fattore di sicurezza ~2–4 fino a ~300 kg; sopra servono arti colonnari e andature più lente).
+6. **Calore** (Kleiber; il calore prodotto ∝ M^¾ contro la superficie ∝ M^⅔). Pesa sul tetto nei climi caldi: grandi orecchie e pelle nuda degli elefanti, e la vita in acqua degli ippopotami. È un bilancio termico chiuso, con gli ingressi dal clima del luogo.
+
+## 4. Regole di forma (com'è fatto, data la massa e il piano)
+
+1. **Ossa lunghe.** Diametro contro lunghezza: la similitudine elastica d ∝ L^(3/2) (McMahon 1973, Science 179, 1201 [R]) contro la geometrica d ∝ L. Nei mammiferi le misure stanno in mezzo (Alexander et al. 1979, J. Zool. 189, 305 [R]); la dispersione misurata è un ramo continuo.
+2. **Postura e vantaggio meccanico** (Biewener 1989 [R]): il vantaggio meccanico efficace degli arti cresce come ~M^0,26. Questo dà la forma «colonnare» dei grandi.
+3. **Andatura.** Il numero di Froude v²/(g·L_arto) ≈ 0,5 al passaggio passo–trotto e ≈ 2–3 al galoppo (Alexander e Jayes 1983, J. Zool. 201, 135 [R]). Velocità e frequenza del passo vengono dalla taglia; il costo dalla legge del dossier 12.
+4. **Organi interni** (per esempio cuore ∝ M^~0,98 e polmoni ∝ M^~1,06; Calder 1984 [R]) e **tegumento** (pelle, peli o nudità dal bilancio termico, § 3.6).
+5. **Appendici speciali** (proboscide, zanne, corna) sono **stati del piano ereditati**, cioè rami della stirpe. La fisica ne decide i limiti: carico, leva, costo. Non decide che esistano.
+
+## 5. Come si vede (con le regole del progetto)
+
+- **Da lontano (regione).** La biomassa animale per tipo è continua (regola 2): densità × massa.
+- **Sotto il pixel della regione.** Gli individui diventano oggetti: k = 0…N − 1, con posizione campionata nell'habitat per indirizzo. Ogni individuo è un corpo di forma § 4 alla sua età. L'età è anch'essa campionata: la distribuzione d'età della popolazione stazionaria viene dalla mortalità, con la legge di crescita di West, Brown ed Enquist 2001 [R].
+- **Zoom nell'individuo.** Gli elementi di tessuto (12) e i moduli (14) hanno parametri che vengono dalla forma, non da un'evoluzione rifatta. Sotto ci sono le cellule (13) e le molecole.
+- **Il tempo.** L'indirizzo `@t` sposta tutto: l'albero della vita a t, le taglie massime (Smith 2010) e l'età degli individui. Due istanti vicini mostrano gli stessi individui più vecchi: la stessa serie, con l'età che avanza.
+
+## 6. Ordine di lavoro proposto
+
+1. **Leggere le primarie del § 3** (Burness 2001, Smith 2010, Damuth 1981, Biewener 1989) e codificare `tagliaPossibile(luogo, t)` → banda di masse per ambiente e dieta, con prove contro i loro dati.
+2. **`forma(massa, piano, g)`** dalle leggi del § 4 (McMahon, Alexander, Biewener), con prove contro le misure (diametro del femore contro la massa).
+3. **`popolazione(luogo, t)` e `individuo(luogo, t, ramo, k)`**, con densità di Damuth, età, posizione e forma. Il collegamento con `albero_vita.js` dà la stirpe.
+4. **Collegamento con lo sviluppo (12–14).** La forma diventa i parametri del genoma e dei moduli, per lo zoom nelle cellule.
+5. **Prova d'insieme:** in un luogo come la Terra di oggi, savana e fiume, deve uscire una banda di masse che contiene 10³–10⁴ kg per gli erbivori terrestri e per quelli anfibi (l'elefante e l'ippopotamo in potenza), e nessuna massa oltre il tetto fisico.
+
+## 7. Che cosa resta aperto (rami)
+
+- **Quali piani corporei nascono su un altro pianeta.** I vertebrati, i quattro arti e la proboscide sono storia, non legge: sono rami.
+- **Il ritmo dell'innovazione.** I tempi fra le grandi transizioni (pluricellularità, scheletri, terra) seguono il modello dei «passi difficili» del rapporto principale, con pesi dichiarati.
+- **Il rendimento del nuoto nel motore fisico** (dossier 12) è ancora ~20 volte sotto il vero. Finché resta così, le corse evolutive servono a trovare le leggi, non a dare le forme. Le forme vengono dal § 4.
