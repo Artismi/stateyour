@@ -137,3 +137,9 @@ Il limite di P8 riappare dentro il corpo senza essere scritto. Oltre quel raggio
 **L'attesa era sbagliata, non la misura.** La previsione «bordi densi in flessione, uniforme in trazione» veniva dall'intuizione del continuo. La regola locale invece trova strutture discrete, cioè barre e tralicci, che portano il carico con meno materiale. Le due prove restano rosse e dichiarate.
 
 Il prossimo confronto va fissato prima di misurare, contro una previsione letta: la topologia di Michell per la mensola, oppure la distribuzione trabecolare di Huiskes 2000. Va letta prima.
+
+**Immagine** (`immagini/5_osso_dal_carico.png`; griglia 60 × 15, 160 iterazioni; script in `strumenti_immagini/`). La densità è interpolata con continuità e illuminata dal gradiente: il disegno non cambia i dati.
+- **Flessione.** Ne esce un osso a traliccio, con aperture arrotondate e correnti che si assottigliano verso il carico. Δρ medio finale 7,1·10⁻³: non ancora fermo.
+- **Trazione.** Ne esce un fusto con un'estremità che si allarga a ventaglio dove il carico è distribuito sul bordo, come la diafisi e l'epifisi di un osso lungo. Fermo: Δρ 1,3·10⁻⁵.
+
+Gli scalini sui contorni sono la griglia, non la regola. Una forma più organica richiede una griglia più fine o elementi non allineati.
