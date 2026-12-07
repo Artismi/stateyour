@@ -202,3 +202,17 @@ Velocità: gradiente coniugato con precondizionatore diagonale e matrici piatte.
 **Sospetto dichiarato** (diagnosi dopo la misura). Nei due strati più bassi b = 1 (17 GPa), ma la deformazione misurata resta 2,0–2,5·10⁻³. Con quella rigidità corrisponderebbe a decine di MPa, impossibili sotto circa 200 Pa di peso. Quindi quella deformazione **non è uno sforzo vero**. È un residuo dei vincoli XPBD, che con 8 iterazioni non convergono sui legami molto rigidi, o del contatto col suolo. La saturazione a 1 della base è in parte un **artefatto**. Il gradiente negli strati 2–9 (ε da 9·10⁻⁴ a 4·10⁻⁵) è invece coerente col peso.
 
 **Correzione da fare.** Il meccanostato deve leggere lo sforzo dai moltiplicatori dei vincoli (λ/dt², la forza vera del legame), non dalla lunghezza. Poi la prova va ripetuta. Le prove R1–R3 restano verdi ma, finché non è corretto, valgono solo come indicazione qualitativa.
+
+### Passo 4: rimisura con lo sforzo vero (correzione dichiarata sopra, soglie invariate)
+
+| # | Esito |
+|---|---|
+| R1 | **ROSSA**: base 0,100, cima 0,000, differenza 0,100, non > 0,1. Per strato: 0,10 0,10 0,06 0,06 0,04 0,00 … 0,00 |
+| R2 | **ROSSA**: b medio 0,036 < 0,05 |
+| R3 | ok: 0,0000 |
+
+**Che cosa vuol dire.**
+- Con lo sforzo vero il gradiente c'è ed è nel verso giusto: più osso in basso, che cala salendo, nessuno in cima e nessuno in acqua.
+- Ma è piccolo. Una colonna di 2 cm di tessuto pesa circa 200 Pa alla base, e basta pochissimo osso per portare la deformazione sotto la soglia di Frost.
+- Le soglie R1 e R2 erano fissate su una stima grossolana; la prima misura sembrava confermarle, ma era un artefatto. Restano rosse e dichiarate.
+- Il risultato fisico è sensato: **un corpo piccolo sulla terra ha bisogno di poco scheletro**. La prova giusta per lo scheletro è la scala (colonne più alte, gravità più forte), da fissare prima e misurare.

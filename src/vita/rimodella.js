@@ -16,7 +16,9 @@ export function finestra(A, B, { passi = 400, dt = 1e-3, accumula = 200 } = {}) 
   const s2 = new Float64Array(B.n), n = new Float64Array(B.n);
   for (let t = 0; t < passi; t++) {
     passo(A, [B], dt);
-    if (t >= passi - accumula) for (const l of B.legami) { const r = Math.hypot(B.x[3 * l.i] - B.x[3 * l.j], B.x[3 * l.i + 1] - B.x[3 * l.j + 1], B.x[3 * l.i + 2] - B.x[3 * l.j + 2]), e = (r - l.L0) / l.L0; s2[l.i] += e * e; s2[l.j] += e * e; n[l.i]++; n[l.j]++; }
+    // deformazione dalla FORZA del legame (moltiplicatore XPBD: F = −λ/dt², ε = F/(E·A)), non dalla lunghezza: con pochi giri di
+    // vincoli un legame molto rigido può restare geometricamente stirato senza portare sforzo (correzione dichiarata nel dossier)
+    if (t >= passi - accumula) for (const l of B.legami) { const Ar = Math.PI * Math.min(B.s[l.i], B.s[l.j]) ** 2, e = -l.lam / (dt * dt) / (l.E * Ar); s2[l.i] += e * e; s2[l.j] += e * e; n[l.i]++; n[l.j]++; }
   }
   return Float64Array.from(s2, (x, i) => (n[i] ? Math.sqrt(x / n[i]) : 0));
 }
