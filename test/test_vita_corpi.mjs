@@ -54,5 +54,12 @@ const battito = (B, A, T, cicli, dt) => { const c0 = baricentro(B); for (let k =
   const l = B.legami[0], r = Math.hypot(B.x[3] - B.x[0], B.x[4] - B.x[1], B.x[5] - B.x[2]), eL = (r - l.L0) / l.L0;
   prova('deformazione dalla forza = dalla lunghezza (legame morbido)', Math.abs(l.deformazione / eL - 1) <= 1e-6, `${l.deformazione.toExponential(4)} contro ${eL.toExponential(4)}`);
 }
+// 11. faccia: a Re → 0 la forza è quella esatta di Stokes per un disco di piatto, 16·μ·a·U (Oberbeck; Lamb §339), entro 10⁻³;
+//     ad alto Re tende al termine quadratico ½·ρ·Cn·A·U², entro il 2% a U = 10 m/s per A = 1 cm²
+{
+  const { forzaFaccia } = await import('../src/vita/corpi.js'), W = fluido('acqua'), A1 = 1e-6, a = Math.sqrt(A1 / Math.PI);
+  const basso = -forzaFaccia(W, A1, 1e-7) / (16 * W.mu * a * 1e-7), alto = -forzaFaccia(W, 1e-4, 10) / (0.5 * W.rho * LEGGI.Cn * 1e-4 * 100);
+  prova('faccia: Stokes a Re → 0, quadratica ad alto Re', Math.abs(basso - 1) <= 1e-3 && Math.abs(alto - 1) <= 0.02, `${basso.toFixed(6)}, ${alto.toFixed(4)}`);
+}
 console.log(falliti ? `\n${falliti} prove fallite` : '\ntutte le prove passano');
 process.exit(falliti ? 1 : 0);

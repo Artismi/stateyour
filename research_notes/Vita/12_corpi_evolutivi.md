@@ -330,3 +330,14 @@ Sono primi segnali, non conclusioni. Le scelte di calcolo sono dichiarate e non 
   - **Terra:** il più economico vale 70, cioè ≈ 690 J/(kg·m), a 18,6 mg. La legge di Taylor dà circa 335 (valore riportato a memoria, non letto). Prima della correzione il costo era circa 9 volte sotto la legge; ora è circa 2 volte sopra. La direzione è giusta, l'entità va verificata sulla primaria.
   - **Acqua:** il più economico vale ancora 1754: nuotare costa ~25 volte più che camminare, l'opposto della realtà. Il costo isometrico non è la causa. I nuotatori vanno a 10⁻⁴–10⁻³ m/s, cioè la **spinta** è troppo debole.
 - **Causa probabile in acqua:** le facce danno solo la pressione quadratica normale. Mancano la **massa aggiunta** (Lighthill 1971) e la forza circolatoria delle pinne (Sane e Dickinson 2002). È la prossima correzione del fluido, da fare con le fonti lette.
+
+## Resistenza viscosa delle facce e il confronto con i copepodi (8 dicembre)
+
+- **Dato misurato, letto sulla fonte:** la velocità di crociera dei copepodi vale v = 10^0,38·L^0,93 mm/s, con L in mm (Kiørboe et al. 2010, J. R. Soc. Interface, fig. 5, r² = 0,85) [V].
+  - Per L = 4 mm fa ≈ 8,6 mm/s, a Re ≈ 30.
+  - Nella stessa fonte, lo sforzo di propulsione b = F/(πR²) vale 101 ± 40 N/m² e il C_D di una sfera è 24/Re + 5/√Re + 0,4 (eq. 2.5).
+- **Correzione al fluido** (`src/vita/corpi.js`, `forzaFaccia`): alla pressione quadratica ora si somma il termine viscoso esatto di un disco di piatto, 16·μ·a·U (Oberbeck; Lamb §339), con a il raggio del disco di pari area. Prova: Stokes a Re → 0 entro 10⁻³ (1,000008); quadratica ad alto Re entro il 2% (1,0001).
+- **Effetto su una generazione: quasi nullo.**
+  - I nuotatori vanno a 0,2–0,5 mm/s, contro i ~8 mm/s della legge dei copepodi a pari lunghezza.
+  - Ma la generazione 0 è fatta di **fondatori casuali**, non evoluti: il confronto onesto si fa con nuotatori **selezionati** per molte generazioni.
+- **Prossimo passo:** misurare v contro la legge di Kiørboe sui migliori nuotatori dopo ≥ 20 generazioni, con più semi. Solo se il difetto resta si cerca la causa nel motore: frequenza e ampiezza del battito, contrazione massima 0,3, rapporto fra pinna e corpo.

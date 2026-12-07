@@ -54,6 +54,9 @@ export function corpo(c) {
 const baricentro = (B) => { let M = 0; const c = [0, 0, 0]; for (let i = 0; i < B.n; i++) { M += B.m[i]; for (let d = 0; d < 3; d++) c[d] += B.m[i] * B.x[3 * i + d]; } return c.map((u) => u / M); };
 export { baricentro };
 
+/** Forza normale (N) su una faccia d'area A (m²) che si muove con velocità normale vn (m/s) nel fluido F. */
+export const forzaFaccia = (F, area, vn) => -(16 * F.mu * Math.sqrt(area / Math.PI) + 0.5 * F.rho * LEGGI.Cn * area * Math.abs(vn)) * vn;
+
 /** Un passo dt per tutti i corpi. iter: iterazioni dei vincoli. */
 export function passo(A, corpi, dt, iter = 8) {
   const F = A.F, L = LEGGI;
@@ -64,7 +67,11 @@ export function passo(A, corpi, dt, iter = 8) {
       const p = (q, d) => B.x[3 * q + d], e1 = [0, 1, 2].map((d) => p(j, d) - p(i, d)), e2 = [0, 1, 2].map((d) => p(k, d) - p(i, d));
       const nn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], a2 = Math.hypot(...nn); if (!(a2 > 0)) continue;
       const nh = nn.map((u) => u / a2), area = a2 / 2, vc = [0, 1, 2].map((d) => (B.v[3 * i + d] + B.v[3 * j + d] + B.v[3 * k + d]) / 3), vn = vc[0] * nh[0] + vc[1] * nh[1] + vc[2] * nh[2];
-      const Fn = -0.5 * F.rho * L.Cn * area * Math.abs(vn) * vn; for (const q of [i, j, k]) for (let d = 0; d < 3; d++) f[3 * q + d] += (Fn * nh[d]) / 3;
+      // resistenza della faccia lungo la normale: termine viscoso esatto di un disco di piatto in flusso di Stokes, 16·μ·a·U
+      // (Oberbeck 1876; Lamb 1932, §339), con a il raggio del disco di pari area, più il termine quadratico (Hoerner): la
+      // somma dei due asintoti, come il C_D di una sfera in Kiørboe et al. 2010 (eq. 2.5). Senza il termine viscoso le pinne a
+      // Re ≈ 1–30 spingevano ~10 volte meno dei copepodi veri (crociera v = 10^0,38·L^0,93 mm/s, Kiørboe et al. 2010, fig. 5).
+      const Fn = forzaFaccia(F, area, vn); for (const q of [i, j, k]) for (let d = 0; d < 3; d++) f[3 * q + d] += (Fn * nh[d]) / 3;
     }
     for (let i = 0; i < n; i++) {
       const V = (4 * Math.PI * B.s[i] ** 3) / 3, vi = Math.hypot(B.v[3 * i], B.v[3 * i + 1], B.v[3 * i + 2]), c = resistenzaSfera(F, B.s[i], vi);
