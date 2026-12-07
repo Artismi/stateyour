@@ -268,3 +268,12 @@ Il crollo è fisica corretta: una colonna molle non sta in piedi. La prova però
 | M1 | nessun guadagno d'energia nei corpi B (E1 − E0 ≤ 10⁻¹² J, la stessa legge di P12 per i passivi) | si riporta (i muscoli sono attivi) |
 | M2 | fra i genomi vitali in A e in B, la quota media del baricentro in B è ≥ quella in A | in almeno il 60% |
 | M3 | b medio in B rispetto ad A | si riporta |
+
+### Passo 5: risultati
+
+- **M2 passa formalmente (16/19), ma la soglia era debole.** 11 dei 19 corpi sono piatti o di un elemento solo, con quota 1,00 mm identica in A e in B: «≥» li conta come successi. Fra i 5 corpi in cui la quota cambia, sale in 2 (n. 4 e 8) e scende in 3 (n. 5, 13, 15). **Il sostegno migliore col meccanostato non è dimostrato.** La soglia era scritta male: avrei dovuto contare solo i corpi in cui la quota cambia. Lo dichiaro e non la conto come conferma.
+- **M3**: b medio 0,312 → 0,320. Ma l'effetto più visibile è un altro: **i corpi molto mineralizzati dal genoma perdono osso dove non serve** (n. 4: 0,95 → 0,72; n. 5: 0,94 → 0,76; n. 13: 0,88 → 0,63), mentre quelli poveri d'osso ne guadagnano dove serve (n. 0: 0,32 → 0,56; n. 7: 0,24 → 0,55). Il meccanostato **ridistribuisce**: toglie il superfluo e aggiunge dove c'è carico. Nel bilancio di carbonio questo è un risparmio, che conterà quando entrerà nell'evoluzione.
+- **M1**: E1 − E0 fino a 2,4·10⁻⁴ J. I muscoli sono attivi, quindi non è una violazione (prova di P12 sui passivi invariata e verde). Si riporta.
+- Un corpo (n. 12) diventa non vitale col meccanostato. Causa non indagata.
+
+**Prossimo:** mettere il meccanostato dentro l'evoluzione, con il costo di carbonio dell'osso (P12), e misurare se i lignaggi col meccanostato spendono meno osso a parità di sostegno. Prova da fissare prima, contando solo i corpi che cambiano.
