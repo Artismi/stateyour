@@ -165,3 +165,40 @@ Velocità: gradiente coniugato con precondizionatore diagonale e matrici piatte.
 **Immagine a 120 × 30 con ℓ = h** (`immagini/5_osso_dal_carico.png`, 240 iterazioni).
 - **Trazione.** Fusto liscio con l'estremità che si allarga a curva continua. Fermo: Δρ 3,6·10⁻¹⁰.
 - **Flessione.** Due correnti lisci che partono dai bordi dell'incastro e si uniscono a forcella in un unico fusto verso il carico. **Non è ancora fermo**: Δρ 2,5·10⁻². Il blocco pieno all'estremità destra è la zona dove si applica il carico (forze sui nodi del bordo); non è una forma che l'osso abbia trovato. Va letto come un artefatto del vincolo.
+
+### Passo 4 fissato prima della misura: l'osso nei corpi fisici (`src/vita/rimodella.js`, `test/test_vita_rimodella.mjs`)
+
+**Regola locale** (meccanostato di Frost 1987 [da leggere]).
+- Ogni elemento di un corpo di P11 misura la deformazione quadratica media dei suoi legami durante una finestra di vita: ε_rms.
+- Se ε_rms > ε_m = 10⁻³ si mineralizza: b += 0,05 per giro.
+- Se ε_rms < ε_r = 10⁻⁴ si riassorbe: b −= 0,05, fino a 0.
+- In mezzo, zona pigra: nessun cambiamento.
+- La rigidità dei legami si ricalcola con la legge di P12: E = E_molle·(E_osso/E_molle)^{min(b_i, b_j)}.
+- Le soglie sono le bande di Frost (1000–1500 µε e 50–200 µε), da leggere.
+
+**Prova di condizionalità.** Una colonna 2 × 2 × 10 di elementi di 1 mm di raggio, tutta molle (b = 0), con legami fra vicini e diagonali.
+- **Terra**: sul suolo, aria, g = 9,81.
+- **Acqua neutra**: densità del tessuto uguale a quella dell'acqua, senza suolo.
+- 30 giri di rimodellamento, ognuno con una finestra di assestamento.
+
+| # | Prova | Soglia |
+|---|---|---|
+| R1 | terra: b medio dello strato più basso − b medio dello strato più alto | > 0,1 |
+| R2 | terra: b medio di tutta la colonna | > 0,05 |
+| R3 | acqua neutra: b medio | < 0,01 |
+
+### Passo 4: risultati
+
+**Le tre prove passano.**
+
+| # | Esito |
+|---|---|
+| R1 | base 1,000, cima 0,000. Per strato dal basso: 1,00 1,00 0,31 0,29 0,00 … 0,00 |
+| R2 | b medio 0,260 |
+| R3 | acqua neutra: b medio 0,0000 |
+
+**Condizionalità ottenuta.** La stessa colonna fa osso alla base sulla terra, dove porta il proprio peso, e non ne fa affatto in acqua neutra.
+
+**Sospetto dichiarato** (diagnosi dopo la misura). Nei due strati più bassi b = 1 (17 GPa), ma la deformazione misurata resta 2,0–2,5·10⁻³. Con quella rigidità corrisponderebbe a decine di MPa, impossibili sotto circa 200 Pa di peso. Quindi quella deformazione **non è uno sforzo vero**. È un residuo dei vincoli XPBD, che con 8 iterazioni non convergono sui legami molto rigidi, o del contatto col suolo. La saturazione a 1 della base è in parte un **artefatto**. Il gradiente negli strati 2–9 (ε da 9·10⁻⁴ a 4·10⁻⁵) è invece coerente col peso.
+
+**Correzione da fare.** Il meccanostato deve leggere lo sforzo dai moltiplicatori dei vincoli (λ/dt², la forza vera del legame), non dalla lunghezza. Poi la prova va ripetuta. Le prove R1–R3 restano verdi ma, finché non è corretto, valgono solo come indicazione qualitativa.
