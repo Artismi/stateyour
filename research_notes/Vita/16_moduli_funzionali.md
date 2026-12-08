@@ -213,3 +213,10 @@ J1 ok (controllo). **J2 e J3 ROSSE anche in B**, per k = 0,3, 0,5 e 1,0: la zona
 **Diagnosi** (dopo la misura). Con la cartilagine quasi incomprimibile la pressione cresce davvero: σ_h/τ_oct medio passa da −0,26 (A) a **−0,75** (B), e 16 elementi su 144 hanno I < 0, cioè la compressione domina. Ma la regola 0,1·(1 + I/I_ref) frena l'ossificazione solo dove I < −I_ref, e questo non accade in nessun elemento. Il peso relativo fra il ritmo biologico di base e il termine meccanico l'ho scelto io (I_ref = media di |τ|), **senza averlo letto**.
 
 **Che cosa resta da fare.** Leggere la forma vera della regola e le sue costanti: Carter e Wong 1988 (*J Orthop Res*, sviluppo delle articolazioni diartrodiali) e Carter e Beaupré, *Skeletal Function and Form*. Solo dopo si fissa la variante C. Regolare il peso adesso, guardando questi risultati, sarebbe adattare il modello al risultato voluto: non si fa.
+
+### Seguito delle fonti per le articolazioni (8 dicembre)
+
+- **Confermato il verso della regola.** Carter e Beaupré 1998 (*Mechanobiology of skeletal regeneration*, PubMed 9917625): l'ossificazione endocondrale «procede normalmente», è **frenata** dalla compressione idrostatica intermittente ed è **accelerata** dal taglio ottaedrico. Uno studio a elementi finiti della cartilagine di crescita (Stanford RRD) conclude allo stesso modo.
+- **Prova contraria da tenere presente.** Gardner, Mishra e Marks 2004 (*Med Eng Phys*, doi 10.1016/j.medengphy.2004.03.009): l'indice osteogenico mostra «solo una correlazione limitata» con la maturazione del callo.
+- **Non trovati**: il peso k, il ritmo di base e la soglia. Morgan et al. 2010 (PMC2935472) è sperimentale e non li contiene; dà solo un dato: a 24 giorni la probabilità di cartilagine cresce di 4,1× per ogni 0,1 di deformazione ottaedrica.
+- **Stato**: la variante C resta bloccata. Le regole non cambiano: niente taratura sui risultati.
