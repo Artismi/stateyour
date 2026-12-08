@@ -82,3 +82,17 @@ Banda `DELTA_PELLE` = 31–41 µm.
 Tutte e tre abbassano M\*. Vanno lette prima di usare il numero.
 
 Fonti della ricerca: PMC6081501 (tab. 3), dalspace 10222/29384 (strato limite), Feder e Burggren 1985 (*Biol Rev*, da leggere).
+
+## Seguito: valori cercati
+
+**Trovato** (Whitford e Hutchison 1965, *Physiol Zool*, Rana pipiens).
+- A 15 °C i polmoni forniscono il **54%** dell'O₂ e la pelle il 46%.
+- I polmoni crescono con la temperatura più in fretta della pelle.
+
+È il **bersaglio di validazione**: per una rana di qualche decina di grammi a 15 °C, la frazione che la pelle può fornire, divisa per la domanda, dovrebbe essere circa 0,46. Il modello attuale dà una pelle sufficiente fino a 90 kg, cioè sovrastima di ordini di grandezza.
+
+**Non trovato.**
+- L'equazione del metabolismo degli anfibi (Gatten, Miller e Full 1992, in Feder e Burggren, *Environmental Physiology of the Amphibians*, pp. 314–377): serve il libro.
+- La pO₂ arteriosa della rana a riposo.
+
+**Regola rispettata.** Ricavare il fattore degli ectotermi o la ΔC imponendo il 46% sarebbe adattare il modello al dato: non si fa. Il 46% resta una **prova** da superare quando le due grandezze saranno lette.
