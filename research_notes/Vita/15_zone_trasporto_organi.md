@@ -303,3 +303,14 @@ Il crollo è fisica corretta: una colonna molle non sta in piedi. La prova però
 - **Da guardare a parte.** Le velocità sulla terra (fino a 134 mm/s per corpi di pochi mm) sono alte. È materia di P12 e dell'altra chat, non di questo passo; lo segnalo nella consegna.
 
 **Prossimo** (da fissare prima): più semi (≥ 5 per caso), e il meccanostato applicato **durante** la finestra di moto, coi muscoli attivi, invece che a muscoli fermi.
+
+### Passo 2c fissato prima della misura: il ciclo vasi–anossia fino all'equilibrio
+
+- Corpo a 1,5 R su reticolo R/4, b = 10⁴ W/m³, come il passo 2b.
+- **Criterio d'arresto**: la frazione anossica cambia meno di 0,1 punti percentuali fra due giri consecutivi, oppure si arriva a 20 giri.
+
+| # | Prova | Soglia |
+|---|---|---|
+| 10 | il ciclo si ferma per il criterio, non per il tetto dei 20 giri | proprietà |
+| 11 | frazione anossica finale | si riporta (zero o residuo) |
+| 12 | bilancio dell'O₂ all'ultimo giro | ≤ 10⁻⁹ |
