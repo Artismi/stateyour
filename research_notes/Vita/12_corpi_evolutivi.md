@@ -376,3 +376,17 @@ Corsa in acqua: 20 generazioni, 40 fondatori, un seme. È deterministica e si ri
   - le proporzioni pinna/corpo.
 
   Queste e altre domande sono nel prompt di ricerca dato all'utente.
+
+## Fonti lette (9 dicembre): leggi dei copepodi e un difetto di struttura
+
+- **Svetlichny, Larsen e Kiørboe 2020, Fluids 5, 68**, letto sul PDF in `fonti/fluids-05-00068.pdf`, fig. 5, 37 specie di calanoidi, L in cm:
+  - velocità di crociera U = 13,4·L^1,4 cm/s (R² 0,69);
+  - frequenza delle appendici della testa F = 16,0·L^−0,53 Hz (R² 0,59);
+  - passo per battito S = 2,03·L^1,36 cm (R² 0,73);
+  - fuga U_max = 194,9·L^0,66 cm/s (R² 0,87).
+
+  Le forze di propulsione scalano come L^2–3 e la potenza come L³. Il costo di trasporto dei salti è 3–7 volte quello della crociera. Le specie misurate arrivano a L ≈ 2,7 mm: **i nostri nuotatori (5–9 mm) sono fuori dal loro intervallo**, quindi il confronto deve usare animali di quella taglia. La potenza dei muscoli dei copepodi è «estrema per gli animali, insetti in volo compresi» (pag. con fig. 3).
+- **DIFETTO DI STRUTTURA nel motore.** L'attivazione dei muscoli (`l.att`) è lo stato g[3] della **rete genica**, ricalcolato a mappa discreta ogni `ogni` = 10 passi (0,02 s), **senza costante di tempo**.
+  - La frequenza massima di battito è quindi fissata dal passo numerico (~25 Hz al più), non dalla fisiologia.
+  - Geni (minuti–ore) e controllo motorio (ms) sono nella stessa rete.
+  - **Correzione prevista:** uno strato neurale separato, con un generatore di ritmo (CPG) e costanti di tempo misurate di neuroni e attivazione e disattivazione del muscolo, integrato al passo della fisica. La rete genica resta per lo sviluppo e per i parametri del generatore. Le costanti vanno lette (attivazione muscolare di crostacei e insetti: Josephson; Stokes 1994 per *Carcinus*).
