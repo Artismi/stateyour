@@ -56,3 +56,14 @@ come atteso da un ciclo che passa vicino a un punto fisso. La formula lineare no
   Il costo dell'attivazione (pompe ioniche, 25–45 % dell'ATP isometrico) è già dentro `costoIsometrico`.
 - Costo energetico dei neuroni: non contato (trascurabile per pochi neuroni; da aggiungere con il cervello).
 - Appendici flessibili (bacchette e piastre): senza, il ritmo non si traduce in remata asimmetrica.
+
+## Misura: nuotatori evoluti con i nervi (20 generazioni, acqua, `cosmo 1/seguito 3/acqua`)
+58 individui con velocità > 0 nell'ultima generazione. Rapporto con la crociera dei copepodi (Kiørboe 2010, v = 10^0,38·L^0,93 mm/s):
+migliori 1,64 (L 6,2 mm, 21 mm/s, 182 W/kg) e 1,44 (L 4,5 mm, 14 mm/s, 11 W/kg); poi 0,70, 0,70, 0,62, 0,61, 0,49, 0,39.
+Prima dei nervi, con lo schermo RPY, il rapporto stava fra 0,08 e 0,14.
+Riferimenti di controllo: Svetlichny 2020 U = 13,4·L^1,4 cm/s dà 44 mm/s a 4,5 mm; lo scatto U_max = 194,9·L^0,66 cm/s dà
+1,15 m/s. I nuotatori stanno quindi fra la crociera e il nuoto attivo dei copepodi, molto sotto lo scatto.
+Potenze specifiche tutte ≤ 182 W/kg, sotto il tetto del muscolo (~250 W/kg, Weis-Fogh e Alexander 1977).
+Causa del salto: il comando ha ora inerzia vera e un ritmo che può emergere dalla rete. La GRN a passi produceva scatti
+che il fluido assorbiva quasi simmetricamente.
+Da verificare: frequenza di battito e numero di Reynolds dei migliori, rispetto a F = 16,0·L^−0,53 Hz (Svetlichny 2020).
