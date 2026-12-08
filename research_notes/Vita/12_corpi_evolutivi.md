@@ -417,3 +417,7 @@ Corsa in acqua: 20 generazioni, 40 fondatori, un seme. È deterministica e si ri
 - **Misura** (i7-1165G7: 4 core fisici, 8 logici; 7 worker): **54,7 s per generazione in serie, 30,6 s in parallelo: ×1,79.**
   - Il tetto viene dai 4 core fisici e dallo sbilanciamento: un genoma costa da 0,0 a 5,2 s (corpi da 1 a 24 elementi), e con 20 genomi il più lento è un quinto della generazione.
   - Con popolazioni più grandi lo sbilanciamento pesa meno; su una macchina con più core fisici il guadagno cresce.
+- **Cicli caldi senza vettori temporanei (stesso giorno).** In `corpi.js` (legami, contatti interni, facce, viscosità, schermo) e nella GRN di `evoluzione.js` le operazioni sono le stesse, nello stesso ordine, ma a scalari. Ai contatti interni si aggiunge un filtro: se |Δx|, |Δy| o |Δz| ≥ somma dei raggi la coppia si salta, perché `hypot` non è mai minore della componente più grande.
+  - **Identità:** 32 prestazioni (16 in acqua, 16 in aria, stato del corpo compreso) danno lo stesso JSON, byte per byte, prima e dopo.
+  - **Misura:** una prestazione da 24 elementi passa da 5,97 a 3,06 s. La generazione in serie da 54,7 a 24,3 s; con 7 worker 14,9 s. In tutto 54,7 → 14,9 s, ×3,7. Restano calde le chiamate a `Math.hypot`, che non si toccano senza cambiare i bit.
+  - **Prove:** worker, evoluzione, corpi, nervi, tessuti e rimodella_corpi verdi. `test_vita_rimodella` ha 5 rossi (R1, R2, R4, R5, R4 crescita), **identici sul codice di prima**: preesistenti, non nati qui.

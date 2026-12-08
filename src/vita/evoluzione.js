@@ -116,7 +116,7 @@ export function passo(W, dt, ogni = 10) {
     for (let i = 0; i < B.n; i++) {
       const media = new Float64Array(NG); for (const l of nb[i]) { const j = l.i === i ? l.j : l.i; for (let r = 0; r < NG; r++) media[r] += B.g[j][r] / nb[i].length; }
       let ciboVicino = 0; for (const c of W.cibo) { const d = Math.hypot(c.x[0] - B.x[3 * i], c.x[1] - B.x[3 * i + 1], c.x[2] - B.x[3 * i + 2]); ciboVicino += Math.exp(-d / (10 * W.s)); }
-      let def = 0; for (const l of nb[i]) { const d = Math.hypot(...[0, 1, 2].map((k) => B.x[3 * l.i + k] - B.x[3 * l.j + k])); def += (d - l.L0) / l.L0 / nb[i].length; }
+      let def = 0; for (const l of nb[i]) { const d = Math.hypot(B.x[3 * l.i] - B.x[3 * l.j], B.x[3 * l.i + 1] - B.x[3 * l.j + 1], B.x[3 * l.i + 2] - B.x[3 * l.j + 2]); def += (d - l.L0) / l.L0 / nb[i].length; }
       const ing = [...B.g[i], ...media, ciboVicino, B.x[3 * i + 2] < 1.05 * W.s ? 1 : 0, Math.hypot(B.v[3 * i], B.v[3 * i + 1], B.v[3 * i + 2]) / 0.01, def * 10, B.x[3 * i + 2] / (10 * W.s), 1];
       const g = new Float64Array(NG); for (let r = 0; r < NG; r++) { let s = 0; for (let q = 0; q < NI; q++) s += B.gen[r * NI + q] * ing[q]; g[r] = Math.tanh(s); }
       nuovi.push(g);
