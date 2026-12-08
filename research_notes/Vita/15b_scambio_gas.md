@@ -56,3 +56,29 @@ S1–S4 passano: identità 1,1·10⁻¹⁶, forma chiusa contro bisezione 1,3·1
 - la pO₂ interna, che riduce ΔC rispetto al limite superiore usato qui.
 
 Fino ad allora `serveOrgano` va usata **per spessore dato**, non con la banda. Il risultato qualitativo resta: per una stessa pelle, chi ha metabolismo alto ha bisogno prima di un organo di scambio.
+
+## Seguito: lo spessore misurato della pelle (fissato prima: si riporta, nessuna soglia)
+
+**Fonti.** La distanza di diffusione della pelle che respira è stata **letta**:
+- salamandra pezzata 31 µm e rana leopardo 41 µm (*J Anat* 2018, doi 10.1111/joa.12843, tab. 3) [Va: letta in un estratto con l'allineamento delle colonne incerto];
+- wallaby neonato 30–35 µm.
+
+Banda `DELTA_PELLE` = 31–41 µm.
+
+**Esito.**
+
+| Gruppo | M* |
+|---|---|
+| endotermi | 0,0013–0,038 mg |
+| ectotermi | 91–2600 kg |
+
+**Lettura.**
+- **Endotermi**: un mammifero con la pelle di un anfibio dovrebbe respirare con un organo già sotto 0,04 mg. In pratica sempre: coerente, perché nessun mammifero respira dalla pelle.
+- **Ectotermi**: la pelle basterebbe fino a 90–2600 kg. È **troppo alto** rispetto alle rane vere, che dalla pelle ricavano solo una parte dell'O₂ e hanno polmoni già a pochi grammi. Le cause probabili, tutte dichiarate:
+  1. ΔC è il limite superiore, perché la pO₂ interna è posta a 0;
+  2. lo strato limite dell'acqua o dell'aria sulla pelle aggiunge resistenza (con acqua ferma la pO₂ vicino alla pelle è scesa fino a 2 kPa);
+  3. il fattore 1/8 degli ectotermi non è letto.
+
+Tutte e tre abbassano M\*. Vanno lette prima di usare il numero.
+
+Fonti della ricerca: PMC6081501 (tab. 3), dalspace 10222/29384 (strato limite), Feder e Burggren 1985 (*Biol Rev*, da leggere).

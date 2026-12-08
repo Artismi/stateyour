@@ -9,6 +9,9 @@ import { LEGGI } from './fauna.js';
 
 export const ECTOTERMO = 1 / 8; // metabolismo degli ectotermi rispetto a Kleiber [da leggere; banda 1/5–1/20]
 export const DELTA = [1e-6, 20e-6]; // m, spessore della barriera di scambio [da leggere]
+// distanza di diffusione della pelle che respira, misurata: salamandra pezzata 31 µm, rana leopardo 41 µm (J Anat 2018,
+// doi 10.1111/joa.12843, tab. 3 [Va: letta in estratto, allineamento delle colonne incerto]); wallaby neonato 30–35 µm
+export const DELTA_PELLE = [31e-6, 41e-6];
 
 /** Metabolismo (W) di massa M (kg). */
 export const metabolismo = (M, termia = 'endotermo') => LEGGI.kleiber * Math.pow(M, 0.75) * (termia === 'ectotermo' ? ECTOTERMO : 1);
