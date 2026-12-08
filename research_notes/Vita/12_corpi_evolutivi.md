@@ -417,3 +417,12 @@ Corsa in acqua: 20 generazioni, 40 fondatori, un seme. È deterministica e si ri
 - **Misura** (i7-1165G7: 4 core fisici, 8 logici; 7 worker): **54,7 s per generazione in serie, 30,6 s in parallelo: ×1,79.**
   - Il tetto viene dai 4 core fisici e dallo sbilanciamento: un genoma costa da 0,0 a 5,2 s (corpi da 1 a 24 elementi), e con 20 genomi il più lento è un quinto della generazione.
   - Con popolazioni più grandi lo sbilanciamento pesa meno; su una macchina con più core fisici il guadagno cresce.
+
+## Controlli nulli e semi multipli (8 dicembre)
+
+Un risultato evolutivo vale solo se si ripete su più semi e se **non** compare anche senza selezione (metodo di flywire-fly-lab: ogni effetto contro un controllo nullo).
+
+- **`o.selezione = false`** in `evolvi()`: ogni individuo riceve la prole attesa **media** della generazione invece della propria. Stesse mutazioni e stesse serie casuali; il successo non dipende più dal corpo. Ciò che compare anche così è deriva. Senza l'opzione, o con `true`, la storia è identica a prima.
+- **`src/vita/controlli.js`**: `confronta(o, opzioni, { semi })` fa girare i due bracci su semi presi in fila (`<indirizzo>/seme k`) e confronta l'ultima generazione con la t di Welch (Welch 1947). Il criterio |t| ≥ 2 è una soglia di **diagnosi** dichiarata, non di fisica; con pochi semi va letto con prudenza. `tabella()` dà la tabella per i dossier.
+- **Prova** (`test/test_vita_controlli.mjs`, soglie fissate prima): Welch come a mano (1e-12); `selezione: true` identica bit per bit al comportamento di prima; senza selezione la storia cambia; `confronta` su 2 semi dà un verdetto per ogni metrica. Verde (circa 1,5 minuti).
+- **Da rifare con questo controllo**: i risultati già dichiarati come primi segnali (denti e predazione, nuotatori con i nervi del 19, meno osso in acqua del 15), con almeno 5 semi per braccio.

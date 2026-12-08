@@ -277,12 +277,21 @@ function* generazioniDi(o, { generazioni, popolazione0, Tgen, assimilazione, cb 
       const r = (2 * (P.p.R + Q.p.R) * Math.max(P.p.v, 1e-12)) / A, c = carb(Wm, Q.p.bDebole) * r; pred[i] += TE * c; perso[j] += c; catture++;
     }));
     const figli = [];
+    // CONTROLLO SENZA SELEZIONE (o.selezione === false; dossier 12, «Controlli nulli»): ogni individuo riceve la prole attesa
+    // MEDIA della generazione invece della propria. Stesso numero atteso di figli, stesse mutazioni, stesse serie casuali; il
+    // successo non dipende più dal corpo. Ciò che compare anche qui è deriva, non selezione.
+    const lams = vivi.map((x, i) => {
+      const guadagno = assimilazione * (n * tasso(x.p) + caduta(x.p)) * scala - mant(x.p) - x.p.P / 478e3 + (pred[i] ?? 0) - (perso[i] ?? 0);
+      const secco = (o.fluido === 'aria' && o.umidita !== undefined) ? disidratazione({ s: Wm.s, n: x.p.n, v: x.p.v, T: Tm, umidita: o.umidita }) : null;
+      return (secco ? secco.tempo[1] < (o.asciutto ?? Tgen) : false) ? 0 : Math.max(0, guadagno * Tgen) / costoCorpo(x.p);
+    });
+    const lamMedio = lams.length ? lams.reduce((s, x) => s + x, 0) / lams.length : 0;
     vivi.forEach((x, i) => {
       const guadagno = assimilazione * (n * tasso(x.p) + caduta(x.p)) * scala - mant(x.p) - x.p.P / 478e3 + (pred[i] ?? 0) - (perso[i] ?? 0);
       o.alBilancio?.({ gnr, i, cibo: assimilazione * (n * tasso(x.p) + caduta(x.p)) * scala, mant: mant(x.p), moto: x.p.P / 478e3, pred: pred[i] ?? 0, perso: perso[i] ?? 0, guadagno, costo: costoCorpo(x.p), p: x.p });
       const secco = (o.fluido === 'aria' && o.umidita !== undefined) ? disidratazione({ s: Wm.s, n: x.p.n, v: x.p.v, T: Tm, umidita: o.umidita }) : null;
       x.disidratato = secco ? secco.tempo[1] < (o.asciutto ?? Tgen) : false;
-      const lam = x.disidratato ? 0 : Math.max(0, guadagno * Tgen) / costoCorpo(x.p), nf = Math.min(20, poisson(lam, o.indirizzo, `vita/evoluzione/due scale/figli/${gnr}/${i}`));
+      const lam = o.selezione === false ? lamMedio : x.disidratato ? 0 : Math.max(0, guadagno * Tgen) / costoCorpo(x.p), nf = Math.min(20, poisson(lam, o.indirizzo, `vita/evoluzione/due scale/figli/${gnr}/${i}`));
       for (let f = 0; f < nf; f++) { const g = x.g.slice(); for (let q = 0; q < NGEN2; q++) g[q] += sigma * gauss(um, km++); figli.push(g); }
       x.lam = lam;
     });
