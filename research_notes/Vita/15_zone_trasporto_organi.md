@@ -314,3 +314,13 @@ Il crollo è fisica corretta: una colonna molle non sta in piedi. La prova però
 | 10 | il ciclo si ferma per il criterio, non per il tetto dei 20 giri | proprietà |
 | 11 | frazione anossica finale | si riporta (zero o residuo) |
 | 12 | bilancio dell'O₂ all'ultimo giro | ≤ 10⁻⁹ |
+
+### Passo 2c: risultati
+
+| # | Esito |
+|---|---|
+| 10 | ok: il ciclo si ferma per il criterio al **giro 13**, non per il tetto dei 20 |
+| 11 | anossia per giro: 19,35% → 11,24 → 8,65 → 6,16 → 4,11 → 2,59 → 2,16 → 1,95 → 1,41 → 1,08 → 0,86 → 0,76 → 0,65 → **0,65%** (circa 913 condotti) |
+| 12 | bilancio dell'O₂ 7,9·10⁻¹⁵; il 39,3% dell'O₂ arriva coi condotti |
+
+**Che cosa vuol dire.** Il ciclo vasi–anossia arriva all'equilibrio. Ne resta un **residuo dello 0,65%** di moduli senza O₂: la rete non lo elimina del tutto. Residuo e rete restano stabili negli ultimi giri; la causa del residuo (forse il minimo interstiziale ai margini) non è indagata. Alla fine quasi il 40% dell'ossigeno arriva dai vasi.
