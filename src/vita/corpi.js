@@ -9,7 +9,7 @@ export const LEGGI = Object.freeze({
   Cn: 1.28, // lastra piana normale al flusso (Hoerner 1965)
   sigmaMuscolo: 0.3e6, // Pa, stress massimo (banda 0,1–0,4 MPa)
   contrazione: 0.3, // accorciamento massimo
-  etaTessuto: 10, // Pa·s, viscosità del tessuto (Kelvin–Voigt; banda 1–100 per i tessuti molli, dichiarata)
+  etaTessuto: 10, // Pa·s, viscosità del tessuto (Kelvin–Voigt). Muscolo in vivo 6,5 ± 4,3 Pa·s a riposo, 14,9 dopo fatica (Chalchat 2020); 5–11 Pa·s sotto stiramento (Zhao 2026) [Va, via Consensus]
   vMaxMuscolo: 10, // lunghezze al secondo: velocità massima d'accorciamento (Hill 1938; banda 2–20 per i muscoli veloci)
   rendimentoMuscolo: 0.25,
   kHill: 0.25, // a/F₀ della curva di Hill (Hill 1938; banda 0,15–0,35)
@@ -17,7 +17,7 @@ export const LEGGI = Object.freeze({
   // 15–140 W per kg di muscolo a piena attivazione (lenti–veloci, topo a 35 °C: Crow e Kushmerick 1982, J. Gen. Physiol. 79,
   // 147, come riportati dal rapporto esterno; la primaria NON è stata letta: da verificare). Valore usato: il centro
   // geometrico della banda, √(15·140) ≈ 46 W/kg (scelta dichiarata). Senza, un corpo che sostiene il peso non paga nulla.
-  costoIsometrico: 46, rhoMuscolo: 1060, // W/kg a piena attivazione; kg/m³ (Mendez e Keys 1960 [R])
+  costoIsometrico: 46, rhoMuscolo: 1060, // kg/m³: 1,0558 g/cm³ negli adulti (Leonard 2020 [Va]); Mendez e Keys 1960
   Emolle: 1e4, Eosso: 17e9, rhoMolle: 1050, rhoOsso: 2000, // Pa, kg/m³ (Currey 2002 per l'osso)
 });
 

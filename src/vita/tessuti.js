@@ -33,7 +33,7 @@ import { serie } from '../camera/eredita.js';
 import { logEsatto, cosGiro } from '../camera/eventi.js';
 import { expEsatto } from './gillespie.js';
 
-export const ANISOTROPIA_MUSCOLO = 2; // E lungo la fibra / E di traverso per il muscolo passivo [LIBERO: ordine dal rapporto esterno, Takaza et al. 2013, da leggere]
+export const ANISOTROPIA_MUSCOLO = 10 / 77; // E lungo la fibra / E di traverso del muscolo PASSIVO in trazione: 10 contro 77 kPa a λ = 1,1 (Takaza et al. 2012, via Consensus [Va]); il muscolo passivo è più rigido DI TRAVERSO. (Prima: 2, al contrario e senza fonte.)
 export const ETA_ESCLUSIONE = 0.25; // frazione di volume dei dischi d'esclusione [LIBERO, sotto il blocco RSA 0,3841]
 export const SIGMA_ORIENTAMENTO = 0.1; // scarto cellula-cellula del tensore d'orientamento [LIBERO, come σ dei geni]
 const I3 = [1 / 3, 0, 0, 0, 1 / 3, 0, 0, 0, 1 / 3];

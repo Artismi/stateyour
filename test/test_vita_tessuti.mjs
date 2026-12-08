@@ -31,7 +31,7 @@ prova('determinismo', JSON.stringify(figli(R).map((x) => x.conteggi)) === JSON.s
 
 // SEGUITO 1 (tolleranze fissate prima): 6. media pesata di Q (muscolo) e Qo (osso) dei figli = padre su 3 livelli, ≤ 10⁻¹²;
 // 7. foglia: media dei tensori delle cellule = tensore del nodo ≤ 10⁻¹², distanza minima ≥ esclusione, dentro il cubo;
-// 8. cellule identiche bit per bit con lo stesso indirizzo; 9. Q = I/3 → anisotropia nulla ≤ 10⁻¹⁵, fibra lungo x → E_x > E_y;
+// 8. cellule identiche bit per bit con lo stesso indirizzo; 9. Q = I/3 → anisotropia nulla ≤ 10⁻¹⁵, fibra lungo x → E_x < E_y (muscolo passivo più rigido di traverso, Takaza 2012);
 // 10. campo d'osso: media di b sui figli = padre ≤ 10⁻¹⁵ (senza tagli) e più osso dalla parte del gradiente.
 {
   const el2 = { ...el, fibra: tensore([[[1, 0.2, 0], 1], [[0.9, -0.1, 0.1], 1]]), carico: tensore([[[0, 0, 1], 2], [[0.1, 0, 1], 1]]), gradB: [100, 0, 0] }; // ∂b/∂x = 100 /m: 0,1 sul millimetro
@@ -50,7 +50,7 @@ prova('determinismo', JSON.stringify(figli(R).map((x) => x.conteggi)) === JSON.s
   prova('cellule ordinate: determinismo bit per bit', JSON.stringify(cellule(f)) === JSON.stringify(C));
   const fc = composizione({ b: 0.2, attivazione: 0.8 }), iso = [1, 0, 0].map((_, k) => rigiditaLungo(fc, [1 / 3, 0, 0, 0, 1 / 3, 0, 0, 0, 1 / 3], [0, 1, 2].map((d) => (d === k ? 1 : 0))));
   const an = Math.max(...iso.map((x) => Math.abs(x / iso[0] - 1))), Qx = [1, 0, 0, 0, 0, 0, 0, 0, 0], ex = rigiditaLungo(fc, Qx, [1, 0, 0]), ey = rigiditaLungo(fc, Qx, [0, 1, 0]);
-  prova('anisotropia: nulla se le cellule non sono orientate, E lungo la fibra > di traverso', an <= 1e-15 && ex > ey, `isotropo ${an.toExponential(1)}; allineato E_x/E_y = ${(ex / ey).toFixed(3)}`);
+  prova('anisotropia: nulla se le cellule non sono orientate, muscolo passivo più rigido di traverso (Takaza 2012)', an <= 1e-15 && ex < ey, `isotropo ${an.toExponential(1)}; allineato E_x/E_y = ${(ex / ey).toFixed(3)}`);
   const F0 = figli(R2), mb = F0.reduce((s, x) => s + x.b, 0) / 8, dx = F0.filter((x) => x.centro[0] > R2.centro[0]).reduce((s, x) => s + x.conteggi.osso, 0), sx = F0.filter((x) => x.centro[0] < R2.centro[0]).reduce((s, x) => s + x.conteggi.osso, 0);
   prova('osso dove il campo lo vuole', Math.abs(mb - R2.b) <= 1e-15 && dx > sx, `media b ${mb.toFixed(4)} = ${R2.b.toFixed(4)}; osso a x > 0: ${dx}, a x < 0: ${sx}`);
 }
