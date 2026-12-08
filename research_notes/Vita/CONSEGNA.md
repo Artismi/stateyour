@@ -104,6 +104,7 @@ Dopo la prima consegna il lavoro è ripreso su richiesta dell'utente, con l'obie
 2. **Crescita dalle cellule.** Il corpo oggi cresce per elementi. Più coerente una crescita di cellule (come nel 10) che sopra il pixel si riassume in elementi, con le stesse leggi.
 3. **Terra.** Capire se l'estinzione è un risultato o un limite (popolazione, fondatori, flusso di cibo sul suolo, disidratazione non modellata).
 4. **Velocità di calcolo.** Popolazioni più grandi, worker paralleli e griglia di vicinato: sono la condizione per transizioni evolutive (pluricellulari che si riproducono, scheletri, corazze).
+   - **Worker paralleli: fatti (8 dicembre).** `await evolvi(o, { …, worker: true })`; risultati identici bit per bit alla serie (`test/test_vita_worker.mjs`, soglia 0). Su questa macchina (4 core fisici) 54,7 → 30,6 s per generazione, ×1,79. Dossier 12, «Worker paralleli». Restano popolazioni più grandi e griglia di vicinato.
 5. **Fonti da leggere.** Sono valori oggi dichiarati come scelte e non ancora letti:
    - costanti numeriche della teoria metabolica (Hemmingsen 1960; Gillooly 2001: i valori stanno nei grafici, non nel testo);
    - viscosità dei tessuti;

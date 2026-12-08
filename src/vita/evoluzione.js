@@ -8,7 +8,7 @@
 // Ingressi: il proprio stato, la MEDIA DEGLI STATI DEI VICINI LEGATI (comunicazione: la via del nervo), cibo vicino, contatto col
 // suolo, velocità, deformazione dei legami, altezza, 1. Nessuna forma, andatura o fitness scritte: chi mangia cresce e si
 // riproduce, chi non mangia muore e diventa cibo. Carbonio conservato fra cibo, corpi, riserve e CO₂ (più l'ingresso).
-import { ambiente as fareAmbiente, passo as fisica, LEGGI } from './corpi.js';
+import { ambiente as fareAmbiente, passo as fisica, LEGGI, DIAG } from './corpi.js';
 import { serie } from '../camera/eredita.js';
 import { mantenimento, dissipazione } from './organismi.js';
 import { poisson } from './gillespie.js';
@@ -239,12 +239,23 @@ export function prestazione(o, gen, { sviluppo = 2, finestra = 10, dt = 2e-3 } =
  * Evoluzione a due scale. o: mondo (fluido, s, …) + { flussoArea (C-mol m⁻² s⁻¹ di cibo che arriva), qCibo, T (s, durata della
  * generazione), popolazione0, generazioni, assimilazione }. → storia delle statistiche per generazione.
  */
-export function evolvi(o, { generazioni = 20, popolazione0 = 20, Tgen = 86400, assimilazione = 0.8, finestra = 10, cb = null } = {}) {
+export function evolvi(o, { generazioni = 20, popolazione0 = 20, Tgen = 86400, assimilazione = 0.8, finestra = 10, cb = null, worker = 0 } = {}) {
+  const it = generazioniDi(o, { generazioni, popolazione0, Tgen, assimilazione, cb });
+  if (worker) return evolviInParallelo(o, it, finestra, worker); // → Promise della stessa storia (vedi sotto)
+  // in serie, come sempre: le prestazioni una dopo l'altra, le callback subito dopo ciascuna
+  let r = it.next();
+  while (!r.done) r = it.next(r.value.map((g) => { const p = prestazione(o, g, { finestra }); if (p) o.alPrestazione?.(g, p); return p; }));
+  return r.value;
+}
+
+// IL CORPO DELL'EVOLUZIONE, uno solo per i due modi: un generatore che a ogni generazione cede la popolazione e riceve le
+// prestazioni nello stesso ordine; chi lo guida decide se calcolarle in serie o nei worker. Così i due modi non possono divergere.
+function* generazioniDi(o, { generazioni, popolazione0, Tgen, assimilazione, cb }) {
   const u = serie(o.indirizzo, 'vita/evoluzione/due scale/fondatori'), um = serie(o.indirizzo, 'vita/evoluzione/due scale/mutazioni'); let k = 0, km = 0;
   let pop = Array.from({ length: popolazione0 }, () => Float64Array.from({ length: NGEN2 }, () => gauss(u, k++)));
   const storia = [], Wm = mondo({ ...o, fondatori: 0 }), Tm = o.T ?? 298.15, sigma = o.sigma ?? 0.1;
   for (let gnr = 0; gnr < generazioni && pop.length; gnr++) {
-    const pr = pop.map((g) => { const p = prestazione(o, g, { finestra }); if (p) o.alPrestazione?.(g, p); return p; });
+    const pr = yield pop;
     const vivi = pr.map((p, i) => ({ p, g: pop[i] })).filter((x) => x.p && x.p.bocche > 0);
     const costoCorpo = (p) => p.b.reduce((s, b) => s + costo(Wm, b), 0), mant = (p) => (mantenimento(Tm) * p.b.reduce((s, b) => s + carb(Wm, b), 0)) / (478 * 3600);
     // incontri per unità di densità (m²/s) e cadute sull'impronta (C-mol/s)
@@ -284,4 +295,38 @@ export function evolvi(o, { generazioni = 20, popolazione0 = 20, Tgen = 86400, a
     pop = figli.slice(0, 60); // tetto di calcolo (non una legge): la densità del cibo regola già la popolazione
   }
   return storia;
+}
+
+// ======================= WORKER PARALLELI (seguito 4 della CONSEGNA; dossier 12, «Worker paralleli») =======================
+// prestazione(o, gen) è pura: costruisce un mondo suo, i numeri casuali vengono da serie(indirizzo, 'vita/…') e non dall'ordine
+// di calcolo; lo stato di modulo è fatto solo di cache deterministiche (eventi.js, leggi.js) e delle bandiere DIAG di corpi.js,
+// che si copiano nel worker a ogni lotto. Le funzioni di o non passano a un worker: alPrestazione e alNonVitale si chiamano nel
+// thread principale, dopo, nell'ordine della popolazione e con gli stessi argomenti; dopoSviluppo agisce a metà del calcolo e
+// quindi non si può spostare: con i worker è un errore. I moduli di node si caricano solo qui (il file resta usabile nel navigatore).
+const senzaFunzioni = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v !== 'function'));
+async function evolviInParallelo(o, it, finestra, worker) {
+  if (o.dopoSviluppo) throw new Error('evolvi: dopoSviluppo agisce dentro prestazione() e non passa a un worker');
+  const { Worker } = await import('node:worker_threads'), os = await import('node:os');
+  const quanti = worker === true ? Math.max(1, (os.availableParallelism?.() ?? os.cpus().length) - 1) : worker;
+  const pool = Array.from({ length: quanti }, () => new Worker(new URL('./prestazione.worker.js', import.meta.url)));
+  const oW = senzaFunzioni(o);
+  const lotto = (pop) => new Promise((ok, ko) => {
+    const esiti = new Array(pop.length); let prossimo = 0, fatti = 0;
+    if (!pop.length) return ok(esiti);
+    const dai = (w) => { if (prossimo < pop.length) { const i = prossimo++; w.postMessage({ i, o: oW, gen: pop[i], finestra, diag: { ...DIAG } }); } };
+    for (const w of pool) {
+      w.removeAllListeners('message'); w.removeAllListeners('error');
+      w.on('message', (m) => { if (m.errore) return ko(new Error(m.errore)); esiti[m.i] = m; if (++fatti === pop.length) ok(esiti); else dai(w); });
+      w.on('error', ko); dai(w);
+    }
+  });
+  try {
+    let r = it.next();
+    while (!r.done) {
+      const pop = r.value, esiti = await lotto(pop);
+      const pr = esiti.map((e, i) => { if (e.nonVitale) o.alNonVitale?.(pop[i], e.nonVitale); if (e.p) o.alPrestazione?.(pop[i], e.p); return e.p; });
+      r = it.next(pr);
+    }
+    return r.value;
+  } finally { await Promise.all(pool.map((w) => w.terminate())); }
 }

@@ -405,3 +405,15 @@ Corsa in acqua: 20 generazioni, 40 fondatori, un seme. È deterministica e si ri
   - Le nostre facce sono interfacce fra elementi del corpo, non lamine: un'asimmetria messa lì sarebbe un trucco senza anatomia.
   - **Servono appendici vere** (aste o lamine flessibili con rigidezza anisotropa). È la domanda sulla rappresentazione del corpo nel prompt di ricerca.
 - **Articolazioni:** k = 0,3–1,0 nell'indice osteogenico OI = Σ(σ_s + k·σ_h), «trovato per tentativi» (Carter e Wong 2003, pag. 6). È una banda, non un valore. Il 16a va provato agli estremi: prossimo passo.
+
+## Worker paralleli (8 dicembre; seguito 4 della CONSEGNA)
+
+- **Purezza verificata.** `prestazione(o, gen)` costruisce un mondo suo e prende i numeri casuali da `serie(indirizzo, 'vita/…')`. Lo stato di modulo è fatto di cache deterministiche (`eventi.js`, `leggi.js`) e delle bandiere `DIAG` di `corpi.js`, che si copiano nel worker a ogni genoma.
+- **Uso.** `await evolvi(o, { …, worker: true })` usa `os.availableParallelism() − 1` worker (`worker: n` per sceglierne n) e restituisce una Promise della stessa storia. Senza `worker` nulla cambia: `evolvi` resta sincrono.
+  - Un solo corpo dell'evoluzione (il generatore `generazioniDi`) per i due modi: cambia solo chi calcola le prestazioni.
+  - `alPrestazione` e `alNonVitale` restano nel thread principale e si chiamano dopo, nell'ordine della popolazione, con gli stessi argomenti. `dopoSviluppo` agisce dentro `prestazione()`: con i worker è un errore dichiarato.
+  - Worker: `src/vita/prestazione.worker.js`.
+- **Prova** (`test/test_vita_worker.mjs`, soglia 0 fissata prima): storia e argomenti delle callback **identici bit per bit** fra serie e parallelo (3 generazioni, popolazione 20/41/32, finestra 10 s, 93 prestazioni). Verde.
+- **Misura** (i7-1165G7: 4 core fisici, 8 logici; 7 worker): **54,7 s per generazione in serie, 30,6 s in parallelo: ×1,79.**
+  - Il tetto viene dai 4 core fisici e dallo sbilanciamento: un genoma costa da 0,0 a 5,2 s (corpi da 1 a 24 elementi), e con 20 genomi il più lento è un quinto della generazione.
+  - Con popolazioni più grandi lo sbilanciamento pesa meno; su una macchina con più core fisici il guadagno cresce.
