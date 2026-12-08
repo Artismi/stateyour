@@ -426,3 +426,19 @@ Un risultato evolutivo vale solo se si ripete su più semi e se **non** compare 
 - **`src/vita/controlli.js`**: `confronta(o, opzioni, { semi })` fa girare i due bracci su semi presi in fila (`<indirizzo>/seme k`) e confronta l'ultima generazione con la t di Welch (Welch 1947). Il criterio |t| ≥ 2 è una soglia di **diagnosi** dichiarata, non di fisica; con pochi semi va letto con prudenza. `tabella()` dà la tabella per i dossier.
 - **Prova** (`test/test_vita_controlli.mjs`, soglie fissate prima): Welch come a mano (1e-12); `selezione: true` identica bit per bit al comportamento di prima; senza selezione la storia cambia; `confronta` su 2 semi dà un verdetto per ogni metrica. Verde (circa 1,5 minuti).
 - **Da rifare con questo controllo**: i risultati già dichiarati come primi segnali (denti e predazione, nuotatori con i nervi del 19, meno osso in acqua del 15), con almeno 5 semi per braccio.
+
+### Primo confronto (acqua, 5 semi per braccio, 6 generazioni, popolazione iniziale 16, finestra 3 s, worker)
+
+Indirizzo `cosmo 1/controlli/acqua/seme 0…4`; 12,5 minuti in tutto. Ultima generazione, media ± ds:
+
+| metrica | con selezione | senza selezione | t di Welch | verdetto |
+|---|---|---|---|---|
+| v media (mm/s) | 2,21 ± 1,45 | 0,70 ± 0,64 | 2,14 | selezione |
+| v massima (mm/s) | 20 ± 16 | 4,1 ± 2,8 | 2,15 | selezione |
+| elementi | 8,0 ± 2,2 | 9,0 ± 4,3 | −0,44 | non distinguibile |
+| osso (frazione) | 0,29 ± 0,08 | 0,27 ± 0,11 | 0,30 | non distinguibile |
+| denti | 0,47 ± 0,26 | 0,34 ± 0,18 | 0,89 | non distinguibile |
+| catture | 300 ± 218 | 205 ± 183 | 0,74 | non distinguibile |
+
+- **La velocità è selezionata**: circa 3 volte la deriva, |t| appena sopra 2 con 5 semi, quindi da confermare con più semi o più generazioni.
+- **Denti, osso, taglia e catture non si distinguono dalla deriva** in 6 generazioni. Le tendenze su denti e osso viste finora (12, 15) non vanno quindi lette come adattamenti finché un confronto più lungo non le separa.
