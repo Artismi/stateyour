@@ -390,3 +390,18 @@ Corsa in acqua: 20 generazioni, 40 fondatori, un seme. È deterministica e si ri
   - La frequenza massima di battito è quindi fissata dal passo numerico (~25 Hz al più), non dalla fisiologia.
   - Geni (minuti–ore) e controllo motorio (ms) sono nella stessa rete.
   - **Correzione prevista:** uno strato neurale separato, con un generatore di ritmo (CPG) e costanti di tempo misurate di neuroni e attivazione e disattivazione del muscolo, integrato al passo della fisica. La rete genica resta per lo sviluppo e per i parametri del generatore. Le costanti vanno lette (attivazione muscolare di crostacei e insetti: Josephson; Stokes 1994 per *Carcinus*).
+
+## Muscolo dalle fonti caricate (9 dicembre)
+
+- **Dall'indice delle fonti** (`fonti/INDICE.md`): Barclay e Curtin 2023, tab. 2, una riga sola per coerenza, muscolo veloce di topo (EDL, 30 °C):
+  - F₀ = 193 kPa (prima 300);
+  - v_max = 8,9 L/s (prima 10);
+  - a/F₀ = 0,47 (prima 0,25);
+  - rendimento meccanico 30% (prima 25%);
+  - calore isometrico 195 W/kg (prima 46, banda non letta).
+
+  Prove di corpi ed evoluzione verdi. **La scelta per gruppo e per temperatura (Q₁₀) resta da fare.**
+- **Piegamento delle appendici nel ritorno: misurato, non applicato.** Krill: area 10 contro 5 mm² (Alben 2010). Gamberetto: resistenza del ritorno −30…−76% con rami flessibili, e rigidezza 1,7 volte maggiore nel verso del colpo (Tack 2025).
+  - Le nostre facce sono interfacce fra elementi del corpo, non lamine: un'asimmetria messa lì sarebbe un trucco senza anatomia.
+  - **Servono appendici vere** (aste o lamine flessibili con rigidezza anisotropa). È la domanda sulla rappresentazione del corpo nel prompt di ricerca.
+- **Articolazioni:** k = 0,3–1,0 nell'indice osteogenico OI = Σ(σ_s + k·σ_h), «trovato per tentativi» (Carter e Wong 2003, pag. 6). È una banda, non un valore. Il 16a va provato agli estremi: prossimo passo.

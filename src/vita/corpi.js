@@ -7,17 +7,20 @@
 
 export const LEGGI = Object.freeze({
   Cn: 1.28, // lastra piana normale al flusso (Hoerner 1965)
-  sigmaMuscolo: 0.3e6, // Pa, stress massimo (banda 0,1–0,4 MPa)
+  // MUSCOLO: una riga sola della tab. 2 di Barclay e Curtin 2023 (J. Biomech. 156, 111669; fonti/, letta dall'indice),
+  // muscolo veloce di topo (EDL, 30 °C), perché i valori restino coerenti fra loro. Banda fra le specie della tabella:
+  // F₀ 188–241 kPa, v_max 0,28–8,9 L/s, a/F₀ 0,07–0,47, calore isometrico 0,35–195 mW/g, rendimento meccanico 27–75%.
+  // La scelta per gruppo e per temperatura (Q₁₀) resta da fare: dichiarata.
+  sigmaMuscolo: 193e3, // Pa, F₀
   contrazione: 0.3, // accorciamento massimo
   etaTessuto: 10, // Pa·s, viscosità del tessuto (Kelvin–Voigt). Muscolo in vivo 6,5 ± 4,3 Pa·s a riposo, 14,9 dopo fatica (Chalchat 2020); 5–11 Pa·s sotto stiramento (Zhao 2026) [Va, via Consensus]
-  vMaxMuscolo: 10, // lunghezze al secondo: velocità massima d'accorciamento (Hill 1938; banda 2–20 per i muscoli veloci)
-  rendimentoMuscolo: 0.25,
-  kHill: 0.25, // a/F₀ della curva di Hill (Hill 1938; banda 0,15–0,35)
-  // COSTO ISOMETRICO: tenere una forza costa anche senza lavoro (ATP dei ponti trasversali e delle pompe del calcio). Banda
-  // 15–140 W per kg di muscolo a piena attivazione (lenti–veloci, topo a 35 °C: Crow e Kushmerick 1982, J. Gen. Physiol. 79,
-  // 147, come riportati dal rapporto esterno; la primaria NON è stata letta: da verificare). Valore usato: il centro
-  // geometrico della banda, √(15·140) ≈ 46 W/kg (scelta dichiarata). Senza, un corpo che sostiene il peso non paga nulla.
-  costoIsometrico: 46, rhoMuscolo: 1060, // kg/m³: 1,0558 g/cm³ negli adulti (Leonard 2020 [Va]); Mendez e Keys 1960
+  vMaxMuscolo: 8.9, // lunghezze di fibra al secondo
+  rendimentoMuscolo: 0.30, // rendimento meccanico (lavoro / (lavoro + calore))
+  kHill: 0.47, // a/F₀ della curva di Hill
+  // COSTO ISOMETRICO: tenere una forza costa anche senza lavoro (ATP dei ponti trasversali e delle pompe del calcio): il
+  // calore isometrico stazionario della stessa riga, 195 mW/g = 195 W per kg di muscolo a piena attivazione. (Prima: 46,
+  // centro di una banda non letta.)
+  costoIsometrico: 195, rhoMuscolo: 1060, // kg/m³: 1,0558 g/cm³ negli adulti (Leonard 2020 [Va]); Mendez e Keys 1960
   Emolle: 1e4, Eosso: 17e9, rhoMolle: 1050, rhoOsso: 2000, // Pa, kg/m³ (Currey 2002 per l'osso)
 });
 
