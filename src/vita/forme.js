@@ -163,8 +163,24 @@ export function anossiche(W, O, espo, mant) {
   for (let i = 0; i < N; i++) { const e = espo ? espo[i] : 1; if (e > 0) bordi.push({ i, g: 4 * Math.PI * D_O2 * A * e, C: Cs });
     for (let j = i + 1; j < N; j++) if (Math.hypot(mi(O.pos[i][0] - O.pos[j][0]), mi(O.pos[i][1] - O.pos[j][1]), O.pos[i][2] - O.pos[j][2]) < 2.4 * A) lati.push({ i, j, g: (D_O2 * Math.PI * A * A) / (2 * A) }); }
   if (!bordi.length) return N;
+  if ((W.ossigenoLivelli ?? 0) > 0) return anossicheFigli(W, O, mant, W.ossigenoLivelli);
   const { C } = stazionario(grafo(nodi, lati, bordi), { tol: 1e-9 });
   return C.reduce((s, x) => s + (x > 0 ? 0 : 1), 0);
+}
+
+/** P15 passo 7c: lo stesso calcolo una (o più) scale sotto l'unità — ogni unità si apre in 8^s figli; stessa regola d'esposizione. */
+function anossicheFigli(W, O, mant, s) {
+  const A = W.A ?? W.a, k = 2 ** s, r = A / k, Cs = ossigenoSciolto(W.pO2 ?? 0.21, W.T), V = (4 / 3) * Math.PI * r ** 3, mi = (d) => d - W.L * Math.round(d / W.L);
+  const pos = [], padre = [];
+  O.pos.forEach((p, u) => { for (let z = 0; z < k; z++) for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) { pos.push([p[0] + (2 * x + 1 - k) * r, p[1] + (2 * y + 1 - k) * r, p[2] + (2 * z + 1 - k) * r]); padre.push(u); } });
+  const n = pos.length, vic = new Int32Array(n), lati = [];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (Math.hypot(mi(pos[i][0] - pos[j][0]), mi(pos[i][1] - pos[j][1]), pos[i][2] - pos[j][2]) < 2.4 * r) { vic[i]++; vic[j]++; lati.push({ i, j, g: (D_O2 * Math.PI * r * r) / (2 * r) }); }
+  const nodi = pos.map(() => ({ V, Vmax: mant / k ** 3 / V, Km: 0 })), bordi = [];
+  // i figli stanno su un reticolo cubico: un figlio interno ha 6 vicini (non 12 come nell'impacchettamento compatto delle unità)
+  for (let i = 0; i < n; i++) { const e = Math.max(0, 1 - vic[i] / 6); if (e > 0) bordi.push({ i, g: 4 * Math.PI * D_O2 * r * e, C: Cs }); }
+  if (!bordi.length) return O.pos.length;
+  const { C } = stazionario(grafo(nodi, lati, bordi), { tol: 1e-9 });
+  return C.reduce((t, x) => t + (x > 0 ? 0 : 1 / k ** 3), 0); // unità-equivalenti anossiche
 }
 
 /**

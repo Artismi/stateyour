@@ -366,3 +366,35 @@ Il crollo è fisica corretta: una colonna molle non sta in piedi. La prova però
 **Cosa ne segue (regola di scala).** Il trasporto va calcolato almeno una scala sotto l'unità, aprendo il modulo nei figli come in `moduli.js`, oppure con un'unità più piccola della lunghezza di diffusione. Cercare adesso un modulo intermedio (10⁷) che faccia passare la prova sarebbe cercare il parametro che dà il risultato: non si fa.
 
 **Stato dell'opzione.** `ossigeno` resta in `forme.js`. Spenta non cambia niente (O1); accesa conserva il carbonio (O2). È valida finché il raggio dell'unità è molto sotto la lunghezza di diffusione: lo si dichiara nel codice.
+
+### Passo 7c fissato prima della misura: il trasporto una scala sotto l'unità
+
+- Opzione `ossigenoLivelli = s`: per il calcolo dell'O₂ ogni unità si apre in 8^s figli di raggio A/2^s, su un reticolo regolare dentro l'unità.
+- **Stessa regola a ogni scala**: l'esposizione di un figlio è 1 − (figli vicini entro 2,4 volte il raggio del figlio)/12; il consumo è quello dell'unità diviso fra i figli.
+- **Un'unità è anossica nella misura della frazione dei suoi figli senza O₂**: il costo è N + 15·Σ(frazione anossica).
+
+| # | Prova (s = 1) | Soglia |
+|---|---|---|
+| O4 | modulo 10⁸: frazione anossica della palla > quella della lamina | proprietà |
+| O5 | modulo 10⁶: frazione anossica 0 per entrambe | proprietà |
+| O6 | con s = 1 e unità piccole (O2 rifatta): carbonio conservato | ≤ 10⁻⁹ |
+
+### Passo 7c: risultati, con due errori del montaggio trovati dopo la prima misura (dichiarati)
+
+**Prima misura.** O4 rossa e assurda: palla 0% di anossia, lamina 100%. Due errori, nessuno dei due di fisica:
+
+1. **Mondo troppo piccolo.** La lamina 9 × 3 di unità da 0,53 mm (4,8 mm) non stava nel mondo periodico di 2 mm: le unità si sovrapponevano a sé stesse attraverso il bordo. Questo vale anche per O3b. Corretto con L = 5 cm nelle prove di forma.
+2. **Esposizione sbagliata sul reticolo dei figli.** La regola 1 − vicini/12 è fatta per l'impacchettamento compatto delle unità (fino a 12 vicini). Sul reticolo cubico dei figli un figlio interno ha 6 vicini, quindi non arrivava mai a esposizione 0, e la palla respirava anche dal centro. Corretto con 1 − vicini/6 per i figli.
+
+**Rimisura** (soglie invariate):
+
+| # | Esito |
+|---|---|
+| O4 | **ok**: palla 74,1% di anossia, lamina 59,3% |
+| O5 | ok: nessuna anossia a modulo 10⁶ |
+| O6 | ok: carbonio 5,6·10⁻¹⁴ |
+| O3, O3b | restano **rosse**: misurate col nodo singolo, che è grossolano (dichiarato al passo 7b) |
+
+**Che cosa vuol dire.** Con il trasporto calcolato una scala sotto l'unità, a pari numero di cellule una forma compatta va in anossia più di una piatta. Il costo della fermentazione la penalizza. È la pressione fisica che, nell'evoluzione, dovrebbe premiare corpi sottili, ramificati o con vasi oltre il raggio di diffusione.
+
+Anche la lamina resta molto anossica (59%), perché un'unità da 0,27 mm è già vicina al limite. Per corpi così servono s ≥ 2 livelli o unità più piccole.
