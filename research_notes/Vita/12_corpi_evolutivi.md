@@ -360,3 +360,19 @@ Corsa in acqua: 20 generazioni, 40 fondatori, un seme. È deterministica e si ri
   - v_max = 10 L/s può essere basso per i muscoli dei crostacei: è da leggere sulle fonti;
   - la contrazione massima di 0,3;
   - 20 generazioni potrebbero non bastare.
+
+## Schermo idrodinamico fra le sfere (9 dicembre)
+
+- **La semplificazione trovata.** Ogni sfera pagava la resistenza come se fosse sola. In un corpo di N sfere le vicine si schermano: un doppietto a contatto che va lungo l'asse sente ciascuna sfera a 0,645 della resistenza isolata (Stimson e Jeffery 1926).
+- **Correzione** (`schermo()` in `corpi.js`).
+  - Fattori λ_i dalla geometria con il tensore di Rotne–Prager–Yamakawa, per la traslazione del corpo. Il sistema (C⁻¹ + T)F = U si risolve con gradienti coniugati, mediando sulle tre direzioni. La resistenza resta implicita, ×λ_i.
+  - Doppietto: λ = 0,670 (media fra 0,615 lungo l'asse e 0,696 di traverso), entro il 5% di 0,645.
+  - La prima versione, esplicita con u di un passo prima, **divergeva** nei grumi compatti (la somma delle influenze supera 1) e faceva fallire la prova «corpo passivo». Sostituita.
+  - **Limite:** è lo schermo del corpo che trasla, non quello fra parti in moto relativo.
+- **Esito** (20 generazioni, 40 fondatori, un seme): con muscoli realistici (18–114 W/kg) i migliori nuotatori vanno a **0,9–1,6 mm/s**, cioè all'**8–14% della legge dei copepodi**. Prima erano al 4–5%: la correzione triplica la velocità. Il divario rimanente è ~7–12 volte.
+- **Prossimo:**
+  - lo schermo fra le parti in moto relativo, cioè la soluzione accoppiata completa;
+  - le appendici che si piegano nel colpo di ritorno;
+  - le proporzioni pinna/corpo.
+
+  Queste e altre domande sono nel prompt di ricerca dato all'utente.
