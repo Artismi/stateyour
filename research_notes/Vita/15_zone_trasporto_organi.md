@@ -324,3 +324,45 @@ Il crollo è fisica corretta: una colonna molle non sta in piedi. La prova però
 | 12 | bilancio dell'O₂ 7,9·10⁻¹⁵; il 39,3% dell'O₂ arriva coi condotti |
 
 **Che cosa vuol dire.** Il ciclo vasi–anossia arriva all'equilibrio. Ne resta un **residuo dello 0,65%** di moduli senza O₂: la rete non lo elimina del tutto. Residuo e rete restano stabili negli ultimi giri; la causa del residuo (forse il minimo interstiziale ai margini) non è indagata. Alla fine quasi il 40% dell'ossigeno arriva dai vasi.
+
+### Passo 7 fissato prima della misura: l'ossigeno dentro gli organismi di P10 (opzione `ossigeno` di `forme.js`)
+
+**Modello.** A ogni passo, per ogni organismo, si calcola lo stazionario dell'O₂ sul grafo delle sue unità con `trasporto.js`:
+- **nodi**: le unità;
+- **lati**: i contatti d'adesione (distanza < 2,4 A), con conduttanza D·πA²/(2A);
+- **bordo**: verso il mezzo, 4πD·A·esposizione, con C = O₂ sciolto alla pO₂ del mondo (opzione `pO2`, predefinita 0,21 bar);
+- **consumo**: il mantenimento convertito in O₂, 1 mol di O₂ per C-mol ossidata (CH₂O + O₂ → CO₂ + H₂O).
+
+**Costo dell'anossia.** Un'unità senza O₂ paga il mantenimento per fermentazione. La glicolisi rende circa 2 ATP per glucosio contro circa 32 della respirazione (testi di biochimica, Stryer [R]): il carbonio speso dall'unità anossica è 16 volte quello aerobico. Nessuna forma è premiata a mano: il costo viene dalla stechiometria.
+
+| # | Prova | Soglia |
+|---|---|---|
+| O1 | senza l'opzione, impronta identica a quella di P14 (`caeea38f…`) | uguaglianza esatta |
+| O2 | carbonio conservato con l'opzione attiva (`modulo` 8, 2000 passi) | ≤ 10⁻⁹ |
+| O3 | a pari numero di unità grandi (modulo 10⁶, A ≈ 0,12 mm): una palla 3 × 3 × 3 ha unità anossiche, una lamina 9 × 3 × 1 nessuna, e la spesa per unità della palla è maggiore | proprietà |
+
+### Passo 7: risultati
+
+| # | Esito |
+|---|---|
+| O1 | ok: l'impronta è identica |
+| O2 | ok: 1,7·10⁻¹⁵, nessuna unità anossica (organismi piccoli) |
+| O3 | **ROSSA**: né la palla né la lamina hanno unità anossiche |
+
+**Causa: errore mio nel montaggio, non nella fisica.** Avevo stimato A ≈ 0,12 mm per modulo 10⁶. Con la cellula di P10 (a ≈ 0,48 µm) è invece A = 0,057 mm: la palla 3 × 3 × 3 ha un raggio di circa 0,17 mm, sotto il raggio di diffusione (≈ 0,39 mm), e quindi giustamente non va in anossia.
+
+### Passo 7b fissato prima della misura: la stessa prova alla taglia giusta
+
+- Modulo 10⁸: A ≈ 0,27 mm, palla di raggio ≈ 0,8 mm, oltre il raggio di diffusione.
+- Stessa prova O3, stessa soglia.
+- O3 resta rossa come registrata.
+
+### Passo 7b: risultati
+
+**O3b ROSSA**: con A = 0,265 mm sono anossiche **tutte** le 27 unità, sia della palla sia della lamina.
+
+**Diagnosi.** Ogni unità è un solo nodo e la sua concentrazione è quella del centro. Per una sfera trattata come un nodo il limite è √(3DC/M) = R_max/√2 ≈ 0,28 mm, cioè già la singola unità da 0,265 mm è al confine. Per di più l'esposizione delle unità della lamina (1 − vicini/12) riduce lo scambio col mezzo. Quando la taglia dell'unità è vicina alla lunghezza di diffusione, **un nodo per unità è troppo grossolano**: l'anossia è dentro l'unità, non fra le unità.
+
+**Cosa ne segue (regola di scala).** Il trasporto va calcolato almeno una scala sotto l'unità, aprendo il modulo nei figli come in `moduli.js`, oppure con un'unità più piccola della lunghezza di diffusione. Cercare adesso un modulo intermedio (10⁷) che faccia passare la prova sarebbe cercare il parametro che dà il risultato: non si fa.
+
+**Stato dell'opzione.** `ossigeno` resta in `forme.js`. Spenta non cambia niente (O1); accesa conserva il carbonio (O2). È valida finché il raggio dell'unità è molto sotto la lunghezza di diffusione: lo si dichiara nel codice.

@@ -8,6 +8,11 @@
 // mutazioni dalla serie dell'indirizzo. Carbonio conservato fra campo, corpi, riserve e CO₂. Nessun Math.random.
 import { serie } from '../camera/eredita.js';
 import { mantenimento, dissipazione } from './organismi.js';
+import { grafo, stazionario } from './trasporto.js';
+import { ossigenoSciolto } from './ecosistemi.js';
+import { D_O2 } from './profili.js';
+
+export const RESA_ANAEROBICA = 16; // ~32 ATP per glucosio con O₂ contro ~2 per fermentazione (Stryer [R]): costo ×16 senza O₂
 
 export const TE = 0.1; // efficienza del passaggio di carbonio al predatore (Pauly e Christensen 1995, come in P8)
 export const FISICA = Object.freeze({
@@ -110,7 +115,11 @@ export function passo(W, dt) {
       const q = nodo(W, O.pos[i]), C = W.C[q], J = C > 0 ? espo[i] / (1 / vm + 1 / (4 * Math.PI * fis.D * a * C)) : 0, dm = Math.min(J * dt, C * W.h ** 3);
       W.C[q] -= dm / W.h ** 3; O.S += dm;
     }
-    const spesa = (N * mant + Math.max(0, potenza) / fis.eta / (fis.kcat * 1e3)) * dt;
+    // OSSIGENO (P15 passo 7, opzione): stazionario dell'O₂ sul grafo delle unità; un'unità anossica paga il mantenimento per
+    // fermentazione (×RESA_ANAEROBICA in carbonio). Senza opzione nulla cambia.
+    let unitaMant = N;
+    if (W.ossigeno) { const an = anossiche(W, O, espo, mant); O.anossiche = an; unitaMant = N + (RESA_ANAEROBICA - 1) * an; }
+    const spesa = (unitaMant * mant + Math.max(0, potenza) / fis.eta / (fis.kcat * 1e3)) * dt;
     if (O.S < spesa) { morti.add(O.id); continue; }
     O.S -= spesa; W.CO2 += spesa;
     // divisioni: FISICHE (Gánti, P4): una cella che ha carbonio ed energia per una figlia si divide; il gene g[0] decide solo
@@ -143,6 +152,19 @@ export function passo(W, dt) {
   W.organismi = W.organismi.filter((O) => !morti.has(O.id) && O.pos.length > 0).concat(nati);
   separaPezzi(W);
   diffondi(W, dt); W.t += dt; W.passo++;
+}
+
+/** Numero di unità senza O₂ dell'organismo O (stazionario di trasporto.js). mant: C-mol/s per unità = mol O₂/s.
+ *  VALIDITÀ: un nodo per unità; vale solo se il raggio dell'unità è molto sotto la lunghezza di diffusione √(6DC/M) (dossier 15,
+ *  passo 7b: con unità vicine a quella lunghezza l'anossia è DENTRO l'unità e questo calcolo la sovrastima). */
+export function anossiche(W, O, espo, mant) {
+  const A = W.A ?? W.a, N = O.pos.length, Cs = ossigenoSciolto(W.pO2 ?? 0.21, W.T), V = (4 / 3) * Math.PI * A ** 3, mi = (d) => d - W.L * Math.round(d / W.L);
+  const nodi = O.pos.map(() => ({ V, Vmax: mant / V, Km: 0 })), lati = [], bordi = [];
+  for (let i = 0; i < N; i++) { const e = espo ? espo[i] : 1; if (e > 0) bordi.push({ i, g: 4 * Math.PI * D_O2 * A * e, C: Cs });
+    for (let j = i + 1; j < N; j++) if (Math.hypot(mi(O.pos[i][0] - O.pos[j][0]), mi(O.pos[i][1] - O.pos[j][1]), O.pos[i][2] - O.pos[j][2]) < 2.4 * A) lati.push({ i, j, g: (D_O2 * Math.PI * A * A) / (2 * A) }); }
+  if (!bordi.length) return N;
+  const { C } = stazionario(grafo(nodi, lati, bordi), { tol: 1e-9 });
+  return C.reduce((s, x) => s + (x > 0 ? 0 : 1), 0);
 }
 
 /**
