@@ -3,8 +3,8 @@
 // Un organismo è un corpo di elementi di tessuto (corpi.js: XPBD, fluido, gravità, suolo, contatti) costruito e guidato da una
 // GRN in ogni elemento. Geni (posizione → effetto; convenzione del modello, dichiarata):
 //   0 adesione della figlia (> 0 resta nel corpo, altrimenti è un nuovo organismo)   1 segnale d'asse (la crescita va dove cresce)
-//   2 crescita verso l'alto o il basso   3 contrazione dei legami (muscolo)   4 mineralizzazione alla nascita (osso)
-//   5 bocca (mangia cibo e morde elementi di organismi più leggeri)   6 crescita permessa   7 nascosto   8–11 nascosti
+//   2 crescita verso l'alto o il basso   3 spinta tonica del neurone (nervi.js)   4 mineralizzazione alla nascita (osso)
+//   5 bocca (mangia cibo e morde elementi di organismi più leggeri)   6 crescita permessa   7 τ_a del neurone (e punta)   8 τ_r   9 adattamento   10 accoppiamento   11 propriocezione
 // Ingressi: il proprio stato, la MEDIA DEGLI STATI DEI VICINI LEGATI (comunicazione: la via del nervo), cibo vicino, contatto col
 // suolo, velocità, deformazione dei legami, altezza, 1. Nessuna forma, andatura o fitness scritte: chi mangia cresce e si
 // riproduce, chi non mangia muore e diventa cibo. Carbonio conservato fra cibo, corpi, riserve e CO₂ (più l'ingresso).
@@ -14,6 +14,7 @@ import { mantenimento, dissipazione } from './organismi.js';
 import { poisson } from './gillespie.js';
 import { vaporeSaturo } from '../camera/leggi.js';
 import { fluido as fluidoDi } from './corpi.js';
+import { passoNervi } from './nervi.js';
 
 // DISIDRATAZIONE (seguito 3). Un tessuto senza cuticola evapora come una superficie d'acqua libera (Spotila e Berman 1976 per la
 // pelle degli anfibi [R]). Per un elemento sferico di raggio s nell'aria: flusso J = 2π·s·Sh·D_v·Δc (Maxwell 1877 per Sh = 2),
@@ -88,7 +89,7 @@ function aggiungi(W, B, p, b, gInit = null) {
 /** Toglie l'elemento q (morso): legami e facce che lo toccano spariscono, gli indici si rinumerano. */
 function togli(B, q) {
   const tieni = (A, k) => { const N = new Float64Array(A.length - k); N.set(A.subarray(0, q * k)); N.set(A.subarray((q + 1) * k), q * k); return N; };
-  B.x = tieni(B.x, 3); B.v = tieni(B.v, 3); B.m = tieni(B.m, 1); B.s = tieni(B.s, 1); B.b.splice(q, 1); B.g.splice(q, 1); B.n--;
+  B.x = tieni(B.x, 3); B.v = tieni(B.v, 3); B.m = tieni(B.m, 1); B.s = tieni(B.s, 1); B.b.splice(q, 1); B.g.splice(q, 1); if (B.nx) { B.nx = tieni(B.nx, 1); B.nv = tieni(B.nv, 1); } B.n--;
   const r = (i) => (i > q ? i - 1 : i);
   B.legami = B.legami.filter((l) => l.i !== q && l.j !== q).map((l) => ({ ...l, i: r(l.i), j: r(l.j) }));
   B.facce = B.facce.filter((f) => !f.includes(q)).map((f) => f.map(r));
@@ -97,6 +98,7 @@ const carbonioCorpo = (W, B) => B.b.reduce((s, b) => s + carb(W, b), 0);
 
 /** Un passo di fisica dt; ogni `ogni` passi il controllo (GRN), il metabolismo, la crescita, il cibo, i morsi, le morti. */
 export function passo(W, dt, ogni = 10) {
+  for (const B of W.org) passoNervi(B, dt, { contrazione: LEGGI.contrazione }); // nervi → calcio → attivazione (nervi.js), a ogni passo
   fisica(W.A, W.org, dt);
   for (const B of W.org) { // periodico in x e y: si sposta il corpo intero quando il primo elemento esce; tetto in z
     for (const d of [0, 1]) { const c = B.x[d]; if (c < 0 || c >= W.lato) { const sh = -Math.floor(c / W.lato) * W.lato; for (let k = 0; k < B.n; k++) B.x[3 * k + d] += sh; } }
@@ -120,7 +122,7 @@ export function passo(W, dt, ogni = 10) {
       nuovi.push(g);
     }
     B.g = nuovi;
-    for (const l of B.legami) l.att = l.muscolo ? Math.max(0, (B.g[l.i][3] + B.g[l.j][3]) / 2) : 0;
+    // (il muscolo non prende più l'attivazione dalla GRN: i geni fissano i neuroni, nervi.js la calcola a ogni passo)
     // mangiare: un elemento con bocca (g5 > 0) che tocca cibo lo prende tutto
     for (let i = 0; i < B.n; i++) if (B.g[i][5] > 0) for (let c = W.cibo.length - 1; c >= 0; c--) {
       const p = W.cibo[c].x; if (Math.hypot(p[0] - B.x[3 * i], p[1] - B.x[3 * i + 1], p[2] - B.x[3 * i + 2]) < 2 * W.s) { B.S += W.cibo[c].C; W.cibo.splice(c, 1); }

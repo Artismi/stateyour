@@ -62,7 +62,7 @@ for (const [nome, fl] of [['acqua', 'acqua'], ['terra', 'aria']]) for (const k o
 //     passivo NON GUADAGNA energia meccanica (cinetica + potenziale): ΔE ≤ 10⁻¹² J. Riscritta dopo aver visto i dati (dichiarato).
 {
   const { serie } = await import('../src/camera/eredita.js'); const u = serie('cosmo 1/prova evoluzione/passivi', 'genomi'); let k = 0, peggio = 0, quanti = 0;
-  for (let i = 0; i < 20; i++) { const gen = Float64Array.from({ length: NGEN2 }, () => Math.sqrt(-2 * Math.log(1 - u(2 * k))) * Math.cos(2 * Math.PI * u(2 * k++ + 1))); gen.fill(0, 3 * 30, 4 * 30); gen[3 * 30 + 29] = -50;
+  for (let i = 0; i < 20; i++) { const gen = Float64Array.from({ length: NGEN2 }, () => Math.sqrt(-2 * Math.log(1 - u(2 * k))) * Math.cos(2 * Math.PI * u(2 * k++ + 1))); gen.fill(0, 3 * 30, 4 * 30); gen[3 * 30 + 29] = -50; gen.fill(0, 10 * 30, 12 * 30); // passivo: spinta tonica negativa, nessun accoppiamento né propriocezione (nervi.js)
     const p = prestazione({ indirizzo: `cosmo 1/prova evoluzione/passivo ${i}`, fluido: 'aria', lato: 0.05, alto: 0.03, s: 1e-3, nmax: 64 }, gen, { finestra: 5 }); if (!p) continue; quanti++; peggio = Math.max(peggio, p.E1 - p.E0); }
   prova('corpi passivi casuali: nessun guadagno d\'energia', peggio <= 1e-12, `${quanti} corpi, ΔE massimo ${peggio.toExponential(1)} J`);
 }
