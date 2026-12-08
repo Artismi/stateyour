@@ -421,3 +421,25 @@ Corsa in acqua: 20 generazioni, 40 fondatori, un seme. È deterministica e si ri
   - **Identità:** 32 prestazioni (16 in acqua, 16 in aria, stato del corpo compreso) danno lo stesso JSON, byte per byte, prima e dopo.
   - **Misura:** una prestazione da 24 elementi passa da 5,97 a 3,06 s. La generazione in serie da 54,7 a 24,3 s; con 7 worker 14,9 s. In tutto 54,7 → 14,9 s, ×3,7. Restano calde le chiamate a `Math.hypot`, che non si toccano senza cambiare i bit.
   - **Prove:** worker, evoluzione, corpi, nervi, tessuti e rimodella_corpi verdi. `test_vita_rimodella` ha 5 rossi (R1, R2, R4, R5, R4 crescita), **identici sul codice di prima**: preesistenti, non nati qui.
+
+## Fluido inerziale: massa aggiunta e portanza (8 dicembre; dietro `DIAG.fluidoInerziale`, spento di norma)
+
+- **Fonti:** MuJoCo, `doc/computation/fluid.rst` e `engine_passive.c` (`mj_addedMassForces`, `mj_viscousForces`; Apache-2.0); Lamb 1932 (§92 sfera ½ρV, §108 disco (8/3)ρa³); Andersen, Pesavento e Wang 2005 (portanza); Maxey e Riley 1983 (massa aggiunta anche a basso Re). BAAIWorm (`Worm.cpp` 859–1004) **scartato**: usa una tabella C_L(α) scritta a mano e taglia le forze a 10³ N.
+- **Che cosa fa (`corpi.js`):**
+  - sfere: m + ½ρV nell'inerzia (velocità, vincoli, proiezioni di conservazione), non nel peso;
+  - facce (disco di pari area): forza giroscopica −ρ·m_A·(n̂·v)·ṅ **con la sua coppia** ρ·m_A·(n̂·v)·(n̂×v), distribuita sui vertici a somma nulla; ṅ dalle velocità dei vertici, senza stato;
+  - portanza C_K·ρ·A·(c/U)·(c·v − U²·n̂), perpendicolare a v. **C_K: banda 0–1** (0 a Re ≪ 1; ~1 a Re ~ 10³).
+  - Il termine in accelerazione delle facce (−m_A·dv/dt) è omesso, come in MuJoCo. `contatti()` fra corpi usa ancora la massa nuda.
+- **Prova** (`test/test_vita_fluido.mjs`, soglie fissate prima, verde): accelerazione iniziale della sfera = (ρV−m)g/(m+½ρV) entro 10⁻⁶ (scarto 2·10⁻⁷); nel vuoto acceso e spento identici bit per bit, baricentro fermo (8·10⁻¹⁵ m); portanza ⊥ v; corpo passivo che non crea energia. Spento, 32 prestazioni identiche byte per byte a prima.
+- **Errore trovato e corretto.** La prima versione aveva la forza giroscopica senza la coppia: in Kirchhoff le due insieme non fanno lavoro, la forza da sola crea energia. Ne uscivano «rotolanti» a 3,3 volte la legge.
+- **Misura** (`strumenti/vita/nuotatori_fluido.mjs`, 6 generazioni, `cosmo 1/seguito 3/acqua`, worker; rapporto con v = 10^0,38·L^0,93 mm/s, L = 2R, ultima generazione):
+
+  | fluido | mediano | migliori |
+  |---|---|---|
+  | spento | 0,06 | 0,90; 0,81; 0,74 (nuoto) |
+  | acceso, C_K = 0 | 0,05 | **1,68** (L 6,0 mm, 21 mm/s); 1,15; 0,77 (nuoto) |
+  | acceso, C_K = 1 | 0,01 | 3,29; 3,27; 2,75 (rotolamento); 1,25 (nuoto) |
+
+  - Con la sola massa aggiunta il migliore nuotatore sale da 0,90 a 1,68 della legge.
+  - A C_K = 1 vincono di nuovo i rotolanti a 38 mm/s (Re delle facce ~50). Il corpo passivo non crea energia, ma **il bilancio energetico dei rotolanti va controllato** prima di crederci: C_K = 1 è l'estremo alto della banda a quel Re.
+  - Il fluido acceso costa ~2,5 volte in tempo (100 s contro 40 per 6 generazioni).
