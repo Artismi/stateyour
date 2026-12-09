@@ -137,17 +137,17 @@ export function massaSviluppo(gemme) {
   for (const g of gemme) {
     let Vt = 0; for (let i = 1; i < g.st.length; i++) Vt += volTratto(g.st[i - 1], g.st[i]);
     if (g.verso < 0) { const parete = Vt * (1 - 0.81); cavita += Vt - parete; per.molle += parete * RHO_SVILUPPO.molle; M += parete * RHO_SVILUPPO.molle; V += parete;
-      toltoDa.set(g.padre, (toltoDa.get(g.padre) ?? 0) + Vt); continue; }
+      g.massa = parete * RHO_SVILUPPO.molle; toltoDa.set(g.padre, (toltoDa.get(g.padre) ?? 0) + Vt); continue; }
     g.Vt = Vt;
   }
   for (const g of gemme) {
     if (g.verso < 0) continue;
-    const Vt = Math.max(0, g.Vt - (toltoDa.get(g.id) ?? 0)); let resto = Vt;
+    const Vt = Math.max(0, g.Vt - (toltoDa.get(g.id) ?? 0)); let resto = Vt; const M0 = M;
     if (g.duro && !g.duro.fuori) { const v = Vt * g.duro.frac ** 2; per[g.duro.mat] += v * MATERIALI[g.duro.mat].rho; M += v * MATERIALI[g.duro.mat].rho; resto -= v; }
     if (g.duro && g.duro.fuori) { const e = 1 + 0.2 * g.duro.frac, v = Vt * (e * e - 1); per[g.duro.mat] += v * MATERIALI[g.duro.mat].rho; M += v * MATERIALI[g.duro.mat].rho; V += v; }
     const vm = resto * g.muscolo, vg = resto * g.grasso * (1 - g.muscolo), vs = resto - vm - vg;
     per.muscolo += vm * RHO_SVILUPPO.muscolo; per.grasso += vg * RHO_SVILUPPO.grasso; per.molle += vs * RHO_SVILUPPO.molle;
-    M += vm * RHO_SVILUPPO.muscolo + vg * RHO_SVILUPPO.grasso + vs * RHO_SVILUPPO.molle; V += Vt;
+    M += vm * RHO_SVILUPPO.muscolo + vg * RHO_SVILUPPO.grasso + vs * RHO_SVILUPPO.molle; V += Vt; g.massa = M - M0; g.Vnetto = Vt;
   }
   return { massa: M, volume: V, densita: M / V, perStrato: per, cavita };
 }

@@ -146,13 +146,14 @@ export function passo(A, corpi, dt, iter = 8) {
       for (const l of B.legami) {
         // parte passiva: molla del tessuto con lunghezza a riposo fissa L0 (spinge e tira)
         const { i, j } = l, wi = 1 / B.m[i], wj = 1 / B.m[j], Ar = (l.A ?? Math.PI * Math.min(B.s[i], B.s[j]) ** 2);
-        let d = [0, 1, 2].map((k) => xp[3 * i + k] - xp[3 * j + k]), r = Math.hypot(...d); if (!(r > 0)) continue;
+        // (senza allocazioni nel ciclo caldo: stessi valori e stesso ordine delle operazioni di prima, bit per bit)
+        let d0 = xp[3 * i] - xp[3 * j], d1 = xp[3 * i + 1] - xp[3 * j + 1], d2 = xp[3 * i + 2] - xp[3 * j + 2], r = Math.hypot(d0, d1, d2); if (!(r > 0)) continue;
         const at = l.L0 / (l.E * Ar) / (dt * dt); let dl = (-(r - l.L0) - at * l.lam) / (wi + wj + at);
         if (l.legamento) { const nuovo = Math.min(0, l.lam + dl); dl = nuovo - l.lam; } // legamento: solo trazione (λ ≤ 0)
-        l.lam += dl; for (let k = 0; k < 3; k++) { xp[3 * i + k] += (wi * dl * d[k]) / r; xp[3 * j + k] -= (wj * dl * d[k]) / r; }
+        l.lam += dl; xp[3 * i] += (wi * dl * d0) / r; xp[3 * j] -= (wj * dl * d0) / r; xp[3 * i + 1] += (wi * dl * d1) / r; xp[3 * j + 1] -= (wj * dl * d1) / r; xp[3 * i + 2] += (wi * dl * d2) / r; xp[3 * j + 2] -= (wj * dl * d2) / r;
         // parte attiva (muscolo): SOLO TRAZIONE verso la lunghezza attiva Lr, forza ≤ σ·A (λ ∈ [−λmax, 0])
         if (!l.muscolo) continue;
-        d = [0, 1, 2].map((k) => xp[3 * i + k] - xp[3 * j + k]); r = Math.hypot(...d); if (!(r > 0)) continue;
+        d0 = xp[3 * i] - xp[3 * j]; d1 = xp[3 * i + 1] - xp[3 * j + 1]; d2 = xp[3 * i + 2] - xp[3 * j + 2]; r = Math.hypot(d0, d1, d2); if (!(r > 0)) continue;
         // CURVA FORZA–VELOCITÀ DI HILL (1938): la forza massima cala con la velocità d'accorciamento u = v/v_max (dal passo
         // precedente, esplicita): f_V = (1 − u)/(1 + u/k), k = a/F₀ = 0,25. Senza, la potenza arrivava a σ·v_max/ρ (~2800 W/kg,
         // misurati 1100–1500 nei corpi evoluti, contro ~400 dei muscoli veri); con, il massimo è ≈ 0,0955·σ·v_max/ρ.
@@ -161,7 +162,7 @@ export function passo(A, corpi, dt, iter = 8) {
         const uV = Math.min(1, Math.max(0, (l.r0 - r) / dt / (L.vMaxMuscolo * l.L0))), fV = (1 - uV) / (1 + uV / L.kHill);
         const lmax = L.sigmaMuscolo * Ar * Math.max(0, Math.min(1, l.att)) * fV * dt * dt, la = l.lamA ?? 0, C = r - l.Lr;
         let dA = (-C) / (wi + wj); const nuovo = Math.max(-lmax, Math.min(0, la + dA)); dA = nuovo - la; l.lamA = nuovo;
-        for (let k = 0; k < 3; k++) { xp[3 * i + k] += (wi * dA * d[k]) / r; xp[3 * j + k] -= (wj * dA * d[k]) / r; }
+        xp[3 * i] += (wi * dA * d0) / r; xp[3 * j] -= (wj * dA * d0) / r; xp[3 * i + 1] += (wi * dA * d1) / r; xp[3 * j + 1] -= (wj * dA * d1) / r; xp[3 * i + 2] += (wi * dA * d2) / r; xp[3 * j + 2] -= (wj * dA * d2) / r;
       }
       // gli elementi sono sfere solide: nessuna compenetrazione anche dentro lo stesso corpo (con i legami e il suolo, a ogni iterazione)
       if (!DIAG.noContattoInterno && B.contattoInterno !== false) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
@@ -191,10 +192,10 @@ export function passo(A, corpi, dt, iter = 8) {
     // viscosità del tessuto (Kelvin–Voigt): smorza la velocità relativa lungo ogni legame, implicita, conserva la quantità di moto
     const pPrima = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pPrima[k] += B.m[i] * B.v[3 * i + k];
     if (!DIAG.noViscosita) for (const l of B.legami) {
-      const { i, j } = l, d = [0, 1, 2].map((k) => xp[3 * i + k] - xp[3 * j + k]), r = Math.hypot(...d); if (!(r > 0) || (l.legamento && r < l.L0)) continue;
-      const nh = d.map((u) => u / r), wi = 1 / B.m[i], wj = 1 / B.m[j], c = (L.etaTessuto * (l.A ?? Math.PI * Math.min(B.s[i], B.s[j]) ** 2)) / l.L0;
-      const vr = [0, 1, 2].reduce((s, k) => s + (B.v[3 * i + k] - B.v[3 * j + k]) * nh[k], 0), f = (dt * c * (wi + wj)) / (1 + dt * c * (wi + wj)), D = vr * f / (wi + wj);
-      for (let k = 0; k < 3; k++) { B.v[3 * i + k] -= wi * D * nh[k]; B.v[3 * j + k] += wj * D * nh[k]; }
+      const { i, j } = l, e0 = xp[3 * i] - xp[3 * j], e1 = xp[3 * i + 1] - xp[3 * j + 1], e2 = xp[3 * i + 2] - xp[3 * j + 2], r = Math.hypot(e0, e1, e2); if (!(r > 0) || (l.legamento && r < l.L0)) continue;
+      const n0 = e0 / r, n1 = e1 / r, n2 = e2 / r, wi = 1 / B.m[i], wj = 1 / B.m[j], c = (L.etaTessuto * (l.A ?? Math.PI * Math.min(B.s[i], B.s[j]) ** 2)) / l.L0;
+      const vr = 0 + (B.v[3 * i] - B.v[3 * j]) * n0 + (B.v[3 * i + 1] - B.v[3 * j + 1]) * n1 + (B.v[3 * i + 2] - B.v[3 * j + 2]) * n2, f = (dt * c * (wi + wj)) / (1 + dt * c * (wi + wj)), D = vr * f / (wi + wj);
+      B.v[3 * i] -= wi * D * n0; B.v[3 * j] += wj * D * n0; B.v[3 * i + 1] -= wi * D * n1; B.v[3 * j + 1] += wj * D * n1; B.v[3 * i + 2] -= wi * D * n2; B.v[3 * j + 2] += wj * D * n2;
     }
     { const p = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) p[k] += B.m[i] * B.v[3 * i + k];
       const dv = [0, 1, 2].map((k) => (p[k] - pPrima[k]) / M); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) B.v[3 * i + k] -= dv[k]; }
@@ -205,7 +206,7 @@ export function passo(A, corpi, dt, iter = 8) {
     // lavoro muscolare positivo (accorciamento sotto trazione) / rendimento
     // costo isometrico: ∝ attivazione e volume del muscolo (sezione della forza × lunghezza a riposo), indipendente dal lavoro
     for (const l of B.legami) if (l.muscolo) { const a = Math.max(0, Math.min(1, l.att)); if (a > 0) { const V = (l.A ?? Math.PI * Math.min(B.s[l.i], B.s[l.j]) ** 2) * l.L0, e = L.costoIsometrico * L.rhoMuscolo * V * a * dt; B.lavoro += e; B.costoIso = (B.costoIso ?? 0) + e; } }
-    for (const l of B.legami) if (l.muscolo) { const Fm = -(l.lamA ?? 0) / (dt * dt), r0 = Math.hypot(...[0, 1, 2].map((k) => x0[3 * l.i + k] - x0[3 * l.j + k])), r1 = Math.hypot(...[0, 1, 2].map((k) => xp[3 * l.i + k] - xp[3 * l.j + k]));
+    for (const l of B.legami) if (l.muscolo) { const Fm = -(l.lamA ?? 0) / (dt * dt), r0 = Math.hypot(x0[3 * l.i] - x0[3 * l.j], x0[3 * l.i + 1] - x0[3 * l.j + 1], x0[3 * l.i + 2] - x0[3 * l.j + 2]), r1 = Math.hypot(xp[3 * l.i] - xp[3 * l.j], xp[3 * l.i + 1] - xp[3 * l.j + 1], xp[3 * l.i + 2] - xp[3 * l.j + 2]);
       if (Fm > 0 && r1 < r0) { B.lavoro += (Fm * (r0 - r1)) / L.rendimentoMuscolo;
         // potenza meccanica specifica del muscolo (W per kg di muscolo): il massimo misurato è ~400 W/kg (Askew e Marsh 2001 [R]);
         // si annota il massimo del corpo, per controllare che le velocità raggiunte non vengano da potenze impossibili
