@@ -47,13 +47,23 @@ export const LEGAME = Object.freeze({
   endomisio: { E: 0.05, H: 0.01 }, perimisio: { E: 0.085, H: 0.012 }, nucleo: { E: 0.04, H: 0.3 },
   endotelio: { E: 0.08, H: 0.02 }, globulo: { E: 0.3, H: 0.01 },
 });
-export const OBIETTIVI = Object.freeze({ '10×': { NA: 0.25 }, '20×': { NA: 0.4 }, '40×': { NA: 0.65 }, '100× olio': { NA: 1.3 } });
+export const OBIETTIVI = Object.freeze({ '10×': { NA: 0.25 }, '20×': { NA: 0.4 }, '40×': { NA: 0.65 }, '63× olio': { NA: 1.4, n: 1.515 }, '100× olio': { NA: 1.3, n: 1.515 } });
+export const COMPONENTI = Object.freeze(['endomisio', 'perimisio', 'miofibrilla', 'mitocondrio', 'sarcoplasma', 'nucleo', 'endotelio', 'globulo']);
 export const POZZO = 12000; // elettroni a fondo scala [LIBERO]
 export const VIGNETTA = 0.08; // caduta di luce agli angoli [LIBERO]
 export const P_NUCLEO_ENDOTELIO = 0.3; // capillari con un nucleo endoteliale nella fetta [R: 25–40%, da rileggere]
 export const P_COLLASSO = 0.6; // capillari col lume collassato (fissazione per immersione, come in una biopsia) [LIBERO]
 export const P_GLOBULO = 0.45; // capillari con un globulo rosso nella fetta, solo con `pigmento` (sangue con emoglobina) [LIBERO]
 
+/** Rumore di valore liscio a più ottave (0…1), dalla serie con nome: trame organiche (fasci di collagene, cromatina,
+ *  contorni). x, y in µm; scala in µm. */
+function trama(sv, x, y, scala, ottave = 3) {
+  let a = 0.5, v = 0, n = 0; for (let o = 0; o < ottave; o++) {
+    const X = x / scala, Y = y / scala, i = Math.floor(X), j = Math.floor(Y), fx = X - i, fy = Y - j, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const h = (di, dj) => hashU(sv, i + di, j + dj, o);
+    v += a * ((h(0, 0) * (1 - ux) + h(1, 0) * ux) * (1 - uy) + (h(0, 1) * (1 - ux) + h(1, 1) * ux) * uy); n += a; a *= 0.5; scala /= 2.1; }
+  return v / n;
+}
 /** Disegna un poligono convesso o no in una griglia (scanline, regola pari–dispari): f(indice) per ogni pixel coperto. */
 function riempi(P, W, H, f) {
   let y0 = Infinity, y1 = -Infinity; for (const p of P) { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
@@ -65,11 +75,11 @@ function riempi(P, W, H, f) {
   }
 }
 /** Ellissoide con un asse lungo z: per ogni pixel del suo contorno, la corda dentro la fetta [0, t]. Asse u (2D) del semiasse a. */
-function ellissoide(cx, cy, z, a, b, c, u, t, W, H, f) {
+function ellissoide(cx, cy, z, a, b, c, u, t, W, H, f, za = 0, bordo = null) { // finestra in z: [za, t]; bordo(x, y): irregolarità del contorno
   const R = Math.max(a, b), [ux, uy] = u;
   for (let y = Math.max(0, Math.floor(cy - R)); y <= Math.min(H - 1, Math.ceil(cy + R)); y++) for (let x = Math.max(0, Math.floor(cx - R)); x <= Math.min(W - 1, Math.ceil(cx + R)); x++) {
-    const dx = x + 0.5 - cx, dy = y + 0.5 - cy, p = dx * ux + dy * uy, q = -dx * uy + dy * ux, r = 1 - (p * p) / (a * a) - (q * q) / (b * b); if (r <= 0) continue;
-    const hz = c * Math.sqrt(r), L = Math.min(t, z + hz) - Math.max(0, z - hz); if (L > 0) f(y * W + x, L);
+    const dx = x + 0.5 - cx, dy = y + 0.5 - cy, p = dx * ux + dy * uy, q = -dx * uy + dy * ux, r = 1 - (p * p) / (a * a) - (q * q) / (b * b) + (bordo ? bordo(x, y) : 0); if (r <= 0) continue;
+    const hz = c * Math.sqrt(r), L = Math.min(t, z + hz) - Math.max(za, z - hz); if (L > 0) f(y * W + x, L);
   }
 }
 function sfoca(B, W, H, s) { // gaussiana separabile di scarto s pixel
@@ -85,45 +95,59 @@ function sfoca(B, W, H, s) { // gaussiana separabile di scarto s pixel
  * obiettivo: { NA }; spessore della fetta (m); pigmento: il sangue ha emoglobina (globuli rossi nei capillari).
  * → { rgba: Uint8ClampedArray, larghezza, altezza, risoluzione (m, 0,61λ/NA), dettaglio (bool) }
  */
-export function campo({ indirizzo, progetto, a, b, centro = [0, 0], larghezza = 800, altezza = 600, pixel = 0.25e-6, obiettivo = OBIETTIVI['40×'], spessore = 5e-6, lambda = 550e-9, pigmento = false }) {
-  const sigma = (0.21 * lambda) / obiettivo.NA, ss = Math.max(1, Math.ceil(pixel / (sigma / 1.2))), q = pixel / ss; // sottocampionamento: almeno 1,2 campioni per σ
+export function campo({ indirizzo, progetto, a, b, centro = [0, 0], larghezza = 800, altezza = 600, pixel = 0.25e-6, obiettivo = OBIETTIVI['40×'], spessore = 5e-6, lambda = 550e-9, pigmento = false, fluorescenza = null }) {
+  if (fluorescenza) lambda = Math.min(...fluorescenza.canali.map((c) => c.em)) * 1e-9; // la PSF più stretta decide il campionamento
+  const sigma = (0.21 * lambda) / obiettivo.NA / (fluorescenza ? Math.SQRT2 : 1), ss = Math.max(1, Math.ceil(pixel / (sigma / 1.2))), q = pixel / ss; // sottocampionamento: almeno 1,2 campioni per σ
   const W = larghezza * ss, H = altezza * ss, X0 = centro[0] - (larghezza * pixel) / 2, Y0 = centro[1] - (altezza * pixel) / 2, mg = 20e-6;
   const S = sezioneMuscolo({ indirizzo, progetto, a, b, finestra: [X0 - mg - progetto.h, Y0 - mg - progetto.h, X0 + larghezza * pixel + mg + progetto.h, Y0 + altezza * pixel + mg + progetto.h] });
-  const px = ([x, y]) => [(x - X0) / q, (y - Y0) / q], DE = new Float32Array(W * H), DH = new Float32Array(W * H), t = spessore * 1e6, um = 1e-6 / q; // um: pixel per µm
+  const px = ([x, y]) => [(x - X0) / q, (y - Y0) / q], um = 1e-6 / q; // um: pixel per µm
+  // finestra in z: tutta la fetta in campo chiaro; la sezione ottica del confocale al centro della fetta
+  const dz = fluorescenza ? sezioneOttica(obiettivo, fluorescenza) : spessore * 1e6, za = (spessore * 1e6 - dz) / 2, t = za + dz;
+  const C = COMPONENTI.map(() => new Float32Array(W * H)); // cammino (µm) di ogni componente in ogni pixel
+  const iC = Object.fromEntries(COMPONENTI.map((n, i) => [n, i]));
   const dentro = (x, y) => (x * x) / (a * a) + (y * y) / (b * b) <= 1, dettaglio = pixel <= 0.6e-6, mitoVisibili = pixel <= 0.15e-6, sv = seme(indirizzo, 'microscopio/colorazione');
-  const dip = (k, E, Hh) => { DE[k] = E; DH[k] = Hh; };
+  const dip = (k, v) => { for (let i = 0; i < C.length; i++) C[i][k] = v[i] ?? 0; }, add = (k, n, L) => { C[iC[n]][k] += L; };
+  const sola = (n, L) => { const v = []; v[iC[n]] = L; return v; };
   // 1. il tessuto: interstizio (endomisio) dove c'è muscolo, perimisio lungo i confini fra fascicoli
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (dentro(X0 + (x + 0.5) * q, Y0 + (y + 0.5) * q)) dip(y * W + x, LEGAME.endomisio.E * t, LEGAME.endomisio.H * t);
-  for (const f of S.fibre) for (const e of f.perimisio) { const A = f.cella[e], B = f.cella[(e + 1) % f.cella.length], C = f.sito; // il triangolo sito–lato copre metà del perimisio di quel lato
-    riempi([A, B, C].map(px), W, H, (k) => { if (DE[k] > 0) dip(k, LEGAME.perimisio.E * t, LEGAME.perimisio.H * t); }); }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (dentro(X0 + (x + 0.5) * q, Y0 + (y + 0.5) * q)) dip(y * W + x, sola('endomisio', dz));
+  for (const f of S.fibre) for (const e of f.perimisio) { const A = f.cella[e], B = f.cella[(e + 1) % f.cella.length], Cs = f.sito; // il triangolo sito–lato copre metà del perimisio di quel lato
+    riempi([A, B, Cs].map(px), W, H, (k) => { if (C[iC.endomisio][k] > 0) dip(k, sola('perimisio', dz)); }); }
   // 2. le fibre: composizione media sotto la risoluzione, struttura sopra
-  const mf = LEGAME.miofibrilla, mt = LEGAME.mitocondrio, sp = LEGAME.sarcoplasma;
+  const sn = seme(indirizzo, 'microscopio/cromatina');
   for (const f of S.fibre) {
     const P = f.poligono.map(px), xs = P.map((p) => p[0]), ys = P.map((p) => p[1]); if (Math.max(...xs) < 0 || Math.min(...xs) > W || Math.max(...ys) < 0 || Math.min(...ys) > H) continue;
     const g = 1 + 0.12 * (hashU(sv, f.id & 0xfffff, f.id / 1048576 | 0) - 0.5); // variabilità della colorazione fra fibre (tipi di fibra non ancora modellati) [LIBERO]
     const In = internoFibra({ indirizzo, fibra: f, progetto, z0: -8e-6, z1: spessore + 8e-6, soloNuclei: !dettaglio, senzaMitocondri: !mitoVisibili });
-    if (!dettaglio) { const fm = In.attese.miofibrille, fv = progetto.VvMito, fs = 1 - fm - fv; riempi(P, W, H, (k) => dip(k, g * t * (fm * mf.E + fv * mt.E + fs * sp.E), g * t * (fm * mf.H + fv * mt.H + fs * sp.H))); }
+    if (!dettaglio) { const fm = In.attese.miofibrille, fv = progetto.VvMito, fs = 1 - fm - fv; const v = []; v[iC.miofibrilla] = g * dz * fm; v[iC.mitocondrio] = g * dz * fv; v[iC.sarcoplasma] = g * dz * fs; riempi(P, W, H, (k) => dip(k, v)); }
     else {
-      const fv = mitoVisibili ? 0 : progetto.VvMito / (1 - In.attese.miofibrille), bE = (1 - fv) * sp.E + fv * mt.E, bH = (1 - fv) * sp.H + fv * mt.H; // mitocondri sotto la risoluzione: nella media del fondo
-      riempi(P, W, H, (k) => dip(k, g * t * bE, g * t * bH));
-      const r = In.raggioMiofibrilla * 1e6 * um; // miofibrille: prismi lungo z, cammino t
-      for (const m of In.miofibrille) { const [cx, cy] = px(m); for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(H - 1, Math.ceil(cy + r)); y++) for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(W - 1, Math.ceil(cx + r)); x++) if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r) dip(y * W + x, g * t * mf.E, g * t * mf.H); }
-      for (const m of In.mitocondri) { const [cx, cy] = px(m.p); ellissoide(cx, cy, m.p[2] * 1e6, m.semiassi[0] * 1e6 * um, m.semiassi[1] * 1e6 * um, m.semiassi[2] * 1e6, [1, 0], t, W, H, (k, L) => { DE[k] += g * L * (mt.E - sp.E); DH[k] += g * L * (mt.H - sp.H); }); }
+      const fv = mitoVisibili ? 0 : progetto.VvMito / (1 - In.attese.miofibrille), vb = [], vm = sola('miofibrilla', g * dz); // mitocondri sotto la risoluzione: nella media del fondo
+      vb[iC.sarcoplasma] = g * dz * (1 - fv); vb[iC.mitocondrio] = g * dz * fv; riempi(P, W, H, (k) => dip(k, vb));
+      const r0 = In.raggioMiofibrilla * 1e6 * um; // miofibrille: prismi lungo z, cammino t
+      const sj = seme(indirizzo, `microscopio/miofibrille/${f.id}`); // campi di Cohnheim irregolari: posizione ±0,12 µm, raggio con E[r²] invariato [forma, LIBERO]
+      for (const [im, m] of In.miofibrille.entries()) { const [cx0, cy0] = px(m), cx = cx0 + (hashU(sj, im, 1) - 0.5) * 0.24 * um, cy = cy0 + (hashU(sj, im, 2) - 0.5) * 0.24 * um, r = r0 * Math.sqrt(1 + 0.6 * (hashU(sj, im, 3) - 0.5)); for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(H - 1, Math.ceil(cy + r)); y++) for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(W - 1, Math.ceil(cx + r)); x++) if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r) dip(y * W + x, vm); }
+      for (const m of In.mitocondri) { const [cx, cy] = px(m.p); ellissoide(cx, cy, m.p[2] * 1e6, m.semiassi[0] * 1e6 * um, m.semiassi[1] * 1e6 * um, m.semiassi[2] * 1e6, [1, 0], t, W, H, (k, L) => { add(k, 'mitocondrio', g * L); add(k, 'sarcoplasma', -g * L); }, za); }
     }
     for (const n of In.nuclei) { const [cx, cy] = px(n.p), [sz, sr] = n.semiassi; // nucleo appiattito contro il sarcolemma: lungo z sz, lungo il bordo 1,6·sr, verso il centro sr
-      ellissoide(cx, cy, n.p[2] * 1e6, 1.6 * sr * 1e6 * um, sr * 1e6 * um, sz * 1e6, n.tangente, t, W, H, (k, L) => { DE[k] += L * (LEGAME.nucleo.E - sp.E); DH[k] += L * LEGAME.nucleo.H; }); }
+      ellissoide(cx, cy, n.p[2] * 1e6, 1.6 * sr * 1e6 * um, sr * 1e6 * um, sz * 1e6, n.tangente, t, W, H, (k, L) => { const x = k % W, y = (k / W) | 0, cr = 0.45 + 1.1 * trama(sn, x / um, y / um, 0.5, 3); add(k, 'nucleo', L * cr); add(k, 'sarcoplasma', -L); }, za, (x, y) => 0.35 * (trama(sn, x / um + 50, y / um, 1.5, 2) - 0.5)); }
   }
   // 3. i capillari: lume vuoto, parete d'endotelio, a volte un nucleo endoteliale; col pigmento a volte un globulo rosso
   const rc = CATALOGO.capillare.raggio * 1e6 * um, pe = 0.35 * um, sc = seme(indirizzo, 'microscopio/capillari');
   for (const c of S.capillari) {
     const [cx, cy] = px(c.p), aperto = hashU(sc, c.chiave.length, Number(c.chiave.split(',')[0]) | 0, 9) >= P_COLLASSO; if (cx < -3 * rc || cx > W + 3 * rc || cy < -3 * rc || cy > H + 3 * rc) continue; const h = c.chiave.split(',').map(Number), u = (j) => hashU(sc ^ (h[0] | 0), h[1] | 0, h[2] | 0, j);
     for (let y = Math.max(0, Math.floor(cy - rc - pe)); y <= Math.min(H - 1, Math.ceil(cy + rc + pe)); y++) for (let x = Math.max(0, Math.floor(cx - rc - pe)); x <= Math.min(W - 1, Math.ceil(cx + rc + pe)); x++) {
-      const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy), rl = aperto ? rc : 0.3 * rc; if (d <= rl) dip(y * W + x, 0, 0); else if (d <= rl + pe * (aperto ? 1 : 2.5)) dip(y * W + x, LEGAME.endotelio.E * t, LEGAME.endotelio.H * t); }
+      const dx0 = x + 0.5 - cx, dy0 = y + 0.5 - cy, an = Math.atan2(dy0, dx0), el = 1 + 0.35 * u(5) * Math.cos(2 * (an - 6.283 * u(6))), d = Math.hypot(dx0, dy0) / (el * (1 + 0.12 * Math.sin(3 * an + 6.283 * u(7)) + 0.06 * Math.sin(5 * an + 6.283 * u(8)))), rl = aperto ? rc : 0.3 * rc; /* lume ovale e irregolare [forma, LIBERO] */ if (d <= rl) dip(y * W + x, []); else if (d <= rl + pe * (aperto ? 1 : 2.5)) dip(y * W + x, sola('endotelio', dz)); }
     if (u(1) < P_NUCLEO_ENDOTELIO) { const ang = 2 * Math.PI * u(2), ex = Math.cos(ang), ey = Math.sin(ang);
-      ellissoide(cx + ex * rc, cy + ey * rc, t / 2, 2.2 * um, 0.7 * um, 4, [-ey, ex], t, W, H, (k, L) => { DH[k] += L * LEGAME.nucleo.H; DE[k] += L * LEGAME.nucleo.E; }); }
-    if (pigmento && aperto && u(3) < P_GLOBULO) { const z = t * u(4); ellissoide(cx, cy, z, 0.92 * rc, 0.92 * rc, 1.2, [1, 0], t, W, H, (k, L) => { DE[k] += L * LEGAME.globulo.E; DH[k] += L * LEGAME.globulo.H; }); }
+      ellissoide(cx + ex * rc, cy + ey * rc, spessore * 1e6 / 2, 2.2 * um, 0.7 * um, 4, [-ey, ex], t, W, H, (k, L) => add(k, 'nucleo', L), za); }
+    if (pigmento && aperto && u(3) < P_GLOBULO) { const z = spessore * 1e6 * u(4); ellissoide(cx, cy, z, 0.92 * rc, 0.92 * rc, 1.2, [1, 0], t, W, H, (k, L) => add(k, 'globulo', L), za); }
   }
+  // trame organiche: fasci di collagene nell'interstizio (densità × 0,3…1,7) [forma dichiarata, LIBERO]
+  { const st = seme(indirizzo, 'microscopio/collagene'), ie = iC.endomisio, ip = iC.perimisio;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = y * W + x; if (!C[ie][k] && !C[ip][k]) continue;
+      const X = (X0 + (x + 0.5) * q) * 1e6, Y = (Y0 + (y + 0.5) * q) * 1e6, m = 0.3 + 1.4 * trama(st, X + 0.6 * Y, Y - 0.3 * X, 2.5, 4); C[ie][k] *= m; C[ip][k] *= m; } }
+  if (fluorescenza) return confocale({ C, W, H, ss, q, larghezza, altezza, obiettivo, fluorescenza, indirizzo, dettaglio, dz });
   // 4. ottica, 5. camera
+  const DE = new Float32Array(W * H), DH = new Float32Array(W * H);
+  for (const [i, n] of COMPONENTI.entries()) { const l = LEGAME[n]; for (let k = 0; k < W * H; k++) if (C[i][k]) { DE[k] += l.E * C[i][k]; DH[k] += l.H * C[i][k]; } }
   const sE = sfoca(DE, W, H, sigma / q), sH = sfoca(DH, W, H, sigma / q), rgba = new Uint8ClampedArray(larghezza * altezza * 4), lin = [0, 0, 0], sr = seme(indirizzo, 'microscopio/rumore');
   for (let y = 0; y < altezza; y++) for (let x = 0; x < larghezza; x++) {
     let e = 0, hh = 0; for (let j = 0; j < ss; j++) for (let i = 0; i < ss; i++) { const k = (y * ss + j) * W + x * ss + i; e += sE[k]; hh += sH[k]; } e /= ss * ss; hh /= ss * ss;
@@ -134,4 +158,46 @@ export function campo({ indirizzo, progetto, a, b, centro = [0, 0], larghezza = 
     rgba[(y * larghezza + x) * 4 + 3] = 255;
   }
   return { rgba, larghezza, altezza, risoluzione: (0.61 * lambda) / obiettivo.NA, dettaglio, sottocampioni: ss };
+}
+
+// ---------------------------------------------------------------- fluorescenza confocale
+// Immunofluorescenza su sezione criostatica: ogni marcatore si lega a una componente; la luce emessa è proporzionale alla
+// quantità di fluoroforo nella sezione ottica. Marcature [R per il bersaglio, LIBERO per le quantità relative]:
+//  DAPI → DNA dei nuclei (em ≈461 nm); falloidina-Alexa 568 → actina F (miofibrille; un po' sotto il sarcolemma e nell'endotelio,
+//  em ≈603 nm); anti-TOM20-Alexa 488 → membrana esterna dei mitocondri (em ≈519 nm). Autofluorescenza debole del collagene
+//  (perimisio) e dei globuli rossi nel verde [R: qualitativo].
+export const MARCATURE = Object.freeze({
+  canali: [
+    { nome: 'DAPI (DNA)', em: 461, tinta: [0.25, 0.35, 1], legame: { nucleo: 0.55 } },
+    { nome: 'TOM20 (mitocondri)', em: 519, tinta: [0.15, 1, 0.2], legame: { mitocondrio: 1, perimisio: 0.06, endomisio: 0.03, globulo: 0.25, sarcoplasma: 0.02 } },
+    { nome: 'falloidina (actina F)', em: 603, tinta: [1, 0.12, 0.08], legame: { miofibrilla: 0.3, sarcoplasma: 0.05, endotelio: 0.8 } },
+  ],
+  fotoni: 45, // fotoni al massimo per pixel e canale (confocale a scansione, PMT) [LIBERO]
+  fondo: 0.6, // fotoni di fondo (luce diffusa, corrente di buio) [LIBERO]
+  foro: 1, // diametro del foro in unità di Airy
+});
+/** Spessore della sezione ottica (µm, FWHM assiale) di un confocale col foro di ≈1 unità di Airy:
+ *  0,88·λ_em / (n − √(n² − NA²)) (Wilson; manuale di Pawley) [R]. Il canale più rosso decide. */
+export function sezioneOttica(obiettivo, fl) {
+  const n = obiettivo.n ?? 1, l = Math.max(...fl.canali.map((c) => c.em)) * 1e-3;
+  return (0.88 * l) / (n - Math.sqrt(Math.max(1e-6, n * n - obiettivo.NA ** 2)));
+}
+function confocale({ C, W, H, ss, q, larghezza, altezza, obiettivo, fluorescenza: fl, indirizzo, dettaglio, dz }) {
+  const rgba = new Uint8ClampedArray(larghezza * altezza * 4), sr = seme(indirizzo, 'microscopio/fotoni'), lin = new Float32Array(larghezza * altezza * 3);
+  // normalizzazione: il massimo atteso di ogni canale è il legame più forte × la sezione ottica
+  for (const [ic, ca] of fl.canali.entries()) {
+    const F = new Float32Array(W * H); let mx = 0;
+    for (const [i, n] of COMPONENTI.entries()) { const w = ca.legame[n] ?? 0; if (!w) continue; for (let k = 0; k < W * H; k++) F[k] += w * C[i][k]; }
+    mx = dz; // fondo scala: un legame unitario per tutta la sezione ottica
+    const sigma = (0.21 * ca.em * 1e-9) / obiettivo.NA / Math.SQRT2, S = sfoca(F, W, H, sigma / q);
+    for (let y = 0; y < altezza; y++) for (let x = 0; x < larghezza; x++) {
+      let e = 0; for (let j = 0; j < ss; j++) for (let i = 0; i < ss; i++) e += S[(y * ss + j) * W + x * ss + i]; e /= ss * ss;
+      const n = fl.fondo + fl.fotoni * Math.max(0, e) / mx, u1 = hashU(sr, x, y, ic), u2 = hashU(sr, x, y, ic + 7);
+      // conteggio di Poisson (per n piccoli, inversione esatta; sopra 30, approssimazione normale)
+      let k = 0; if (n < 30) { let p = Math.exp(-n), c = p; while (u1 > c && k < 200) { k++; p *= n / k; c += p; } } else k = Math.max(0, Math.round(n + Math.sqrt(-2 * Math.log(1 - u1)) * Math.cos(2 * Math.PI * u2) * Math.sqrt(n)));
+      const v = Math.max(0, k - fl.fondo) / fl.fotoni; for (let c = 0; c < 3; c++) lin[(y * larghezza + x) * 3 + c] += ca.tinta[c] * v;
+    }
+  }
+  for (let k = 0; k < larghezza * altezza; k++) { for (let c = 0; c < 3; c++) rgba[k * 4 + c] = 255 * srgb(Math.min(1, lin[k * 3 + c])); rgba[k * 4 + 3] = 255; }
+  return { rgba, larghezza, altezza, risoluzione: (0.51 * Math.min(...fl.canali.map((c) => c.em)) * 1e-9) / obiettivo.NA, sezioneOttica: dz, dettaglio, sottocampioni: ss };
 }

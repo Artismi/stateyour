@@ -260,3 +260,19 @@ oscillazione delle teste di miosina senza ciclo chimico; caveole, lamina basale 
 plausibili ma non calcolate. Le molecole sono sfere e gruppi di sfere, non strutture PDB.
 
 Ambiente: senza Electron nel contenitore i test girano col node di sistema; le immagini con Playwright e SwiftShader.
+
+### 9.1 Forme organiche e fluorescenza (dopo «troppo regolari, deve essere la realtà»)
+- **Tipi di fibra** (istologia.js): tipo I al 50%, Vv_I/Vv_II = 2 [R: Howald 1985], media sulle fibre = Vv del progetto
+  (correzione a media nulla). Al confocale le fibre lente sono più verdi (TOM20).
+- **Contorno del sarcolemma**: un giro di Chaikin a tagli corti e uno normale (angoli appena smussati, fibre accostate come
+  nelle sezioni vere), poi 96 punti con deformazione radiale a più armoniche (k = 3…12, ∝ 1/k, scarto 0,7 µm [LIBERO]);
+  area restituita. I test restano verdi (interstizio, lati, CV).
+- **Bug corretto**: i mitocondri sotto il sarcolemma erano contati «per metro» al posto di «per fetta», quindi tutti i siti
+  erano pieni; tornava per caso (capacità della banda ≈ domanda con Vv 8%). Ora: attesi per fetta, riempimento ad acqua verso
+  i capillari; se la banda è piena crescono di volume (come gli intermiofibrillari).
+- **Microscopio**: la geometria dà i cammini per componente; H&E e fluorescenza ne sono due letture. Confocale: sezione
+  ottica 0,88 λ/(n − √(n² − NA²)) [R], PSF σ = 0,21 λ/NA/√2, fotoni contati (Poisson), DAPI/TOM20/falloidina in falsi colori
+  (immagine 14). Trame organiche dichiarate: fasci di collagene nell'interstizio, cromatina e contorno irregolare dei nuclei,
+  lume dei capillari ovale e irregolare, campi di Cohnheim irregolari (posizione ±0,12 µm, raggio con E[r²] invariato).
+- **Molecole**: mitocondrio deformato, creste ondulate e incomplete di lunghezza diversa, reticolo dei filamenti con
+  disordine termico ≈2 nm, microtubulo piegato, reticolo sarcoplasmatico e membrana ondulati, caveole di 52–70 nm.

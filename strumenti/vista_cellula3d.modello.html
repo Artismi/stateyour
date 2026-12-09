@@ -19,7 +19,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;cursor:grab}
 precision highp float; precision highp int; precision highp usampler2D;
 out vec4 col;
 uniform vec2 uRes; uniform vec3 uEye, uTa; uniform float uZoom, uT;
-uniform vec2 uPoly[64]; uniform int uN; uniform int uOff[64]; uniform int uM[64];
+uniform vec2 uPoly[128]; uniform int uN; uniform int uOff[128]; uniform int uM[128];
 uniform highp usampler2D uLat; uniform ivec2 uLatN; uniform int uNa, uNb;
 uniform highp usampler2D uOcc; uniform highp sampler2D uSiti; uniform int uNS, uNZ, uKz0; uniform float uPasso;
 uniform float uP, uRmf, uSarc, uAb, uQ, uZ0, uZ1; uniform vec3 uMs; uniform uint uSeed;
@@ -36,7 +36,7 @@ float vn(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f);
 float fbm(vec3 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*vn(p); p=p*2.03+7.1; a*=.5; } return s; }
 float sdPoly(vec2 p, out int eo, out float to){
   float d=1e9, s=1.; eo=0; to=0.;
-  for(int i=0;i<64;i++){ if(i>=uN) break; int j = i+1==uN?0:i+1; vec2 a=uPoly[i], b=uPoly[j], e=b-a, w=p-a;
+  for(int i=0;i<128;i++){ if(i>=uN) break; int j = i+1==uN?0:i+1; vec2 a=uPoly[i], b=uPoly[j], e=b-a, w=p-a;
     float t=clamp(dot(w,e)/dot(e,e),0.,1.); vec2 q=w-e*t; float dd=dot(q,q); if(dd<d){ d=dd; eo=i; to=t; }
     bvec3 c=bvec3(p.y>=a.y, p.y<b.y, e.x*w.y>e.y*w.x); if(all(c)||all(not(c))) s*=-1.; }
   return s*sqrt(d);
@@ -91,7 +91,7 @@ vec2 mappa(vec3 w){
         for(int dk=-1;dk<=1;dk++){ int kk=kz+dk; if(kk<0||kk>=uNZ) continue; if(texelFetch(uOcc, ivec2(si,kk),0).r==0u) continue;
           float zm=(float(kk+uKz0)+.5)*uPasso; float dd=sdEll(vec3(p.xy-sp-inw, p.z-zm), vec3(.2,.2,.3)); if(dd<r.x) r=vec2(dd,3.); } } }
     // il nucleo e il suo citoplasma
-    if(dn<r.x) r=vec2(dn,4.);
+    dn=max(dn, dp+.1); if(dn<r.x) r=vec2(dn,4.); /* il nucleo resta dentro la membrana */
     float dnl = sdEll(ql-vec3(.3,.2,1.2), vec3(.75,.6,.9)) + .08*(fbm(p*5.)-.5); // nucleolo: dentro, si vede sul taglio
     if(peri<0.){ float ins=dp+.12; // tutto ciò che è citoplasma resta dentro la membrana
       float er = abs(dn-.22)-.025; er = max(er, .5-fbm(p*3.)*1.); er=max(er,ins); if(er<r.x) r=vec2(er,9.);  // reticolo endoplasmatico, fenestrato
