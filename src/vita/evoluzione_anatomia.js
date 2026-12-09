@@ -18,6 +18,28 @@ import { FRAZ_C } from './evoluzione.js';
 import { anatomia, primitive } from './anatomia.js';
 import { vivi, NGEN_MOTO } from './locomozione.js';
 import { LEGGI } from './corpi.js';
+import { D_O2 } from './profili.js';
+import { salto, DELTA, DELTA_PELLE } from './scambio.js';
+import { RESA_ANAEROBICA } from './forme.js';
+
+/** Superficie della pelle (m²): fianchi dei tubi d'involucro, perimetro dell'ellisse ≈ π(a+b) (esatto per il cerchio; per
+ *  aspetti ≤ 3 l'errore è < 2%), le giunzioni fra tronco e arti contate due volte (sovrastima dichiarata). */
+export function superficiePelle(an) {
+  let S = 0; for (const T of an.tubi) if (T.involucro) for (let i = 1; i < T.st.length; i++) { const a = T.st[i - 1], b = T.st[i];
+    S += (Math.PI * (a.a + a.b + b.a + b.b) / 2) * Math.hypot(a.c[0] - b.c[0], a.c[1] - b.c[1], a.c[2] - b.c[2]); }
+  return S;
+}
+
+/** OSSIGENO (20d, o.ossigeno): l'O₂ entra per diffusione (Fick) dalla pelle (barriera DELTA_PELLE[0], misurata, estremo
+ *  favorevole) e da un organo di scambio la cui superficie è un GENE (l'ultimo, dopo quelli del moto): A_org = A_pelle·e^g.
+ *  Nessun organo è scritto: la selezione decide se conviene. Costo dell'organo: il tessuto della sola barriera, A_org·δ
+ *  (limite basso, dichiarato; la ventilazione non è contata). Il deficit di O₂ si paga in fermentazione, ×RESA_ANAEROBICA in
+ *  carbonio (come forme.js). Circolazione ideale: l'O₂ preso arriva a tutti i tessuti (aperto: i vasi sono il passo dopo).
+ *  Ap = superficie della pelle (m²), g = gene, delta = barriera dell'organo (banda DELTA di scambio.js). */
+export function ossigeno(Ap, g, delta, pO2 = 0.21, T = 298.15) {
+  const Ao = Ap * Math.exp(g), Cs = salto(pO2, T);
+  return { Ao, Jmax: D_O2 * Cs * (Ap / DELTA_PELLE[0] + Ao / delta), massaOrgano: Ao * delta * LEGGI.rhoMolle };
+}
 
 /** IMPRONTA: area vera della proiezione orizzontale (xy, z verticale) del corpo, rasterizzando i tubi dell'anatomia (capsule
  *  coniche). Prima la cattura usava il disco πR² con R = punto più lontano dal baricentro: un corpo minuscolo con due fruste
@@ -56,19 +78,24 @@ export function prestazioneAnatomica(gen, { finestra = 1, dt = 5e-5 } = {}) {
   // GUARDIA FISICA di prestazione(): potenza meccanica media oltre 500 W per kg di corpo è un'instabilità, non un animale
   if (vmaxEl > 10 || (P * LEGGI.rendimentoMuscolo) / an.massa > 500) return null;
   // raggio equivalente: il disco con la stessa impronta (vale per la caduta e per l'incontro; R resta come ingombro)
-  const Ri = Math.sqrt(impronta(an) / Math.PI);
-  return { v: r.v, P, R, Ri, massa: an.massa, N: an.N, arti: an.arti.length, osso: an.perTessuto.osso / an.massa, muscolo: an.perTessuto.muscolo / an.massa, L: an.L, f: r.f };
+  const Ri = Math.sqrt(impronta(an) / Math.PI), pelle = superficiePelle(an);
+  return { v: r.v, P, R, Ri, pelle, massa: an.massa, N: an.N, arti: an.arti.length, osso: an.perTessuto.osso / an.massa, muscolo: an.perTessuto.muscolo / an.massa, L: an.L, f: r.f };
 }
 
 /** Evoluzione. o: { indirizzo, flussoArea, areaHabitat?, kDecadimento?, T?, sigma?, selezione? }. → storia per generazione. */
 export async function evolviAnatomia(o, { generazioni = 10, popolazione0 = 12, Tgen = 86400, assimilazione = 0.8, finestra = 1, worker = 0, cb = null, popMax = 64 } = {}) {
   const u = serie(o.indirizzo, 'vita/anatomia/evoluzione/fondatori'), um = serie(o.indirizzo, 'vita/anatomia/evoluzione/mutazioni');
-  let k = 0, km = 0, pop = Array.from({ length: popolazione0 }, () => Float64Array.from({ length: NGEN_MOTO }, () => gauss(u, k++)));
+  const ng = NGEN_MOTO + (o.ossigeno ? 1 : 0); // il gene dell'organo è in coda: i fondatori hanno la stessa forma e lo stesso moto
+  let k = 0, km = 0, pop = Array.from({ length: popolazione0 }, () => { const h = new Float64Array(ng); h.set(Float64Array.from({ length: NGEN_MOTO }, () => gauss(u, k++))); return h; });
+  if (o.ossigeno) { const uo = serie(o.indirizzo, 'vita/anatomia/evoluzione/organo'); pop.forEach((g, i) => { g[NGEN_MOTO] = gauss(uo, i); }); }
   let areaEq = null; const sigma = o.sigma ?? 0.1, Tm = o.T ?? 298.15, storia = [], valuta = await valutatore(worker, finestra);
   try {
     for (let gnr = 0; gnr < generazioni && pop.length; gnr++) {
       const pr = await valuta(pop), vivi_ = pr.map((p, i) => ({ p, g: pop[i] })).filter((x) => x.p);
-      const C = (p) => carbonio(p.massa), costoCorpo = (p) => C(p) * (1 + D_COSTR / 478), mant = (p) => (mantenimento(Tm) * C(p)) / (478 * 3600);
+      if (o.ossigeno) for (const x of vivi_) { const ox = ossigeno(x.p.pelle, x.g[NGEN_MOTO], o.deltaOrgano ?? DELTA[0], 0.21, Tm); x.p = { ...x.p, ...ox, massaTot: x.p.massa + ox.massaOrgano }; }
+      const C = (p) => carbonio(p.massaTot ?? p.massa), costoCorpo = (p) => C(p) * (1 + D_COSTR / 478), mant0 = (p) => (mantenimento(Tm) * C(p)) / (478 * 3600);
+      // con l'ossigeno: il deficit (domanda di mantenimento e moto oltre ciò che entra) costa ×RESA_ANAEROBICA in carbonio
+      const deficit = (p) => (o.ossigeno ? Math.max(0, mant0(p) + p.P / 478e3 - p.Jmax) : 0), mant = (p) => mant0(p) + (RESA_ANAEROBICA - 1) * deficit(p);
       const Rc = (p) => (o.impronta === false ? p.R : p.Ri), tasso = (p) => 2 * Rc(p) * p.v, caduta = (p) => o.flussoArea * Math.PI * Rc(p) ** 2;
       // HABITAT ALLA CAPACITÀ PORTANTE (o.areaHabitat === 'equilibrio'): alla generazione 0 l'area si fissa perché l'apporto di
       // cibo eguagli il consumo dei fondatori (mantenimento + moto): A = Σ(mant + P/478 kJ)/flussoArea. Poi resta fissa e decide
@@ -89,7 +116,7 @@ export async function evolviAnatomia(o, { generazioni = 10, popolazione0 = 12, T
       const media = (f) => (vivi_.length ? vivi_.reduce((s, x) => s + f(x), 0) / vivi_.length : 0);
       const migliore = vivi_.reduce((a, x) => (x.lam > (a?.lam ?? -1) ? x : a), null);
       const riga = { generazione: gnr, popolazione: pop.length, vitali: vivi_.length, figli: figli.length, v: media((x) => x.p.v), vMax: Math.max(0, ...vivi_.map((x) => x.p.v)),
-        massa: media((x) => x.p.massa), segmenti: media((x) => x.p.N), arti: media((x) => x.p.arti), osso: media((x) => x.p.osso), muscolo: media((x) => x.p.muscolo), lam: media((x) => x.lam), n, cibo: media((x) => assimilazione * (n * tasso(x.p) + caduta(x.p)) * scala), mant: media((x) => mant(x.p)), moto: media((x) => x.p.P / 478e3), positivi: lams.filter((l) => l > 0).length, area: A,
+        massa: media((x) => x.p.massa), segmenti: media((x) => x.p.N), arti: media((x) => x.p.arti), osso: media((x) => x.p.osso), muscolo: media((x) => x.p.muscolo), lam: media((x) => x.lam), n, cibo: media((x) => assimilazione * (n * tasso(x.p) + caduta(x.p)) * scala), mant: media((x) => mant(x.p)), moto: media((x) => x.p.P / 478e3), organo: media((x) => (x.p.Ao ?? 0) / (x.p.pelle || 1)), anossia: media((x) => { const d = deficit(x.p); return d ? d / (mant0(x.p) + x.p.P / 478e3) : 0; }), positivi: lams.filter((l) => l > 0).length, area: A,
         migliore: migliore ? { gen: Array.from(migliore.g), p: migliore.p, lam: migliore.lam } : null };
       storia.push(riga); cb?.(riga);
       pop = figli;

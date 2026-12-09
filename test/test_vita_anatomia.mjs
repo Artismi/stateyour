@@ -28,4 +28,10 @@ const r = vivi(gm, am, { T: 0.2, dt: 5e-5 }); assert.ok(r.finito && Number.isFin
 const { impronta } = await import('../src/vita/evoluzione_anatomia.js');
 const cap = { tubi: [{ st: [{ c: [0, 0, 0], u: [0, 0, 1], a: 1e-3, b: 1e-3 }, { c: [0.01, 0, 0], u: [0, 0, 1], a: 1e-3, b: 1e-3 }], tessuto: 'osso', livello: 0 }] };
 assert.ok(Math.abs(impronta(cap) / (0.01 * 2e-3 + Math.PI * 1e-6) - 1) < 0.02);
+// 6. 20d: pelle di un cilindro = 2πrL esatta; l'organo con gene g ha superficie A_pelle·e^g e alza l'O₂ massimo
+const { superficiePelle, ossigeno } = await import('../src/vita/evoluzione_anatomia.js');
+const cilP = { tubi: [{ involucro: true, st: [{ c: [0, 0, 0], a: 2e-3, b: 2e-3 }, { c: [0.01, 0, 0], a: 2e-3, b: 2e-3 }] }] };
+assert.ok(Math.abs(superficiePelle(cilP) / (2 * Math.PI * 2e-3 * 0.01) - 1) < 1e-12);
+const o0 = ossigeno(1e-4, -Infinity, 1e-6), o1 = ossigeno(1e-4, 0, 1e-6);
+assert.ok(o0.Ao === 0 && o0.massaOrgano === 0 && Math.abs(o1.Ao - 1e-4) < 1e-18 && o1.Jmax > o0.Jmax);
 console.log('ok anatomia');
