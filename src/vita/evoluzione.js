@@ -51,6 +51,13 @@ const nuDi = (b) => 0.5 - 0.2 * b; // Poisson: 0,5 molle (incomprimibile), 0,3 o
 
 export const NG = 12, NI = 2 * NG + 6, NGEN2 = NG * NI, NMAX = 24; // NMAX: tetto di calcolo
 export const TE = 0.1, FRAZ_C = 0.1; // efficienza trofica (P8); carbonio sulla massa umida (banda 0,05–0,18, dichiarata)
+// CHEMIOTASSI (opzione o.chemiotassi, spenta di norma; dossier 12, «Chemiotassi»): un ingresso in più alla GRN, il segnale
+// temporale τ_c·d(ln C)/dt letto da ogni elemento (Berg e Brown 1972: il batterio confronta la concentrazione nel tempo, non
+// nello spazio; in ln, legge di Weber). τ_c = 1 s, la memoria del confronto: banda 1–4 s (Block, Segall e Berg 1982), DICHIARATA.
+// Il campo è quello stazionario di una sorgente puntiforme sul fondo impermeabile, C = Q/(2πD·r) (Berg 1993, Random Walks in
+// Biology, cap. 2): in ln C, Q e D si elidono e resta −d(ln r)/dt. Nessun numero del cibo entra nel segnale.
+export const TAU_CHEMIO = 1;
+export const niDi = (o) => (o.chemiotassi ? NI + 1 : NI); // ingressi della GRN; spenta, i genomi restano di NGEN2
 const gauss = (u, k) => Math.sqrt(-2 * Math.log(1 - u(2 * k))) * Math.cos(2 * Math.PI * u(2 * k + 1));
 const D_COSTR = dissipazione(6, 4); // kJ/C-mol (P5)
 
@@ -61,7 +68,7 @@ export function mondo(o) {
   const uf = serie(o.indirizzo, 'vita/evoluzione/fondatori'); let kf = 0;
   for (let i = 0; i < (o.cibo0 ?? 0); i++) aggiungiCibo(W);
   for (let f = 0; f < (o.fondatori ?? 6); f++) {
-    const gen = o.genoma ? Float64Array.from(o.genoma) : Float64Array.from({ length: NGEN2 }, () => gauss(uf, kf++));
+    const gen = o.genoma ? Float64Array.from(o.genoma) : Float64Array.from({ length: NG * niDi(o) }, () => gauss(uf, kf++));
     const p = [uf(2 * kf++) * W.lato, uf(2 * kf++) * W.lato, W.s];
     W.org.push(nuovo(W, gen, p, 3 * costo(W, 0)));
   }
@@ -112,16 +119,20 @@ export function passo(W, dt, ogni = 10) {
   for (const B of W.org) {
     // GRN
     const nb = Array.from({ length: B.n }, () => []); for (const l of B.legami) { nb[l.i].push(l); nb[l.j].push(l); }
-    const nuovi = [];
+    const nuovi = [], NIw = niDi(W);
+    // chemiotassi: ln r dalla sorgente (immagine più vicina nel mondo periodico); il segnale è la variazione dall'ultimo controllo
+    // (un elemento appena nato, o gli indici cambiati da un morso, partono da segnale nullo)
+    let lnr = null; if (W.chemiotassi && W.sorgente) { lnr = new Float64Array(B.n); for (let i = 0; i < B.n; i++) { let dx = B.x[3 * i] - W.sorgente[0], dy = B.x[3 * i + 1] - W.sorgente[1]; dx -= W.lato * Math.round(dx / W.lato); dy -= W.lato * Math.round(dy / W.lato); lnr[i] = Math.log(Math.hypot(dx, dy, B.x[3 * i + 2] - W.sorgente[2])); } }
     for (let i = 0; i < B.n; i++) {
       const media = new Float64Array(NG); for (const l of nb[i]) { const j = l.i === i ? l.j : l.i; for (let r = 0; r < NG; r++) media[r] += B.g[j][r] / nb[i].length; }
       let ciboVicino = 0; for (const c of W.cibo) { const d = Math.hypot(c.x[0] - B.x[3 * i], c.x[1] - B.x[3 * i + 1], c.x[2] - B.x[3 * i + 2]); ciboVicino += Math.exp(-d / (10 * W.s)); }
       let def = 0; for (const l of nb[i]) { const d = Math.hypot(B.x[3 * l.i] - B.x[3 * l.j], B.x[3 * l.i + 1] - B.x[3 * l.j + 1], B.x[3 * l.i + 2] - B.x[3 * l.j + 2]); def += (d - l.L0) / l.L0 / nb[i].length; }
       const ing = [...B.g[i], ...media, ciboVicino, B.x[3 * i + 2] < 1.05 * W.s ? 1 : 0, Math.hypot(B.v[3 * i], B.v[3 * i + 1], B.v[3 * i + 2]) / 0.01, def * 10, B.x[3 * i + 2] / (10 * W.s), 1];
-      const g = new Float64Array(NG); for (let r = 0; r < NG; r++) { let s = 0; for (let q = 0; q < NI; q++) s += B.gen[r * NI + q] * ing[q]; g[r] = Math.tanh(s); }
+      if (W.chemiotassi) ing.push(lnr && B.lnr && B.lnr.length === B.n ? (-TAU_CHEMIO * (lnr[i] - B.lnr[i])) / Dt : 0);
+      const g = new Float64Array(NG); for (let r = 0; r < NG; r++) { let s = 0; for (let q = 0; q < NIw; q++) s += B.gen[r * NIw + q] * ing[q]; g[r] = Math.tanh(s); }
       nuovi.push(g);
     }
-    B.g = nuovi;
+    B.g = nuovi; if (lnr) B.lnr = lnr;
     // (il muscolo non prende più l'attivazione dalla GRN: i geni fissano i neuroni, nervi.js la calcola a ogni passo)
     // mangiare: un elemento con bocca (g5 > 0) che tocca cibo lo prende tutto
     for (let i = 0; i < B.n; i++) if (B.g[i][5] > 0) for (let c = W.cibo.length - 1; c >= 0; c--) {
@@ -140,7 +151,7 @@ export function passo(W, dt, ogni = 10) {
       const p = [0, 1, 2].map((d) => B.x[3 * i + d] + (2 * W.s * dir[d]) / nd); p[2] = Math.max(W.s, p[2]);
       B.S -= cc; W.CO2 += cc - carb(W, b);
       if (g[0] > 0 && B.n < (W.nmax ?? NMAX)) aggiungi(W, B, p, b, g);
-      else { const gen = B.gen.slice(); for (let q = 0; q < NGEN2; q++) gen[q] += sigma * gauss(W.u, W.km++); const quota = B.S / 2; B.S -= quota; const F = nuovo(W, gen, p, quota); F.b[0] = b; F.m[0] = massa(W, b); nati.push(F); }
+      else { const gen = B.gen.slice(); for (let q = 0; q < gen.length; q++) gen[q] += sigma * gauss(W.u, W.km++); const quota = B.S / 2; B.S -= quota; const F = nuovo(W, gen, p, quota); F.b[0] = b; F.m[0] = massa(W, b); nati.push(F); }
     }
   }
   morsi(W, morti);
@@ -201,6 +212,9 @@ export function prestazione(o, gen, { sviluppo = 2, finestra = 10, dt = 2e-3 } =
     if (fatto) break; }
   for (const l of C.legami) { const r = Math.hypot(C.x[3 * l.i] - C.x[3 * l.j], C.x[3 * l.i + 1] - C.x[3 * l.j + 1], C.x[3 * l.i + 2] - C.x[3 * l.j + 2]); l.L0 = r; l.Lr = l.L0; }
   for (let q = 0; q < 3 * C.n; q++) C.v[q] = 0; // e parte da fermo
+  // chemiotassi: la sorgente appare con la finestra, al centro del mondo (convenzione: il corpo parte da un punto della serie
+  // dei fondatori, quindi a distanza e direzione dell'indirizzo); si misura la DERIVA verso la sorgente sul piano
+  if (o.chemiotassi) W.sorgente = [W.lato / 2, W.lato / 2, 0];
   o.dopoSviluppo?.(W, C); // aggancio facoltativo (P15 passo 5: meccanostato dopo lo sviluppo); senza opzione nulla cambia
   const energia = () => { let E = 0; for (let q = 0; q < C.n; q++) E += 0.5 * C.m[q] * (C.v[3 * q] ** 2 + C.v[3 * q + 1] ** 2 + C.v[3 * q + 2] ** 2) + C.m[q] * W.A.g * C.x[3 * q + 2]; return E; }, E0 = energia();
   const bar = () => { let M = 0; const c = [0, 0]; for (let i = 0; i < C.n; i++) { M += C.m[i]; c[0] += C.m[i] * C.x[3 * i]; c[1] += C.m[i] * C.x[3 * i + 1]; } return c.map((u) => u / M); };
@@ -231,8 +245,9 @@ export function prestazione(o, gen, { sviluppo = 2, finestra = 10, dt = 2e-3 } =
   // 3R sopra il fondo; salto se in volo più del 5% del tempo; rotolamento se l'angolo percorso supera metà di quello del
   // rotolamento senza slittamento (distanza/R); altrimenti strisciamento o camminata; fermo sotto 0,1 mm/s
   const Nf = Math.round(finestra / dt), dist = Math.hypot(sx, sy), v = dist / finestra;
+  let vChemio; if (o.chemiotassi) { let dx = c0[0] - W.sorgente[0], dy = c0[1] - W.sorgente[1]; dx -= lx * Math.round(dx / lx); dy -= lx * Math.round(dy / lx); vChemio = (Math.hypot(dx, dy) - Math.hypot(dx + sx, dy + sy)) / finestra; }
   const andatura = v < 1e-4 ? 'fermo' : quota > 3 * R ? 'nuoto' : volo / Nf > 0.05 ? (W.A.F.rho > 100 ? 'nuoto' : 'salto') : rot > 0.5 * (dist / R) ? 'rotolamento' : 'strisciamento';
-  return { E0, E1: energia(), andatura, volo: volo / Nf, quota, rot, morsi: bocche, bDebole, n: C.n, v: Math.hypot(sx, sy) / finestra, P: lav / finestra, R, osso: C.b.filter((b) => b > 0.5).length, bocche: C.g.filter((g) => g[5] > 0).length, b: C.b.slice(), corpo: C };
+  return { ...(o.chemiotassi ? { vChemio } : {}), E0, E1: energia(), andatura, volo: volo / Nf, quota, rot, morsi: bocche, bDebole, n: C.n, v: Math.hypot(sx, sy) / finestra, P: lav / finestra, R, osso: C.b.filter((b) => b > 0.5).length, bocche: C.g.filter((g) => g[5] > 0).length, b: C.b.slice(), corpo: C };
 }
 
 /**
@@ -252,7 +267,7 @@ export function evolvi(o, { generazioni = 20, popolazione0 = 20, Tgen = 86400, a
 // prestazioni nello stesso ordine; chi lo guida decide se calcolarle in serie o nei worker. Così i due modi non possono divergere.
 function* generazioniDi(o, { generazioni, popolazione0, Tgen, assimilazione, cb }) {
   const u = serie(o.indirizzo, 'vita/evoluzione/due scale/fondatori'), um = serie(o.indirizzo, 'vita/evoluzione/due scale/mutazioni'); let k = 0, km = 0;
-  let pop = Array.from({ length: popolazione0 }, () => Float64Array.from({ length: NGEN2 }, () => gauss(u, k++)));
+  let pop = Array.from({ length: popolazione0 }, () => Float64Array.from({ length: NG * niDi(o) }, () => gauss(u, k++)));
   const storia = [], Wm = mondo({ ...o, fondatori: 0 }), Tm = o.T ?? 298.15, sigma = o.sigma ?? 0.1;
   for (let gnr = 0; gnr < generazioni && pop.length; gnr++) {
     const pr = yield pop;
@@ -265,8 +280,14 @@ function* generazioniDi(o, { generazioni, popolazione0, Tgen, assimilazione, cb 
     // l'apporto (impronte che coprono più dell'habitat), n = 0 e le cadute si scalano all'apporto.
     const A = o.areaHabitat ?? 1, kdec = o.kDecadimento ?? 1 / 86400, apporto = o.flussoArea * A;
     const cad = vivi.reduce((s, x) => s + caduta(x.p), 0), tas = vivi.reduce((s, x) => s + tasso(x.p), 0);
-    const n = Math.max(0, (apporto - cad) / (tas + kdec * A)), scala = cad > apporto ? apporto / cad : 1;
-    const consumo = (m) => m * tas + cad * scala;
+    // CHEMIOTASSI: accanto alla ricerca a caso (2R·v·n) l'incontro DIRETTO. Chi deriva verso il cibo con velocità v_c (misurata
+    // nella finestra, solo se positiva) raggiunge il pezzo più vicino, a distanza media 1/(2√N) con N = n/q pezzi per m² (Clark e
+    // Evans 1954), in 1/(2√N)/v_c: incassa 2·v_c·√(n·q) C-mol/s. L'apporto diventa a·n + b·√n + cadute: forma chiusa in √n.
+    const dir = (p) => (o.chemiotassi ? 2 * Math.max(0, p.vChemio) * Math.sqrt(o.qCibo) : 0), bc = o.chemiotassi ? vivi.reduce((s, x) => s + dir(x.p), 0) : 0;
+    const n = !o.chemiotassi ? Math.max(0, (apporto - cad) / (tas + kdec * A)) : apporto > cad ? ((2 * (apporto - cad)) / (bc + Math.sqrt(bc * bc + 4 * (tas + kdec * A) * (apporto - cad)))) ** 2 : 0;
+    const scala = cad > apporto ? apporto / cad : 1;
+    const consumo = !o.chemiotassi ? (m) => m * tas + cad * scala : (m) => m * tas + bc * Math.sqrt(m) + cad * scala;
+    const diretto = (p) => (o.chemiotassi ? dir(p) * Math.sqrt(n) : 0);
     // PREDAZIONE (incontri per individuo nell'habitat A): i morde j se è veloce almeno quanto j e una sua bocca, con la forza
     // del morso, supera con la pressione di Hertz la resistenza dell'elemento più debole della superficie di j
     const pred = new Float64Array(vivi.length), perso = new Float64Array(vivi.length); let catture = 0;
@@ -278,19 +299,19 @@ function* generazioniDi(o, { generazioni, popolazione0, Tgen, assimilazione, cb 
     }));
     const figli = [];
     vivi.forEach((x, i) => {
-      const guadagno = assimilazione * (n * tasso(x.p) + caduta(x.p)) * scala - mant(x.p) - x.p.P / 478e3 + (pred[i] ?? 0) - (perso[i] ?? 0);
-      o.alBilancio?.({ gnr, i, cibo: assimilazione * (n * tasso(x.p) + caduta(x.p)) * scala, mant: mant(x.p), moto: x.p.P / 478e3, pred: pred[i] ?? 0, perso: perso[i] ?? 0, guadagno, costo: costoCorpo(x.p), p: x.p });
+      const guadagno = assimilazione * (n * tasso(x.p) + diretto(x.p) + caduta(x.p)) * scala - mant(x.p) - x.p.P / 478e3 + (pred[i] ?? 0) - (perso[i] ?? 0);
+      o.alBilancio?.({ gnr, i, cibo: assimilazione * (n * tasso(x.p) + diretto(x.p) + caduta(x.p)) * scala, mant: mant(x.p), moto: x.p.P / 478e3, pred: pred[i] ?? 0, perso: perso[i] ?? 0, guadagno, costo: costoCorpo(x.p), p: x.p });
       const secco = (o.fluido === 'aria' && o.umidita !== undefined) ? disidratazione({ s: Wm.s, n: x.p.n, v: x.p.v, T: Tm, umidita: o.umidita }) : null;
       x.disidratato = secco ? secco.tempo[1] < (o.asciutto ?? Tgen) : false;
       const lam = x.disidratato ? 0 : Math.max(0, guadagno * Tgen) / costoCorpo(x.p), nf = Math.min(20, poisson(lam, o.indirizzo, `vita/evoluzione/due scale/figli/${gnr}/${i}`));
-      for (let f = 0; f < nf; f++) { const g = x.g.slice(); for (let q = 0; q < NGEN2; q++) g[q] += sigma * gauss(um, km++); figli.push(g); }
+      for (let f = 0; f < nf; f++) { const g = x.g.slice(); for (let q = 0; q < g.length; q++) g[q] += sigma * gauss(um, km++); figli.push(g); }
       x.lam = lam;
     });
     const media = (f) => (vivi.length ? vivi.reduce((s, x) => s + f(x), 0) / vivi.length : 0);
     const bilancio = Math.abs((consumo(n) + kdec * A * n) / apporto - 1);
     const piu = vivi.reduce((a, x) => (x.p.v > (a?.p.v ?? -1) ? x : a), null), massaP = piu ? piu.p.corpo.m.reduce((u, m) => u + m, 0) : 0;
     const andature = {}; for (const x of vivi) andature[x.p.andatura] = (andature[x.p.andatura] ?? 0) + 1;
-    const st = { disidratati: vivi.filter((x) => x.disidratato).length, andature, cotPiuVeloce: piu && piu.p.v > 0 ? piu.p.P / (massaP * (Wm.A.g || 9.81) * piu.p.v) : null, catture, denti: media((x) => (x.p.morsi.some((m) => m.b > 0.5 && m.r < 1e-4) ? 1 : 0)), corazza: media((x) => x.p.bDebole), bilancio, generazione: gnr, popolazione: pop.length, conBocca: vivi.length, n, elementi: media((x) => x.p.n), v: media((x) => x.p.v), vMax: Math.max(0, ...vivi.map((x) => x.p.v)), osso: media((x) => x.p.osso / x.p.n), bocche: media((x) => x.p.bocche / x.p.n), R: media((x) => x.p.R), lam: media((x) => x.lam) };
+    const st = { ...(o.chemiotassi ? { vChemio: media((x) => x.p.vChemio), vChemioMax: Math.max(0, ...vivi.map((x) => x.p.vChemio)) } : {}), disidratati: vivi.filter((x) => x.disidratato).length, andature, cotPiuVeloce: piu && piu.p.v > 0 ? piu.p.P / (massaP * (Wm.A.g || 9.81) * piu.p.v) : null, catture, denti: media((x) => (x.p.morsi.some((m) => m.b > 0.5 && m.r < 1e-4) ? 1 : 0)), corazza: media((x) => x.p.bDebole), bilancio, generazione: gnr, popolazione: pop.length, conBocca: vivi.length, n, elementi: media((x) => x.p.n), v: media((x) => x.p.v), vMax: Math.max(0, ...vivi.map((x) => x.p.v)), osso: media((x) => x.p.osso / x.p.n), bocche: media((x) => x.p.bocche / x.p.n), R: media((x) => x.p.R), lam: media((x) => x.lam) };
     storia.push(st); if (cb) cb(st);
     pop = figli.slice(0, 60); // tetto di calcolo (non una legge): la densità del cibo regola già la popolazione
   }
