@@ -443,3 +443,16 @@ Corsa in acqua: 20 generazioni, 40 fondatori, un seme. È deterministica e si ri
   - Con la sola massa aggiunta il migliore nuotatore sale da 0,90 a 1,68 della legge.
   - A C_K = 1 vincono di nuovo i rotolanti a 38 mm/s (Re delle facce ~50). Il corpo passivo non crea energia, ma **il bilancio energetico dei rotolanti va controllato** prima di crederci: C_K = 1 è l'estremo alto della banda a quel Re.
   - Il fluido acceso costa ~2,5 volte in tempo (100 s contro 40 per 6 generazioni).
+
+## Chemiotassi (9 dicembre; opzione `o.chemiotassi`, spenta di norma)
+
+- **Fonti:** Berg e Brown 1972 (il senso è temporale, d(ln C)/dt); Block, Segall e Berg 1982 (memoria del confronto 1–4 s: **τ_c = 1 s, dichiarato**); Berg 1993 (campo di una sorgente sul fondo, C = Q/(2πD·r)); Clark e Evans 1954 (distanza media dal vicino 1/(2√N)).
+- **Che cosa fa (`evoluzione.js`):**
+  - un ingresso in più alla GRN, τ_c·d(ln C)/dt per elemento: in ln C, Q e D si elidono, quindi nessun numero del cibo entra nel segnale. I genomi diventano lunghi NG·(NI+1). I neuroni lo ricevono solo attraverso i geni che la GRN regola (spinta tonica e gli altri): **un ingresso diretto ai neuroni richiede un gene nuovo, non fatto**;
+  - nella finestra di `prestazione()` la sorgente sta al centro del mondo (convenzione: il punto di partenza viene già dalla serie). Si misura la deriva sul piano v_c e il **controllo nullo** v_c,0: la stessa distanza percorsa in direzione a caso, media esatta su 360 direzioni. Andando dritti a caso ci si allontana in media (|r₀ + d| ≥ r₀);
+  - nel bilancio di `evolvi()`, accanto a 2R·v·n, c'è l'incontro diretto 2·max(0, v_c − v_c,0)·√(n·q): l'apporto diventa a·n + b·√n + cadute, risolto in forma chiusa in √n.
+- **Prova** (`test/test_vita_chemiotassi.mjs`, verde): spenta, genomi di NGEN2 e storia senza grandezze nuove; prestazioni ed `evolvi` identici byte per byte a prima. Accesa, il bilancio si chiude entro 10⁻⁹ (2·10⁻¹⁶).
+- **Misura** (`strumenti/vita/chemiotassi.mjs`, 8 generazioni, `cosmo 1/seguito 3/acqua`, 76 s con i worker):
+  - la deriva grezza è negativa (fino a −1,2 mm/s), ma il nullo la spiega quasi tutta;
+  - **la deriva oltre il caso vale in media da −0,03 a +0,09 mm/s, senza tendenza.** Il massimo individuale sale a 1,6 mm/s, ma è una sola traiettoria: può essere caso.
+  - **Nessuna prova, per ora, che la chemiotassi emerga.** Servono più generazioni, più semi e il nullo per individuo su più partenze (o una finestra più lunga).

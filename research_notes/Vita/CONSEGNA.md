@@ -105,6 +105,8 @@ Dopo la prima consegna il lavoro è ripreso su richiesta dell'utente, con l'obie
 3. **Terra.** Capire se l'estinzione è un risultato o un limite (popolazione, fondatori, flusso di cibo sul suolo, disidratazione non modellata).
 4. **Velocità di calcolo.** Popolazioni più grandi, worker paralleli e griglia di vicinato: sono la condizione per transizioni evolutive (pluricellulari che si riproducono, scheletri, corazze).
    - **Worker paralleli: fatti (8 dicembre).** `await evolvi(o, { …, worker: true })`; risultati identici bit per bit alla serie (`test/test_vita_worker.mjs`, soglia 0). Su questa macchina (4 core fisici) 54,7 → 30,6 s per generazione, ×1,79. Dossier 12, «Worker paralleli». Restano popolazioni più grandi e griglia di vicinato.
+   - **Cicli caldi a scalari (8 dicembre), stessi bit:** generazione 54,7 → 24,3 s in serie, 14,9 s con i worker.
+   - **Fluido inerziale (dietro `DIAG.fluidoInerziale`) e chemiotassi (`o.chemiotassi`), spenti di norma.** Dossier 12. Con la massa aggiunta il migliore nuotatore va da 0,90 a 1,68 della legge dei copepodi; con C_K = 1 vincono rotolanti a 3,3, da verificare. La chemiotassi non emerge in 8 generazioni (deriva oltre il caso ≈ 0).
 5. **Fonti da leggere.** Sono valori oggi dichiarati come scelte e non ancora letti:
    - costanti numeriche della teoria metabolica (Hemmingsen 1960; Gillooly 2001: i valori stanno nei grafici, non nel testo);
    - viscosità dei tessuti;
