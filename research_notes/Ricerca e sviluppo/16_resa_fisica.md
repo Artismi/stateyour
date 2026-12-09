@@ -1,0 +1,36 @@
+# 16 — Dal paesaggio simulato all'immagine: dettaglio sotto griglia e resa fisica (prototipo)
+
+La resa del pianeta è del coordinatore. Questo è un prototipo del ramo R&S, in `src/dinamica/`, per mostrare il principio
+del video «shader procedurale» con una differenza: la forma la decide la fisica; lo shader aggiunge solo ciò che la
+griglia non risolve, e lo fa con statistiche misurate.
+
+## 1. Paesaggio (paesaggio.js)
+Sollevamento U, fiumi E = K A^m S (n = 1), passo implicito di Braun e Willett 2013 [a memoria], ricevitori D8 sulla quota
+riempita (Barnes 2014, idrologia.js), versanti di Roering 1999 (versanti.js). m = 0,5 [a memoria, da leggere].
+P1 (soglia prima): allo stato stazionario S = U/(K A^m) su ogni cella di terra, residuo 8,3e-10 < 1e-6 PASSA (184 passi).
+Correzione dichiarata della prova: l'arresto sulla quota massima fermava presto; ora su tutte le celle.
+
+## 2. Dettaglio sotto la griglia (dettaglio.js)
+Bilineare + rumore con spettro k^(−β) SOLO sopra il Nyquist della griglia grossa, ampiezza che continua lo spettro grosso
+(nessuna ampiezza a mano), poi medie dei blocchi esatte.
+Fonti [letto]: Perron, Kirchner e Dietrich 2008 (JGR 113 F04003): spettro 2D mediato radialmente, β ≈ 2,8–3,1 sopra il
+gomito e β = 5,2 / 4,5 sotto il gomito alla scala dei versanti (180–250 m); D = (8−β)/2. Gagnon, Lovejoy e Schertzer 2006
+(NPG 13): β (integrato sugli angoli) ≈ 2,1 per i continenti da 20 000 km a 40 m, 1,63 per i fondali; β_2D,radiale = β + 1.
+Scelta: sotto i 200 m (il Nyquist della griglia da 100 m) β = 4,5 (Eel River).
+D1 conservazione delle medie 1,1e-15 < 1e-9 PASSA; D2 spettro nell'ottava [2kN, 4kN): log2(misurato/atteso) = 0,045,
+|·| < 0,5 PASSA; D3 determinismo PASSA. Correzione dichiarata del codice prima della prova D2 definitiva: la potenza
+radiale divideva per N invece che per N² (scarto 2^17 alla prima corsa).
+
+## 3. Resa (resa.js, WGSL; strumenti/resa_isola.mjs)
+Diffusione singola Rayleigh + Mie (Nishita 1993; costanti di Bruneton e Neyret 2008 [a memoria]), sole attenuato
+dall'atmosfera, prospettiva aerea, ombre, roccia nuda dove la pendenza supera Sc (Roering), acqua con Fresnel (n = 1,333)
+e assorbimento di Beer–Lambert (Pope e Fry 1997 [a memoria]), curva ACES [a memoria]. Albedo e intensità del sole
+[a memoria]: da leggere. Isola 12,8 km, 1 Ma, 1024² dopo il dettaglio: 960×540 in pochi secondi su SwiftShader
+(GPU software). Immagine: strumenti/misure/isola.png.
+
+## 4. Cosa manca per il fotorealismo (in ordine)
+1. Onde del mare: spettro di Pierson–Moskowitz / JONSWAP (Tessendorf 2001 per la sintesi) — fonte da leggere.
+2. Falesie costiere: arretramento delle coste per le onde (Sunamura 1992; Trenhaile) — fonte da leggere.
+3. Vegetazione: copertura dai campi (acqua disponibile, suolo, clima) — è materia del coordinatore e di Vita; qui solo
+   l'aggancio (un campo di copertura in ingresso alla resa).
+4. Albedo misurate (libreria spettrale USGS), sole con irradianza vera, più campioni per pixel (antialias).

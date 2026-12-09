@@ -8,7 +8,7 @@
 // La griglia è periodica: chi la usa su un pezzo di pianeta la vuole larga almeno ~10·α (l'immagine pesa e^(−L/2α)).
 
 // FFT radice 2, in sito, su re/im (Float64Array) di lunghezza n potenza di 2, con passo e partenza (per righe e colonne).
-function fft(re, im, n, inizio, passo, inversa) {
+export function fft(re, im, n, inizio, passo, inversa) {
   for (let i = 1, j = 0; i < n; i++) {
     let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b;
     if (i < j) { const a = inizio + i * passo, c = inizio + j * passo; let t = re[a]; re[a] = re[c]; re[c] = t; t = im[a]; im[a] = im[c]; im[c] = t; }

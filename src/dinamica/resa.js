@@ -1,0 +1,141 @@
+// RESA FISICA DI UN TERRENO SIMULATO (prototipo del ramo R&S; la resa del pianeta è del coordinatore: dossier 16).
+// Un raggio per pixel su GPU (WGSL, calcolo), contro la griglia delle quote:
+//  · cielo e luce del sole da diffusione singola in un'atmosfera esponenziale, Rayleigh + Mie (Nishita e altri 1993;
+//    costanti terrestri di Bruneton e Neyret 2008 [a memoria, da leggere]: β_R = (5,8; 13,5; 33,1)·10⁻⁶ m⁻¹, H_R = 8 km,
+//    β_M = 21·10⁻⁶ m⁻¹, H_M = 1,2 km, g = 0,76); la luce che arriva al terreno è attenuata lungo la stessa atmosfera
+//    (tramonti rossi da sé); prospettiva aerea con lo stesso integrale lungo il raggio;
+//  · ombre: un raggio verso il sole contro la griglia;
+//  · materiali DAI CAMPI SIMULATI, non a mano: dove la pendenza supera Sc (Roering 1999) il suolo non sta e la roccia è
+//    nuda; sotto Sc suolo. Le riflettanze (albedo) sono [a memoria, da leggere in una libreria spettrale];
+//  · acqua: Fresnel con n = 1,333 (Schlick), riflette il cielo; sotto, la luce del fondale attenuata secondo Beer–Lambert
+//    con l'assorbimento dell'acqua pura (Pope e Fry 1997 [a memoria]: ~0,34 / 0,056 / 0,014 m⁻¹ a 650 / 550 / 450 nm);
+//  · esposizione e curva ACES (adattamento di Narkowicz [a memoria]).
+
+export const WGSL = /* wgsl */ `
+struct Par {
+  occhio: vec3<f32>, lato: f32,       // posizione della camera (m), lato del terreno (m)
+  avanti: vec3<f32>, n: f32,          // direzione di vista, celle per lato
+  destra: vec3<f32>, fov: f32,
+  su: vec3<f32>, esposizione: f32,
+  sole: vec3<f32>, sc: f32,           // direzione verso il sole, pendenza critica
+  W: f32, H: f32, _a: f32, _b: f32,
+};
+@group(0) @binding(0) var<uniform> P: Par;
+@group(0) @binding(1) var<storage, read> Z: array<f32>;
+@group(0) @binding(2) var<storage, read_write> img: array<u32>;
+
+const RT = 6371000.0; const RA = 6471000.0;
+const BR = vec3<f32>(5.8e-6, 13.5e-6, 33.1e-6); const HR = 8000.0;
+const BM = 21e-6; const HM = 1200.0; const GM = 0.76;
+const PI = 3.14159265;
+
+fn quota(x: f32, y: f32) -> f32 {
+  let n = i32(P.n); let d = P.lato / P.n;
+  let u = clamp(x / d - 0.5, 0.0, P.n - 1.001); let v = clamp(y / d - 0.5, 0.0, P.n - 1.001);
+  let i = i32(floor(u)); let j = i32(floor(v)); let fx = u - f32(i); let fy = v - f32(j);
+  let a = Z[j * n + i]; let b = Z[j * n + i + 1]; let c = Z[(j + 1) * n + i]; let e = Z[(j + 1) * n + i + 1];
+  return mix(mix(a, b, fx), mix(c, e, fx), fy);
+}
+fn dentro(p: vec3<f32>) -> bool { return p.x >= 0.0 && p.y >= 0.0 && p.x <= P.lato && p.y <= P.lato; }
+fn alt(p: vec3<f32>) -> f32 { if (dentro(p)) { return quota(p.x, p.y); } return -1000.0; }
+
+// spessore ottico (Rayleigh, Mie) da un punto a quota z lungo d fino al bordo dell'atmosfera
+fn sfera(o: vec3<f32>, d: vec3<f32>, r: f32) -> f32 { let b = dot(o, d); let c = dot(o, o) - r * r; let h = b * b - c; if (h < 0.0) { return -1.0; } return -b + sqrt(h); }
+fn ottico(z: f32, d: vec3<f32>) -> vec2<f32> {
+  let o = vec3<f32>(0.0, 0.0, RT + max(z, 0.0)); let L = sfera(o, d, RA); if (L < 0.0) { return vec2<f32>(0.0); }
+  if (sfera(o, d, RT) > 0.0 && dot(o, d) < 0.0) { return vec2<f32>(1e9); }
+  var s = vec2<f32>(0.0); let N = 12; let ds = L / f32(N);
+  for (var k = 0; k < N; k++) { let p = o + d * (f32(k) + 0.5) * ds; let h = length(p) - RT; s += vec2<f32>(exp(-h / HR), exp(-h / HM)) * ds; }
+  return s;
+}
+fn trasm(t: vec2<f32>) -> vec3<f32> { return exp(-(BR * t.x + vec3<f32>(1.1 * BM * t.y))); }
+// luce diffusa lungo un raggio da quota z0, direzione d, per lunghezza L (L < 0: fino al bordo dell'atmosfera)
+fn diffusa(z0: f32, d: vec3<f32>, Lmax: f32) -> vec3<f32> {
+  let o = vec3<f32>(0.0, 0.0, RT + max(z0, 0.0)); var L = sfera(o, d, RA); if (Lmax > 0.0) { L = min(L, Lmax); }
+  let mu = dot(d, P.sole); let fr = 3.0 / (16.0 * PI) * (1.0 + mu * mu);
+  let fm = 3.0 / (8.0 * PI) * ((1.0 - GM * GM) * (1.0 + mu * mu)) / ((2.0 + GM * GM) * pow(1.0 + GM * GM - 2.0 * GM * mu, 1.5));
+  var r = vec3<f32>(0.0); var m = vec3<f32>(0.0); var t = vec2<f32>(0.0); let N = 32; let ds = L / f32(N);
+  for (var k = 0; k < N; k++) {
+    let p = o + d * (f32(k) + 0.5) * ds; let h = length(p) - RT; let dr = exp(-h / HR) * ds; let dm = exp(-h / HM) * ds; t += vec2<f32>(dr, dm);
+    let ts = ottico(h, P.sole); if (ts.x >= 1e9) { continue; }
+    let T = trasm(t + ts); r += T * dr; m += T * dm;
+  }
+  return 20.0 * (r * BR * fr + m * BM * fm);
+}
+
+fn normale(x: f32, y: f32) -> vec3<f32> { let e = P.lato / P.n; return normalize(vec3<f32>(quota(x - e, y) - quota(x + e, y), quota(x, y - e) - quota(x, y + e), 2.0 * e)); }
+fn ombra(p: vec3<f32>) -> f32 {
+  var t = P.lato / P.n; for (var k = 0; k < 200; k++) { let q = p + P.sole * t; if (!dentro(q) || q.z > 3000.0) { return 1.0; } let dz = q.z - quota(q.x, q.y); if (dz < 0.0) { return 0.0; } t += max(dz * 0.5, P.lato / P.n * 0.5); }
+  return 1.0;
+}
+fn aces(x: vec3<f32>) -> vec3<f32> { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3<f32>(0.0), vec3<f32>(1.0)); }
+
+fn sole_su_terreno(z: f32) -> vec3<f32> { let t = ottico(z, P.sole); if (t.x >= 1e9) { return vec3<f32>(0.0); } return 20.0 * trasm(t); }
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+  let W = u32(P.W); let Hh = u32(P.H); if (id.x >= W || id.y >= Hh) { return; }
+  let sx = (2.0 * (f32(id.x) + 0.5) / P.W - 1.0) * tan(P.fov * 0.5) * P.W / P.H; let sy = (1.0 - 2.0 * (f32(id.y) + 0.5) / P.H) * tan(P.fov * 0.5);
+  let d = normalize(P.avanti + sx * P.destra + sy * P.su);
+  var col = vec3<f32>(0.0);
+  // marcia del raggio verso terreno o mare (quota 0)
+  var t = 0.0; var colpo = 0; var p = P.occhio;
+  for (var k = 0; k < 1500; k++) {
+    p = P.occhio + d * t; let h = max(alt(p), 0.0); let dz = p.z - h;
+    if (dz < 0.05) { colpo = 1; break; }
+    if (t > 60000.0) { break; }
+    t += max(dz * 0.4, P.lato / P.n * 0.25);
+  }
+  if (colpo == 0) {
+    if (d.z > 0.0) { col = diffusa(P.occhio.z, d, -1.0); let s = dot(d, P.sole); if (s > 0.99996) { col += sole_su_terreno(P.occhio.z) * 50.0; } }
+    else { // oltre il bordo: mare aperto
+      let tt = -P.occhio.z / d.z; p = P.occhio + d * tt; colpo = 2; t = tt; }
+  }
+  if (colpo > 0) {
+    let zt = alt(p); let Ls = sole_su_terreno(max(p.z, 0.0)); let cielo = diffusa(max(p.z, 0.0), vec3<f32>(0.0, 0.0, 1.0), -1.0) * PI;
+    if (zt > 0.0 && colpo == 1) {
+      let nn = normale(p.x, p.y); let pend = sqrt(1.0 - nn.z * nn.z) / max(nn.z, 1e-3);
+      var alb = vec3<f32>(0.20, 0.17, 0.12);                       // suolo [a memoria]
+      if (pend > P.sc) { alb = vec3<f32>(0.30, 0.28, 0.25); }    // roccia nuda oltre Sc [a memoria]
+      if (zt < 3.0 && pend < 0.1) { alb = vec3<f32>(0.45, 0.40, 0.32); } // sabbia di spiaggia [a memoria]
+      let diretta = Ls * max(dot(nn, P.sole), 0.0) * ombra(p + nn * 0.5);
+      col = alb / PI * (diretta + cielo * (0.5 + 0.5 * nn.z));
+    } else { // acqua
+      let nn = vec3<f32>(0.0, 0.0, 1.0); let c = max(dot(-d, nn), 0.0); let F = 0.02 + 0.98 * pow(1.0 - c, 5.0);
+      let rd = reflect(d, nn); let rifl = diffusa(0.0, rd, -1.0);
+      let prof = max(-zt, 0.0); let cammino = prof * (1.0 + 1.0 / max(c, 0.2));
+      let ass = exp(-vec3<f32>(0.34, 0.056, 0.014) * cammino);
+      let fondo = vec3<f32>(0.45, 0.40, 0.32) / PI * (Ls * P.sole.z + cielo) * ass;
+      let volume = vec3<f32>(0.0, 0.004, 0.006) * (cielo + Ls) * (1.0 - ass); // diffusione dell'acqua [a memoria]
+      col = F * rifl + (1.0 - F) * (fondo + volume);
+      let s = pow(max(dot(rd, P.sole), 0.0), 800.0); col += F * Ls * s * 5.0;
+    }
+    // prospettiva aerea
+    let Tv = trasm(vec2<f32>(t * exp(-p.z / HR), t * exp(-p.z / HM)));
+    col = col * Tv + diffusa(P.occhio.z, d, t);
+  }
+  let c = aces(col * P.esposizione);
+  let g = pow(c, vec3<f32>(1.0 / 2.2));
+  img[id.y * W + id.x] = u32(g.x * 255.0) | (u32(g.y * 255.0) << 8u) | (u32(g.z * 255.0) << 16u) | (255u << 24u);
+}`;
+
+// crea e lancia una resa; ritorna i pixel RGBA (Uint8Array) — da chiamare dove c'è un GPUDevice
+export async function rendi(device, { Z, n, lato, occhio, guarda, sole, fov = 0.9, W = 960, H = 540, esposizione = 1, sc = 1.25 }) {
+  const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
+  const croce = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const av = norm(guarda.map((g, i) => g - occhio[i])), de = norm(croce(av, [0, 0, 1])), su = croce(de, av), so = norm(sole);
+  const par = new Float32Array([...occhio, lato, ...av, n, ...de, fov, ...su, esposizione, ...so, sc, W, H, 0, 0]);
+  const ub = device.createBuffer({ size: par.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(ub, 0, par);
+  const zb = device.createBuffer({ size: Z.length * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  device.queue.writeBuffer(zb, 0, Float32Array.from(Z));
+  const ib = device.createBuffer({ size: W * H * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+  const lb = device.createBuffer({ size: W * H * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+  const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: WGSL }), entryPoint: 'main' } });
+  const bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ub } }, { binding: 1, resource: { buffer: zb } }, { binding: 2, resource: { buffer: ib } }] });
+  const enc = device.createCommandEncoder(), pass = enc.beginComputePass();
+  pass.setPipeline(pipe); pass.setBindGroup(0, bg); pass.dispatchWorkgroups(Math.ceil(W / 8), Math.ceil(H / 8)); pass.end();
+  enc.copyBufferToBuffer(ib, 0, lb, 0, W * H * 4); device.queue.submit([enc.finish()]);
+  await lb.mapAsync(GPUMapMode.READ); const px = new Uint8Array(lb.getMappedRange().slice(0)); lb.unmap();
+  return px;
+}
