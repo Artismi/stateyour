@@ -72,11 +72,7 @@ fn aces(x: vec3<f32>) -> vec3<f32> { return clamp((x * (2.51 * x + 0.03)) / (x *
 
 fn sole_su_terreno(z: f32) -> vec3<f32> { let t = ottico(z, P.sole); if (t.x >= 1e9) { return vec3<f32>(0.0); } return 20.0 * trasm(t); }
 
-@compute @workgroup_size(8, 8)
-fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-  let W = u32(P.W); let Hh = u32(P.H); if (id.x >= W || id.y >= Hh) { return; }
-  let sx = (2.0 * (f32(id.x) + 0.5) / P.W - 1.0) * tan(P.fov * 0.5) * P.W / P.H; let sy = (1.0 - 2.0 * (f32(id.y) + 0.5) / P.H) * tan(P.fov * 0.5);
-  let d = normalize(P.avanti + sx * P.destra + sy * P.su);
+fn raggio(d: vec3<f32>) -> vec3<f32> {
   var col = vec3<f32>(0.0);
   // marcia del raggio verso terreno o mare (quota 0)
   var t = 0.0; var colpo = 0; var p = P.occhio;
@@ -113,6 +109,19 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     // prospettiva aerea
     let Tv = trasm(vec2<f32>(t * exp(-p.z / HR), t * exp(-p.z / HM)));
     col = col * Tv + diffusa(P.occhio.z, d, t);
+  }
+  return col;
+}
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+  let W = u32(P.W); let Hh = u32(P.H); if (id.x >= W || id.y >= Hh) { return; }
+  // 4 campioni per pixel su una griglia ruotata (antialias)
+  let off = array<vec2<f32>, 4>(vec2<f32>(0.125, 0.375), vec2<f32>(0.375, 0.875), vec2<f32>(0.625, 0.125), vec2<f32>(0.875, 0.625));
+  var col = vec3<f32>(0.0);
+  for (var q = 0; q < 4; q++) {
+    let sx = (2.0 * (f32(id.x) + off[q].x) / P.W - 1.0) * tan(P.fov * 0.5) * P.W / P.H; let sy = (1.0 - 2.0 * (f32(id.y) + off[q].y) / P.H) * tan(P.fov * 0.5);
+    col += 0.25 * raggio(normalize(P.avanti + sx * P.destra + sy * P.su));
   }
   let c = aces(col * P.esposizione);
   let g = pow(c, vec3<f32>(1.0 / 2.2));
