@@ -34,4 +34,11 @@ const cilP = { tubi: [{ involucro: true, st: [{ c: [0, 0, 0], a: 2e-3, b: 2e-3 }
 assert.ok(Math.abs(superficiePelle(cilP) / (2 * Math.PI * 2e-3 * 0.01) - 1) < 1e-12);
 const o0 = ossigeno(1e-4, -Infinity, 1e-6), o1 = ossigeno(1e-4, 0, 1e-6);
 assert.ok(o0.Ao === 0 && o0.massaOrgano === 0 && Math.abs(o1.Ao - 1e-4) < 1e-18 && o1.Jmax > o0.Jmax);
+// 7. 20e: core anossico di Krogh, caso esatto a = b/2 (rd² = b²(3/4 − ln2/2)) → frazione 1/4; b ≤ rd → 0.
+//    Costo di Murray = minimo della potenza su r (ricerca a griglia fine, soglia 1e-6 fissata prima)
+const { frazioneAnossica, costoCircolazione } = await import('../src/vita/evoluzione_anatomia.js');
+const bK = 1e-3, rdK = bK * Math.sqrt(0.75 - Math.log(2) / 2);
+assert.ok(Math.abs(frazioneAnossica([[bK, 1]], rdK) - 0.25) < 1e-9 && frazioneAnossica([[bK, 1]], bK) === 0);
+{ const Q = 1e-9, Lm = 0.05, b = 300, mu = 8.9e-4; let mn = Infinity; for (let k = 0; k < 200000; k++) { const r = 1e-6 * 1.0001 ** k; mn = Math.min(mn, (8 * mu * Lm * Q * Q) / (Math.PI * r ** 4) + b * Math.PI * r * r * Lm); }
+  assert.ok(Math.abs(costoCircolazione(Q, Lm, b) / mn - 1) < 1e-6); }
 console.log('ok anatomia');
