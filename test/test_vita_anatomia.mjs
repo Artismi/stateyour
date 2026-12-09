@@ -17,4 +17,11 @@ assert.deepEqual(anatomia(genomaCasuale('cosmo 1/prova anatomia')).massa, an.mas
 const forme = Array.from({ length: 12 }, (_, k) => anatomia(genomaCasuale(`cosmo 1/prova anatomia/${k}`)));
 for (const f of forme) assert.ok(f.massa > 0 && Number.isFinite(f.massa) && f.tubi.length > 0);
 console.log(forme.map((f) => `N${f.N} L${(f.L * 1e3).toFixed(0)}mm arti${new Set(f.tubi.filter((t) => t.livello).map((t) => t.nome.split('/')[0])).size} m${(f.massa * 1e3).toFixed(2)}g ρ${f.densita.toFixed(0)} osso${(f.perTessuto.osso / f.massa).toFixed(2)} prim${primitive(f).length}`).join('\n'));
+// 4. 20b: il corpo fisico ha la massa esatta dell'anatomia; una vita breve resta finita
+const { corpoAnatomico, vivi, NGEN_MOTO } = await import('../src/vita/locomozione.js');
+const gm = genomaCasuale('cosmo 1/prova anatomia/0', 'fondatore', NGEN_MOTO), am = anatomia(gm), K = corpoAnatomico(gm, am);
+assert.ok(Math.abs(K.c.m.reduce((a, b) => a + b, 0) - am.massa) <= 1e-12 * am.massa);
+assert.ok(Math.abs(K.c.vol.reduce((a, b) => a + b, 0) - am.volume) <= 1e-12 * am.volume); // spinta dal volume vero, non dalle sfere sovrapposte
+assert.deepEqual(anatomia(gm).massa, anatomia(genomaCasuale('cosmo 1/prova anatomia/0')).massa); // i geni del moto non toccano la forma
+const r = vivi(gm, am, { T: 0.2, dt: 5e-5 }); assert.ok(r.finito && Number.isFinite(r.v));
 console.log('ok anatomia');

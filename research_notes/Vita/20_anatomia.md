@@ -21,3 +21,46 @@ Tronco 13–167 mm, 5–11 segmenti, da 0 a 11 paia di arti, massa 0,1 g – 3,2
 - I muscoli del tronco sono sempre 4 fasci per segmento (dorsale/ventrale × lati): la loro forma evolve, il loro numero no.
 - Il fondatore 5 (3,2 kg) mostra che il raggio può esplodere: va legato alla lunghezza con un vincolo fisico (sostegno, 20c).
 - Nessun moto: 20b collega i fasci muscolari alle ossa (attacchi alle estremità dei segmenti) e porta il corpo nella fisica di `corpi.js` con il fluido. Poi 20c: `evolvi` sul nuovo genoma.
+
+## Prototipo 20b: dall'anatomia al moto (`src/vita/locomozione.js`, 9 dicembre)
+Nessuna fisica nuova: l'anatomia diventa un corpo di `corpi.js` (XPBD, muscoli di Hill che solo tirano, acqua, fondo con attrito).
+- **Tronco**: un punto d'asse per stazione; ogni vertebra è rigida (legami d'osso fra le 3 stazioni e i 4 punti d'attacco della stazione di mezzo); due vertebre condividono il punto di confine, quindi il giunto è sferico. Senza osso stesso schema col modulo del tessuto molle (idrostato).
+- **Muscoli del tronco**: dagli attacchi di una vertebra a quelli della successiva, a cavallo del giunto (come i miomeri). Sezione = π·a·b del fascio di 20a.
+- **Arti**: catena di segmenti; 4 attacchi attorno al mezzo di ogni segmento (su, giù, avanti, indietro; avanti–indietro con la larghezza della pinna) e 4 muscoli per giunto: elevazione e remata. Sezione: metà del fascio per capo.
+- **Superficie**: facce di fianchi, dorso, ventre e pinne con la pressione di `forzaFaccia`.
+- **Masse**: volume esatto × densità per tubo, metà al punto più vicino alle estremità e metà in parti uguali fra i punti (un punto 10⁶ volte più leggero dei vicini legati con l'osso rendeva instabile il passo). Massa totale esatta (verificato a 1e-12).
+- **Controllo provvisorio**: un oscillatore per muscolo, att = A·max(0, sin(2πft + φ)); f, φ, A da una seconda rete posizionale nel genoma (8 → 8 → 3, più un gene di frequenza in BANDA_F = 0,5–8 Hz, scelta dichiarata). I geni del moto sono in coda: la forma dei fondatori non cambia (verificato). In 20c i neuroni di Matsuoka (nervi.js) prendono il posto dell'oscillatore.
+
+### Modifiche a `corpi.js` (facoltative, risultati precedenti invariati: `test_vita_corpi` passa)
+`c.m` (masse esplicite), `c.vol` (volumi per la spinta), `legame.A` (sezione esplicita), `contattoInterno: false` (punti d'attacco di un corpo continuo, sovrapposti per costruzione), `B.ogniIdro` (passi fra due calcoli dello schermo idrodinamico, 200 di norma) e lo schermo riscritto senza allocazioni (stessi conti, ~50 volte più veloce).
+
+### Errore trovato con il controllo nullo (corretto)
+La prima corsa dava al fondatore 2 52,9 mm/s, ma il corpo saliva di ~1 m/s pur essendo più denso dell'acqua. Con i muscoli
+spenti saliva allo stesso modo: la spinta di Archimede di `corpi.js` usa 4πs³/3 per punto, e qui le sfere dei punti si
+sovrappongono per costruzione (volume sommato ≫ volume del corpo). Ora `c.vol` dà a ogni punto un volume ∝ massa, con totale
+= volume esatto dell'anatomia; il corpo affonda come deve. **Ogni velocità di 20b va confrontata con lo stesso corpo a muscoli
+spenti** (`vivi(..., { muscoli: false })`), che misura l'assestamento.
+
+### Risultati: 12 fondatori, 2 s in acqua, dt = 5·10⁻⁵ s, ritmo muscolare casuale (non selezionato)
+Velocità orizzontale del baricentro dopo 0,5 s; «spenti» = stesso corpo senza attivazione.
+
+| fondatore | velocità (mm/s) | muscoli spenti (mm/s) | note |
+|---|---|---|---|
+| 1 | 2,27 | 0,08 | |
+| 2 | 4,53 | 0,22 | |
+| 5 | 7,37 | 0,22 | |
+| 7 | 4,36 | 0,17 | |
+| 8 | 1,30 | 0,03 | |
+| 6 | 27,0 | 12,7 | 3,2 kg: assestamento grande, non leggibile |
+| 3, 4, 9 | — | — | diverge (NaN) con i muscoli |
+| 10 | 2,78 | diverge | |
+| 11, 12 | — | — | corsa interrotta |
+
+- Nei 5 corpi stabili i muscoli danno 10–40 volte la velocità dell'assestamento: è moto vero, ma lento (0,02–0,05 lunghezze del corpo al secondo), come ci si aspetta da un ritmo casuale.
+- 4 corpi su 11 divergono ancora: il passo va reso stabile (sotto-passi per i muscoli o vincoli d'osso come corpi rigidi) prima di 20c.
+
+### Problemi aperti (dichiarati)
+- **Passo**: a dt = 2·10⁻⁴ s alcuni corpi divergono quando i muscoli tirano; a 5·10⁻⁵ s restano stabili. Costo: 30 s – qualche minuto per 2 s di vita.
+- **Indicatore di potenza** `potenzaSpecificaMax`: in questi corpi segna 10³–10⁶ W/kg anche quando sono stabili, perché conta come lavoro muscolare anche l'accorciamento imposto dai vincoli d'osso. Non va letto come risultato finché non si separa il lavoro del muscolo da quello dei vincoli.
+- Facce sui punti d'attacco, dentro la pelle: area sottostimata.
+- Lo schermo idrodinamico si ricalcola ogni 0,5 s (la forma cambia poco in quel tempo).

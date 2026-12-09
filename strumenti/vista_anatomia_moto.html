@@ -1,0 +1,97 @@
+<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>Anatomia in movimento — stateyour</title>
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:#f6f5f1;color:#222}
+@media (prefers-color-scheme:dark){body{background:#151515;color:#eee}button{color:#eee!important;border-color:#555!important}.m{color:#aaa!important}}
+h1{font-size:20px;font-weight:500;margin:18px 24px 4px}p.i{margin:0 24px 12px;font-size:14px;line-height:1.5;max-width:920px}
+.bar{display:flex;flex-wrap:wrap;gap:6px;margin:0 24px 10px;align-items:center;font-size:14px}
+button{background:transparent;border:0.5px solid #aaa;border-radius:8px;padding:5px 11px;font-size:14px;cursor:pointer;color:#222}
+button.on{background:#0001;border-color:#333}
+#cv{width:calc(100% - 48px);max-width:1000px;height:520px;margin:0 24px;display:block;border-radius:12px;cursor:grab}
+.m{font-size:14px;color:#555;margin:8px 24px}
+</style></head><body>
+<h1>Anatomia in movimento: i fondatori nell'acqua</h1>
+<p class="i">Stessi corpi di prima, ora nella fisica: le vertebre e i segmenti degli arti sono rigidi se hanno osso, i muscoli tirano a cavallo dei giunti con la forza e la velocità dei muscoli veri, l'acqua resiste e il fondo ha attrito. Il ritmo di ogni muscolo (frequenza, fase, intensità) viene dal genoma. La griglia sul fondo ha passo 5 mm. 2 secondi reali in ciclo. Il ritmo dei muscoli è quello casuale dei fondatori: non è ancora stato selezionato da nessuna evoluzione.</p>
+<div class="bar" id="an"></div>
+<div class="bar"><button id="m0" class="on">pelle</button><button id="m1">sezione</button><button id="m2">ossa e muscoli</button><span id="stato"></span></div>
+<canvas id="cv"></canvas>
+<div class="m" id="info"></div>
+<script>
+const D=__DATI__;
+const cv=document.getElementById('cv'),gl=cv.getContext('webgl2');
+const vs=`#version 300 es
+in vec2 p;out vec2 q;void main(){q=p;gl_Position=vec4(p,0,1);}`;
+const fs=`#version 300 es
+precision highp float;precision highp sampler3D;in vec2 q;out vec4 o;
+uniform sampler3D T;uniform vec3 lo,hi,cen;uniform mat3 R;uniform float asp,dist,modo,tinta;
+vec4 S(vec3 p){return texture(T,clamp((p-lo)/(hi-lo),0.,1.));}
+vec3 hsl(float h,float s,float l){vec3 k=mod(vec3(0,8,4)+h/30.,12.);return l-s*min(l,1.-l)*clamp(min(k-3.,9.-k),-1.,1.);}
+float F(vec3 p,out int id){vec4 s=S(p);float sk=s.r,mu=s.g,bo=s.b;float d=1e3;id=0;
+ if(modo<.5){d=sk;}
+ else if(modo<1.5){float c=max(sk,p.y-cen.y);d=c;id=(p.y-cen.y>sk-.002?3:0);if(mu<d){d=mu;id=1;}if(bo<d){d=bo;id=2;}}
+ else{d=mu;id=1;if(bo<d){d=bo;id=2;}}
+ return d;}
+vec4 pavimento(vec3 ro,vec3 rd){if(rd.z>=0.)return vec4(0);float t=-ro.z/rd.z;vec3 p=ro+rd*t;vec2 g=abs(fract(p.xy/5.)-.5);float l=step(.47,max(g.x,g.y));
+ float fade=exp(-length(p.xy-cen.xy)/(dist*1.2));return vec4(mix(vec3(.62,.66,.68),vec3(.3,.34,.36),l),(.45+.4*l)*fade);}
+void main(){vec3 ro=cen+R*vec3(0,0,dist),rd=normalize(R*vec3(q.x*asp,q.y,-1.6));
+ vec4 pv=pavimento(ro,rd);float tp=rd.z<0.?-ro.z/rd.z:1e9;
+ vec3 t0=(lo-ro)/rd,t1=(hi-ro)/rd;vec3 tn=min(t0,t1),tf=max(t0,t1);float a=max(max(tn.x,tn.y),tn.z),b=min(min(tf.x,tf.y),tf.z);
+ if(a>b||b<0.){o=pv;return;}float t=max(a,0.);int id;float h=(hi.x-lo.x)/400.;bool hit=false;
+ for(int i=0;i<240;i++){float d=F(ro+rd*t,id);if(d<h){hit=true;break;}t+=max(d*.8,h*.5);if(t>b||t>tp)break;}
+ if(!hit||t>tp){o=pv;return;}
+ vec3 p=ro+rd*t;int j;vec2 e=vec2(h*1.5,0);vec3 n=normalize(vec3(F(p+e.xyy,j)-F(p-e.xyy,j),F(p+e.yxy,j)-F(p-e.yxy,j),F(p+e.yyx,j)-F(p-e.yyx,j)));
+ F(p,id);vec3 col=id==0?hsl(tinta,.38,.62):id==1?vec3(.72,.22,.2):id==2?vec3(.93,.9,.8):vec3(.98,.88,.55);
+ vec3 l=normalize(vec3(.4,.3,.85));float df=max(dot(n,l),0.),am=.45+.25*n.z;
+ float sp=pow(max(dot(reflect(-l,n),-rd),0.),30.)*(id==0?.25:.15);
+ o=vec4(col*(am+.7*df)+sp,1);}`;
+function sh(t,s){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(x);return x}
+const pg=gl.createProgram();gl.attachShader(pg,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pg,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pg);gl.useProgram(pg);
+const bf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,bf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+const lp=gl.getAttribLocation(pg,'p');gl.enableVertexAttribArray(lp);gl.vertexAttribPointer(lp,2,gl.FLOAT,false,0,0);
+gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+const U=n=>gl.getUniformLocation(pg,n);
+function smin(a,b,k){const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-h*h*k*.25}
+function posa(A,X){const P=X.map(v=>v/1000);const pt=(s)=>{const [i,j,k,a,b,c]=s;const xi=[P[3*i],P[3*i+1],P[3*i+2]],xj=[P[3*j],P[3*j+1],P[3*j+2]],xk=[P[3*k],P[3*k+1],P[3*k+2]];
+ let e1=[xj[0]-xi[0],xj[1]-xi[1],xj[2]-xi[2]];let l=Math.hypot(...e1)||1;e1=e1.map(v=>v/l);let w=[xk[0]-xi[0],xk[1]-xi[1],xk[2]-xi[2]];const d=w[0]*e1[0]+w[1]*e1[1]+w[2]*e1[2];
+ let e2=[w[0]-d*e1[0],w[1]-d*e1[1],w[2]-d*e1[2]];l=Math.hypot(...e2)||1;e2=e2.map(v=>v/l);const e3=[e1[1]*e2[2]-e1[2]*e2[1],e1[2]*e2[0]-e1[0]*e2[2],e1[0]*e2[1]-e1[1]*e2[0]];
+ return [0,1,2].map(q=>xi[q]+1e3*(a*e1[q]+b*e2[q]+c*e3[q]))};
+ return A.sk.map(s=>[...pt(s[0]),s[2],...pt(s[1]),s[3],s[4]])}
+function campo(Pr,ext){let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];
+ for(const p of Pr)for(const o of [0,4])for(let k=0;k<3;k++){const r=p[o+3];lo[k]=Math.min(lo[k],p[o+k]-r);hi[k]=Math.max(hi[k],p[o+k]+r)}
+ const mg=ext*.06;lo=lo.map(v=>v-mg);hi=hi.map(v=>v+mg);
+ const res=110,[nx,ny,nz]=hi.map((h,k)=>Math.max(8,Math.ceil(res*(h-lo[k])/ext))),vx=(hi[0]-lo[0])/(nx-1),vy=(hi[1]-lo[1])/(ny-1),vz=(hi[2]-lo[2])/(nz-1);
+ const N=nx*ny*nz,f=[new Float32Array(N).fill(1e3),new Float32Array(N).fill(1e3),new Float32Array(N).fill(1e3)],kb=ext*.012;
+ for(const p of Pr){const L=p[8]===2?0:p[8]===1?1:2;const k=L===0?kb*2:kb;
+  const ax=p[0],ay=p[1],az=p[2],ra=p[3],bx=p[4],by=p[5],bz=p[6],rb=p[7],dx=bx-ax,dy=by-ay,dz=bz-az,ll=dx*dx+dy*dy+dz*dz||1e-12,rm=Math.max(ra,rb)+k*2;
+  const i0=Math.max(0,Math.floor((Math.min(ax,bx)-rm-lo[0])/vx)),i1=Math.min(nx-1,Math.ceil((Math.max(ax,bx)+rm-lo[0])/vx));
+  const j0=Math.max(0,Math.floor((Math.min(ay,by)-rm-lo[1])/vy)),j1=Math.min(ny-1,Math.ceil((Math.max(ay,by)+rm-lo[1])/vy));
+  const l0=Math.max(0,Math.floor((Math.min(az,bz)-rm-lo[2])/vz)),l1=Math.min(nz-1,Math.ceil((Math.max(az,bz)+rm-lo[2])/vz));const F=f[L];
+  for(let l=l0;l<=l1;l++){const z=lo[2]+l*vz;for(let j=j0;j<=j1;j++){const y=lo[1]+j*vy;let ix=(l*ny+j)*nx+i0;for(let i=i0;i<=i1;i++,ix++){const x=lo[0]+i*vx;
+   let t=((x-ax)*dx+(y-ay)*dy+(z-az)*dz)/ll;t=t<0?0:t>1?1:t;const ex=x-ax-t*dx,ey=y-ay-t*dy,ez=z-az-t*dz,d=Math.sqrt(ex*ex+ey*ey+ez*ez)-(ra+t*(rb-ra));F[ix]=smin(F[ix],d,k)}}}}
+ const cap=kb*2;for(const F of f)for(let i=0;i<N;i++)if(F[i]>cap)F[i]=cap;
+ const pel=ext*.006,buf=new Float32Array(N*4);for(let i=0;i<N;i++){buf[4*i]=smin(smin(f[0][i],f[1][i],kb*2),f[2][i],kb*2)-pel;buf[4*i+1]=f[1][i];buf[4*i+2]=f[2][i]}
+ const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_3D,tex);gl.texImage3D(gl.TEXTURE_3D,0,gl.RGBA16F,nx,ny,nz,0,gl.RGBA,gl.FLOAT,buf);
+ for(const [a,b] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_3D,a,b);
+ return {tex,lo,hi}}
+let cur=null,modo=0,yaw=1.15,pit=.45,drag=null,auto=true,gen=0;
+const an=document.getElementById('an'),stato=document.getElementById('stato');
+D.forEach((A,k)=>{const b=document.createElement('button');b.textContent=A.k+1;b.onclick=()=>scegli(k);an.appendChild(b)});
+async function scegli(k){const g=++gen;[...an.children].forEach((b,i)=>b.classList.toggle('on',i===k));const A=D[k];
+ document.getElementById('info').textContent=`Fondatore ${A.k+1}: tronco ${(A.L*1e3).toFixed(0)} mm, ${A.N} segmenti · massa ${A.massa<1e-3?(A.massa*1e6).toFixed(0)+' mg':(A.massa*1e3).toFixed(1)+' g'} · osso ${(A.osso*100).toFixed(0)}% · ritmo muscolare ${A.f.toFixed(1)} Hz · velocità ${(A.v*1e3).toFixed(1)} mm/s, stesso corpo a muscoli spenti ${(A.v0*1e3).toFixed(1)} mm/s (assestamento)`;
+ const P0=posa(A,A.F[0]);let lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(const p of P0)for(const o of [0,4])for(let q=0;q<3;q++){lo[q]=Math.min(lo[q],p[o+q]-p[o+3]);hi[q]=Math.max(hi[q],p[o+q]+p[o+3])}
+ const ext=Math.max(...hi.map((h,q)=>h-lo[q])),T=[];
+ for(let f=0;f<A.F.length;f++){if(g!==gen)return;stato.textContent=`preparo il moto: ${f+1}/${A.F.length}`;const Pr=posa(A,A.F[f]);const c=[0,0,0];const X=A.F[f];for(let i=0;i<A.n;i++)for(let q=0;q<3;q++)c[q]+=X[3*i+q]/1000/A.n;
+  T.push({...campo(Pr,ext),cen:c});if(f===0)cur={A,T,ext,t0:performance.now()};await new Promise(r=>setTimeout(r,0))}
+ stato.textContent='';cur={A,T,ext,t0:performance.now()}}
+[0,1,2].forEach(i=>document.getElementById('m'+i).onclick=()=>{modo=i;[0,1,2].forEach(j=>document.getElementById('m'+j).classList.toggle('on',i===j))});
+cv.onpointerdown=e=>{drag=[e.clientX,e.clientY];auto=false;cv.setPointerCapture(e.pointerId)};cv.onpointerup=()=>drag=null;
+cv.onpointermove=e=>{if(!drag)return;yaw-=(e.clientX-drag[0])*.01;pit=Math.max(.05,Math.min(1.4,pit+(e.clientY-drag[1])*.01));drag=[e.clientX,e.clientY]};
+let best=0;D.forEach((A,k)=>{if(A.v>D[best].v)best=k});scegli(best);
+function frame(now){const w=cv.clientWidth,h=cv.clientHeight,dp=devicePixelRatio||1;if(cv.width!==Math.round(w*dp)){cv.width=Math.round(w*dp);cv.height=Math.round(h*dp)}
+ gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+ if(cur&&cur.T.length){if(auto)yaw+=.003;const fi=Math.floor((now-cur.t0)/1000*15)%cur.T.length,Fr=cur.T[fi];
+  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pit),sp=Math.sin(pit),fw=[cp*cy,cp*sy,sp],rt=[-sy,cy,0],up=[-sp*cy,-sp*sy,cp];
+  gl.bindTexture(gl.TEXTURE_3D,Fr.tex);gl.uniformMatrix3fv(U('R'),false,[...rt,...up,...fw]);gl.uniform3fv(U('lo'),Fr.lo);gl.uniform3fv(U('hi'),Fr.hi);gl.uniform3fv(U('cen'),Fr.cen);
+  gl.uniform1f(U('asp'),w/h);gl.uniform1f(U('dist'),cur.ext*1.6);gl.uniform1f(U('modo'),modo);gl.uniform1f(U('tinta'),cur.A.tinta);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
+ requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+</script></body></html>

@@ -46,13 +46,15 @@ export function resistenzaSfera(F, s, v) {
 
 /**
  * Un corpo: n elementi. c: { x: [[x,y,z]…], v?, s: [raggi], rho: [densità], legami: [{ i, j, E, muscolo?, att? }], facce?: [[i,j,k]] }
+ * Facoltativi (anatomia.js, 20b): m: [masse] al posto di ρ·4πs³/3; vol: [volumi] (spinta di Archimede) al posto di 4πs³/3; legame.A: sezione (m²) al posto di π·min(s)²; contattoInterno:
+ * false quando gli elementi rappresentano punti d'attacco di un corpo continuo (si sovrappongono per costruzione).
  * → stato con Float64Array e lunghezze a riposo dai legami iniziali.
  */
 export function corpo(c) {
   const n = c.x.length, x = new Float64Array(3 * n), v = new Float64Array(3 * n), m = new Float64Array(n);
-  c.x.forEach((p, i) => { x.set(p, 3 * i); if (c.v) v.set(c.v[i], 3 * i); m[i] = (c.rho[i] * 4 * Math.PI * c.s[i] ** 3) / 3; });
+  c.x.forEach((p, i) => { x.set(p, 3 * i); if (c.v) v.set(c.v[i], 3 * i); m[i] = c.m ? c.m[i] : (c.rho[i] * 4 * Math.PI * c.s[i] ** 3) / 3; });
   const legami = c.legami.map((l) => ({ ...l, L0: Math.hypot(...[0, 1, 2].map((d) => x[3 * l.i + d] - x[3 * l.j + d])), att: l.att ?? 0, lam: 0 }));
-  return { n, x, v, m, s: Float64Array.from(c.s), legami, facce: c.facce ?? [], lavoro: 0 };
+  return { n, x, v, m, s: Float64Array.from(c.s), legami, facce: c.facce ?? [], lavoro: 0, contattoInterno: c.contattoInterno ?? true, vol: c.vol ? Float64Array.from(c.vol) : null };
 }
 
 const baricentro = (B) => { let M = 0; const c = [0, 0, 0]; for (let i = 0; i < B.n; i++) { M += B.m[i]; for (let d = 0; d < 3; d++) c[d] += B.m[i] * B.x[3 * i + d]; } return c.map((u) => u / M); };
@@ -62,10 +64,11 @@ export { baricentro };
 export function schermo(B, mu) {
   const n = B.n, c = Float64Array.from({ length: n }, (_, i) => 6 * Math.PI * mu * B.s[i]), lam = new Float64Array(n);
   const prodotto = (x, y) => { for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) y[3 * i + k] = x[3 * i + k] / c[i];
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { if (i === j) continue;
-      const d = [0, 1, 2].map((k) => B.x[3 * i + k] - B.x[3 * j + k]), dd = Math.hypot(...d), a = (B.s[i] + B.s[j]) / 2, r = Math.max(2 * a, dd), rh = dd > 0 ? d.map((q) => q / dd) : [1, 0, 0];
-      const c1 = (1 + (2 * a * a) / (3 * r * r)) / (8 * Math.PI * mu * r), c2 = (1 - (2 * a * a) / (r * r)) / (8 * Math.PI * mu * r), rx = rh[0] * x[3 * j] + rh[1] * x[3 * j + 1] + rh[2] * x[3 * j + 2];
-      for (let k = 0; k < 3; k++) y[3 * i + k] += c1 * x[3 * j + k] + c2 * rh[k] * rx; } };
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { if (i === j) continue; // (stessi conti, senza allocazioni: 50 volte più veloce)
+      const d0 = B.x[3 * i] - B.x[3 * j], d1 = B.x[3 * i + 1] - B.x[3 * j + 1], d2 = B.x[3 * i + 2] - B.x[3 * j + 2], dd = Math.sqrt(d0 * d0 + d1 * d1 + d2 * d2), a = (B.s[i] + B.s[j]) / 2, r = Math.max(2 * a, dd);
+      const h0 = dd > 0 ? d0 / dd : 1, h1 = dd > 0 ? d1 / dd : 0, h2 = dd > 0 ? d2 / dd : 0;
+      const c1 = (1 + (2 * a * a) / (3 * r * r)) / (8 * Math.PI * mu * r), c2 = (1 - (2 * a * a) / (r * r)) / (8 * Math.PI * mu * r), rx = h0 * x[3 * j] + h1 * x[3 * j + 1] + h2 * x[3 * j + 2];
+      y[3 * i] += c1 * x[3 * j] + c2 * h0 * rx; y[3 * i + 1] += c1 * x[3 * j + 1] + c2 * h1 * rx; y[3 * i + 2] += c1 * x[3 * j + 2] + c2 * h2 * rx; } };
   for (let dir = 0; dir < 3; dir++) {
     const b = new Float64Array(3 * n); for (let i = 0; i < n; i++) b[3 * i + dir] = 1;
     const x = new Float64Array(3 * n), r = b.slice(), p = b.slice(), Ap = new Float64Array(3 * n); let rr = r.reduce((s, v) => s + v * v, 0);
@@ -103,9 +106,9 @@ export function passo(A, corpi, dt, iter = 8) {
     // c_i·λ_i: stabile per costruzione. (La prima versione, esplicita col ritardo di un passo, divergeva nei grumi compatti.)
     // LIMITE dichiarato: è lo schermo del corpo che trasla, non quello fra parti in moto relativo (pinne contro corpo).
     // Si ricalcola quando cambia il numero di elementi o ogni 200 passi.
-    if (F.mu > 0 && n > 1 && !DIAG.noIdrodinamica && (!B.lamIdro || B.lamIdro.length !== n || (B.passiIdro = (B.passiIdro ?? 0) + 1) % 200 === 0)) B.lamIdro = schermo(B, F.mu);
+    if (F.mu > 0 && n > 1 && !DIAG.noIdrodinamica && (!B.lamIdro || B.lamIdro.length !== n || (B.passiIdro = (B.passiIdro ?? 0) + 1) % (B.ogniIdro ?? 200) === 0)) B.lamIdro = schermo(B, F.mu);
     for (let i = 0; i < n; i++) {
-      const V = (4 * Math.PI * B.s[i] ** 3) / 3, vi = Math.hypot(B.v[3 * i], B.v[3 * i + 1], B.v[3 * i + 2]), c = resistenzaSfera(F, B.s[i], vi) * (B.lamIdro && B.lamIdro.length === n && !DIAG.noIdrodinamica ? B.lamIdro[i] : 1);
+      const V = B.vol ? B.vol[i] : (4 * Math.PI * B.s[i] ** 3) / 3, vi = Math.hypot(B.v[3 * i], B.v[3 * i + 1], B.v[3 * i + 2]), c = resistenzaSfera(F, B.s[i], vi) * (B.lamIdro && B.lamIdro.length === n && !DIAG.noIdrodinamica ? B.lamIdro[i] : 1);
       f[3 * i + 2] += -B.m[i] * A.g + F.rho * V * A.g; // peso e spinta di Archimede
       for (let d = 0; d < 3; d++) B.v[3 * i + d] = (B.v[3 * i + d] + (dt * f[3 * i + d]) / B.m[i]) / (1 + (dt * c) / B.m[i]);
     }
@@ -130,7 +133,7 @@ export function passo(A, corpi, dt, iter = 8) {
     for (let it = 0; it < iter; it++) {
       for (const l of B.legami) {
         // parte passiva: molla del tessuto con lunghezza a riposo fissa L0 (spinge e tira)
-        const { i, j } = l, wi = 1 / B.m[i], wj = 1 / B.m[j], Ar = Math.PI * Math.min(B.s[i], B.s[j]) ** 2;
+        const { i, j } = l, wi = 1 / B.m[i], wj = 1 / B.m[j], Ar = (l.A ?? Math.PI * Math.min(B.s[i], B.s[j]) ** 2);
         let d = [0, 1, 2].map((k) => xp[3 * i + k] - xp[3 * j + k]), r = Math.hypot(...d); if (!(r > 0)) continue;
         const at = l.L0 / (l.E * Ar) / (dt * dt), dl = (-(r - l.L0) - at * l.lam) / (wi + wj + at);
         l.lam += dl; for (let k = 0; k < 3; k++) { xp[3 * i + k] += (wi * dl * d[k]) / r; xp[3 * j + k] -= (wj * dl * d[k]) / r; }
@@ -148,7 +151,7 @@ export function passo(A, corpi, dt, iter = 8) {
         for (let k = 0; k < 3; k++) { xp[3 * i + k] += (wi * dA * d[k]) / r; xp[3 * j + k] -= (wj * dA * d[k]) / r; }
       }
       // gli elementi sono sfere solide: nessuna compenetrazione anche dentro lo stesso corpo (con i legami e il suolo, a ogni iterazione)
-      if (!DIAG.noContattoInterno) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      if (!DIAG.noContattoInterno && B.contattoInterno !== false) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
         const d = [xp[3 * i] - xp[3 * j], xp[3 * i + 1] - xp[3 * j + 1], xp[3 * i + 2] - xp[3 * j + 2]], r = Math.hypot(d[0], d[1], d[2]), sm = B.s[i] + B.s[j]; if (!(r < sm && r > 0)) continue;
         const wi = 1 / B.m[i], wj = 1 / B.m[j], c = (sm - r) / (wi + wj); for (let k = 0; k < 3; k++) { xp[3 * i + k] += (wi * c * d[k]) / r; xp[3 * j + k] -= (wj * c * d[k]) / r; }
       }
@@ -176,7 +179,7 @@ export function passo(A, corpi, dt, iter = 8) {
     const pPrima = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pPrima[k] += B.m[i] * B.v[3 * i + k];
     if (!DIAG.noViscosita) for (const l of B.legami) {
       const { i, j } = l, d = [0, 1, 2].map((k) => xp[3 * i + k] - xp[3 * j + k]), r = Math.hypot(...d); if (!(r > 0)) continue;
-      const nh = d.map((u) => u / r), wi = 1 / B.m[i], wj = 1 / B.m[j], c = (L.etaTessuto * Math.PI * Math.min(B.s[i], B.s[j]) ** 2) / l.L0;
+      const nh = d.map((u) => u / r), wi = 1 / B.m[i], wj = 1 / B.m[j], c = (L.etaTessuto * (l.A ?? Math.PI * Math.min(B.s[i], B.s[j]) ** 2)) / l.L0;
       const vr = [0, 1, 2].reduce((s, k) => s + (B.v[3 * i + k] - B.v[3 * j + k]) * nh[k], 0), f = (dt * c * (wi + wj)) / (1 + dt * c * (wi + wj)), D = vr * f / (wi + wj);
       for (let k = 0; k < 3; k++) { B.v[3 * i + k] -= wi * D * nh[k]; B.v[3 * j + k] += wj * D * nh[k]; }
     }
@@ -185,15 +188,15 @@ export function passo(A, corpi, dt, iter = 8) {
     // FORZA DEI LEGAMI DAL MOLTIPLICATORE (Macklin, Müller e Chentanez 2016: f = λ/Δt²), non dalla lunghezza: con poche
     // iterazioni un legame molto rigido resta stirato più di quanto la forza dica (residuo dei vincoli). Chi misura sforzi
     // e deformazioni (meccanostato, rottura) legga l.forza (N, trazione > 0) e l.deformazione = forza/(E·A).
-    for (const l of B.legami) { const Ar = Math.PI * Math.min(B.s[l.i], B.s[l.j]) ** 2; l.forza = -l.lam / (dt * dt); l.forzaAttiva = -(l.lamA ?? 0) / (dt * dt); l.deformazione = l.forza / (l.E * Ar); }
+    for (const l of B.legami) { const Ar = (l.A ?? Math.PI * Math.min(B.s[l.i], B.s[l.j]) ** 2); l.forza = -l.lam / (dt * dt); l.forzaAttiva = -(l.lamA ?? 0) / (dt * dt); l.deformazione = l.forza / (l.E * Ar); }
     // lavoro muscolare positivo (accorciamento sotto trazione) / rendimento
     // costo isometrico: ∝ attivazione e volume del muscolo (sezione della forza × lunghezza a riposo), indipendente dal lavoro
-    for (const l of B.legami) if (l.muscolo) { const a = Math.max(0, Math.min(1, l.att)); if (a > 0) { const V = Math.PI * Math.min(B.s[l.i], B.s[l.j]) ** 2 * l.L0, e = L.costoIsometrico * L.rhoMuscolo * V * a * dt; B.lavoro += e; B.costoIso = (B.costoIso ?? 0) + e; } }
+    for (const l of B.legami) if (l.muscolo) { const a = Math.max(0, Math.min(1, l.att)); if (a > 0) { const V = (l.A ?? Math.PI * Math.min(B.s[l.i], B.s[l.j]) ** 2) * l.L0, e = L.costoIsometrico * L.rhoMuscolo * V * a * dt; B.lavoro += e; B.costoIso = (B.costoIso ?? 0) + e; } }
     for (const l of B.legami) if (l.muscolo) { const Fm = -(l.lamA ?? 0) / (dt * dt), r0 = Math.hypot(...[0, 1, 2].map((k) => x0[3 * l.i + k] - x0[3 * l.j + k])), r1 = Math.hypot(...[0, 1, 2].map((k) => xp[3 * l.i + k] - xp[3 * l.j + k]));
       if (Fm > 0 && r1 < r0) { B.lavoro += (Fm * (r0 - r1)) / L.rendimentoMuscolo;
         // potenza meccanica specifica del muscolo (W per kg di muscolo): il massimo misurato è ~400 W/kg (Askew e Marsh 2001 [R]);
         // si annota il massimo del corpo, per controllare che le velocità raggiunte non vengano da potenze impossibili
-        const mM = L.rhoMuscolo * Math.PI * Math.min(B.s[l.i], B.s[l.j]) ** 2 * l.L0, Ps = (Fm * (r0 - r1)) / dt / mM; if (!(B.potenzaSpecificaMax >= Ps)) B.potenzaSpecificaMax = Ps; } }
+        const mM = L.rhoMuscolo * (l.A ?? Math.PI * Math.min(B.s[l.i], B.s[l.j]) ** 2) * l.L0, Ps = (Fm * (r0 - r1)) / dt / mM; if (!(B.potenzaSpecificaMax >= Ps)) B.potenzaSpecificaMax = Ps; } }
   }
   contatti(corpi);
 }

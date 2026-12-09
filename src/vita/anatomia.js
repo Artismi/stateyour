@@ -35,9 +35,9 @@ const sig = (x) => 1 / (1 + Math.exp(-x)), pos = (x) => Math.max(0, x);
 const gauss = (u, k) => Math.sqrt(-2 * Math.log(1 - u(2 * k))) * Math.cos(2 * Math.PI * u(2 * k + 1));
 
 /** Genoma casuale (fondatore) dall'indirizzo. */
-export function genomaCasuale(indirizzo, nome = 'fondatore') {
+export function genomaCasuale(indirizzo, nome = 'fondatore', lunghezza = NGEN) {
   const u = serie(indirizzo, `vita/anatomia/${nome}`);
-  return Float64Array.from({ length: NGEN }, (_, k) => gauss(u, k));
+  return Float64Array.from({ length: lunghezza }, (_, k) => gauss(u, k));
 }
 
 /** Rete posizionale: ingressi → uscite in (−1, 1). x = [p, s, |lato|, lato, q, livello, p·q, 1]. */
@@ -103,7 +103,7 @@ export function suddividi(T, k) {
 export function anatomia(gen) {
   const nG = NH * NI + NO * NH, L = Math.exp(Math.log(BANDE.lunghezza[0]) + (Math.log(BANDE.lunghezza[1] / BANDE.lunghezza[0])) * sig(gen[nG]));
   const N = Math.round(BANDE.segmenti[0] + (BANDE.segmenti[1] - BANDE.segmenti[0]) * sig(gen[nG + 1])), curv0 = 0.15 * Math.tanh(gen[nG + 2]);
-  const ls = L / N, tubi = [];
+  const ls = L / N, tubi = [], vertebre = [], arti = [];
   const R = (p, s, lato, q, liv) => rete(gen, [p, s, Math.abs(lato), lato, q, liv, p * q, 1]);
 
   // ---- linea d'asse del tronco: curvatura nel piano x–z (dorsoventrale) dalla rete, accumulata
@@ -121,6 +121,7 @@ export function anatomia(gen) {
     const X = idx.map((k, j) => sezione(P[j], j / 2, Y[j], ls * 0.55));
     const fr = idx.map((k) => { const t = tang[k], z = nrm(crs(crs(t, [0, 0, 1]), t)); return { t, z: dot(z, [0, 0, 1]) < 0 ? sc(z, -1) : z, y: nrm(crs([0, 0, 1], t)) }; });
     // osso assiale (vertebra), muscoli in quattro fasci (dorsali e ventrali, sinistra e destra: specchio), involucro di grasso
+    vertebre.push({ idx, X, fr, asse: idx.map((k) => asse[k]), osso: X.some((x) => x.rb > 0) });
     if (X.some((x) => x.rb > 0)) tubi.push({ nome: `tronco/${seg}/osso`, tessuto: 'osso', livello: 0, lato: 0, st: idx.map((k, j) => ({ c: asse[k], a: Math.max(1e-6, X[j].rb * X[j].asp), b: Math.max(1e-6, X[j].rb), u: fr[j].z })) });
     for (const [dz, lato] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
       const st = idx.map((k, j) => { const x = X[j], off = x.rb + x.rm, ang = Math.PI / 4, ce = add(asse[k], add(sc(fr[j].z, dz * Math.sin(ang) * off * x.asp), sc(fr[j].y, lato * Math.cos(ang) * off)));
@@ -136,6 +137,7 @@ export function anatomia(gen) {
       const m = Math.round(BANDE.segmentiArto[0] + (BANDE.segmentiArto[1] - BANDE.segmentiArto[0]) * sig(2 * ya[10]));
       const lungh = x.r * (1.5 + 6 * sig(2 * ya[7])), lsa = lungh / m;
       let el = 1.1 * ya[8], sw = 1.2 * ya[9], pnt = base, rBase = x.rm * (0.6 + 0.6 * sig(2 * ya[4]));
+      const arto = { seg, lato, giunti: [], segmenti: [] }; arti.push(arto);
       for (let a = 0; a < m; a++) {
         const q0 = a / m, q1 = (a + 1) / m, y0 = R(P[1], 0.5, lato, q0, 1), y1 = R(P[1], 0.5, lato, q1, 1);
         if (a > 0) el += 0.6 * y0[8]; // ogni segmento d'arto piega di nuovo: zampe che scendono, pinne che si incurvano
@@ -148,6 +150,7 @@ export function anatomia(gen) {
             return { c: add(cc, sc([0, 0, 1], off * rr)), a: Math.max(1e-6, rr * frac * pl), b: Math.max(1e-6, rr * frac), u: uu }; });
           tubi.push({ nome: `arto ${seg} ${lato > 0 ? 'sinistro' : 'destro'}/${a}/${nome}`, tessuto: tess, livello: 1, lato, st });
         };
+        arto.segmenti.push({ a: pnt, b: fine, d, uu, r0: raggio(y0, q0), r1: raggio(y1, q1), pl: (piatto(y0) + piatto(y1)) / 2, osso: y0[3] > 0 || y1[3] > 0, rm: raggio(y0, q0) * 0.45 * (0.5 + sig(3 * y0[4])) }); // rm: semiasse minore del fascio muscolare (= tubo «muscolo dorsale»)
         if (y0[3] > 0 || y1[3] > 0) mk(0.35 * Math.max(0.05, pos((y0[3] + y1[3]) / 2) + 0.3), 'osso', 'osso', 0);
         mk(0.45 * (0.5 + sig(3 * y0[4])), 'muscolo', 'muscolo dorsale', 0.35);
         mk(0.45 * (0.5 + sig(3 * y0[4])), 'muscolo', 'muscolo ventrale', -0.35);
@@ -158,7 +161,7 @@ export function anatomia(gen) {
       }
     }
   }
-  return { tubi, L, N, ...massa(tubi) };
+  return { tubi, L, N, vertebre, arti, ...massa(tubi) };
 }
 
 /** Proprietà di massa. Il grasso è l'involucro meno ciò che contiene (connettivo e adipe fra i fasci: dichiarato). */
