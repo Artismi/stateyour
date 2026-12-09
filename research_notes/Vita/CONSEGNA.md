@@ -235,3 +235,49 @@ Entrambi sono neutri: senza opzione, il comportamento è identico.
 
   Tutte le prove di corpi ed evoluzione sono verdi.
 - **Conseguenza per chi usa l'evoluzione (12, 15).** I risultati precedenti in acqua usavano muscoli con potenze impossibili (1100–1500 W/kg). Con Hill i nuotatori vanno al 4–5% della legge dei copepodi: c'è un **difetto di rendimento della propulsione** ancora aperto (dossier 12). Le corse fatte prima di questa correzione vanno rifatte.
+
+## Aggiornamento del 9 dicembre 2026: chiusura della chat «vita» (prototipi 15b, 15 passi 2c e 7)
+
+Ultimo commit di questa chat: `00670fc` più questa consegna. Lavorato solo nei file propri; non toccati `corpi.js`, `evoluzione.js` (oltre all'aggancio già dichiarato), i file dell'anatomia (20b) né il ramo `claude/vita-metodo`.
+
+### Fatto dopo la consegna precedente
+
+- **Ciclo vasi–anossia** (`trasporto.js`, opzione `arresto`). Si ferma da solo al giro 13: anossia da 19,4% a un residuo dello **0,65%**, il 39% dell'O₂ dai condotti, bilancio 7,9·10⁻¹⁵. Causa del residuo non indagata.
+- **Quando serve un organo di respirazione** (nuovi: `src/vita/scambio.js`, `test/test_vita_scambio.mjs`, dossier `15b_scambio_gas.md`). Fick + Kleiber + Meeh, funzione pura `serveOrgano(M, {termia, delta, pO2, T})` pensata per l'anatomia.
+  - Spessore della pelle respiratoria **letto**: 31–41 µm.
+  - Endotermi: l'organo serve sempre, il che è coerente.
+  - Ectotermi: pelle sufficiente fino a 90–2600 kg, **troppo alto**. Cause dichiarate: pO₂ interna posta a 0, strato limite, fattore metabolico 1/8 non letto.
+  - Bersaglio di validazione trovato e **non usato per tarare**: Rana pipiens a 15 °C, pelle 46% dell'O₂ (Whitford e Hutchison 1965).
+  - Mancano il metabolismo degli anfibi (Gatten, Miller e Full 1992, nel libro di Feder e Burggren) e la pO₂ arteriosa.
+- **Ossigeno dentro gli organismi di P10** (`forme.js`, opzioni `ossigeno`, `pO2`, `ossigenoLivelli`; prova `test_vita_ossigeno_forme.mjs`).
+  - Un'unità anossica paga il mantenimento ×16, cioè per fermentazione (2 contro ~32 ATP).
+  - Spenta: impronta identica. Accesa: carbonio conservato.
+  - Un nodo per unità è grossolano: O3 e O3b rosse e dichiarate.
+  - Con `ossigenoLivelli = 1` (unità aperta in 8 figli, regola di scala) **la palla va in anossia più della lamina, 74% contro 59%**, a pari cellule.
+  - Due errori di montaggio trovati dopo la prima misura, dichiarati e corretti: mondo troppo piccolo; esposizione 1 − v/12 sbagliata sul reticolo cubico dei figli, ora 1 − v/6.
+- **Articolazioni.** Verso della regola confermato (Carter e Beaupré 1998: la compressione idrostatica frena l'ossificazione, il taglio la accelera). Le costanti non si trovano, quindi la variante C resta bloccata. Gardner 2004: l'indice prevede solo in parte.
+
+### Come ho ragionato (per chi riprende)
+
+- **La direzione dell'utente.** Il punto non è aggiungere organi, ma dare le **leggi** per cui gli organi convengono solo quando servono: diffusione contro taglia, carico contro osso, moto contro giunto. Ogni passo ha una prova di **condizionalità**: piccolo senza vasi, grande con; acqua neutra senza osso, terra con; lamina meno anossica della palla.
+- **Le soglie si fissano prima, e i rossi restano rossi.** Quando una prova falliva per un mio errore di montaggio (A sbagliato, mondo piccolo, prova a un solo limite) l'ho dichiarato e corretto. Non ho mai cercato il parametro che faceva passare la prova: né il modulo intermedio per O3, né il peso della regola delle articolazioni, né il fattore degli ectotermi per tornare al 46%.
+- **La regola di scala risolve problemi reali.** Due volte l'errore veniva da una sola scala troppo grossa: il nodo unico per unità, e il residuo XPBD letto come deformazione. La cura è stata scendere di una scala, cioè aprire i figli o leggere la forza dai moltiplicatori.
+- **Il risultato più importante per gli «animali veri».** Oltre ~2 cm un corpo molle si piega sotto il proprio peso (Greenhill) prima che il meccanostato agisca. Lo scheletro deve quindi essere **anticipato dal genoma** e poi rifinito dal carico. Questo si sposa con l'anatomia Hox della sessione 20: le ossa del genoma più `rimodella.js`.
+
+### Che cosa può usare subito la sessione dell'anatomia (20b)
+
+Tutte funzioni pure o opzioni neutre.
+
+- `scambio.serveOrgano`: serve una superficie di scambio, e quanta.
+- `trasporto.js`: O₂ su qualunque grafo di moduli, condotti adattivi, ciclo con arresto.
+- `rimodella.giro(A, B)`: meccanostato sui corpi di `corpi.js`, con lo sforzo dai moltiplicatori λ.
+- `osso.js`: lamina FE con regola di Huiskes, reclutamento di superficie, solutore `elastico` generico.
+- `moduli.js`: zoom modulo → cellule → molecole.
+
+### Ordine consigliato per chi riprende questa linea
+
+1. Evoluzione di P10 con `ossigeno` acceso e organismi grandi: emergono da soli corpi piatti o filamenti? Prova da fissare prima, con ≥ 5 semi e controllo senza selezione (`controlli.js` di `claude/vita-metodo`).
+2. Le ossa dell'anatomia Hox come b iniziale, più `rimodella.giro` durante il moto, contro il limite di Greenhill.
+3. Leggere Gatten et al. 1992 e la pO₂ arteriosa, poi rifare la validazione della rana (46%).
+4. Leggere Carter e Wong 1988, poi la variante C delle articolazioni.
+5. `ossigenoLivelli ≥ 2` per corpi grandi, e causa del residuo 0,65% del ciclo vasi.
