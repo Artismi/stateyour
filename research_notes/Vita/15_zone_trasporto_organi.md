@@ -303,3 +303,98 @@ Il crollo è fisica corretta: una colonna molle non sta in piedi. La prova però
 - **Da guardare a parte.** Le velocità sulla terra (fino a 134 mm/s per corpi di pochi mm) sono alte. È materia di P12 e dell'altra chat, non di questo passo; lo segnalo nella consegna.
 
 **Prossimo** (da fissare prima): più semi (≥ 5 per caso), e il meccanostato applicato **durante** la finestra di moto, coi muscoli attivi, invece che a muscoli fermi.
+
+### Passo 2c fissato prima della misura: il ciclo vasi–anossia fino all'equilibrio
+
+- Corpo a 1,5 R su reticolo R/4, b = 10⁴ W/m³, come il passo 2b.
+- **Criterio d'arresto**: la frazione anossica cambia meno di 0,1 punti percentuali fra due giri consecutivi, oppure si arriva a 20 giri.
+
+| # | Prova | Soglia |
+|---|---|---|
+| 10 | il ciclo si ferma per il criterio, non per il tetto dei 20 giri | proprietà |
+| 11 | frazione anossica finale | si riporta (zero o residuo) |
+| 12 | bilancio dell'O₂ all'ultimo giro | ≤ 10⁻⁹ |
+
+### Passo 2c: risultati
+
+| # | Esito |
+|---|---|
+| 10 | ok: il ciclo si ferma per il criterio al **giro 13**, non per il tetto dei 20 |
+| 11 | anossia per giro: 19,35% → 11,24 → 8,65 → 6,16 → 4,11 → 2,59 → 2,16 → 1,95 → 1,41 → 1,08 → 0,86 → 0,76 → 0,65 → **0,65%** (circa 913 condotti) |
+| 12 | bilancio dell'O₂ 7,9·10⁻¹⁵; il 39,3% dell'O₂ arriva coi condotti |
+
+**Che cosa vuol dire.** Il ciclo vasi–anossia arriva all'equilibrio. Ne resta un **residuo dello 0,65%** di moduli senza O₂: la rete non lo elimina del tutto. Residuo e rete restano stabili negli ultimi giri; la causa del residuo (forse il minimo interstiziale ai margini) non è indagata. Alla fine quasi il 40% dell'ossigeno arriva dai vasi.
+
+### Passo 7 fissato prima della misura: l'ossigeno dentro gli organismi di P10 (opzione `ossigeno` di `forme.js`)
+
+**Modello.** A ogni passo, per ogni organismo, si calcola lo stazionario dell'O₂ sul grafo delle sue unità con `trasporto.js`:
+- **nodi**: le unità;
+- **lati**: i contatti d'adesione (distanza < 2,4 A), con conduttanza D·πA²/(2A);
+- **bordo**: verso il mezzo, 4πD·A·esposizione, con C = O₂ sciolto alla pO₂ del mondo (opzione `pO2`, predefinita 0,21 bar);
+- **consumo**: il mantenimento convertito in O₂, 1 mol di O₂ per C-mol ossidata (CH₂O + O₂ → CO₂ + H₂O).
+
+**Costo dell'anossia.** Un'unità senza O₂ paga il mantenimento per fermentazione. La glicolisi rende circa 2 ATP per glucosio contro circa 32 della respirazione (testi di biochimica, Stryer [R]): il carbonio speso dall'unità anossica è 16 volte quello aerobico. Nessuna forma è premiata a mano: il costo viene dalla stechiometria.
+
+| # | Prova | Soglia |
+|---|---|---|
+| O1 | senza l'opzione, impronta identica a quella di P14 (`caeea38f…`) | uguaglianza esatta |
+| O2 | carbonio conservato con l'opzione attiva (`modulo` 8, 2000 passi) | ≤ 10⁻⁹ |
+| O3 | a pari numero di unità grandi (modulo 10⁶, A ≈ 0,12 mm): una palla 3 × 3 × 3 ha unità anossiche, una lamina 9 × 3 × 1 nessuna, e la spesa per unità della palla è maggiore | proprietà |
+
+### Passo 7: risultati
+
+| # | Esito |
+|---|---|
+| O1 | ok: l'impronta è identica |
+| O2 | ok: 1,7·10⁻¹⁵, nessuna unità anossica (organismi piccoli) |
+| O3 | **ROSSA**: né la palla né la lamina hanno unità anossiche |
+
+**Causa: errore mio nel montaggio, non nella fisica.** Avevo stimato A ≈ 0,12 mm per modulo 10⁶. Con la cellula di P10 (a ≈ 0,48 µm) è invece A = 0,057 mm: la palla 3 × 3 × 3 ha un raggio di circa 0,17 mm, sotto il raggio di diffusione (≈ 0,39 mm), e quindi giustamente non va in anossia.
+
+### Passo 7b fissato prima della misura: la stessa prova alla taglia giusta
+
+- Modulo 10⁸: A ≈ 0,27 mm, palla di raggio ≈ 0,8 mm, oltre il raggio di diffusione.
+- Stessa prova O3, stessa soglia.
+- O3 resta rossa come registrata.
+
+### Passo 7b: risultati
+
+**O3b ROSSA**: con A = 0,265 mm sono anossiche **tutte** le 27 unità, sia della palla sia della lamina.
+
+**Diagnosi.** Ogni unità è un solo nodo e la sua concentrazione è quella del centro. Per una sfera trattata come un nodo il limite è √(3DC/M) = R_max/√2 ≈ 0,28 mm, cioè già la singola unità da 0,265 mm è al confine. Per di più l'esposizione delle unità della lamina (1 − vicini/12) riduce lo scambio col mezzo. Quando la taglia dell'unità è vicina alla lunghezza di diffusione, **un nodo per unità è troppo grossolano**: l'anossia è dentro l'unità, non fra le unità.
+
+**Cosa ne segue (regola di scala).** Il trasporto va calcolato almeno una scala sotto l'unità, aprendo il modulo nei figli come in `moduli.js`, oppure con un'unità più piccola della lunghezza di diffusione. Cercare adesso un modulo intermedio (10⁷) che faccia passare la prova sarebbe cercare il parametro che dà il risultato: non si fa.
+
+**Stato dell'opzione.** `ossigeno` resta in `forme.js`. Spenta non cambia niente (O1); accesa conserva il carbonio (O2). È valida finché il raggio dell'unità è molto sotto la lunghezza di diffusione: lo si dichiara nel codice.
+
+### Passo 7c fissato prima della misura: il trasporto una scala sotto l'unità
+
+- Opzione `ossigenoLivelli = s`: per il calcolo dell'O₂ ogni unità si apre in 8^s figli di raggio A/2^s, su un reticolo regolare dentro l'unità.
+- **Stessa regola a ogni scala**: l'esposizione di un figlio è 1 − (figli vicini entro 2,4 volte il raggio del figlio)/12; il consumo è quello dell'unità diviso fra i figli.
+- **Un'unità è anossica nella misura della frazione dei suoi figli senza O₂**: il costo è N + 15·Σ(frazione anossica).
+
+| # | Prova (s = 1) | Soglia |
+|---|---|---|
+| O4 | modulo 10⁸: frazione anossica della palla > quella della lamina | proprietà |
+| O5 | modulo 10⁶: frazione anossica 0 per entrambe | proprietà |
+| O6 | con s = 1 e unità piccole (O2 rifatta): carbonio conservato | ≤ 10⁻⁹ |
+
+### Passo 7c: risultati, con due errori del montaggio trovati dopo la prima misura (dichiarati)
+
+**Prima misura.** O4 rossa e assurda: palla 0% di anossia, lamina 100%. Due errori, nessuno dei due di fisica:
+
+1. **Mondo troppo piccolo.** La lamina 9 × 3 di unità da 0,53 mm (4,8 mm) non stava nel mondo periodico di 2 mm: le unità si sovrapponevano a sé stesse attraverso il bordo. Questo vale anche per O3b. Corretto con L = 5 cm nelle prove di forma.
+2. **Esposizione sbagliata sul reticolo dei figli.** La regola 1 − vicini/12 è fatta per l'impacchettamento compatto delle unità (fino a 12 vicini). Sul reticolo cubico dei figli un figlio interno ha 6 vicini, quindi non arrivava mai a esposizione 0, e la palla respirava anche dal centro. Corretto con 1 − vicini/6 per i figli.
+
+**Rimisura** (soglie invariate):
+
+| # | Esito |
+|---|---|
+| O4 | **ok**: palla 74,1% di anossia, lamina 59,3% |
+| O5 | ok: nessuna anossia a modulo 10⁶ |
+| O6 | ok: carbonio 5,6·10⁻¹⁴ |
+| O3, O3b | restano **rosse**: misurate col nodo singolo, che è grossolano (dichiarato al passo 7b) |
+
+**Che cosa vuol dire.** Con il trasporto calcolato una scala sotto l'unità, a pari numero di cellule una forma compatta va in anossia più di una piatta. Il costo della fermentazione la penalizza. È la pressione fisica che, nell'evoluzione, dovrebbe premiare corpi sottili, ramificati o con vasi oltre il raggio di diffusione.
+
+Anche la lamina resta molto anossica (59%), perché un'unità da 0,27 mm è già vicina al limite. Per corpi così servono s ≥ 2 livelli o unità più piccole.

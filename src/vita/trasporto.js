@@ -187,11 +187,13 @@ export function stazionarioAvvettivo(G, rete, q, Cs, { omega = 1.5, tol = 1e-13,
  * Il ciclo vasi–anossia: domanda dalla diffusione → rete → stazionario con avvezione → il deficit rimasto si aggiunge alla
  * domanda → … per `giri` volte. → { giri: [{ anossici, condotti, pompa (W) }], rete, C, bilancio }
  */
-export function cicloVasi(G, Cs, { giri = 4, ...o } = {}) {
+export function cicloVasi(G, Cs, { giri = 4, arresto = 0, ...o } = {}) {
   let C = stazionario(G).C, dom = deficit(G, C), rete = null, ult = null; const storia = [{ anossici: ipossici(C, 1e-300), condotti: 0, pompa: 0 }];
   for (let g = 0; g < giri; g++) {
     rete = reteAdattiva(G, dom, Cs, o); const q = portate(G, dom, Cs); ult = stazionarioAvvettivo(G, rete, q, Cs); C = ult.C;
     storia.push({ anossici: ipossici(C, 1e-300), condotti: rete.condotti, pompa: rete.lati.reduce((s, l) => s + (l.Q * l.Q) / l.C, 0) });
+    // criterio d'arresto (passo 2c): la frazione anossica cambia meno di `arresto` fra due giri
+    if (arresto > 0 && Math.abs(storia.at(-1).anossici - storia.at(-2).anossici) < arresto) break;
     const d = deficitAvvettivo(G, rete, q, Cs, C); dom = dom.map((x, i) => x + d[i]);
   }
   return { giri: storia, rete, C, bilancio: ult?.bilancio };
