@@ -74,3 +74,13 @@ Il comportamento e le strategie vengono dai nervi (Matsuoka, `nervi.js`) e dall'
 1. Chiudere ossigeno (20d) e circolazione. Sono le prime due operazioni nate dal bisogno: invaginare e ramificare.
 2. **Riscrivere il generatore dell'anatomia** come grammatica delle operazioni qui sopra. Il tronco e gli arti di oggi diventano un caso particolare: un'evaginazione indurita al centro.
 3. Aggiungere le pressioni del mondo, una per volta, ognuna con una prova condizionale: la predazione per prima, perché da sola rende utili metà della lista.
+
+## Passo 1 fatto: il generatore (`sviluppo.js`, prova `test_vita_sviluppo.mjs`)
+
+- Albero di gemme. Una rete posizionale (9 ingressi, 12 nascosti, 21 uscite) decide per ogni sito: presenza, verso fuori o dentro, lunghezza, raggio, rastremazione, appiattimento, elevazione, curvatura, torsione, segmenti, quanti siti porta, punta, e il materiale duro (osso, cartilagine, chitina, cheratina, carbonato) dentro o fuori.
+- **Siti**: lungo ogni tubo, a passo regolare, a 6 angoli; più un sito di punta, che verso dentro va lungo l'asse, come una bocca che diventa intestino.
+- **La simmetria emerge, non è imposta.** La prova è condizionale: se i pesi che leggono il lato sono nulli, il corpo è esattamente speculare (1e-9); con il genoma originale, almeno un corpo su quattro non lo è. Per arrivarci il riferimento angolare porta la chiralità, la torsione è chirale (zero sul piano mediano: un genoma senza segno non fa eliche) e il tetto di gemme si applica a livelli interi.
+- **Masse**: i volumi dei tratti sono esatti. Il duro interno è frac² del volume; il guscio esterno ha spessore 0,2·frac·r; il lume è una cavità con parete di 0,1·r. Questi spessori sono scelte dichiarate, da trasformare in geni o leggi.
+- **Densità dei materiali**: in gran parte [R], da verificare (chitina, cheratina, carbonato, cartilagine).
+- **Tetti di calcolo**: profondità 3, 120 gemme, 5 siti per tubo, 6 angoli, 1–8 segmenti.
+- **Non ancora**: fisica dell'albero (passo 2), evoluzione (passo 3), vista delle cavità.
