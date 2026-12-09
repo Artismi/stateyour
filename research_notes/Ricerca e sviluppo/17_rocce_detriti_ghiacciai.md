@@ -1,0 +1,186 @@
+# 17 — Rocce, detriti e ghiacciai: la valle che il ghiaccio scava e la sua immagine
+
+Ramo R&S, solo `src/dinamica/`. Agganci al pianeta e resa finale: coordinatore. Il dossier continua il 15 (ghiaccio SIA,
+§8) e il 16 (paesaggio, dettaglio, resa). Etichette delle fonti: [letto] = letto il testo (articolo o riassunto fedele di
+un agente che l'ha letto); [a memoria] = da verificare; [misurato] = misurato qui, con la prova che lo misura.
+
+Che cosa si vede alla fine: un massiccio sollevato e scavato dai fiumi, poi una glaciazione. Il ghiaccio scorre e scava,
+le pareti sopra il ghiaccio arretrano e cadono, i detriti diventano ghiaioni ai piedi delle pareti o viaggiano sopra il
+ghiacciaio fino al fronte, e lì si posano. Il ghiaione si spezza in massi con la distribuzione delle frane da parete. La
+resa dà a ogni superficie un'albedo misurata: neve, ghiaccio pulito o sporco, roccia calcarea, ghiaione.
+
+---
+
+## 1. Lo scenario (strumenti/valle.mjs): ingressi, non leggi
+
+| ingresso | valore | perché |
+|---|---|---|
+| griglia | 128² celle da 50 m (6,4 km) | una valle intera, abbastanza fine per le pareti |
+| sollevamento U | 3 mm/anno, a cresta (seno in y, parabola in x), rampa sul bordo sud | ordine delle catene giovani [a memoria] |
+| fiumi | E = K·A^0,5·S, K = 1e-5, Braun e Willett 2013 (dossier 16 §1) | come il ramo principale |
+| bordo | livello di base 0 | il massiccio è su una costa |
+| durata dei fiumi | 2 Ma, dt = 2·10⁴ anni | quasi stazionario |
+| ELA | 0,6 × quota massima | scenario: una glaciazione di valle |
+| ghiaccio | −5 °C (A di Cuffey e Paterson), scivolamento di Weertman (iSOSIA, Cw = 2e-9) | dossier 15 §8 |
+| durata del ghiaccio | 3000 anni, cicli di 1000 | il ghiacciaio si mette in equilibrio in ~H/ḃ ≈ 10² anni |
+
+Risultato del primo stadio [misurato]: quota massima 3121 m dopo 2 Ma (stazionario dal passo ~90 in poi).
+
+### 1.1 Correzione dichiarata dello scenario: versanti a soglia
+La prima corsa usava i versanti di Roering 1999 (K = 0,0032 m²/anno, Sc = 1,25) e non finiva: dopo 12 minuti nessun passo.
+Diagnosi [misurato]: con U = 3 mm/anno e K = 1e-5 la pendenza di equilibrio vicino alle creste è S = U/(K√A) ≈ 6 su celle
+da 50 m, molto sopra Sc. Vicino a Sc la diffusività di Roering D = K(1+r²)/(1−r²)² diverge e il passo esplicito stabile
+va a zero (stampato: dtStab = 0,0). Con U = 1 mm/anno e K = 5e-5 il passo regge, ma il rilievo resta 142 m: niente
+ghiacciai. Fisica scelta: quando il sollevamento è rapido i versanti stanno all'angolo di soglia e la massa scende per
+frane (Burbank e altri 1996, Nature 379; Montgomery e Brandon 2002, EPSL 201 [a memoria]). Qui si tiene solo quel limite:
+versanti con K = 0 e Sc = 1,25 (le frane di versanti.js riportano a Sc ogni faccia più ripida). Un passo implicito per
+Roering resta da fare (Perron 2011 [a memoria]).
+
+---
+
+## 2. Il bilancio di massa del ghiacciaio
+
+ḃ = min(γ·(s − ELA), ḃ_max), s quota della superficie del ghiaccio.
+- γ = 0,0075 anno⁻¹, ḃ_max = 2 m/anno: Anderson e Anderson 2016, The Cryosphere 10, eq. 2 [letto].
+- Altri valori di γ, per confronto [letto]: Ward e altri 2009, 0,010; Holmlund e Schneider 1997, 0,015 marittimo e
+  0,005 continentale. Il bilancio dipende dal clima; qui si usa il valore di Anderson perché la loro geometria (valle
+  con pareti e detriti) è la nostra.
+- Sotto il detrito la fusione cala: ḃ·h*/(h* + h_d), con h* = 0,066 m. Stessa fonte, eq. 3: è la media di 15 studi
+  [letto]. Coerente con la curva di Østrem: più di circa 2 cm di detrito sopprime la fusione [letto]. Si trascura
+  l'aumento di fusione sotto pochi millimetri di detrito, come fanno loro.
+
+## 3. Il ghiaccio scorre: SIA su letto ripido (ghiaccio.js)
+
+Base nel dossier 15 §8:
+- flusso q = −D∇s, con D = 2A(ρg)ⁿHⁿ⁺²|∇s|ⁿ⁻¹/(n+2) + C_w(ρg)²H³|∇s|;
+- Glen n = 3, A(T) di Cuffey e Paterson 2010 [letto];
+- scivolamento di Weertman u_b = C_w·τ_b² (iSOSIA, Egholm e altri 2011 [letto]).
+
+### 3.1 Passo semi-implicito (Peaceman–Rachford, prova I5)
+D si congela per tutto il passo, che si spezza in due mezzi passi: prima implicito in x ed esplicito in y, poi il
+contrario. A ogni riga si risolve un sistema tridiagonale.
+
+I5 [misurato], cupola di Halfar con un passo 50 volte quello esplicito stabile:
+
+| grandezza | misura | soglia | esito |
+|---|---|---|---|
+| passi | 6 | — | — |
+| errore al centro | 6,29e-3 | 4e-2 | PASSA |
+| errore sul volume | 1,65e-4 | 8e-2 | PASSA |
+
+### 3.2 Correzione dichiarata del codice: spessore di faccia limitato a monte
+Sulla valle il passo esplodeva: H_max andava 2 → 55 → 410 → 1,8·10⁷ m in sei anni, poi NaN [misurato]. Le cause sono due.
+1. D ∝ H³…H⁵. Dove il ghiaccio cresce in fretta, congelare D per tutto il passo non regge: su un letto ripido che scivola
+   D ≈ 10⁴ m²/anno, cioè r·D ≈ 1,6 per dt = 1 anno.
+2. Lo spessore di faccia era la media (H_k + H_k+1)/2. Una cella nuda a monte del ghiaccio riceveva D > 0 ed esportava
+   ghiaccio che non aveva. Il taglio a zero creava massa: con rMax = 1 e 0,25 il volume a 5 anni era 0,145 contro
+   0,214 km³ [misurato]. È il problema noto della massa sui letti ripidi nella SIA (Jarosch, Schoof e Anslow 2013,
+   The Cryosphere 7 [a memoria]).
+
+Rimedi:
+- spessore di faccia h = min((H_k + H_k+1)/2, H_monte), dove la cella a monte è quella con la superficie più alta: una
+  cella senza ghiaccio non esporta;
+- sotto-passi adattivi con dt·D_max/dx² ≤ rMax, ricalcolando D a ogni sotto-passo (`passoGhiaccioAdattivo`).
+
+Dopo i rimedi, a 5 anni: volume 0,02108 contro 0,02099 km³ (0,4 %), 28 contro 74 sotto-passi [misurato]. I5 è invariata
+(su una cupola liscia la cella a monte e la media coincidono quasi).
+
+I6 [misurato], soglia fissata prima. Un cono di 2000 m con pendenza 0,6, 64² celle da 50 m, ELA 1200 m, bilancio del §2
+e scivolamento, per 20 anni. Il volume con rMax = 1 e con rMax = 0,25 differisce di 1,19e-3, sotto la soglia di 2e-2:
+PASSA. Nessun NaN. Nella glaciazione rMax = 1.
+
+## 4. Il ghiaccio scava (ghiaccio.js, dossier 15 §8)
+ė = K_G·u_s^l con K_G = 1e-4 e l = 0,65 (Cook e altri 2020 [letto]). u_s è lo scivolamento al centro della cella,
+C_w·τ_b², con τ_b = ρgH|∇s|. L'erosione si applica una volta per ciclo con le velocità di fine ciclo (§8).
+
+## 5. Le pareti arretrano, la roccia cade (glaciazione.js)
+- Una cella di roccia nuda (senza ghiaccio e senza detrito) più ripida di Sc = 1,25 è una parete: oltre Sc il suolo non
+  sta (Roering 1999).
+- La parete arretra di e = 1 mm/anno lungo la normale. Fonti [letto]:
+  - Anderson e Anderson 2016: 0,5–2 mm/anno;
+  - Wetterauer e Scherler 2023: 0,6–10 mm/anno misurati sulle pareti alpine.
+
+  Si prende 1 mm/anno, dentro entrambi gli intervalli.
+- Volume che cade in un ciclo: e·Δt·dx²·S, perché l'area inclinata di una cella cresce come √(1+S²) ≈ S per S > 1.
+- La roccia scende lungo la massima pendenza finché trova una cella meno ripida dell'angolo di riposo, e lì si posa:
+  - su ghiaccio diventa detrito sopraglaciale;
+  - altrimenti diventa ghiaione.
+
+## 6. Il ghiaione: angolo di riposo
+- 32°: Wegner e altri 2021 [letto]. Le medie su quattro coni stanno fra 29° e 36°; la media delle medie è circa 32°.
+  Altri studi citati lì danno 33–35°.
+- Il ghiaione più ripido di tan 32° scivola a valle: a ogni passata ogni faccia in eccesso cede metà dell'eccesso.
+
+### 6.1 Correzione dichiarata del codice: rilassamento fino a convergenza
+Con 4 passate per ciclo il detrito di molte pareti convergeva in una cella e restava un pilastro di 117 m dopo 1000 anni
+[misurato]. Ora le passate continuano finché nessuna faccia supera il riposo di più di 1 mm (al massimo 10⁴ passate).
+
+## 7. Il detrito sul ghiaccio e le morene
+- Il detrito sopra il ghiaccio viaggia con la velocità di superficie, cioè scivolamento + deformazione di Glen:
+  u_s = C_w·τ_b² + 2A(ρg|∇s|)³H⁴/4, diretta lungo −∇s.
+- Schema: sopravvento, Courant ≤ 1 con sotto-passi.
+- Dove il ghiaccio finisce, il detrito si ferma. Le morene laterali e frontali nascono da sé, nessuna è disegnata.
+- Sotto il detrito la fusione cala (§2), quindi la lingua coperta di detrito arriva più in basso: il retroeffetto di
+  Anderson e Anderson 2016.
+
+## 8. Approssimazione dichiarata: quasi stazionarietà
+Il ghiaccio avanza a passi di 1 anno (con i sotto-passi del §3.2). Una volta per ciclo di 1000 anni, con le velocità di
+fine ciclo, si aggiornano:
+- erosione del letto;
+- arretramento delle pareti;
+- trasporto del detrito;
+- rilassamento del ghiaione.
+
+Il ghiaccio va in equilibrio in ~H/ḃ ≈ 100 anni, molto meno di un ciclo, mentre letto, pareti e detriti cambiano di
+metri in 1000 anni. L'errore è dell'ordine della variazione del ghiaccio nel ciclo: non è misurato qui.
+
+## 9. I massi (massi.js)
+- Il ghiaione non è uno strato liscio ma blocchi. Volumi dalla legge delle frane da parete N(>V) ∝ V^(−b),
+  b = 0,5 ± 0,2 (Dussauge, Grasso e Helmstetter 2003, JGR 108 [letto]).
+- Il volume massimo è saturato dall'altezza della parete (stessa fonte [letto]): V_max = h_parete³, dove h_parete è il
+  salto massimo verso l'alto entro 3 celle grosse. Il cubo dell'altezza come tetto è una scelta mia, non della fonte.
+- Il volume minimo è la cella fine, dxF³: i blocchi più piccoli restano nello strato liscio.
+- Estrazione dalla Pareto troncata: V = V_min·(1 − u·(1 − (V_min/V_max)^b))^(−1/b).
+- Forma: semisfera di raggio (3V/2π)^⅓ posata a caso nella cella. Lo strato della cella grossa cala dello stesso volume.
+
+Prova K1 [misurato], soglie fissate prima:
+- (a) la massa si conserva: variazione relativa 1,63e-17, sotto 1e-9, PASSA (4814 massi, 48 953 m³);
+- (b) su 20 000 estrazioni l'esponente stimato per massima verosimiglianza è 0,5007. La soglia è 0,5 ± 3/√n·b =
+  ± 0,0106: PASSA.
+
+Non ancora: lo smistamento per taglia, con i blocchi grandi più in basso nel cono (Statham [a memoria]; Wegner e altri
+2021, visto in 3 coni su 4 [letto]).
+
+## 10. La resa dei materiali (resa.js)
+Albedo spettrali a 650/550/450 nm (R, G, B).
+
+| superficie | dove | albedo | fonte |
+|---|---|---|---|
+| neve che fonde | ghiaccio sopra l'ELA | 0,822 / 0,832 / 0,833 | USGS mSnw01a [misurato dalla libreria] |
+| ghiaccio pulito | ghiaccio sotto l'ELA, senza detrito | 0,425 | Paterson 1994: 0,34–0,51, centro [letto] |
+| ghiaccio coperto | detrito ≥ h* | 0,125 × colore della roccia | Paterson 1994: 0,10–0,15 [letto] |
+| ghiaccio di mezzo | detrito fra 0 e h* | lineare fra pulito e coperto in d/h* | scelta: h* è anche la scala di fusione |
+| roccia (calcare) | pendenza > Sc, ghiaione, massi | 0,214 / 0,191 / 0,158 | USGS CU02-11A [misurato dalla libreria] |
+| suolo | il resto | 0,128 / 0,097 / 0,063 | USGS (dossier 16) |
+
+La libreria USGS non ha granito. Il calcare è la roccia delle valli prealpine; con il basalto o il granito cambia solo
+`roccia`. Ancora non ci sono: brillantezza speculare del ghiaccio, crepacci, licheni (USGS 0,169 / 0,155 / 0,104, pronto)
+e vegetazione (della chat Vita / del coordinatore).
+
+Il dettaglio sotto griglia (strumenti/resa_valle.mjs):
+- il letto prende lo spettro β = 4,5 del dossier 16;
+- sotto il ghiaccio il dettaglio si spegne con peso H/(H + dxF): il ghiaccio non porta la rugosità del letto. Il peso è
+  una scelta di resa, non una legge;
+- ghiaccio e detrito sono interpolati bilineari;
+- i massi si aggiungono sul ghiaione con massi.js.
+
+## 11. Risultati e immagini
+(sotto, §11.1, quando la corsa è finita)
+
+## 12. Che cosa resta
+- Passo implicito per i versanti di Roering vicino a Sc (§1.1).
+- Errore della quasi stazionarietà (§8): confronto con cicli di 250 anni.
+- Smistamento dei massi per taglia (§9).
+- ELA che cambia nel tempo (cicli glaciali): basta passare un'ELA funzione di t.
+- Crepacci, ghiaccio speculare, licheni.
+- Le prove I3 e I4 (Vialov) del dossier 15 restano aperte.
