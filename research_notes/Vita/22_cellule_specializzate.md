@@ -4,7 +4,7 @@
 - *«dedicare attenzione alle singole cellule specializzate che compongono organi ecc., e in generale alla struttura dettagliata e comprensibile a scala cellulare»;*
 - *«resa delle cellule fotorealistica e dettagliata, struttura emergente e completa, processi interni; dovrebbero già esserci tutte le molecole».*
 
-**Stato:** progetto. Nessun codice scritto. Si aspetta l'approvazione del piano (§ 6) prima di cominciare.
+**Stato:** piano approvato il 9 dicembre. 22a e 22b sono fatti: vedi § 8. Il lavoro sta sul ramo `claude/brave-franklin-vuvr94`, in cui è stato fuso `claude/vita-anatomia` senza conflitti.
 
 **Valori:** quelli segnati [R] sono ricordati e non riletti. Vanno letti sulla primaria prima di entrare nel codice, come vuole `INCARICO_RICERCA_SVILUPPO.md`.
 
@@ -164,3 +164,72 @@ Sono le primarie per i valori [R] di 22a e 22b:
 - Bi et al. 2015;
 - Huxley 1957;
 - un manuale di istologia per le dimensioni (per esempio Ross e Pawlina), da sostituire con le misure originali dove esistono.
+
+## 8. Fatto: 22a e 22b (9 dicembre)
+
+- **Codice:** `src/vita/istologia.js`.
+- **Prova:** `test/test_vita_istologia.mjs`, circa 1 s, ora in `npm test`.
+- **Vista:** `strumenti/vista_istologia.mjs` → `immagini/6_istologia_muscolo.png`.
+
+### Come funziona
+
+1. **Progetto, in forma chiusa (regime A).**
+   - La domanda di O₂ di picco viene dalle leggi già presenti, una fonte per grandezza: basale di Kleiber (`fauna.js`), costo isometrico × attivazione e potenza / rendimento (`corpi.js`), 478 kJ per mol di O₂ (`profili.js`).
+   - **Krogh**, O₂ sciolto: C(r) = Cc + (M/4D)[(r² − rc²) − 2R²·ln(r/rc)]. Il raggio R è il più grande per cui C(R) ≥ 0. L'area per capillare è l'esagono inscritto nel cerchio di Krogh, quindi nessun punto del tessuto resta oltre R.
+   - **Mitocondri** per simmorfosi: Vv = domanda / 3,35 mol s⁻¹ m⁻³, cioè 4,5 mL O₂ al minuto per mL di mitocondri [R].
+   - **Fibre:** nel mosaico piano i vertici sono il doppio delle celle, e i capillari stanno ai vertici. Quindi l'area di una fibra è al più 2 aree di Krogh. Il diametro tipico, 50 µm [R], vale solo finché i capillari non lo costringono.
+   - Un muscolo più sottile del raggio di diffusione dalla superficie, rd² = 4DCs/M, **non ha capillari**.
+2. **Sezione.**
+   - Le fibre sono un mosaico di Voronoi rilassato con 3 giri di Lloyd, partendo da una griglia con scarto, per indirizzo.
+   - Ogni cella si calcola con un margine che copre la dipendenza dei giri: **la stessa fibra, chiesta da qualunque finestra, è identica bit per bit**.
+   - I capillari stanno ai vertici, cioè ai circocentri dei tre siti, scelti con un hash della terna.
+   - I fascicoli sono un secondo mosaico, largo 60 fibre; il perimisio è il confine fra fibre di fascicoli diversi.
+   - Il tessuto adiposo usa lo stesso mosaico, con adipociti da 100 µm.
+3. **Dentro la fibra.**
+   - Miofibrille da 1 µm su reticolo triangolare, con il passo scelto perché l'area attesa sia la frazione del progetto.
+   - Linee Z ogni 2,2·(1 + deformazione) µm; bande A, I e H con la sovrapposizione dei filamenti.
+   - Mitocondri intermiofibrillari a coppie nella banda I, ai lati delle linee Z.
+   - Mitocondri subsarcolemmali con peso e^(−d/ℓ) dalla distanza dai capillari.
+   - Nuclei periferici, uno per dominio mionucleare.
+   - Le posizioni lungo z sono assolute: due finestre danno gli stessi oggetti.
+4. **Ponte con l'anatomia (22a).** `muscoloDelTubo` prende un tubo di 20a e dà le sue fibre, che corrono da un capo all'altro: Ā/h², con λ(t) = √(A(t)/Ā) per la rastremazione. `sezioneAdiposa` fa lo stesso per i tubi di grasso.
+5. **Verso le molecole.** `MOLECOLE` dice quali strutture dell'atlante stanno in ogni comparto: actina, miosina, ATP sintasi, mioglobina. Appartengono al ramo «biochimica terrestre», dichiarato; i codici PDB sono [R].
+
+### Prove (tolleranze fissate prima)
+
+| # | Prova | Tolleranza | Esito |
+|---|---|---|---|
+| 1 | Krogh: C(R) = 0, equazione e flusso nullo in R per differenze finite | 10⁻⁹·Cc; 10⁻⁴ | ok |
+| 2 | vasto laterale umano al massimo [R: 0,35 L kg⁻¹ min⁻¹, pO₂ capillare 27 mmHg]: capillari, mitocondri, C:F, fibra contro le misure [R] ×/÷ 2 | 200–1400 /mm²; 2,5–16%; 1–4; 20–160 µm | 1086 /mm²; 8,2%; 2,0; 46 µm |
+| 2b | le copie con `expEsatto` delle leggi di `ecosistemi.js` e `scambio.js` danno gli stessi valori | 10⁻¹² | ok |
+| 3 | condizionalità: più attività → più capillari e mitocondri, fibre non più grosse; muscolo sottile senza vasi, spesso con vasi | stretta | ok |
+| 4 | indipendenza dalla finestra: fibre e capillari comuni identici | bit per bit | ok |
+| 5 | fibre / (area/h²); lati medi; capillari / (densità × area); fascicoli | 3%; ±0,05; 5%; 15% | 784 fibre, lati 5,996, capillari ok, 52,9 fascicoli contro 52,1 |
+| 6 | frazioni realizzate nella fibra (miofibrille, mitocondri); nuclei; finestre in z; determinismo | 5%; 3√n + 1; esatto | ok |
+| 7 | bande del sarcomero a 2,2 µm; nessuna sovrapposizione a 3,7 µm | 10⁻¹⁵ | ok |
+| 8 | 22a: fibre per tubo = Ā/h² (±0,5); adipociti nel grasso | — | fondatore 0: 36 muscoli, 7280 fibre |
+
+**Correzione dichiarata della prova 5:** il primo stimatore dei fascicoli contava quelli distinti in una finestra larga 3 fascicoli, ed era dominato dal bordo (23 contro 13). Ora conta Σ 1/(fibre del fascicolo) su una regione interna di una finestra con margine. La tolleranza non è cambiata.
+
+**Ambiente:** le prove sono state eseguite con il node di sistema, perché in questa sessione mancava `node_modules` con Electron. Le posizioni usano solo + − × ÷, √, `logEsatto` ed `expEsatto`, quindi non dovrebbero dipendere dal motore. La prova con `node strumenti/nodo.cjs` resta da fare.
+
+### Parametri liberi e limiti, dichiarati
+
+- **Liberi:**
+  - F_INTERSTIZIO = 0,1 (banda 5–10% [R]);
+  - F_SARCOPLASMA = 0,05;
+  - giri di Lloyd = 3;
+  - 60 fibre per fascicolo;
+  - ℓ = 10 µm;
+  - diametro tipico delle fibre 50 µm (vale solo dove i capillari non lo limitano).
+- **Regolarità:** con 3 giri di Lloyd il mosaico è più regolare del vero. Il coefficiente di variazione delle aree è 0,10, contro 0,2–0,3 misurati [R]. Ridurre i giri sarebbe una taratura: se si fa, va dichiarata come tale.
+- **Un solo tipo di fibra:** ossidative e glicolitiche dovrebbero emergere dal profilo d'uso, picco breve contro attività prolungata. È il passo successivo del muscolo.
+- **Krogh semplificato:** senza mioglobina (diffusione facilitata), senza resistenza dentro il capillare, con capillari distribuiti a caso fra i vertici e non spaziati.
+- **pO₂ ai capillari:** di norma è quella del mezzo, un limite superiore. Corpi senza pigmento e senza circolazione (dossier 20e) vanno collegati qui.
+- **Vista:** i colori sono convenzionali, come in un vetrino. La resa fisica è 22g; la scala delle molecole è 22e.
+
+### Prossimo
+1. Tipi di fibra dal profilo d'uso.
+2. 22c, osso: lamellare oppure con osteoni, dallo spessore.
+3. 22e: dentro la fibra, le molecole con `bagno_pieno` (reticolo dei filamenti nella banda A: spessi ogni ≈40 nm [R], actina a 2,75 nm per subunità [R]).
+4. 22g: resa fotorealistica dagli indici di rifrazione e dagli spettri dei pigmenti.
