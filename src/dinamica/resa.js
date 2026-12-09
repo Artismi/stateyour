@@ -76,6 +76,20 @@ fn ombra(p: vec3<f32>) -> f32 {
   var t = P.lato / P.n; for (var k = 0; k < 200; k++) { let q = p + P.sole * t; if (!dentro(q) || q.z > 3000.0) { return 1.0; } let dz = q.z - quota(q.x, q.y); if (dz < 0.0) { return 0.0; } t += max(dz * 0.5, P.lato / P.n * 0.5); }
   return 1.0;
 }
+// visibilità del cielo (occlusione): frazione di 8 raggi distribuiti come cos θ sull'emisfero della normale che non
+// toccano il terreno entro 2 km (oltre, l'orizzonte del riquadro). Pesata in coseno: è il fattore della luce diffusa.
+fn cieloVisto(p: vec3<f32>, nn: vec3<f32>) -> f32 {
+  var t1 = normalize(cross(nn, vec3<f32>(0.0, 1.0, 0.0))); if (length(cross(nn, vec3<f32>(0.0, 1.0, 0.0))) < 1e-3) { t1 = vec3<f32>(1.0, 0.0, 0.0); }
+  let t2 = cross(nn, t1); var v = 0.0;
+  for (var k = 0; k < 8; k++) {
+    let u1 = (f32(k) + 0.5) / 8.0; let ph = f32(k) * 2.39996; let r = sqrt(u1); // spirale aurea, distribuzione coseno
+    let d = normalize(t1 * r * cos(ph) + t2 * r * sin(ph) + nn * sqrt(1.0 - u1));
+    var t = P.lato / P.n; var libero = 1.0;
+    for (var s = 0; s < 40; s++) { let q = p + d * t; if (!dentro(q) || t > 2000.0) { break; } let dz = q.z - quota(q.x, q.y); if (dz < 0.0) { libero = 0.0; break; } t += max(dz * 0.5, P.lato / P.n * 0.5); }
+    v += libero;
+  }
+  return v / 8.0;
+}
 fn aces(x: vec3<f32>) -> vec3<f32> { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3<f32>(0.0), vec3<f32>(1.0)); }
 
 fn sole_su_terreno(z: f32) -> vec3<f32> { let t = ottico(z, P.sole); if (t.x >= 1e9) { return vec3<f32>(0.0); } return 20.0 * trasm(t); }
@@ -103,7 +117,7 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
       if (pend > P.sc) { alb = vec3<f32>(0.30, 0.28, 0.25); }    // roccia nuda oltre Sc [a memoria]
       if (zt < 3.0 && pend < 0.1) { alb = vec3<f32>(0.45, 0.40, 0.32); } // sabbia di spiaggia [a memoria]
       let diretta = Ls * max(dot(nn, P.sole), 0.0) * ombra(p + nn * 0.5);
-      col = alb / PI * (diretta + cielo * (0.5 + 0.5 * nn.z));
+      col = alb / PI * (diretta + cielo * cieloVisto(p + nn * 0.5, nn));
     } else { // acqua
       let sl = pendenzaMare(p.x, p.y); let nn = normalize(vec3<f32>(-sl.x, -sl.y, 1.0)); let c = max(dot(-d, nn), 0.0); let F = 0.02 + 0.98 * pow(1.0 - c, 5.0);
       var rd = reflect(d, nn); rd.z = abs(rd.z); let rifl = diffusa(0.0, rd, -1.0);

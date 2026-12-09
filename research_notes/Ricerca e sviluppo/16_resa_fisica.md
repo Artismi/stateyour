@@ -43,3 +43,4 @@ W1 varianza = Σ F Δk² con scarto 2,8e-15 < 1e-10 PASSA; W3 Σ/m0 = 0,994 (ent
 superficie cambia (differenza 1,47 volte la varianza) e la varianza resta esatta PASSA. W2 (parte immaginaria) tolta
 prima di misurarla: quota() rende solo la parte reale, la realtà è garantita dalle coppie coniugate (dichiarato).
 Resa: le pendenze di un riquadro periodico di 128 m entrano nel Fresnel; isola.png rifatta (vento 8 m/s, scenario).
+Luce del cielo sul terreno: tolta l'approssimazione a mano (0,5 + 0,5·n_z); ora visibilità vera del cielo con 8 raggi pesati in coseno (nessuna costante).
