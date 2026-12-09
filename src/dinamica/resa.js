@@ -1,14 +1,17 @@
 // RESA FISICA DI UN TERRENO SIMULATO (prototipo del ramo R&S; la resa del pianeta è del coordinatore: dossier 16).
 // Un raggio per pixel su GPU (WGSL, calcolo), contro la griglia delle quote:
 //  · cielo e luce del sole da diffusione singola in un'atmosfera esponenziale, Rayleigh + Mie (Nishita e altri 1993;
-//    costanti terrestri di Bruneton e Neyret 2008 [a memoria, da leggere]: β_R = (5,8; 13,5; 33,1)·10⁻⁶ m⁻¹, H_R = 8 km,
-//    β_M = 21·10⁻⁶ m⁻¹, H_M = 1,2 km, g = 0,76); la luce che arriva al terreno è attenuata lungo la stessa atmosfera
+//    costanti di Bruneton e Neyret 2008 [letto: articolo e codice]: R = 6360–6420 km, β_R = (5,8; 13,5; 33,1)·10⁻⁶ m⁻¹ a
+//    680/550/440 nm, H_R = 8 km, β_M = 2·10⁻⁵ m⁻¹ con estinzione β_M/0,9, H_M = 1,2 km, g = 0,76 (il cielo sereno CIE)); la luce che arriva al terreno è attenuata lungo la stessa atmosfera
 //    (tramonti rossi da sé); prospettiva aerea con lo stesso integrale lungo il raggio;
 //  · ombre: un raggio verso il sole contro la griglia;
 //  · materiali DAI CAMPI SIMULATI, non a mano: dove la pendenza supera Sc (Roering 1999) il suolo non sta e la roccia è
-//    nuda; sotto Sc suolo. Le riflettanze (albedo) sono [a memoria, da leggere in una libreria spettrale];
+//    nuda; sotto Sc suolo; sabbia dove la quota è sotto l'altezza delle onde (la battigia), bagnata sotto metà di essa.
+//    Riflettanze a 650/550/450 nm dalla USGS Spectral Library v7 (Kokaly e altri 2017) [letto]: basalto alterato
+//    0,145/0,129/0,103; suolo da pascolo C03-013 0,128/0,097/0,063; sabbia di spiaggia secca 0,271/0,244/0,181, bagnata
+//    0,142/0,123/0,073; chioma di bosco (pioppo, AVIRIS) 0,032/0,049/0,025 per la copertura vegetale in ingresso;
 //  · acqua: Fresnel con n = 1,333 (Schlick), riflette il cielo; sotto, la luce del fondale attenuata secondo Beer–Lambert
-//    con l'assorbimento dell'acqua pura (Pope e Fry 1997 [a memoria]: ~0,34 / 0,056 / 0,014 m⁻¹ a 650 / 550 / 450 nm);
+//    con l'assorbimento dell'acqua pura (Pope e Fry 1997, tabella OMLC [letto]: 0,340 / 0,0565 / 0,00922 m⁻¹ a 650/550/450 nm);
 //  · onde: pendenze del mare da onde.js (Pierson–Moskowitz, sintesi di Tessendorf), riquadro periodico;
 //  · esposizione e curva ACES (adattamento di Narkowicz [a memoria]).
 
@@ -20,6 +23,7 @@ struct Par {
   su: vec3<f32>, esposizione: f32,
   sole: vec3<f32>, sc: f32,           // direzione verso il sole, pendenza critica
   W: f32, H: f32, Lo: f32, Mo: f32,  // riquadro delle onde: lato (m) e modi per lato (0 = mare piatto)
+  hs: f32, _1: f32, _2: f32, _3: f32, // altezza significativa delle onde (m)
 };
 @group(0) @binding(0) var<uniform> P: Par;
 @group(0) @binding(1) var<storage, read> Z: array<f32>;
@@ -32,9 +36,9 @@ fn pendenzaMare(x: f32, y: f32) -> vec2<f32> {
   return mix(mix(onde[j * m + i], onde[j * m + i1], fx), mix(onde[j1 * m + i], onde[j1 * m + i1], fx), fy);
 }
 
-const RT = 6371000.0; const RA = 6471000.0;
+const RT = 6360000.0; const RA = 6420000.0;
 const BR = vec3<f32>(5.8e-6, 13.5e-6, 33.1e-6); const HR = 8000.0;
-const BM = 21e-6; const HM = 1200.0; const GM = 0.76;
+const BM = 20e-6; const HM = 1200.0; const GM = 0.76;
 const PI = 3.14159265;
 
 fn quota(x: f32, y: f32) -> f32 {
@@ -113,18 +117,22 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
     let zt = alt(p); let Ls = sole_su_terreno(max(p.z, 0.0)); let cielo = diffusa(max(p.z, 0.0), vec3<f32>(0.0, 0.0, 1.0), -1.0) * PI;
     if (zt > 0.0 && colpo == 1) {
       let nn = normale(p.x, p.y); let pend = sqrt(1.0 - nn.z * nn.z) / max(nn.z, 1e-3);
-      var alb = vec3<f32>(0.20, 0.17, 0.12);                       // suolo [a memoria]
-      if (pend > P.sc) { alb = vec3<f32>(0.30, 0.28, 0.25); }    // roccia nuda oltre Sc [a memoria]
-      if (zt < 3.0 && pend < 0.1) { alb = vec3<f32>(0.45, 0.40, 0.32); } // sabbia di spiaggia [a memoria]
+      var alb = vec3<f32>(0.128, 0.097, 0.063);                               // suolo (USGS)
+      if (pend > P.sc) { alb = vec3<f32>(0.145, 0.129, 0.103); }            // roccia nuda oltre Sc (basalto alterato, USGS)
+      if (zt < P.hs && pend < P.sc) { alb = vec3<f32>(0.271, 0.244, 0.181); } // battigia (sabbia secca, USGS)
+      if (zt < 0.5 * P.hs && pend < P.sc) { alb = vec3<f32>(0.142, 0.123, 0.073); } // sabbia bagnata (USGS)
       let diretta = Ls * max(dot(nn, P.sole), 0.0) * ombra(p + nn * 0.5);
       col = alb / PI * (diretta + cielo * cieloVisto(p + nn * 0.5, nn));
     } else { // acqua
       let sl = pendenzaMare(p.x, p.y); let nn = normalize(vec3<f32>(-sl.x, -sl.y, 1.0)); let c = max(dot(-d, nn), 0.0); let F = 0.02 + 0.98 * pow(1.0 - c, 5.0);
       var rd = reflect(d, nn); rd.z = abs(rd.z); let rifl = diffusa(0.0, rd, -1.0);
       let prof = max(-zt, 0.0); let cammino = prof * (1.0 + 1.0 / max(c, 0.2));
-      let ass = exp(-vec3<f32>(0.34, 0.056, 0.014) * cammino);
-      let fondo = vec3<f32>(0.45, 0.40, 0.32) / PI * (Ls * P.sole.z + cielo) * ass;
-      let volume = vec3<f32>(0.0, 0.004, 0.006) * (cielo + Ls) * (1.0 - ass); // diffusione dell'acqua [a memoria]
+      let ass = exp(-vec3<f32>(0.340, 0.0565, 0.00922) * cammino);
+      let fondo = vec3<f32>(0.142, 0.123, 0.073) / PI * (Ls * P.sole.z + cielo) * ass;
+      // diffusione dell'acqua pura (Morel 1974 [a memoria]: b ≈ 0,0009 / 0,0019 / 0,0049 m⁻¹ a 650/550/450 nm): albedo di
+      // diffusione singola b/(a+b), metà all'indietro, sulla colonna che non arriva al fondo
+      let bw = vec3<f32>(0.0009, 0.0019, 0.0049); let aw = vec3<f32>(0.340, 0.0565, 0.00922);
+      let volume = bw / (aw + bw) * 0.5 * (1.0 - ass) * (cielo + Ls * P.sole.z) / PI;
       col = F * rifl + (1.0 - F) * (fondo + volume);
       let s = pow(max(dot(rd, P.sole), 0.0), 800.0); col += F * Ls * s * 5.0;
     }
@@ -151,11 +159,11 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 }`;
 
 // crea e lancia una resa; ritorna i pixel RGBA (Uint8Array) — da chiamare dove c'è un GPUDevice
-export async function rendi(device, { Z, n, lato, occhio, guarda, sole, fov = 0.9, W = 960, H = 540, esposizione = 1, sc = 1.25, onde = null, Lo = 1, Mo = 0 }) {
+export async function rendi(device, { Z, n, lato, occhio, guarda, sole, fov = 0.9, W = 960, H = 540, esposizione = 1, sc = 1.25, onde = null, Lo = 1, Mo = 0, hs = 0 }) {
   const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
   const croce = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const av = norm(guarda.map((g, i) => g - occhio[i])), de = norm(croce(av, [0, 0, 1])), su = croce(de, av), so = norm(sole);
-  const par = new Float32Array([...occhio, lato, ...av, n, ...de, fov, ...su, esposizione, ...so, sc, W, H, Lo, onde ? Mo : 0]);
+  const par = new Float32Array([...occhio, lato, ...av, n, ...de, fov, ...su, esposizione, ...so, sc, W, H, Lo, onde ? Mo : 0, hs, 0, 0, 0]);
   const ub = device.createBuffer({ size: par.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(ub, 0, par);
   const zb = device.createBuffer({ size: Z.length * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });

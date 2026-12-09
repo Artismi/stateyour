@@ -44,3 +44,23 @@ superficie cambia (differenza 1,47 volte la varianza) e la varianza resta esatta
 prima di misurarla: quota() rende solo la parte reale, la realtà è garantita dalle coppie coniugate (dichiarato).
 Resa: le pendenze di un riquadro periodico di 128 m entrano nel Fresnel; isola.png rifatta (vento 8 m/s, scenario).
 Luce del cielo sul terreno: tolta l'approssimazione a mano (0,5 + 0,5·n_z); ora visibilità vera del cielo con 8 raggi pesati in coseno (nessuna costante).
+
+## 6. Costanti lette e coste (fonti: rapporto dell'agente, PDF in scratchpad)
+- Atmosfera: Bruneton e Neyret 2008 [letto, articolo e codice]: R 6360–6420 km, β_R come prima, β_M = 2e-5 m⁻¹ (estinzione
+  /0,9), H_M 1,2 km, g 0,76 (preset del cielo sereno CIE).
+- Acqua: Pope e Fry 1997, tabella OMLC [letto]: 0,340 / 0,0565 / 0,00922 m⁻¹ (il blu prima era 0,014 a memoria: corretto).
+  Diffusione dell'acqua: b di Morel 1974 [a memoria], al posto di un colore messo a mano.
+- Albedo: USGS Spectral Library v7 [letto]: basalto alterato, suolo da pascolo, sabbia secca e bagnata, chioma di bosco.
+- Onde: PM α = 8,10e-3, β = 0,74 [letto su fonte secondaria, Rogers e altri, arXiv 2610.12752]; JONSWAP γ = 3,3,
+  σ = 0,07/0,09 [letto]; schiuma W = 3,84e-6·U10^3,41 (Monahan e O'Muircheartaigh 1980, letto in Albert e altri 2016): non
+  ancora nella resa (manca l'albedo della schiuma letta).
+- Coste: Sunamura 2015 [letto]: dX/dt = K·(ρgH_f/S_c − ε); K ed ε solo in figura. Scelta dichiarata: K_c dal centro
+  dell'intervallo riportato per rocce tenere (0,1 m/anno a S_c = 5 MPa); H_f = Hs·cos²θ sulla faccia al vento.
+  Misura: con S_c = 5 MPa l'isola sparisce in 1 Ma (100 km di arretramento possibile): coerente. Con basalto S_c = 100 MPa
+  [a memoria] l'isola resta; le falesie non si formano in questo scenario perché il sollevamento rialza di continuo il
+  margine (la terra nuova emerge dove le onde la tolgono). Falesie alte vogliono un margine alto: scenario da rifare.
+- Immagini: strumenti/misure/isola.png (vista larga) e isola_costa.png (costa al vento).
+
+## 7. Vegetazione: solo l'aggancio
+La copertura vegetale deve venire dai campi (acqua, suolo, clima): modello del coordinatore e di Vita. La resa avrà un
+campo «copertura» in ingresso con la riflettanza della chioma (USGS); finché nessuno lo dà, l'isola resta nuda.

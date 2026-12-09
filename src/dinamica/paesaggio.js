@@ -26,8 +26,32 @@ export function drenaggio(h, nx, ny, dx) {
   return { ric, dist, ordine, A, riempita: R };
 }
 
-// un passo dt (anni). par: { K (anno⁻¹·m^(1−2m)), m, U (m/anno, numero o array), versanti: { K, Sc } o null }
-export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti = null }) {
+// LE COSTE (Sunamura 2015, Proc. Jpn. Acad. B 91, eq. 7 e 10 [letto]): una falesia arretra di dX/dt = K_c·ρgH_f/S_c
+// (S_c resistenza a compressione della roccia, H_f altezza delle onde al piede, ε ≈ 0). Qui H_f = Hs·cos²(θ) per la
+// faccia che guarda il vento (stessa distribuzione direzionale di onde.js), 0 per quelle riparate; Hs dallo spettro di
+// Pierson–Moskowitz (onde.js). K_c: non è nel testo letto (solo in una figura); si ricava dall'intervallo che la fonte
+// riporta per le rocce tenere (S_c ≲ 5 MPa: 10⁻² – 10⁰ m/anno) — scelta dichiarata del chiamante.
+// Una cella di terra che tocca il mare accumula l'arretramento; quando ha arretrato di un lato di cella scende al
+// livello del mare (la roccia tolta va al mare: niente spiagge ancora). La falesia resta ripida finché i versanti
+// (frane a Sc) non la smussano: la forma esce dalla gara fra onde e pendii.
+const acc = new WeakMap();
+function costa(h, nx, ny, dx, dt, { Kc, Sc, Hs, dirVento, rho = 1025, g = 9.81 }) {
+  let A = acc.get(h); if (!A) { A = new Float64Array(nx * ny); acc.set(h, A); }
+  for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+    const k = j * nx + i; if (h[k] < 0) continue;
+    let nxm = 0, nym = 0; // direzione verso il mare
+    for (const [a, b] of VIC) if (h[(j + b) * nx + i + a] < 0) { nxm += a; nym += b; }
+    const l = Math.hypot(nxm, nym); if (!l) continue;
+    // le onde vengono dal mare verso la costa: viaggiano lungo dirVento, colpiscono la faccia che guarda contro di esse
+    const c = -(nxm * Math.cos(dirVento) + nym * Math.sin(dirVento)) / l, Hf = c > 0 ? Hs * c * c : 0;
+    A[k] += dt * Kc * (rho * g * Hf) / Sc;
+    if (A[k] >= dx) { A[k] = 0; h[k] = -0.01; }
+  }
+}
+
+// un passo dt (anni). par: { K (anno⁻¹·m^(1−2m)), m, U (m/anno, numero o array), versanti: { K, Sc } o null,
+// coste: { Kc (m/anno), Sc (Pa), Hs (m), dirVento } o null }
+export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti = null, coste = null }) {
   const N = nx * ny, uu = (k) => (typeof U === 'number' ? U : U[k]);
   for (let k = 0; k < N; k++) h[k] += uu(k) * dt; // il sollevamento alza anche il fondale: le terre emergono
   const { ric, dist, ordine, A } = drenaggio(h, nx, ny, dx);
@@ -36,6 +60,7 @@ export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti 
     const F = (K * dt * Math.pow(A[k], m)) / dist[k], hr = Math.max(h[r], 0), nuovo = (h[k] + F * hr) / (1 + F);
     if (h[k] > hr) h[k] = Math.max(nuovo, hr);
   }
+  if (coste) costa(h, nx, ny, dx, dt, coste);
   if (versanti) {
     const fisso = new Uint8Array(N); for (let k = 0; k < N; k++) if (h[k] < 0) fisso[k] = 1;
     let t = 0; while (t < dt) { const d = Math.min(dt - t, passoStabile(h, nx, ny, dx, versanti)); passoVersanti(h, nx, ny, dx, d, { ...versanti, fisso }); t += d; }
