@@ -87,3 +87,10 @@ Velocità orizzontale del baricentro dopo 0,5 s; «spenti» = stesso corpo senza
   - 1 m² era tarato sui corpi da mg di P11.
 - **Habitat alla capacità portante** (`areaHabitat: 'equilibrio'`): alla generazione 0 l'area si fissa perché l'apporto eguagli il consumo dei fondatori, A = Σ(mant + P/478 kJ)/flussoArea. Qui viene 160 m², con 9 fondatori su 15 in positivo. Poi l'area resta fissa.
 - **Seconda corsa**: 12 generazioni, 16 fondatori, finestra 0,5 s, `popMax` 24, T 1 giorno; due bracci, selezione e deriva, stessi fondatori.
+
+### 20c — prima corsa: la selezione sfrutta l'ingombro (rosso dichiarato, corretto)
+
+Corsa con selezione, 12 generazioni, habitat 160 m² (stessi fondatori della deriva). La massa media crolla da 126 g a 0,33 g, la velocità non sale (13,5 → 10,9 mm/s), i muscoli salgono dal 43% al 69%. Il migliore dell'ultima generazione: tronco di 22 mm, 70 mg, due fruste lunghe e sottilissime.
+**Causa:** la cattura usava il disco πR² con R = punto più lontano dal baricentro. Le fruste allargano R quasi senza massa: l'area di cattura era 3213 mm² contro un'impronta vera di 58,5 mm² (55 volte). È un errore del modello, non un risultato.
+**Correzione:** `impronta(an)` rasterizza la proiezione orizzontale vera dei tubi (prova esatta sulla capsula: errore 0,6%, soglia 2%). Il raggio di cattura e di incontro è quello del disco con la stessa impronta. `o.impronta === false` ripristina il vecchio calcolo solo per riprodurre la corsa vecchia.
+Nuova corsa: braccio `selezione_impronta`, poi la deriva con la stessa regola.

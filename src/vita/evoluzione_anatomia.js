@@ -15,9 +15,30 @@ import { serie } from '../camera/eredita.js';
 import { mantenimento, dissipazione } from './organismi.js';
 import { poisson } from './gillespie.js';
 import { FRAZ_C } from './evoluzione.js';
-import { anatomia } from './anatomia.js';
+import { anatomia, primitive } from './anatomia.js';
 import { vivi, NGEN_MOTO } from './locomozione.js';
 import { LEGGI } from './corpi.js';
+
+/** IMPRONTA: area vera della proiezione orizzontale (xy, z verticale) del corpo, rasterizzando i tubi dell'anatomia (capsule
+ *  coniche). Prima la cattura usava il disco πR² con R = punto più lontano dal baricentro: un corpo minuscolo con due fruste
+ *  lunghe e sottili raccoglieva il cibo di tutto il disco (sfruttamento trovato dalla selezione, generazione 11, dossier 20c).
+ *  Cella = metà del raggio più sottile, al più 400×400 celle (tetto di calcolo dichiarato). → m² */
+export function impronta(an) {
+  const P = primitive(an); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, rmin = Infinity;
+  for (const p of P) { for (const [x, y, r] of [[p[0], p[1], p[3]], [p[4], p[5], p[7]]]) { x0 = Math.min(x0, x - r); y0 = Math.min(y0, y - r); x1 = Math.max(x1, x + r); y1 = Math.max(y1, y + r); rmin = Math.min(rmin, r); } }
+  const h = Math.max(rmin / 2, (x1 - x0) / 400, (y1 - y0) / 400), nx = Math.ceil((x1 - x0) / h), ny = Math.ceil((y1 - y0) / h), pieno = new Uint8Array(nx * ny);
+  for (const p of P) {
+    const ax = p[0], ay = p[1], bx = p[4], by = p[5], ra = p[3], rb = p[7], dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, rm = Math.max(ra, rb);
+    const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - rm - x0) / h)), i1 = Math.min(nx - 1, Math.ceil((Math.max(ax, bx) + rm - x0) / h));
+    const j0 = Math.max(0, Math.floor((Math.min(ay, by) - rm - y0) / h)), j1 = Math.min(ny - 1, Math.ceil((Math.max(ay, by) + rm - y0) / h));
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      if (pieno[i * ny + j]) continue; const px = x0 + (i + 0.5) * h, py = y0 + (j + 0.5) * h;
+      const s = l2 > 0 ? Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
+      if (Math.hypot(px - ax - s * dx, py - ay - s * dy) <= ra + s * (rb - ra)) pieno[i * ny + j] = 1;
+    }
+  }
+  let k = 0; for (const v of pieno) k += v; return k * h * h;
+}
 
 const D_COSTR = dissipazione(6, 4);
 const gauss = (u, k) => Math.sqrt(-2 * Math.log(1 - u(2 * k))) * Math.cos(2 * Math.PI * u(2 * k + 1));
@@ -34,7 +55,9 @@ export function prestazioneAnatomica(gen, { finestra = 1, dt = 5e-5 } = {}) {
   const P = r.lavoro / finestra;
   // GUARDIA FISICA di prestazione(): potenza meccanica media oltre 500 W per kg di corpo è un'instabilità, non un animale
   if (vmaxEl > 10 || (P * LEGGI.rendimentoMuscolo) / an.massa > 500) return null;
-  return { v: r.v, P, R, massa: an.massa, N: an.N, arti: an.arti.length, osso: an.perTessuto.osso / an.massa, muscolo: an.perTessuto.muscolo / an.massa, L: an.L, f: r.f };
+  // raggio equivalente: il disco con la stessa impronta (vale per la caduta e per l'incontro; R resta come ingombro)
+  const Ri = Math.sqrt(impronta(an) / Math.PI);
+  return { v: r.v, P, R, Ri, massa: an.massa, N: an.N, arti: an.arti.length, osso: an.perTessuto.osso / an.massa, muscolo: an.perTessuto.muscolo / an.massa, L: an.L, f: r.f };
 }
 
 /** Evoluzione. o: { indirizzo, flussoArea, areaHabitat?, kDecadimento?, T?, sigma?, selezione? }. → storia per generazione. */
@@ -46,7 +69,7 @@ export async function evolviAnatomia(o, { generazioni = 10, popolazione0 = 12, T
     for (let gnr = 0; gnr < generazioni && pop.length; gnr++) {
       const pr = await valuta(pop), vivi_ = pr.map((p, i) => ({ p, g: pop[i] })).filter((x) => x.p);
       const C = (p) => carbonio(p.massa), costoCorpo = (p) => C(p) * (1 + D_COSTR / 478), mant = (p) => (mantenimento(Tm) * C(p)) / (478 * 3600);
-      const tasso = (p) => 2 * p.R * p.v, caduta = (p) => o.flussoArea * Math.PI * p.R * p.R;
+      const Rc = (p) => (o.impronta === false ? p.R : p.Ri), tasso = (p) => 2 * Rc(p) * p.v, caduta = (p) => o.flussoArea * Math.PI * Rc(p) ** 2;
       // HABITAT ALLA CAPACITÀ PORTANTE (o.areaHabitat === 'equilibrio'): alla generazione 0 l'area si fissa perché l'apporto di
       // cibo eguagli il consumo dei fondatori (mantenimento + moto): A = Σ(mant + P/478 kJ)/flussoArea. Poi resta fissa e decide
       // la dipendenza dalla densità. (Un'area fissa di 1 m², tarata sui corpi da mg di P11, non regge corpi da grammi.)

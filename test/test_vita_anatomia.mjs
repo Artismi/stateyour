@@ -24,4 +24,8 @@ assert.ok(Math.abs(K.c.m.reduce((a, b) => a + b, 0) - am.massa) <= 1e-12 * am.ma
 assert.ok(Math.abs(K.c.vol.reduce((a, b) => a + b, 0) - am.volume) <= 1e-12 * am.volume); // spinta dal volume vero, non dalle sfere sovrapposte
 assert.deepEqual(anatomia(gm).massa, anatomia(genomaCasuale('cosmo 1/prova anatomia/0')).massa); // i geni del moto non toccano la forma
 const r = vivi(gm, am, { T: 0.2, dt: 5e-5 }); assert.ok(r.finito && Number.isFinite(r.v));
+// 5. 20c: impronta = area esatta della capsula orizzontale (rettangolo + cerchio), entro l'errore di griglia (soglia 2%, fissata prima)
+const { impronta } = await import('../src/vita/evoluzione_anatomia.js');
+const cap = { tubi: [{ st: [{ c: [0, 0, 0], u: [0, 0, 1], a: 1e-3, b: 1e-3 }, { c: [0.01, 0, 0], u: [0, 0, 1], a: 1e-3, b: 1e-3 }], tessuto: 'osso', livello: 0 }] };
+assert.ok(Math.abs(impronta(cap) / (0.01 * 2e-3 + Math.PI * 1e-6) - 1) < 0.02);
 console.log('ok anatomia');
