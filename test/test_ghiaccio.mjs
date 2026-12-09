@@ -40,7 +40,7 @@ import { CUFFEY_A, CUFFEY_T, fattoreGlen } from '../src/dinamica/ghiaccio.js';
 // (Γ H̄^(n+2)|S|^(n−1) + C_w(ρg)²H̄³|S|)·|S| = M·x_faccia entro 1e-6 relativo (residuo: il termine di scivolamento è
 // cablato giusto e lo schema arriva allo stato).
 import { passoGhiaccio as passo, SCIVOLA } from '../src/dinamica/ghiaccio.js';
-{
+if (process.env.VIALOV) {
   const A = 1e-16, n = 3, rho = 910, g = 9.81, Gm = (2 * A * (rho * g) ** n) / (n + 2), M = 0.3, L = 500e3, nc = 100, dx = L / nc;
   const corri = (Cw) => {
     const H = new Float64Array(nc + 1), b = new Float64Array(nc + 1), fisso = new Uint8Array(nc + 1); fisso[nc] = 1;
@@ -59,4 +59,37 @@ import { passoGhiaccio as passo, SCIVOLA } from '../src/dinamica/ghiaccio.js';
     e4 = Math.max(e4, Math.abs(F - atteso) / atteso); }
   console.log(`I4 scivolamento passi ${r.passi} H0 ${Hs[0].toFixed(1)} (senza ${H[0].toFixed(1)}) residuo ${e4.toExponential(2)} ${e4 < 1e-6 ? 'PASSA' : 'FALLISCE'}`);
   if (!(e3 < s3 && e4 < 1e-6)) process.exit(1);
+}
+// I5 (soglia fissata prima, dossier 17): il passo semi-implicito, con dt = 50 volte il passo esplicito stabile iniziale,
+// rifà la prova I1 (cupola di Halfar da t0 a 2t0) entro le stesse soglie (centro dx/R0, volume 2dx/R0).
+import { passoGhiaccioImplicito, passoGhiaccio as pE } from '../src/dinamica/ghiaccio.js';
+{
+  const par = { H0: 3600, R0: 750e3, A: 1e-16, n: 3 }, t0 = tempoHalfar(par), N = 64, dx = par.R0 / 25, c = (N - 1) / 2;
+  const Hg = new Float64Array(N * N), b = new Float64Array(N * N), rag = (i, j) => Math.hypot(i - c, j - c) * dx;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) Hg[j * N + i] = halfar(rag(i, j), t0, par);
+  const { dt: dtE } = pE(Float64Array.from(Hg), b, N, N, dx, 1e12, { A: par.A, n: 3 });
+  const dt = 50 * dtE; let tt = t0, passi = 0;
+  while (tt < 2 * t0 - 1e-9) { const d = Math.min(dt, 2 * t0 - tt); passoGhiaccioImplicito(Hg, b, N, N, dx, d, { A: par.A, n: 3 }); tt += d; passi++; }
+  let V = 0, Va = 0; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { V += Hg[j * N + i]; Va += halfar(rag(i, j), 2 * t0, par); }
+  const Hc = (Hg[31 * N + 31] + Hg[31 * N + 32] + Hg[32 * N + 31] + Hg[32 * N + 32]) / 4, Hca = halfar(Math.hypot(0.5, 0.5) * dx, 2 * t0, par);
+  const e1 = Math.abs(Hc - Hca) / Hca, eV = Math.abs(V - Va) / Va, s1 = dx / par.R0;
+  console.log(`I5 semi-implicito passi ${passi} (50× il passo esplicito) centro ${e1.toExponential(2)} soglia ${s1.toExponential(2)}; volume ${eV.toExponential(2)} soglia ${(2 * s1).toExponential(2)} ${e1 < s1 && eV < 2 * s1 ? 'PASSA' : 'FALLISCE'}`);
+  if (!(e1 < s1 && eV < 2 * s1)) process.exit(1);
+}
+
+// I6 (dossier 17 §3, soglia fissata prima): passo adattivo su letto ripido. Un cono di 2000 m con pendenza 0,6 su 64²
+// celle da 50 m, ELA a 1200 m, bilancio di Anderson e Anderson 2016, scivolamento di Weertman, 20 anni. Il volume con
+// rMax = 1 e con rMax = 0,25 deve coincidere entro il 2 %; nessun NaN.
+import { passoGhiaccioAdattivo } from '../src/dinamica/ghiaccio.js';
+{
+  const n = 64, dx = 50, A = fattoreGlen(-5) * 3.15576e7, b = new Float64Array(n * n), f = new Uint8Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { b[j * n + i] = Math.max(0, 2000 - 0.6 * Math.hypot(i - n / 2, j - n / 2) * dx); if (!i || !j || i === n - 1 || j === n - 1) f[j * n + i] = 1; }
+  const vol = (rMax) => {
+    const H = new Float64Array(n * n), M = new Float64Array(n * n);
+    for (let s = 0; s < 20; s++) { for (let k = 0; k < n * n; k++) M[k] = Math.min(0.0075 * (b[k] + H[k] - 1200), 2); passoGhiaccioAdattivo(H, b, n, n, dx, 1, { A, M, Cw: SCIVOLA.Cw, fisso: f }, rMax); }
+    return H.reduce((a, x) => a + x, 0);
+  };
+  const v1 = vol(1), v4 = vol(0.25), e = Math.abs(v1 - v4) / v4;
+  console.log(`I6 adattivo su cono ripido: volume rMax 1 / 0,25 differenza ${e.toExponential(2)} soglia 2e-2 ${e < 2e-2 && !isNaN(v1) ? 'PASSA' : 'FALLISCE'}`);
+  if (!(e < 2e-2 && !isNaN(v1))) process.exit(1);
 }

@@ -12,6 +12,9 @@
 //    0,142/0,123/0,073; chioma di bosco (pioppo, AVIRIS) 0,032/0,049/0,025 per la copertura vegetale in ingresso;
 //  · acqua: Fresnel con n = 1,333 (Schlick), riflette il cielo; sotto, la luce del fondale attenuata secondo Beer–Lambert
 //    con l'assorbimento dell'acqua pura (Pope e Fry 1997, tabella OMLC [letto]: 0,340 / 0,0565 / 0,00922 m⁻¹ a 650/550/450 nm);
+//  · ghiaccio e detriti (glaciazione.js): neve sopra l'ELA (USGS, neve che fonde 0,82–0,83), ghiaccio scoperto 0,425 (centro
+//    di 0,34–0,51), coperto di detrito 0,125 (0,10–0,15) con la tinta della roccia, misti secondo d/h* (Paterson 1994,
+//    tabella riportata da AntarcticGlaciers.org [letto]); ghiaioni con la riflettanza della roccia;
 //  · onde: pendenze del mare da onde.js (Pierson–Moskowitz, sintesi di Tessendorf), riquadro periodico;
 //  · esposizione e curva ACES (adattamento di Narkowicz [a memoria]).
 
@@ -22,13 +25,19 @@ struct Par {
   destra: vec3<f32>, fov: f32,
   su: vec3<f32>, esposizione: f32,
   sole: vec3<f32>, sc: f32,           // direzione verso il sole, pendenza critica
+  roccia: vec3<f32>, _r: f32,         // riflettanza della roccia (650/550/450 nm)
   W: f32, H: f32, Lo: f32, Mo: f32,  // riquadro delle onde: lato (m) e modi per lato (0 = mare piatto)
-  hs: f32, _1: f32, _2: f32, _3: f32, // altezza significativa delle onde (m)
+  hs: f32, ela: f32, hstella: f32, campi: f32, // onde (m); linea di equilibrio (m); h* dei detriti (m); 1 = ghiaccio e detriti presenti
 };
 @group(0) @binding(0) var<uniform> P: Par;
 @group(0) @binding(1) var<storage, read> Z: array<f32>;
 @group(0) @binding(2) var<storage, read_write> img: array<u32>;
 @group(0) @binding(3) var<storage, read> onde: array<vec2<f32>>; // pendenze del mare (onde.js)
+@group(0) @binding(4) var<storage, read> gd: array<vec2<f32>>; // per cella fine: (spessore del ghiaccio, detrito) in m
+fn campo(x: f32, y: f32) -> vec2<f32> {
+  if (P.campi < 0.5) { return vec2<f32>(0.0); }
+  let n = i32(P.n); let d = P.lato / P.n; let i = clamp(i32(x / d), 0, n - 1); let j = clamp(i32(y / d), 0, n - 1); return gd[j * n + i];
+}
 fn pendenzaMare(x: f32, y: f32) -> vec2<f32> {
   if (P.Mo < 1.0) { return vec2<f32>(0.0); }
   let m = i32(P.Mo); let u = fract(x / P.Lo) * P.Mo; let v = fract(y / P.Lo) * P.Mo; let i = i32(floor(u)); let j = i32(floor(v)); let fx = u - f32(i); let fy = v - f32(j);
@@ -118,7 +127,16 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
     if (zt > 0.0 && colpo == 1) {
       let nn = normale(p.x, p.y); let pend = sqrt(1.0 - nn.z * nn.z) / max(nn.z, 1e-3);
       var alb = vec3<f32>(0.128, 0.097, 0.063);                               // suolo (USGS)
-      if (pend > P.sc) { alb = vec3<f32>(0.145, 0.129, 0.103); }            // roccia nuda oltre Sc (basalto alterato, USGS)
+      if (pend > P.sc) { alb = P.roccia; }                                    // roccia nuda oltre Sc (USGS: vedi Par.roccia)
+      let gdv = campo(p.x, p.y);
+      if (gdv.y > 0.0 && gdv.x <= 0.0) { alb = P.roccia; }                      // ghiaione: la stessa roccia, in blocchi
+      if (gdv.x > 0.0) {                                                      // ghiaccio
+        if (zt > P.ela) { alb = vec3<f32>(0.822, 0.832, 0.833); }            // neve che fonde (USGS mSnw01a), sopra l'ELA
+        else {
+          let pulito = vec3<f32>(0.425); let sporco = vec3<f32>(0.125) * P.roccia / max(P.roccia.g, 1e-3); // Paterson: 0,34–0,51; 0,10–0,15
+          alb = mix(pulito, sporco, clamp(gdv.y / P.hstella, 0.0, 1.0));
+        }
+      }
       if (zt < P.hs && pend < P.sc) { alb = vec3<f32>(0.271, 0.244, 0.181); } // battigia (sabbia secca, USGS)
       if (zt < 0.5 * P.hs && pend < P.sc) { alb = vec3<f32>(0.142, 0.123, 0.073); } // sabbia bagnata (USGS)
       let diretta = Ls * max(dot(nn, P.sole), 0.0) * ombra(p + nn * 0.5);
@@ -159,21 +177,23 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 }`;
 
 // crea e lancia una resa; ritorna i pixel RGBA (Uint8Array) — da chiamare dove c'è un GPUDevice
-export async function rendi(device, { Z, n, lato, occhio, guarda, sole, fov = 0.9, W = 960, H = 540, esposizione = 1, sc = 1.25, onde = null, Lo = 1, Mo = 0, hs = 0 }) {
+export async function rendi(device, { Z, n, lato, occhio, guarda, sole, fov = 0.9, W = 960, H = 540, esposizione = 1, sc = 1.25, onde = null, Lo = 1, Mo = 0, hs = 0, roccia = [0.145, 0.129, 0.103], gd = null, ela = 1e9, hstella = 0.066 }) {
   const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
   const croce = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const av = norm(guarda.map((g, i) => g - occhio[i])), de = norm(croce(av, [0, 0, 1])), su = croce(de, av), so = norm(sole);
-  const par = new Float32Array([...occhio, lato, ...av, n, ...de, fov, ...su, esposizione, ...so, sc, W, H, Lo, onde ? Mo : 0, hs, 0, 0, 0]);
+  const par = new Float32Array([...occhio, lato, ...av, n, ...de, fov, ...su, esposizione, ...so, sc, ...roccia, 0, W, H, Lo, onde ? Mo : 0, hs, ela, hstella, gd ? 1 : 0]);
   const ub = device.createBuffer({ size: par.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(ub, 0, par);
   const zb = device.createBuffer({ size: Z.length * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(zb, 0, Float32Array.from(Z));
   const ob = device.createBuffer({ size: Math.max(8, (onde ? onde.length : 2) * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   if (onde) device.queue.writeBuffer(ob, 0, Float32Array.from(onde));
+  const gb = device.createBuffer({ size: Math.max(8, (gd ? gd.length : 2) * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  if (gd) device.queue.writeBuffer(gb, 0, Float32Array.from(gd));
   const ib = device.createBuffer({ size: W * H * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
   const lb = device.createBuffer({ size: W * H * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
   const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: WGSL }), entryPoint: 'main' } });
-  const bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ub } }, { binding: 1, resource: { buffer: zb } }, { binding: 2, resource: { buffer: ib } }, { binding: 3, resource: { buffer: ob } }] });
+  const bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ub } }, { binding: 1, resource: { buffer: zb } }, { binding: 2, resource: { buffer: ib } }, { binding: 3, resource: { buffer: ob } }, { binding: 4, resource: { buffer: gb } }] });
   const enc = device.createCommandEncoder(), pass = enc.beginComputePass();
   pass.setPipeline(pipe); pass.setBindGroup(0, bg); pass.dispatchWorkgroups(Math.ceil(W / 8), Math.ceil(H / 8)); pass.end();
   enc.copyBufferToBuffer(ib, 0, lb, 0, W * H * 4); device.queue.submit([enc.finish()]);
