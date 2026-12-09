@@ -41,13 +41,17 @@ export function prestazioneAnatomica(gen, { finestra = 1, dt = 5e-5 } = {}) {
 export async function evolviAnatomia(o, { generazioni = 10, popolazione0 = 12, Tgen = 86400, assimilazione = 0.8, finestra = 1, worker = 0, cb = null, popMax = 64 } = {}) {
   const u = serie(o.indirizzo, 'vita/anatomia/evoluzione/fondatori'), um = serie(o.indirizzo, 'vita/anatomia/evoluzione/mutazioni');
   let k = 0, km = 0, pop = Array.from({ length: popolazione0 }, () => Float64Array.from({ length: NGEN_MOTO }, () => gauss(u, k++)));
-  const sigma = o.sigma ?? 0.1, Tm = o.T ?? 298.15, storia = [], valuta = await valutatore(worker, finestra);
+  let areaEq = null; const sigma = o.sigma ?? 0.1, Tm = o.T ?? 298.15, storia = [], valuta = await valutatore(worker, finestra);
   try {
     for (let gnr = 0; gnr < generazioni && pop.length; gnr++) {
       const pr = await valuta(pop), vivi_ = pr.map((p, i) => ({ p, g: pop[i] })).filter((x) => x.p);
       const C = (p) => carbonio(p.massa), costoCorpo = (p) => C(p) * (1 + D_COSTR / 478), mant = (p) => (mantenimento(Tm) * C(p)) / (478 * 3600);
       const tasso = (p) => 2 * p.R * p.v, caduta = (p) => o.flussoArea * Math.PI * p.R * p.R;
-      const A = o.areaHabitat ?? 1, kdec = o.kDecadimento ?? 1 / 86400, apporto = o.flussoArea * A;
+      // HABITAT ALLA CAPACITÀ PORTANTE (o.areaHabitat === 'equilibrio'): alla generazione 0 l'area si fissa perché l'apporto di
+      // cibo eguagli il consumo dei fondatori (mantenimento + moto): A = Σ(mant + P/478 kJ)/flussoArea. Poi resta fissa e decide
+      // la dipendenza dalla densità. (Un'area fissa di 1 m², tarata sui corpi da mg di P11, non regge corpi da grammi.)
+      if (o.areaHabitat === 'equilibrio' && areaEq === null) areaEq = vivi_.reduce((s, x) => s + mant(x.p) + x.p.P / 478e3, 0) / o.flussoArea;
+      const A = areaEq ?? o.areaHabitat ?? 1, kdec = o.kDecadimento ?? 1 / 86400, apporto = o.flussoArea * A;
       const cad = vivi_.reduce((s, x) => s + caduta(x.p), 0), tas = vivi_.reduce((s, x) => s + tasso(x.p), 0);
       const n = Math.max(0, (apporto - cad) / (tas + kdec * A)), scala = cad > apporto ? apporto / cad : 1;
       const guad = (p) => assimilazione * (n * tasso(p) + caduta(p)) * scala - mant(p) - p.P / 478e3;
@@ -62,7 +66,7 @@ export async function evolviAnatomia(o, { generazioni = 10, popolazione0 = 12, T
       const media = (f) => (vivi_.length ? vivi_.reduce((s, x) => s + f(x), 0) / vivi_.length : 0);
       const migliore = vivi_.reduce((a, x) => (x.lam > (a?.lam ?? -1) ? x : a), null);
       const riga = { generazione: gnr, popolazione: pop.length, vitali: vivi_.length, figli: figli.length, v: media((x) => x.p.v), vMax: Math.max(0, ...vivi_.map((x) => x.p.v)),
-        massa: media((x) => x.p.massa), segmenti: media((x) => x.p.N), arti: media((x) => x.p.arti), osso: media((x) => x.p.osso), muscolo: media((x) => x.p.muscolo), lam: media((x) => x.lam), n,
+        massa: media((x) => x.p.massa), segmenti: media((x) => x.p.N), arti: media((x) => x.p.arti), osso: media((x) => x.p.osso), muscolo: media((x) => x.p.muscolo), lam: media((x) => x.lam), n, cibo: media((x) => assimilazione * (n * tasso(x.p) + caduta(x.p)) * scala), mant: media((x) => mant(x.p)), moto: media((x) => x.p.P / 478e3), positivi: lams.filter((l) => l > 0).length, area: A,
         migliore: migliore ? { gen: Array.from(migliore.g), p: migliore.p, lam: migliore.lam } : null };
       storia.push(riga); cb?.(riga);
       pop = figli;

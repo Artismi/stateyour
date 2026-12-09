@@ -81,4 +81,9 @@ Velocità orizzontale del baricentro dopo 0,5 s; «spenti» = stesso corpo senza
 - Controllo senza selezione: `o.selezione = false`.
 - Nessuna predazione: questi corpi non hanno bocche (limite dichiarato).
 - **Tetto di calcolo** `popMax`: oltre, campione uniforme dalla serie, che non guarda il corpo.
-- **Prima corsa**: 12 generazioni, 16 fondatori, finestra 0,5 s, `popMax` 24, stesso mondo dei test di `evolvi` (flussoArea 10⁻⁶, area 1 m², T 1 giorno). Due bracci: selezione e deriva.
+- **Prima corsa, fallita in modo istruttivo**: con il mondo dei test di `evolvi` (flussoArea 10⁻⁶ C-mol m⁻² s⁻¹, area 1 m²) tutti i 15 fondatori vitali hanno bilancio negativo e la popolazione si estingue alla generazione 0.
+  - Per individuo: cibo 5·10⁻⁸, mantenimento 2,8·10⁻⁶, moto 7,9·10⁻⁶ C-mol/s.
+  - Il moto è dominato dal costo isometrico (195 W per kg di muscolo attivo), perché il ritmo casuale tiene i muscoli spesso contratti: è fisiologia, non l'artefatto della potenza.
+  - 1 m² era tarato sui corpi da mg di P11.
+- **Habitat alla capacità portante** (`areaHabitat: 'equilibrio'`): alla generazione 0 l'area si fissa perché l'apporto eguagli il consumo dei fondatori, A = Σ(mant + P/478 kJ)/flussoArea. Qui viene 160 m², con 9 fondatori su 15 in positivo. Poi l'area resta fissa.
+- **Seconda corsa**: 12 generazioni, 16 fondatori, finestra 0,5 s, `popMax` 24, T 1 giorno; due bracci, selezione e deriva, stessi fondatori.
