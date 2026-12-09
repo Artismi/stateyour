@@ -233,3 +233,30 @@ Sono le primarie per i valori [R] di 22a e 22b:
 2. 22c, osso: lamellare oppure con osteoni, dallo spessore.
 3. 22e: dentro la fibra, le molecole con `bagno_pieno` (reticolo dei filamenti nella banda A: spessi ogni ≈40 nm [R], actina a 2,75 nm per subunità [R]).
 4. 22g: resa fotorealistica dagli indici di rifrazione e dagli spettri dei pigmenti.
+
+## 9. Fatto: 22g, la resa (microscopio, fibra 3D, molecole)
+
+**Microscopio** (`src/vita/microscopio.js`, `strumenti/vista_microscopio.mjs` → immagine 7). Ematossilina–eosina spettrale:
+Beer–Lambert sugli spettri dei coloranti, illuminante 3200 K, osservatore CIE 1931 (approssimazione di Wyman–Sloan–Shirley),
+PSF gaussiana σ = 0,21 λ/NA, rumore di conteggio, vignettatura. I legami dei coloranti per µm sono [LIBERO].
+
+**Fibra in 3D** (`strumenti/cellula3d.mjs` → `vista_cellula3d.html`, immagini 8–10). Campi di distanza in WebGL2; reticolo delle
+miofibrille, mitocondri (stesso hash del modello), nucleo, capillari dal modello. **Aggiunti solo come forma** (posizione
+plausibile, non calcolata): tubuli T e reticolo sarcoplasmatico con le triadi, reticolo endoplasmatico, ribosomi, Golgi,
+glicogeno, gocce lipidiche, mRNA dai pori, globuli rossi, citosol volumetrico. Contrazione animata a volume costante (λ = 1 − 0,08·attivazione).
+Corretto: il Golgi usciva dalla membrana e faceva un buco nero (ora ogni forma del citoplasma è intersecata con l'interno della fibra).
+
+**Molecole** (`src/vita/molecole.js`, `strumenti/molecole3d.mjs` → `vista_molecole.html`, immagini 11–13; test `test_vita_molecole.mjs`).
+Una fetta di 200 nm sotto il sarcolemma. Dai conti: raggi dalla massa (Erickson 2009, R = 0,066·M^⅓ nm); frazione di volume
+dalla concentrazione (200 g/L nel sarcoplasma, 500 g/L nella matrice, v̄ = 0,73 mL/g [R]); riempimento a tre griglie
+sfalsate con il lato più piccolo che non taglia la molecola più grande → realizzata 13,8% contro 14,6% attesa, matrice 32%
+contro 37% (lo scarto è detto nella pagina); passo dei filamenti a = 2·d10/√3 = 42,7 nm (d10 = 37 nm [R]); actina con l'elica
+genetica 2,75 nm / −166,15°; corone di miosina ogni 14,3 nm, tre teste ruotate di 40°; microtubulo di 13 protofilamenti;
+glicogeno all'1,5% del volume in particelle β di 25 nm [R]; ribosomi dalle masse delle subunità. Specie del sarcoplasma: enzimi
+della glicolisi, creatina chinasi, mioglobina, parvalbumina (quote [R], entro un fattore 2).
+**Scelte illustrative, dichiarate**: colori; proteine solubili mostrate solo nei primi 20 nm della fetta (oltre il citosol è
+opaco: cammino libero ≈4r/3φ ≈ 25 nm); moto browniano rallentato e confinato nella cella (il vero spostamento in 1 ms è ≈0,5 µm);
+oscillazione delle teste di miosina senza ciclo chimico; caveole, lamina basale (giroide), pompe di membrana in posizioni
+plausibili ma non calcolate. Le molecole sono sfere e gruppi di sfere, non strutture PDB.
+
+Ambiente: senza Electron nel contenitore i test girano col node di sistema; le immagini con Playwright e SwiftShader.
