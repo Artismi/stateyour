@@ -44,6 +44,7 @@ const big = { a: 2e-3, b: 2e-3 };
 const L = 6e-4, S = I.sezioneMuscolo({ indirizzo: ind, progetto: umano, ...big, finestra: [-L, -L, L, L] }), l = 0.8 * L;
 { const dentro = (p) => Math.abs(p[0]) < l && Math.abs(p[1]) < l, Ai = 4 * l * l;
   const nf = S.fibre.filter((f) => dentro(f.sito)).length; assert.ok(Math.abs(nf / (Ai / S.h ** 2) - 1) < 0.03, `fibre ${nf}`);
+  const fi = 1 - S.fibre.reduce((t, f) => t + f.area, 0) / S.fibre.reduce((t, f) => t + f.areaCella, 0); assert.ok(Math.abs(fi / I.F_INTERSTIZIO - 1) < 0.15, `interstizio ${fi}`); // endomisio e perimisio (soglia 15%, fissata prima)
   const lati = S.fibre.reduce((t, f) => t + f.cella.length, 0) / S.fibre.length; assert.ok(Math.abs(lati - 6) < 0.05, `lati ${lati}`);
   const ncap = S.capillari.filter((c) => dentro(c.p)).length; assert.ok(Math.abs(ncap / (Ai * umano.densitaCapillari) - 1) < 0.05, `capillari ${ncap}`);
   // fascicoli: stimatore Σ 1/(fibre del fascicolo) sulle fibre di una regione interna, in una finestra con margine più largo
@@ -53,7 +54,7 @@ const L = 6e-4, S = I.sezioneMuscolo({ indirizzo: ind, progetto: umano, ...big, 
   const fasc = SF.fibre.filter((f) => Math.abs(f.sito[0]) < lf && Math.abs(f.sito[1]) < lf).reduce((t, f) => t + 1 / conta.get(f.fascicolo), 0);
   const attesi = (4 * lf * lf) / (SF.h ** 2 * I.FIBRE_PER_FASCICOLO); assert.ok(Math.abs(fasc / attesi - 1) < 0.15, `fascicoli ${fasc} contro ${attesi}`);
   const cv = (() => { const a = S.fibre.map((f) => f.area), m = a.reduce((x, y) => x + y) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length) / m; })();
-  console.log(`sezione: ${S.fibre.length} fibre, ${S.capillari.length} capillari, ${fasc.toFixed(1)} fascicoli (attesi ${attesi.toFixed(1)}), lati medi ${lati.toFixed(3)}, CV delle aree ${cv.toFixed(3)}`); }
+  console.log(`sezione: ${S.fibre.length} fibre, ${S.capillari.length} capillari, ${fasc.toFixed(1)} fascicoli (attesi ${attesi.toFixed(1)}), lati medi ${lati.toFixed(3)}, interstizio ${(fi*100).toFixed(1)}%, CV delle aree ${cv.toFixed(3)}`); }
 
 // 6. Dentro la fibra: frazioni realizzate = attese (miofibrille e mitocondri 5% relativo; nuclei entro 3√n + 1);
 //    due finestre in z danno gli stessi oggetti; determinismo.

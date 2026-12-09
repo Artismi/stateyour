@@ -58,6 +58,10 @@ export const F_SARCOPLASMA = 0.05; // citosol libero fuori da miofibrille e mito
 export const F_SUBSARCOLEMMA = 0.15; // frazione dei mitocondri sotto il sarcolemma [R: 10–20% nel muscolo umano]
 export const LLOYD = 3; // giri di rilassamento del mosaico [LIBERO: decide la regolarità, non la densità]
 export const FIBRE_PER_FASCICOLO = 60; // [LIBERO: decine–centinaia nei vertebrati, R]
+export const PERIMISIO_SU_ENDOMISIO = 3; // spessore del perimisio / endomisio [LIBERO: il perimisio è di alcuni µm, l'endomisio sotto il µm–2 µm, R]
+/** Spessore dell'endomisio (m) perché l'interstizio sia in media F_INTERSTIZIO dell'area: al primo ordine la frazione è
+ *  (P/A)·w/2 sui lati, con P/A = 2√(2√3)/h (esagono di area h²: 3,72/h) e una frazione 1/√n dei lati sul perimisio. */
+export const endomisio = (h) => (2 * F_INTERSTIZIO * h) / (2 * Math.sqrt(2 * Math.sqrt(3)) * (1 + (PERIMISIO_SU_ENDOMISIO - 1) / Math.sqrt(FIBRE_PER_FASCICOLO)));
 export const VV_MITO_MAX = 0.45; // oltre non resta posto per le miofibrille (colibrì ≈35% [R]): segnalato, non nascosto
 
 // ---------------------------------------------------------------- 1. il progetto (forma chiusa)
@@ -168,13 +172,21 @@ export function sezioneMuscolo({ indirizzo, progetto, a, b, finestra, lambda = 1
     for (let di = -RAGGIO; di <= RAGGIO; di++) for (let dj = -RAGGIO; dj <= RAGGIO; dj++) { const q = F.get(fi + di, fj + dj), d = (q[0] - x) ** 2 + (q[1] - y) ** 2; if (d < best || (d === best && (fi + di) * 1048576 + fj + dj < id)) { best = d; id = (fi + di) * 1048576 + fj + dj; } }
     return id; };
   const dentro = (x, y) => (x * x) / (a * a) + (y * y) / (b * b) <= 1;
-  const fibre = [], capillari = new Map(), k = Math.sqrt(1 - F_INTERSTIZIO), pv = progetto.pVertice * (progetto.densitaCapillari === 0 ? 0 : 1);
+  const fibre = [], capillari = new Map(), wE = endomisio(h), pv = progetto.pVertice * (progetto.densitaCapillari === 0 ? 0 : 1);
   const diffusivo = Math.min(a, b) <= progetto.rd; // il muscolo intero sta nel raggio di diffusione dalla superficie: nessun capillare
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
     const p = Mo.get(i, j); if (p[0] < x0 || p[0] >= x1 || p[1] < y0 || p[1] >= y1 || !dentro(p[0], p[1])) continue;
     const P = Mo.poligono(i, j), c = areaCentro(P), id = i * 1048576 + j, fa = fascicolo(p), perimisio = [];
     for (let q = 0; q < P.length; q++) { const lab = P[q][2]; if (lab === null) continue; const [vi, vj] = idDi(lab); if (fascicolo(Mo.get(vi, vj)) !== fa) perimisio.push(q); }
-    fibre.push({ id, sito: p, poligono: P.map(([x, y, l]) => [c.cx + k * (x - c.cx), c.cy + k * (y - c.cy), l]), cella: P, area: c.A * k * k, fascicolo: fa, perimisio });
+    // sarcolemma: la cella ristretta lato per lato di metà dello spessore dell'interstizio (endomisio, o perimisio fra fascicoli)
+    let Q = P.map(([x, y, l]) => [x, y, l]);
+    for (let q = 0; q < P.length; q++) { const lab = P[q][2]; if (lab === null) continue; const [vi, vj] = idDi(lab), r = Mo.get(vi, vj), nx = r[0] - p[0], ny = r[1] - p[1], nn = Math.sqrt(nx * nx + ny * ny), w = (perimisio.includes(q) ? PERIMISIO_SU_ENDOMISIO : 1) * wE / 2;
+      Q = taglia(Q, (p[0] + r[0]) / 2 - (nx / nn) * w, (p[1] + r[1]) / 2 - (ny / nn) * w, nx, ny, lab); }
+    const A0 = areaCentro(Q).A;
+    for (let g = 0; g < 2; g++) Q = Q.flatMap((v, k) => { const w = Q[(k + 1) % Q.length]; return [[0.75 * v[0] + 0.25 * w[0], 0.75 * v[1] + 0.25 * w[1], v[2]], [0.25 * v[0] + 0.75 * w[0], 0.25 * v[1] + 0.75 * w[1], v[2]]]; });
+    // angoli smussati (Chaikin, 2 giri): la membrana in tensione non fa spigoli vivi [forma dichiarata, non calcolata]
+    { const m = areaCentro(Q), k = Math.sqrt(A0 / m.A); Q = Q.map(([x, y, l]) => [m.cx + k * (x - m.cx), m.cy + k * (y - m.cy), l]); } // area restituita: l'interstizio resta quello del progetto
+    fibre.push({ id, sito: p, poligono: Q, cella: P, area: areaCentro(Q).A, areaCella: c.A, fascicolo: fa, perimisio });
     if (diffusivo) continue;
     for (let q = 0; q < P.length; q++) { // il vertice q sta fra il lato q−1 (etichetta P[q−1][2]) e il lato q (P[q][2])
       const l1 = P[(q + P.length - 1) % P.length][2], l2 = P[q][2]; if (l1 === null || l2 === null) continue;
@@ -197,16 +209,16 @@ const distBordo = (P, x, y) => { let d = Infinity; for (let k = 0, n = P.length;
  * (per i mitocondri sotto il sarcolemma). deformazione: allungamento del muscolo (sarcomero = riposo·(1 + deformazione)).
  * Le posizioni lungo z sono assolute: due finestre in z danno gli stessi oggetti dove si sovrappongono.
  */
-export function internoFibra({ indirizzo, fibra, progetto, capillari = [], z0, z1, deformazione = 0 }) {
+export function internoFibra({ indirizzo, fibra, progetto, capillari = [], z0, z1, deformazione = 0, soloNuclei = false, senzaMitocondri = false }) {
   const s = seme(indirizzo, `fibra/${fibra.id}`), P = fibra.poligono, A = fibra.area, c = areaCentro(P);
-  const C = CATALOGO, dmf = C.miofibrilla.diametro, banda = 1e-6; // banda sotto il sarcolemma (nuclei e mitocondri subsarcolemmali)
+  const C = CATALOGO, dmf = C.miofibrilla.diametro, banda = 0.4e-6; // banda sotto il sarcolemma (nuclei e mitocondri subsarcolemmali)
   const Vv = progetto.VvMito, vNuc = (4 / 3) * Math.PI * C.mionucleo.semiassi.reduce((p, x) => p * x, 1), fNuc = vNuc / C.mionucleo.dominio;
   const fMf = 1 - Vv - F_SARCOPLASMA - fNuc;
   // reticolo triangolare delle miofibrille nell'interno (fuori dalla banda), con passo tale che l'area attesa sia fMf·A
-  let interno = 0; const N = 96; for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) { const x = c.cx + (a + 0.5 - N / 2) * Math.sqrt(A) * 3 / N, y = c.cy + (b + 0.5 - N / 2) * Math.sqrt(A) * 3 / N; if (dentroPoligono(P, x, y) && distBordo(P, x, y) > banda + dmf / 2) interno++; }
+  let interno = 0; const N = soloNuclei ? 0 : 96; for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) { const x = c.cx + (a + 0.5 - N / 2) * Math.sqrt(A) * 3 / N, y = c.cy + (b + 0.5 - N / 2) * Math.sqrt(A) * 3 / N; if (dentroPoligono(P, x, y) && distBordo(P, x, y) > banda + dmf / 2) interno++; }
   interno *= (9 * A) / (N * N);
   const p = Math.sqrt((Math.PI * dmf * dmf * interno) / (2 * Math.sqrt(3) * fMf * A)), miofibrille = [], vuoti = [];
-  const r0 = Math.sqrt(A) * 1.5, na = Math.ceil(r0 / p) + 1, nb = Math.ceil(r0 / (p * Math.sqrt(3) / 2)) + 1;
+  const r0 = Math.sqrt(A) * 1.5, na = soloNuclei ? -1 : Math.ceil(r0 / p) + 1, nb = soloNuclei ? -1 : Math.ceil(r0 / (p * Math.sqrt(3) / 2)) + 1;
   for (let jb = -nb; jb <= nb; jb++) for (let ia = -na; ia <= na; ia++) {
     const x = c.cx + (ia + (jb & 1) / 2) * p, y = c.cy + jb * p * (Math.sqrt(3) / 2);
     if (dentroPoligono(P, x, y) && distBordo(P, x, y) > banda + dmf / 2) miofibrille.push([x, y]);
@@ -220,7 +232,7 @@ export function internoFibra({ indirizzo, fibra, progetto, capillari = [], z0, z
   const posti = (vuoti.length * 2) / sarc; // posti per metro di fibra
   let q = (Vv * (1 - F_SUBSARCOLEMMA) * A) / (vm * posti), scala = 1; if (q > 1) { scala = expEsatto(logEsatto(q) / 3); vm *= q; q = 1; } // pieni: crescono
   const mitocondri = [];
-  for (let k = kz0 - 1; k <= kz1; k++) for (const v of vuoti) for (const sgn of [-1, 1]) {
+  if (!senzaMitocondri) for (let k = kz0 - 1; k <= kz1; k++) for (const v of vuoti) for (const sgn of [-1, 1]) {
     const z = k * sarc + sgn * sarc / 4; if (z < z0 || z >= z1) continue;
     if (hashU(s, Math.imul(v[2], 4099) ^ v[3], k, sgn * v[4] * 3 + 7) < q) mitocondri.push({ p: [v[0], v[1], z], semiassi: [ma * scala, mb * scala, mc * scala], tipo: 'intermiofibrillare' });
   }
@@ -230,7 +242,7 @@ export function internoFibra({ indirizzo, fibra, progetto, capillari = [], z0, z
     for (let t = 0; t < m; t++) { const x = a[0] + ((t + 0.5) / m) * (b[0] - a[0]), y = a[1] + ((t + 0.5) / m) * (b[1] - a[1]), dx = c.cx - x, dy = c.cy - y, dd = ipot(dx, dy);
       perim.push([x + (dx / dd) * banda * 0.5, y + (dy / dd) * banda * 0.5, e, t, expEsatto(-vicinoCap(x, y) / ell)]); } }
   const W = perim.reduce((t, x) => t + x[4], 0), vss = (4 / 3) * Math.PI * ma * mb * mc, nss = (Vv * F_SUBSARCOLEMMA * A) / (vss * passo); // attesi per metro di fibra
-  for (let k = Math.floor(z0 / passo); k * passo < z1; k++) { const z = (k + 0.5) * passo; if (z < z0 || z >= z1) continue;
+  if (!soloNuclei && !senzaMitocondri) for (let k = Math.floor(z0 / passo); k * passo < z1; k++) { const z = (k + 0.5) * passo; if (z < z0 || z >= z1) continue;
     for (const x of perim) if (hashU(s ^ 0x5bd1e995, Math.imul(x[2], 7919) ^ x[3], k, 11) < Math.min(1, (nss * passo * x[4]) / W)) mitocondri.push({ p: [x[0], x[1], z], semiassi: [ma, mb, mc], tipo: 'subsarcolemmale' }); }
   // nuclei: uno per dominio mionucleare, in fette lunghe dominio/A, alla periferia
   const Ls = C.mionucleo.dominio / A, nuclei = [], Lp = P.reduce((t, a, e) => t + ipot(P[(e + 1) % P.length][0] - a[0], P[(e + 1) % P.length][1] - a[1]), 0);
