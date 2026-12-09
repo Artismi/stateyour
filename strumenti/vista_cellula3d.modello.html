@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><title>La fibra muscolare in 3D</title>
+<style>
+html,body{margin:0;height:100%;background:#0b0e14;color:#dfe6ee;font:14px Inter,system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;cursor:grab}
+#info{position:fixed;left:18px;top:14px;max-width:440px;pointer-events:none}
+#info h1{font-size:19px;margin:0 0 4px}#info p{margin:0 0 6px;color:#9fb0c0;line-height:1.35}
+#leg{position:fixed;right:16px;top:14px;background:rgba(11,14,20,.72);padding:10px 12px;border-radius:8px;line-height:1.55;font-size:13px}
+#leg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:7px;vertical-align:-1px}
+#viste{position:fixed;left:18px;bottom:16px;display:flex;gap:8px}#viste button{background:#1c2430;color:#dfe6ee;border:1px solid #334;border-radius:6px;padding:6px 10px;cursor:pointer}
+#scala{position:fixed;right:18px;bottom:18px;font-size:13px;color:#cfd8e2}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="info"><h1>Una cellula muscolare viva</h1><p id="num"></p><p>Trascina per ruotare, rotella per avvicinarti. Una scossa al secondo: il Ca²⁺ esce dalle triadi (bagliore verde nella banda I), i sarcomeri si accorciano, i mitocondri respirano, i granuli si agitano (moto browniano rallentato). Colori illustrativi. Dal modello: miofibrille, mitocondri, nucleo, capillari; aggiunti come forma: reticoli, Golgi, glicogeno, ribosomi, gocce lipidiche.</p></div>
+<div id="leg"></div>
+<div id="viste"><button data-v="nucleo">Il nucleo e il suo citoplasma</button><button data-v="vicino">Da vicino: miofibrille, triadi, mitocondri</button><button data-v="panoramica">La fibra intera</button><button data-v="capillare">Il capillare</button><button id="pausa">Pausa</button></div>
+<div id="scala"></div>
+<script id="fs" type="x-shader/x-fragment">#version 300 es
+precision highp float; precision highp int; precision highp usampler2D;
+out vec4 col;
+uniform vec2 uRes; uniform vec3 uEye, uTa; uniform float uZoom, uT;
+uniform vec2 uPoly[64]; uniform int uN; uniform int uOff[64]; uniform int uM[64];
+uniform highp usampler2D uLat; uniform ivec2 uLatN; uniform int uNa, uNb;
+uniform highp usampler2D uOcc; uniform highp sampler2D uSiti; uniform int uNS, uNZ, uKz0; uniform float uPasso;
+uniform float uP, uRmf, uSarc, uAb, uQ, uZ0, uZ1; uniform vec3 uMs; uniform uint uSeed;
+uniform vec3 uNc; uniform vec2 uNt; uniform vec3 uNs;
+uniform vec4 uCap[12]; uniform int uNC; uniform vec3 uCut;
+const float S3 = 1.7320508;
+float ATT, LAM; vec3 NUC; mat3 NB; // attivazione, accorciamento, nucleo e sua base
+uint mixh(uint a){ a=(a^(a>>16u))*0x7feb352du; a=(a^(a>>15u))*0x846ca68bu; return a^(a>>16u); }
+float hashU(uint s,int i,int j,int k){ uint x=mixh(s^(uint(i)*0x9e3779b1u)); x=mixh(x^(uint(j)*0x85ebca77u)); x=mixh(x^(uint(k)*0xc2b2ae3du)); return float(x)/4294967296.; }
+float h3(vec3 p){ p=fract(p*0.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+vec3 h33(vec3 p){ return vec3(h3(p),h3(p+19.1),h3(p+37.7)); }
+float vn(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f);
+  return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }
+float fbm(vec3 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*vn(p); p=p*2.03+7.1; a*=.5; } return s; }
+float sdPoly(vec2 p, out int eo, out float to){
+  float d=1e9, s=1.; eo=0; to=0.;
+  for(int i=0;i<64;i++){ if(i>=uN) break; int j = i+1==uN?0:i+1; vec2 a=uPoly[i], b=uPoly[j], e=b-a, w=p-a;
+    float t=clamp(dot(w,e)/dot(e,e),0.,1.); vec2 q=w-e*t; float dd=dot(q,q); if(dd<d){ d=dd; eo=i; to=t; }
+    bvec3 c=bvec3(p.y>=a.y, p.y<b.y, e.x*w.y>e.y*w.x); if(all(c)||all(not(c))) s*=-1.; }
+  return s*sqrt(d);
+}
+float sdEll(vec3 p, vec3 r){ float k0=length(p/r), k1=length(p/(r*r)); return k0*(k0-1.)/max(k1,1e-6); }
+float smin(float a,float b,float k){ float h=clamp(.5+.5*(b-a)/k,0.,1.); return mix(b,a,h)-k*h*(1.-h); }
+uint lat(int ia,int jb){ ivec2 q=ivec2(ia+uNa, jb+uNb); if(q.x<0||q.y<0||q.x>=uLatN.x||q.y>=uLatN.y) return 0u; return texelFetch(uLat,q,0).r; }
+vec2 nodo(int ia,int jb){ return vec2((float(ia)+float(jb&1)*.5)*uP, float(jb)*uP*S3*.5); }
+// granuli in una griglia (glicogeno, ribosomi): occupazione d, raggio r, moto browniano rallentato
+float granuli(vec3 p, float passo, float d, float r, float sem){
+  vec3 c=floor(p/passo); float m=1e9;
+  for(int i=0;i<2;i++) for(int j=0;j<2;j++) for(int k=0;k<2;k++){ vec3 g=c+vec3(i,j,k)-.5+step(.5,fract(p/passo)); vec3 h=h33(g+sem); if(h.x>d) continue;
+    vec3 o=(g+.2+.6*h33(g*1.7+sem))*passo + .25*passo*vec3(sin(uT*1.7+h.y*40.),sin(uT*1.3+h.z*40.),sin(uT*1.1+h.x*40.));
+    m=min(m,length(p-o)-r*(.7+.6*h.y)); }
+  return m;
+}
+// materiali: 1 sarcolemma 2 miofibrilla 3 mitocondrio 4 nucleo 5 tubulo T 6 reticolo sarcoplasmatico 7 endotelio 8 globulo rosso
+// 9 reticolo endoplasmatico 10 ribosoma/glicogeno 11 Golgi 12 goccia lipidica 13 nucleolo 14 mRNA in uscita
+float CYT; // distanza dalla regione del citosol (negativa dentro)
+vec2 mappa(vec3 w){
+  // contrazione: il materiale si accorcia in z di LAM attorno al nucleo e si allarga di 1/√LAM (volume conservato)
+  vec3 p = vec3(w.xy*sqrt(LAM), NUC.z + (w.z-NUC.z)/LAM);
+  float dB = max(uZ0-p.z, p.z-uZ1), dC = max(max(uCut.x-p.x, p.y-uCut.y), uCut.z-p.z), clip = max(dB, -dC);
+  vec2 r = vec2(1e9, 0.);
+  int e; float t; float dp = sdPoly(p.xy, e, t);
+  CYT = max(dp+.08, clip);
+  float dm = abs(dp+.05)-.04 + .04*(fbm(p*1.3+uT*.05)-.5); if(dm<r.x) r=vec2(dm,1.);
+  // nucleo, con la sua zona perinucleare libera da miofibrille
+  vec3 ql = NB*(p-NUC); float dn = sdEll(ql, vec3(uNs.y*1.6, uNs.y, uNs.x)) + .05*(fbm(p*2.2)-.5);
+  float peri = dn - .7;
+  if(dp < .3){
+    float zs = p.z/uSarc, fz = fract(zs)*uSarc, dZ = min(fz, uSarc-fz), za=abs(fz-uSarc*.5);
+    float sy=uP*S3*.5; int jb0=int(floor(p.y/sy+.5)); float d1=1e9,d2=1e9;
+    for(int dj=-1;dj<=1;dj++){ int jb=jb0+dj; int ia0=int(floor(p.x/uP-float(jb&1)*.5+.5));
+      for(int di=-1;di<=1;di++){ int ia=ia0+di; vec2 c=nodo(ia,jb); float d=length(p.xy-c);
+        if(d<d1){d2=d1;d1=d;} else if(d<d2) d2=d;
+        uint fl=lat(ia,jb);
+        if((fl&1u)!=0u){ float rr = uRmf*(1.-.14*exp(-pow(dZ/.05,2.))) + .01*sin(atan(p.y-c.y,p.x-c.x)*18.+p.z*.7); float dm2=max(d-rr, -peri); if(dm2<r.x) r=vec2(dm2,2.); }
+        for(int s2=0;s2<2;s2++){ int dy = s2==0?1:-1; if((fl&(s2==0?2u:4u))==0u) continue; vec2 g=c+vec2(uP*.5, float(dy)*uP/(2.*S3)); float dg=length(p.xy-g);
+          for(int sg=-1;sg<=1;sg+=2){ float zc=p.z-float(sg)*uSarc*.25; int k=int(floor(zc/uSarc+.5)); float zm=float(k)*uSarc+float(sg)*uSarc*.25;
+            int ii=(ia*4099)^jb; if(hashU(uSeed, ii, k, sg*dy*3+7) < uQ){ float dd=max(sdEll(vec3(p.xy-g, p.z-zm), uMs)+.01*(fbm(p*9.)-.5), -peri); if(dd<r.x) r=vec2(dd,3.); } }
+          if(za<uAb*.5-.12){ float ds=max(dg-.028,-peri); if(ds<r.x) r=vec2(ds,6.); }
+        } } }
+    float zt = abs(za-uAb*.5), ed=(d2-d1)*.5;
+    float dt=max(length(vec2(zt, ed))-.03,-peri); if(d1>uRmf+.01 && dt<r.x) r=vec2(dt,5.);
+    float dc=max(length(vec2(abs(zt-.075), ed))-.04,-peri); if(d1>uRmf+.01 && dc<r.x) r=vec2(dc,6.);
+    // glicogeno nei vuoti della banda I (β-particelle ≈ 25 nm)
+    if(d1>uRmf+.005 && za>uAb*.5){ float gg=max(granuli(p,.07,.35,.014,1.),-peri); if(gg<r.x) r=vec2(gg,10.); }
+    // mitocondri sotto il sarcolemma (dal modello)
+    if(dp>-1.){ int sb = uOff[e] + int(floor(t*float(uM[e]))); int kz=int(floor(p.z/uPasso))-uKz0;
+      for(int ds=-1;ds<=1;ds++){ int si=sb+ds; if(si<0||si>=uNS) continue; vec2 sp=texelFetch(uSiti, ivec2(si,0),0).rg; vec2 inw=-normalize(sp)*.08;
+        for(int dk=-1;dk<=1;dk++){ int kk=kz+dk; if(kk<0||kk>=uNZ) continue; if(texelFetch(uOcc, ivec2(si,kk),0).r==0u) continue;
+          float zm=(float(kk+uKz0)+.5)*uPasso; float dd=sdEll(vec3(p.xy-sp-inw, p.z-zm), vec3(.2,.2,.3)); if(dd<r.x) r=vec2(dd,3.); } } }
+    // il nucleo e il suo citoplasma
+    if(dn<r.x) r=vec2(dn,4.);
+    float dnl = sdEll(ql-vec3(.3,.2,1.2), vec3(.75,.6,.9)) + .08*(fbm(p*5.)-.5); // nucleolo: dentro, si vede sul taglio
+    if(peri<0.){ float ins=dp+.12; // tutto ciò che è citoplasma resta dentro la membrana
+      float er = abs(dn-.22)-.025; er = max(er, .5-fbm(p*3.)*1.); er=max(er,ins); if(er<r.x) r=vec2(er,9.);  // reticolo endoplasmatico, fenestrato
+      float rib = max(granuli(p,.09,.55,.016,7.), abs(dn-.22)-.06); rib=max(rib,ins); if(rib<r.x) r=vec2(rib,10.); // ribosomi sul reticolo
+      vec3 gq = ql-vec3(0.,.1,uNs.x+.55); float go=1e9; // Golgi al polo del nucleo: cisterne curve impilate
+      for(int i=0;i<5;i++){ vec3 c=gq-vec3(0.,0.,float(i)*.09); c.z+= .25*dot(c.xy,c.xy); go=min(go, max(abs(c.z)-.018, length(c.xy)-(.75-.06*float(i)))); }
+      go=smin(go, granuli(p,.12,.4,.035,3.)+ (length(gq)-.9>0.?1e9:0.), .02); go=max(go,ins); if(go<r.x) r=vec2(go,11.);
+      float lip = min(length(ql-vec3(1.6,.4,-2.6))-.35, length(ql-vec3(-1.4,.5,3.1))-.28); lip=max(lip,ins); if(lip<r.x) r=vec2(lip,12.);
+      float glg = granuli(p,.08,.3,.015,11.); glg=max(glg,ins); if(glg<r.x) r=vec2(glg,10.);
+      // mRNA che esce dai pori e si allontana
+      vec3 ce=floor(ql*1.6); for(int i=0;i<2;i++){ vec3 g=ce+float(i); vec3 h=h33(g+5.); float fase=fract(uT*.35+h.x); vec3 dir=normalize(h33(g)-.5);
+        vec3 pos=dir*(1.+fase*.9)*vec3(uNs.y*1.6,uNs.y,uNs.x)/length(dir*vec3(uNs.y*1.6,uNs.y,uNs.x))*length(dir); float dmr=length(ql-pos)-.035; dmr=max(dmr,ins); if(dmr<r.x) r=vec2(dmr,14.); }
+    }
+    if(dnl<0. && dnl<r.x+.0) { } // il nucleolo si mostra solo sul taglio (tinta)
+  }
+  for(int i=0;i<12;i++){ if(i>=uNC) break; vec2 c=uCap[i].xy; float dx=length(p.xy-c);
+    float dw=abs(dx-2.7)-.22+.08*(fbm(p*.9)-.5); vec2 en=vec2(cos(uCap[i].w),sin(uCap[i].w)); vec3 qn=p-vec3(c+en*2.85,NUC.z+3.);
+    dw=smin(dw, sdEll(vec3(dot(qn.xy,en), dot(qn.xy,vec2(-en.y,en.x)), qn.z), vec3(.7,1.8,4.5)), .5); if(dw<r.x) r=vec2(dw,7.);
+    if(uCap[i].z>.5){ float zr=p.z-uT*3.-floor((p.z-uT*3.)/8.+.5)*8.-1.5*sin(float(i)); float zz=zr-.75*(1.-dx*dx/5.6);
+      float dr=sdEll(vec3(p.xy-c, zz), vec3(2.4,2.4,.85)); if(dr<r.x) r=vec2(dr,8.); } }
+  r.x = max(r.x, clip) * .9;
+  return r;
+}
+vec3 normale(vec3 p){ vec2 e=vec2(.003,-.003); return normalize(e.xyy*mappa(p+e.xyy).x+e.yyx*mappa(p+e.yyx).x+e.yxy*mappa(p+e.yxy).x+e.xxx*mappa(p+e.xxx).x); }
+float ao(vec3 p, vec3 n){ float o=0., w=1.; for(int i=1;i<=5;i++){ float h=.05*float(i)*float(i); o+=w*(h-mappa(p+n*h).x); w*=.6; } return clamp(1.-1.8*o,0.,1.); }
+float ombra(vec3 p, vec3 l){ float s=1., t=.04; for(int i=0;i<36;i++){ float h=mappa(p+l*t).x; s=min(s,8.*h/t); t+=clamp(h,.03,1.2); if(s<.01||t>30.) break; } return clamp(s,0.,1.); }
+vec3 tinta(float m, vec3 w, bool taglio, out vec3 emis){
+  vec3 p = vec3(w.xy*sqrt(LAM), NUC.z + (w.z-NUC.z)/LAM); emis=vec3(0);
+  float fz=fract(p.z/uSarc)*uSarc, za=abs(fz-uSarc*.5), dZ=min(fz,uSarc-fz);
+  if(m<1.5) return vec3(.8,.62,.56);
+  if(m<2.5){ vec3 c = za<uAb*.5 ? vec3(.55,.1,.14) : vec3(.9,.5,.52); if(za<.06) c=mix(c,vec3(.7,.28,.3),.6); if(dZ<.05) c=vec3(.28,.04,.07);
+    if(za>uAb*.5) emis = vec3(.2,.9,.5)*ATT*.35; // Ca²⁺ liberato dalle triadi riempie la banda I
+    if(taglio){ float fil=.5+.5*sin(p.x*95.)*sin(p.y*95.); c*=.8+.3*fil; } return c; }
+  if(m<3.5){ vec3 c=vec3(.82,.42,.12); emis=vec3(1.,.45,.1)*(.08+.25*ATT)*(.6+.4*sin(uT*9.+p.z*3.)); // respirazione: pulsa col consumo
+    if(taglio){ float cr=smoothstep(.2,.8,abs(sin(p.z*110.+fbm(p*20.)*2.))); c=mix(vec3(.4,.15,.05),vec3(1.,.68,.33),cr); } return c; }
+  if(m<4.5){ vec3 ql=NB*(p-NUC); float rim=sdEll(ql, vec3(uNs.y*1.6,uNs.y,uNs.x)); vec3 c=vec3(.36,.3,.74);
+    if(taglio){ float dnl=sdEll(ql-vec3(.3,.2,1.2), vec3(.75,.6,.9))+.08*(fbm(p*5.)-.5); float cr=fbm(p*7.+uT*.03);
+      c=mix(vec3(.62,.58,.92),vec3(.2,.12,.48),smoothstep(.38,.7,cr)); c=mix(c,vec3(.15,.08,.35),smoothstep(-.35,-.05,rim)); // eterocromatina alla periferia
+      if(dnl<0.) c=mix(vec3(.12,.05,.3),vec3(.35,.15,.55),fbm(p*14.)); }
+    else { vec3 q=fract(p*3.1)-.5; float poro=smoothstep(.11,.06,length(q)); c=mix(c,vec3(.95,.9,1.),poro*.8); } return c; }
+  if(m<5.5){ emis=vec3(.2,.8,1.)*ATT*.6; return vec3(.25,.72,.85); }
+  if(m<6.5){ emis=vec3(.3,1.,.6)*ATT*.5; return vec3(.5,.82,.66); }
+  if(m<7.5) return vec3(.9,.8,.72);
+  if(m<8.5) return vec3(.72,.05,.06);
+  if(m<9.5) return vec3(.45,.7,.85);
+  if(m<10.5) return vec3(.95,.85,.55);
+  if(m<11.5) return vec3(.95,.75,.3);
+  if(m<12.5) return vec3(1.,.88,.35);
+  emis=vec3(1.,.4,.8)*.6; return vec3(.95,.4,.75);
+}
+void main(){
+  float fase=fract(uT); ATT=smoothstep(0.,.08,fase)*(1.-smoothstep(.12,.45,fase)); LAM=1.-.08*ATT; // una scossa al secondo
+  NUC=uNc; vec2 tg=uNt, nr=vec2(-tg.y,tg.x); NB=mat3(tg.x,nr.x,0., tg.y,nr.y,0., 0.,0.,1.);
+  vec2 uv=(2.*gl_FragCoord.xy-uRes)/uRes.y;
+  vec3 ww=normalize(uTa-uEye), uu=normalize(cross(ww,vec3(0,0,1))), vv=cross(uu,ww), rd=normalize(uv.x*uu+uv.y*vv+uZoom*ww);
+  vec3 bg=mix(vec3(.02,.025,.04),vec3(.06,.08,.12),.5+.5*uv.y);
+  float t=0.; vec2 h=vec2(1e9,0.); vec3 p; float Tr=1.; vec3 acc=vec3(0); vec3 Lv=normalize(vec3(.55,-.4,.75));
+  for(int i=0;i<420;i++){ p=uEye+rd*t; h=mappa(p); if(h.x<.001*t+.0006) break;
+    float st=h.x;
+    if(CYT<0.){ // citosol: gel affollato (proteine ≈ 3·10⁶ per µm³), con mioglobina che lo tinge di rosso
+      st=min(h.x,.05); float cl=fbm(p*14.+uT*.15), dens=1.3*(.45+1.1*cl*cl);
+      vec3 cc=mix(vec3(.75,.32,.3),vec3(1.,.78,.65),fbm(p*40.))*(.35+.65*clamp(.5+.5*Lv.z,0.,1.));
+      float a=1.-exp(-dens*st); acc+=Tr*a*cc*.55; Tr*=1.-a; if(Tr<.03) break; }
+    else st=min(h.x, max(CYT,.004));
+    t+=st; if(t>220.) break; }
+  vec3 c=bg;
+  if(t<220. && Tr>.03){
+    vec3 n=normale(p), pm=vec3(p.xy*sqrt(LAM), NUC.z+(p.z-NUC.z)/LAM); float dB=max(uZ0-pm.z,pm.z-uZ1), dC=max(max(uCut.x-pm.x,pm.y-uCut.y),uCut.z-pm.z); bool taglio=abs(max(dB,-dC))<.012;
+    vec3 em; vec3 base=tinta(h.y,p,taglio,em), L1=normalize(vec3(.55,-.4,.75)), L2=normalize(vec3(-.7,.5,.2));
+    float o=ao(p,n), sh=ombra(p+n*.01,L1), nl=dot(n,L1), dif=clamp(nl*.6+.4,0.,1.);
+    float fr=pow(1.-clamp(dot(n,-rd),0.,1.),3.), sp=pow(clamp(dot(reflect(rd,n),L1),0.,1.),30.)*.35;
+    vec3 sss=base*vec3(1.,.55,.45)*.25*clamp(-nl*.5+.5,0.,1.);
+    c = base*(1.*dif*mix(.3,1.,sh) + .22*clamp(dot(n,L2),0.,1.) + .12)*o + sss + sp*sh*o + fr*.12*vec3(.7,.8,1.)*o + em;
+    c = mix(c, bg, 1.-exp(-.00002*t*t));
+  }
+  c = max(acc + Tr*c, 0.);
+  c = c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);
+  col=vec4(pow(c,vec3(1./2.2)),1.);
+}
+</script>
+<script>
+const D=__DATI__;
+const cv=document.getElementById('c'), gl=cv.getContext('webgl2',{preserveDrawingBuffer:true});
+const vs=`#version 300 es
+in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
+function sh(t,s){ const o=gl.createShader(t); gl.shaderSource(o,s); gl.compileShader(o); if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)) console.log(gl.getShaderInfoLog(o)); return o; }
+const pr=gl.createProgram(); gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs)); gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,document.getElementById('fs').textContent)); gl.linkProgram(pr);
+if(!gl.getProgramParameter(pr,gl.LINK_STATUS)) console.log(gl.getProgramInfoLog(pr)); gl.useProgram(pr);
+const b=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,b); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+const U=(n)=>gl.getUniformLocation(pr,n), dec=(s)=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+function tex(unit,w,h,fmt,ifmt,type,data){ const t=gl.createTexture(); gl.activeTexture(gl.TEXTURE0+unit); gl.bindTexture(gl.TEXTURE_2D,t); gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+  gl.texImage2D(gl.TEXTURE_2D,0,ifmt,w,h,0,fmt,type,data); for(const p of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D,p,gl.NEAREST); }
+tex(0,D.LW,D.LH,gl.RED_INTEGER,gl.R8UI,gl.UNSIGNED_BYTE,dec(D.lat)); gl.uniform1i(U('uLat'),0);
+tex(1,D.NS,D.NZ,gl.RED_INTEGER,gl.R8UI,gl.UNSIGNED_BYTE,dec(D.occ)); gl.uniform1i(U('uOcc'),1);
+tex(2,D.NS,1,gl.RG,gl.RG32F,gl.FLOAT,new Float32Array(D.siti.flat())); gl.uniform1i(U('uSiti'),2);
+gl.uniform2fv(U('uPoly'),new Float32Array(D.poly.flat())); gl.uniform1i(U('uN'),D.poly.length);
+gl.uniform1iv(U('uOff'),new Int32Array(D.off)); gl.uniform1iv(U('uM'),new Int32Array(D.mm));
+gl.uniform2i(U('uLatN'),D.LW,D.LH); gl.uniform1i(U('uNa'),D.na); gl.uniform1i(U('uNb'),D.nb);
+gl.uniform1i(U('uNS'),D.NS); gl.uniform1i(U('uNZ'),D.NZ); gl.uniform1i(U('uKz0'),D.kz0); gl.uniform1f(U('uPasso'),D.passo);
+gl.uniform1f(U('uP'),D.p); gl.uniform1f(U('uRmf'),D.rmf); gl.uniform1f(U('uSarc'),D.sarc); gl.uniform1f(U('uAb'),D.A); gl.uniform1f(U('uQ'),D.q); gl.uniform1f(U('uZ0'),D.z0); gl.uniform1f(U('uZ1'),D.z1);
+gl.uniform3fv(U('uMs'),D.ms); gl.uniform1ui(U('uSeed'),D.seme>>>0);
+const N0=D.nucleo; gl.uniform3fv(U('uNc'),N0.c); gl.uniform2fv(U('uNt'),N0.t); gl.uniform3fv(U('uNs'),D.ns);
+gl.uniform4fv(U('uCap'),new Float32Array(D.cap.slice(0,12).flat())); gl.uniform1i(U('uNC'),Math.min(12,D.cap.length));
+// viste: obiettivo, distanza, angoli, zoom, taglio
+const n0=N0.c, c0=D.cap[0]??[0,0], zm=(D.z0+D.z1)/2, out=[n0[0]-N0.r[0]*4, n0[1]-N0.r[1]*4]; // fuori: dal nucleo verso il sarcolemma
+const VISTE={ panoramica:{ta:[n0[0]*.5,n0[1]*.5,zm],d:70,az:Math.atan2(n0[1],n0[0])-.5,el:.45,zoom:2.,cut:[n0[0]-60,n0[1]+60,n0[2]-60]},
+  nucleo:{ta:n0,d:9,az:Math.atan2(n0[1],n0[0])-.35,el:.35,zoom:2.1,cut:[-99,99,n0[2]]},
+  vicino:{ta:[n0[0]-N0.r[0]*3.5,n0[1]-N0.r[1]*3.5,n0[2]+1.2],d:3.2,az:Math.atan2(n0[1],n0[0])-.5,el:.4,zoom:2.1,cut:[-99,99,n0[2]]},
+  capillare:{ta:[c0[0],c0[1],zm],d:14,az:-.5,el:.25,zoom:2.2,cut:[c0[0],c0[1],zm-4]} };
+let V=JSON.parse(JSON.stringify(VISTE[location.hash.slice(1)]||VISTE.panoramica));
+let T0=performance.now(), tFermo=null, scala=1; const tempo=()=> tFermo ?? (performance.now()-T0)/1000;
+function disegna(){ const W=Math.round(innerWidth*devicePixelRatio*scala), H=Math.round(innerHeight*devicePixelRatio*scala); cv.width=W; cv.height=H; gl.viewport(0,0,W,H);
+  const e=[V.ta[0]+V.d*Math.cos(V.el)*Math.cos(V.az), V.ta[1]+V.d*Math.cos(V.el)*Math.sin(V.az), V.ta[2]+V.d*Math.sin(V.el)];
+  gl.uniform2f(U('uRes'),W,H); gl.uniform3fv(U('uEye'),e); gl.uniform3fv(U('uTa'),V.ta); gl.uniform1f(U('uZoom'),V.zoom); gl.uniform1f(U('uT'),tempo()); gl.uniform3fv(U('uCut'),V.cut);
+  gl.drawArrays(gl.TRIANGLES,0,3); gl.finish();
+  const largo=2*V.d/V.zoom*innerWidth/innerHeight; let s=[0.5,1,2,5,10,20].find(x=>x>largo/12)||20; document.getElementById('scala').textContent=`campo ≈ ${largo.toFixed(largo<10?1:0)} µm`; }
+let att=null; function ridisegna(){ if(att) return; att=requestAnimationFrame(()=>{att=null; disegna();}); }
+// animazione continua (a risoluzione ridotta se la scheda grafica non regge: misura il tempo del fotogramma)
+function giro(){ if(window.__fermo) return; const a=performance.now(); disegna(); const dt=performance.now()-a; scala = dt>60 ? Math.max(.35,scala*.85) : dt<25 ? Math.min(1,scala*1.05) : scala; requestAnimationFrame(giro); }
+document.getElementById('pausa').onclick=(e)=>{ if(tFermo===null){ tFermo=tempo(); e.target.textContent='Riprendi'; } else { T0=performance.now()-tFermo*1000; tFermo=null; e.target.textContent='Pausa'; } };
+let tr=null; cv.onpointerdown=(e)=>{tr=[e.clientX,e.clientY];}; addEventListener('pointerup',()=>tr=null);
+addEventListener('pointermove',(e)=>{ if(!tr) return; V.az-=(e.clientX-tr[0])*.006; V.el=Math.max(-1.4,Math.min(1.4,V.el+(e.clientY-tr[1])*.006)); tr=[e.clientX,e.clientY]; ridisegna(); });
+cv.onwheel=(e)=>{ e.preventDefault(); V.d*=Math.exp(e.deltaY*.001); V.d=Math.max(1,Math.min(200,V.d)); ridisegna(); };
+for(const bt of document.querySelectorAll('#viste button')) bt.onclick=()=>{ V=JSON.parse(JSON.stringify(VISTE[bt.dataset.v])); ridisegna(); };
+addEventListener('resize',ridisegna);
+const N=D.numeri; document.getElementById('num').textContent=`Fibra di ${N.dFibra.toFixed(0)} µm del modello (muscolo al massimo sforzo): ${N.miofibrille} miofibrille, sarcomeri di ${N.sarc.toFixed(1).replace('.',',')} µm, mitocondri al ${(N.Vv*100).toFixed(1).replace('.',',')}% in questo tratto: ${N.mito}; ${D.cap.length} capillari attorno (Krogh: ${N.cap.toFixed(0)}/mm²).`;
+const LEG=[['reticolo endoplasmatico','#73b3d9'],['ribosomi, glicogeno','#f2d98c'],['Golgi','#f2bf4d'],['goccia lipidica','#ffe05a'],['mRNA in uscita dai pori','#f266bf'],['sarcolemma','#dba89a'],['miofibrilla: banda A','#9e1f29'],['miofibrilla: banda I','#ed8c8c'],['linea Z','#4d0d14'],['mitocondrio (creste sul taglio)','#db7320'],['nucleo (cromatina sul taglio)','#5447b8'],['tubulo T','#40bfd9'],['reticolo sarcoplasmatico','#8cd9b3'],['capillare (endotelio)','#ebd1bd'],['globulo rosso','#c70f12']];
+document.getElementById('leg').innerHTML=LEG.map(([t,c])=>`<div><i style="background:${c}"></i>${t}</div>`).join('');
+const q=new URLSearchParams(location.search); if(q.has('t')){ tFermo=+q.get('t'); window.__fermo=true; disegna(); window.__pronto=true; } else { window.__pronto=true; requestAnimationFrame(giro); }
+</script></body></html>

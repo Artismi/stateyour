@@ -243,7 +243,7 @@ export function internoFibra({ indirizzo, fibra, progetto, capillari = [], z0, z
       perim.push([x + (dx / dd) * banda * 0.5, y + (dy / dd) * banda * 0.5, e, t, expEsatto(-vicinoCap(x, y) / ell)]); } }
   const W = perim.reduce((t, x) => t + x[4], 0), vss = (4 / 3) * Math.PI * ma * mb * mc, nss = (Vv * F_SUBSARCOLEMMA * A) / (vss * passo); // attesi per metro di fibra
   if (!soloNuclei && !senzaMitocondri) for (let k = Math.floor(z0 / passo); k * passo < z1; k++) { const z = (k + 0.5) * passo; if (z < z0 || z >= z1) continue;
-    for (const x of perim) if (hashU(s ^ 0x5bd1e995, Math.imul(x[2], 7919) ^ x[3], k, 11) < Math.min(1, (nss * passo * x[4]) / W)) mitocondri.push({ p: [x[0], x[1], z], semiassi: [ma, mb, mc], tipo: 'subsarcolemmale' }); }
+    for (const x of perim) if (hashU(s ^ 0x5bd1e995, Math.imul(x[2], 7919) ^ x[3], k, 11) < Math.min(1, (nss * passo * x[4]) / W)) mitocondri.push({ p: [x[0], x[1], z], semiassi: [ma, mb, mc], tipo: 'subsarcolemmale', sito: [x[2], x[3], k] }); }
   // nuclei: uno per dominio mionucleare, in fette lunghe dominio/A, alla periferia
   const Ls = C.mionucleo.dominio / A, nuclei = [], Lp = P.reduce((t, a, e) => t + ipot(P[(e + 1) % P.length][0] - a[0], P[(e + 1) % P.length][1] - a[1]), 0);
   for (let k = Math.floor(z0 / Ls) - 1; k * Ls < z1; k++) { const z = (k + hashU(s, k, 0, 21)) * Ls; if (z < z0 || z >= z1) continue;
@@ -252,7 +252,7 @@ export function internoFibra({ indirizzo, fibra, progetto, capillari = [], z0, z
         nuclei.push({ p: [x + (dx / dd) * rn, y + (dy / dd) * rn, z], semiassi: C.mionucleo.semiassi, tangente: [(b[0] - a[0]) / L, (b[1] - a[1]) / L] }); break; } t -= L; } }
   const vMito = mitocondri.reduce((t, m) => t + (4 / 3) * Math.PI * m.semiassi[0] * m.semiassi[1] * m.semiassi[2], 0);
   return {
-    miofibrille, raggioMiofibrilla: dmf / 2, passo: p, Z, sarcomero: sarc, bande: bande(sarc), mitocondri, nuclei,
+    miofibrille, raggioMiofibrilla: dmf / 2, passo: p, centro: [c.cx, c.cy], vuoti, occupazione: q, scalaMito: scala, perimetro: perim.map((x) => [x[0], x[1], x[2], x[3]]), passoPerimetro: passo, banda, Z, sarcomero: sarc, bande: bande(sarc), mitocondri, nuclei,
     attese: { miofibrille: fMf, mitocondri: Vv, nuclei: fNuc },
     realizzate: { miofibrille: (miofibrille.length * Math.PI * dmf * dmf) / 4 / A, mitocondri: vMito / (A * Lz), nuclei: (nuclei.length * vNuc) / (A * Lz) },
   };
