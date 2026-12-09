@@ -9,6 +9,7 @@
 //    nuda; sotto Sc suolo. Le riflettanze (albedo) sono [a memoria, da leggere in una libreria spettrale];
 //  · acqua: Fresnel con n = 1,333 (Schlick), riflette il cielo; sotto, la luce del fondale attenuata secondo Beer–Lambert
 //    con l'assorbimento dell'acqua pura (Pope e Fry 1997 [a memoria]: ~0,34 / 0,056 / 0,014 m⁻¹ a 650 / 550 / 450 nm);
+//  · onde: pendenze del mare da onde.js (Pierson–Moskowitz, sintesi di Tessendorf), riquadro periodico;
 //  · esposizione e curva ACES (adattamento di Narkowicz [a memoria]).
 
 export const WGSL = /* wgsl */ `
@@ -18,11 +19,18 @@ struct Par {
   destra: vec3<f32>, fov: f32,
   su: vec3<f32>, esposizione: f32,
   sole: vec3<f32>, sc: f32,           // direzione verso il sole, pendenza critica
-  W: f32, H: f32, _a: f32, _b: f32,
+  W: f32, H: f32, Lo: f32, Mo: f32,  // riquadro delle onde: lato (m) e modi per lato (0 = mare piatto)
 };
 @group(0) @binding(0) var<uniform> P: Par;
 @group(0) @binding(1) var<storage, read> Z: array<f32>;
 @group(0) @binding(2) var<storage, read_write> img: array<u32>;
+@group(0) @binding(3) var<storage, read> onde: array<vec2<f32>>; // pendenze del mare (onde.js)
+fn pendenzaMare(x: f32, y: f32) -> vec2<f32> {
+  if (P.Mo < 1.0) { return vec2<f32>(0.0); }
+  let m = i32(P.Mo); let u = fract(x / P.Lo) * P.Mo; let v = fract(y / P.Lo) * P.Mo; let i = i32(floor(u)); let j = i32(floor(v)); let fx = u - f32(i); let fy = v - f32(j);
+  let i1 = (i + 1) % m; let j1 = (j + 1) % m;
+  return mix(mix(onde[j * m + i], onde[j * m + i1], fx), mix(onde[j1 * m + i], onde[j1 * m + i1], fx), fy);
+}
 
 const RT = 6371000.0; const RA = 6471000.0;
 const BR = vec3<f32>(5.8e-6, 13.5e-6, 33.1e-6); const HR = 8000.0;
@@ -97,8 +105,8 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
       let diretta = Ls * max(dot(nn, P.sole), 0.0) * ombra(p + nn * 0.5);
       col = alb / PI * (diretta + cielo * (0.5 + 0.5 * nn.z));
     } else { // acqua
-      let nn = vec3<f32>(0.0, 0.0, 1.0); let c = max(dot(-d, nn), 0.0); let F = 0.02 + 0.98 * pow(1.0 - c, 5.0);
-      let rd = reflect(d, nn); let rifl = diffusa(0.0, rd, -1.0);
+      let sl = pendenzaMare(p.x, p.y); let nn = normalize(vec3<f32>(-sl.x, -sl.y, 1.0)); let c = max(dot(-d, nn), 0.0); let F = 0.02 + 0.98 * pow(1.0 - c, 5.0);
+      var rd = reflect(d, nn); rd.z = abs(rd.z); let rifl = diffusa(0.0, rd, -1.0);
       let prof = max(-zt, 0.0); let cammino = prof * (1.0 + 1.0 / max(c, 0.2));
       let ass = exp(-vec3<f32>(0.34, 0.056, 0.014) * cammino);
       let fondo = vec3<f32>(0.45, 0.40, 0.32) / PI * (Ls * P.sole.z + cielo) * ass;
@@ -129,19 +137,21 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 }`;
 
 // crea e lancia una resa; ritorna i pixel RGBA (Uint8Array) — da chiamare dove c'è un GPUDevice
-export async function rendi(device, { Z, n, lato, occhio, guarda, sole, fov = 0.9, W = 960, H = 540, esposizione = 1, sc = 1.25 }) {
+export async function rendi(device, { Z, n, lato, occhio, guarda, sole, fov = 0.9, W = 960, H = 540, esposizione = 1, sc = 1.25, onde = null, Lo = 1, Mo = 0 }) {
   const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
   const croce = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const av = norm(guarda.map((g, i) => g - occhio[i])), de = norm(croce(av, [0, 0, 1])), su = croce(de, av), so = norm(sole);
-  const par = new Float32Array([...occhio, lato, ...av, n, ...de, fov, ...su, esposizione, ...so, sc, W, H, 0, 0]);
+  const par = new Float32Array([...occhio, lato, ...av, n, ...de, fov, ...su, esposizione, ...so, sc, W, H, Lo, onde ? Mo : 0]);
   const ub = device.createBuffer({ size: par.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(ub, 0, par);
   const zb = device.createBuffer({ size: Z.length * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(zb, 0, Float32Array.from(Z));
+  const ob = device.createBuffer({ size: Math.max(8, (onde ? onde.length : 2) * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+  if (onde) device.queue.writeBuffer(ob, 0, Float32Array.from(onde));
   const ib = device.createBuffer({ size: W * H * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
   const lb = device.createBuffer({ size: W * H * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
   const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: WGSL }), entryPoint: 'main' } });
-  const bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ub } }, { binding: 1, resource: { buffer: zb } }, { binding: 2, resource: { buffer: ib } }] });
+  const bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ub } }, { binding: 1, resource: { buffer: zb } }, { binding: 2, resource: { buffer: ib } }, { binding: 3, resource: { buffer: ob } }] });
   const enc = device.createCommandEncoder(), pass = enc.beginComputePass();
   pass.setPipeline(pipe); pass.setBindGroup(0, bg); pass.dispatchWorkgroups(Math.ceil(W / 8), Math.ceil(H / 8)); pass.end();
   enc.copyBufferToBuffer(ib, 0, lb, 0, W * H * 4); device.queue.submit([enc.finish()]);

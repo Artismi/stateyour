@@ -34,3 +34,12 @@ e assorbimento di Beer–Lambert (Pope e Fry 1997 [a memoria]), curva ACES [a me
 3. Vegetazione: copertura dai campi (acqua disponibile, suolo, clima) — è materia del coordinatore e di Vita; qui solo
    l'aggancio (un campo di copertura in ingresso alla resa).
 4. Albedo misurate (libreria spettrale USGS), sole con irradianza vera, più campioni per pixel (antialias).
+
+## 5. Onde del mare (onde.js)
+Pierson–Moskowitz 1964 (α = 8,1e-3, β = 0,74 [a memoria, in lettura]), dispersione ω² = gk, spreading cos², sintesi di
+Fourier (Tessendorf 2001 [a memoria]) con ampiezze fisse e fasi con seme. Derivati qui: m0 = αU⁴/(4βg²), Hs = 0,209 U²/g,
+ω_picco = (4β/5)^¼·g/U.
+W1 varianza = Σ F Δk² con scarto 2,8e-15 < 1e-10 PASSA; W3 Σ/m0 = 0,994 (entro 10%) PASSA; W4 dopo un periodo di picco la
+superficie cambia (differenza 1,47 volte la varianza) e la varianza resta esatta PASSA. W2 (parte immaginaria) tolta
+prima di misurarla: quota() rende solo la parte reale, la realtà è garantita dalle coppie coniugate (dichiarato).
+Resa: le pendenze di un riquadro periodico di 128 m entrano nel Fresnel; isola.png rifatta (vento 8 m/s, scenario).

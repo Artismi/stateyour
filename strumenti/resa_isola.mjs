@@ -7,6 +7,7 @@ import { conGPU } from './gpu_banco.mjs';
 import { passoPaesaggio } from '../src/dinamica/paesaggio.js';
 import { dettaglia } from '../src/dinamica/dettaglio.js';
 import { ROERING } from '../src/dinamica/versanti.js';
+import { mare } from '../src/dinamica/onde.js';
 
 const anni = Number(process.argv[2] || 2e6), W = Number(process.argv[3] || 960), H = Number(process.argv[4] || 540);
 // SCENARIO (ingressi, non leggi): griglia 128² da 100 m; sollevamento a cupola 1 mm/anno al centro; K = 1e-5
@@ -21,10 +22,13 @@ const dt = 1e4; for (let t = 0; t < anni; t += dt) passoPaesaggio(h, nc, nc, dx,
 let mx = -1e9; for (const v of h) mx = Math.max(mx, v); console.error(`isola: quota massima ${mx.toFixed(0)} m`);
 // dettaglio sotto i 200 m: β = 4,5 (Perron, Kirchner e Dietrich 2008, sotto la scala dei versanti, Eel River)
 const r = 8, F = dettaglia(h, nc, dx, r, 4.5, 7), n = nc * r, lato = nc * dx;
+// mare: vento 8 m/s (scenario), riquadro di 128 m, 256 modi
+const Mo = 256, Lo = 128, ma = mare({ M: Mo, L: Lo, U: 8, dirVento: 0.6, seme: 5 }), [sx, sy] = ma.pendenze(0), onde = new Array(2 * Mo * Mo);
+for (let q = 0; q < Mo * Mo; q++) { onde[2 * q] = Math.round(sx[q] * 1e5) / 1e5; onde[2 * q + 1] = Math.round(sy[q] * 1e5) / 1e5; }
 const px = await conGPU(async (a) => {
   const { rendi } = await import('/src/dinamica/resa.js');
   const p = await rendi(window.gpu, a); return Array.from(p);
-}, { Z: Array.from(F, (v) => Math.round(v * 100) / 100), n, lato, occhio: [lato * 0.3, lato * 0.12, 350], guarda: [lato * 0.5, lato * 0.5, 250], sole: [-0.7, 0.3, 0.3], W, H, esposizione: 0.5, sc: ROERING.Sc });
+}, { Z: Array.from(F, (v) => Math.round(v * 100) / 100), n, lato, occhio: [lato * 0.3, lato * 0.12, 350], guarda: [lato * 0.5, lato * 0.5, 250], sole: [-0.7, 0.3, 0.3], W, H, esposizione: 0.5, sc: ROERING.Sc, onde, Lo, Mo });
 // PNG
 const crc = (b) => { let c, t = []; for (let n2 = 0; n2 < 256; n2++) { c = n2; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n2] = c >>> 0; } c = 0xffffffff; for (const x of b) c = t[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
 const blocco = (tipo, dati) => { const l = Buffer.alloc(4); l.writeUInt32BE(dati.length); const td = Buffer.concat([Buffer.from(tipo), dati]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
