@@ -34,3 +34,43 @@ Il corpo non riceve la struttura: la struttura appare solo dove il bilancio dice
 6. **Nervi**: Matsuoka al posto dell'oscillatore.
 
 Ogni passo sostituisce una riga **scritto** della tabella con una riga **emerge**, e ha una prova condizionale.
+
+## Tutto deve essere possibile: la grammatica dello sviluppo (progetto)
+
+Richiesta dell'utente: polmoni, intestini, stomaci, ghiandole, ossa, articolazioni, tendini, timpani, tentacoli, unghie, artigli, pelo, piume, denti, branchie, colli, proboscidi, nasi, macchie, strisce, decorazioni, occhi, ali, pelle, aculei, carapaci, gusci, chele, strategie e comportamenti. Sono esempi: deve essere possibile tutto.
+
+**Diagnosi.** Il generatore di oggi (tronco a tubo, arti in coppie, 4 fasci) non può produrre quasi niente di questa lista. Aggiungere i pezzi uno a uno vorrebbe dire scriverli. Serve un insieme piccolo di **operazioni generali di sviluppo**, applicate dove lo decide la rete posizionale (Hox), su **materiali con proprietà misurate**. Ogni organo della lista è una combinazione di queste operazioni, e lo pagano o lo premiano le leggi del mondo.
+
+### Operazioni (le stesse per ogni parte)
+| Operazione | Cosa ne viene, se paga |
+|---|---|
+| **evaginare**: un tubo cresce verso fuori | arti, tentacoli, colli, proboscidi, antenne, branchie esterne |
+| **invaginare**: un tubo cresce verso dentro | intestino, stomaco, polmoni, ghiandole, narici, orecchio |
+| **ramificare** e **ripiegare**: più superficie a pari volume | alveoli, lamelle branchiali, villi, piume |
+| **appiattire**: lamina | pinne, ali, timpano (lamina sottile su una cavità), palette |
+| **indurire**: deposito di un materiale | osso, cartilagine, chitina, cheratina, carbonato → carapaci, gusci, denti, artigli, unghie, aculei, scaglie |
+| **giuntare**: dove un pezzo duro incontra un pezzo duro | articolazioni (tipo dal carico), tendini (dove il muscolo incontra l'osso) |
+| **specializzare la pelle**: secernere, sentire, colorare | ghiandole, occhi (fotorecettori → coppa → lente, Nilsson e Pelger 1994), macchie e strisce (reazione–diffusione di Turing sulla pelle) |
+
+### Materiali (proprietà misurate, con fonte)
+Collagene, cartilagine, osso, chitina, cheratina, carbonato di calcio, smalto, epitelio, muscolo, nervo. Ognuno ha densità, modulo, resistenza e costo di sintesi.
+
+### Perché compaiono: le pressioni del mondo
+Una struttura emerge solo se il mondo la chiede. Nell'acquario di oggi il cibo cade dall'alto e non c'è nient'altro: la selezione ha tolto gli arti. Per avere la lista servono le sfide:
+
+| Pressione | Che cosa rende utile |
+|---|---|
+| predatori | denti, artigli, chele, gusci, aculei, carapaci, occhi, fuga, mimetismo |
+| luce | occhi, colori, mimetismo |
+| suolo e aria | polmoni, ossa portanti, articolazioni, ali, piume |
+| freddo | pelo, piume, grasso |
+| cibo duro o in macchie | denti, stomaci, intestini lunghi, colli, proboscidi |
+| suono | timpani |
+| compagni | decorazioni e corteggiamento (selezione sessuale) |
+
+Il comportamento e le strategie vengono dai nervi (Matsuoka, `nervi.js`) e dall'ecologia (`fauna.js`), con gli stessi tre requisiti.
+
+### Ordine
+1. Chiudere ossigeno (20d) e circolazione. Sono le prime due operazioni nate dal bisogno: invaginare e ramificare.
+2. **Riscrivere il generatore dell'anatomia** come grammatica delle operazioni qui sopra. Il tronco e gli arti di oggi diventano un caso particolare: un'evaginazione indurita al centro.
+3. Aggiungere le pressioni del mondo, una per volta, ognuna con una prova condizionale: la predazione per prima, perché da sola rende utili metà della lista.
