@@ -38,9 +38,18 @@ function reteMoto(gen, x) {
 
 /** Corpo fisico dall'anatomia. → { c (per corpo()), muscoli: [{ legame, fase, amp }], f, punti } */
 export function corpoAnatomico(gen, an) {
-  const P = [], s = [], E = LEGGI.Eosso, Em = LEGGI.Emolle, legami = [], facce = [], muscoli = [];
+  const P = [], s = [], E = LEGGI.Eosso, Em = LEGGI.Emolle, legami = [], facce = [], muscoli = [], giunti = [];
   const punto = (x, r) => (P.push(x), s.push(r), P.length - 1);
   const lega = (i, j, e, A) => legami.push({ i, j, E: e, A });
+  const TH = (75 * Math.PI) / 180, ruota = (v, k, th) => { const c = Math.cos(th), s = Math.sin(th), kv = crs(k, v), kd = k[0] * v[0] + k[1] * v[1] + k[2] * v[2]; return [0, 1, 2].map((m) => v[m] * c + kv[m] * s + k[m] * kd * (1 - c)); };
+  // per ogni direzione di piega (8 assi perpendicolari al segmento, a 45°) e per la torsione nei due versi, il legamento è la
+  // coppia (punto prima del giunto, punto del segmento) che a 75° si allunga di più, con lunghezza a riposo pari a quella a 75°:
+  // è tesa esattamente al limite in quella direzione (una lunghezza sola per tutte le direzioni lasciava piegare fino a 101°)
+  const legamenti = (prima, dopo, J, d, fw, up, A) => {
+    const assi = [...Array.from({ length: 8 }, (_, k) => add(sc(fw, Math.cos((k * Math.PI) / 4)), sc(up, Math.sin((k * Math.PI) / 4)))), d, sc(d, -1)];
+    for (const ax of assi) { let best = null;
+      for (const i of prima) for (const j of dopo) { const L = dist(P[i], add(P[J], ruota(sub(P[j], P[J]), nrm(ax), TH))), g = L - dist(P[i], P[j]); if (!best || g > best.g) best = { i, j, L, g }; }
+      if (best.g > 0) legami.push({ i: best.i, j: best.j, E: LEGGI.Etendine, A, L0: best.L, legamento: true }); } };
   const muscolo = (i, j, A, x) => { const m = reteMoto(gen, x); legami.push({ i, j, E: Em, A, muscolo: true }); muscoli.push({ legame: legami.length - 1, ...m }); };
   const N = an.N, V = an.vertebre, S = 2 * N + 1, asse = new Array(S);
   for (const v of V) v.idx.forEach((k, j) => { if (asse[k] === undefined) asse[k] = punto(v.asse[j], Math.max(1e-5, v.X[j].rb + 2 * v.X[j].rm + v.X[j].f)); });
@@ -75,7 +84,16 @@ export function corpoAnatomico(gen, an) {
       const Am = (Math.PI * rm * rm * sg.pl) / 2, qq = a / ar.segmenti.length, x = (dv, fb) => [A.p, ar.lato, qq, 1, dv, fb, A.p * qq, 1];
       if (a === 0) { muscolo(A.c[qLato[0]], Q[0], Am, x(1, 0)); muscolo(A.c[qLato[1]], Q[1], Am, x(-1, 0)); muscolo(A.k[0], Q[2], Am, x(0, 1)); muscolo(A.k[2], Q[3], Am, x(0, -1)); }
       else prec.forEach((p, i) => muscolo(p, Q[i], Am, x([1, -1, 0, 0][i], [0, 0, 1, -1][i])));
+      // LEGAMENTI ARTICOLARI: senza, l'articolazione è una sfera libera (la molla passiva del muscolo, 10 kPa, non trattiene
+      // niente) e gli arti giravano fino a 124° dal riposo, come eliche. Fra ogni punto prima del giunto e ogni punto d'attacco
+      // del segmento, un legamento di collagene che si tende solo quando il segmento esce dall'escursione massima: ±75°
+      // (flessione del gomito umano, 0–150°: AAOS 1965, l'escursione più ampia delle articolazioni a cerniera misurate;
+      // limite largo, dichiarato). Lunghezza a riposo = distanza massima della coppia ruotando il segmento di 75° attorno a
+      // 8 assi perpendicolari e attorno all'asse proprio (torsione), vedi legamenti(). Sezione = quella dell'osso del segmento (limite alto, dichiarato).
+      const prima = a === 0 ? [...qLato.map((q) => A.c[q]), A.k[0], A.k[2]] : prec;
+      legamenti(prima, [...Q, J1], J, sg.d, fw, up, Ab);
       if (sg.pl > 1.2) facce.push([J, Q[2], J1], [J, J1, Q[3]]); // pinna: lamina avanti–indietro
+      giunti.push({ a: J, b: J1, padre: a === 0 ? [A.k[0], A.k[2]] : [giunti.at(-1).a, J] }); // per misurare l'angolo articolare
       prec = Q; J = J1;
     });
   }
@@ -93,7 +111,7 @@ export function corpoAnatomico(gen, an) {
   const f = BANDA_F[0] * (BANDA_F[1] / BANDA_F[0]) ** sig(gen[NGEN_MOTO - 1]);
   // volumi per la spinta: ∝ massa, totale = volume esatto dell'anatomia (le sfere dei punti si sovrappongono: 4πs³/3 la gonfierebbe)
   const vol = Array.from(mm, (m) => (m * an.volume) / an.massa);
-  return { c: { x: P, s, rho: s.map(() => RHO.muscolo), m: Array.from(mm), vol, legami, facce, contattoInterno: false }, muscoli, f };
+  return { giunti, c: { x: P, s, rho: s.map(() => RHO.muscolo), m: Array.from(mm), vol, legami, facce, contattoInterno: false }, muscoli, f };
 }
 
 /**

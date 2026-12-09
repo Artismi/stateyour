@@ -21,6 +21,9 @@ export const LEGGI = Object.freeze({
   // calore isometrico stazionario della stessa riga, 195 mW/g = 195 W per kg di muscolo a piena attivazione. (Prima: 46,
   // centro di una banda non letta.)
   costoIsometrico: 195, rhoMuscolo: 1060, // kg/m³: 1,0558 g/cm³ negli adulti (Leonard 2020 [Va]); Mendez e Keys 1960
+  // tendine e legamento (collagene): E ≈ 1,2 GPa (Bennett, Ker, Dimery e Alexander 1986, J. Zool. 209). Usato dai legamenti
+  // articolari, che lavorano SOLO IN TRAZIONE oltre la loro lunghezza a riposo (legame con legamento: true e L0 dato).
+  Etendine: 1.2e9,
   Emolle: 1e4, Eosso: 17e9, rhoMolle: 1050, rhoOsso: 2000, // Pa, kg/m³ (Currey 2002 per l'osso)
 });
 
@@ -53,7 +56,7 @@ export function resistenzaSfera(F, s, v) {
 export function corpo(c) {
   const n = c.x.length, x = new Float64Array(3 * n), v = new Float64Array(3 * n), m = new Float64Array(n);
   c.x.forEach((p, i) => { x.set(p, 3 * i); if (c.v) v.set(c.v[i], 3 * i); m[i] = c.m ? c.m[i] : (c.rho[i] * 4 * Math.PI * c.s[i] ** 3) / 3; });
-  const legami = c.legami.map((l) => ({ ...l, L0: Math.hypot(...[0, 1, 2].map((d) => x[3 * l.i + d] - x[3 * l.j + d])), att: l.att ?? 0, lam: 0 }));
+  const legami = c.legami.map((l) => ({ ...l, L0: l.L0 ?? Math.hypot(...[0, 1, 2].map((d) => x[3 * l.i + d] - x[3 * l.j + d])), att: l.att ?? 0, lam: 0 }));
   return { n, x, v, m, s: Float64Array.from(c.s), legami, facce: c.facce ?? [], lavoro: 0, contattoInterno: c.contattoInterno ?? true, vol: c.vol ? Float64Array.from(c.vol) : null };
 }
 
@@ -144,7 +147,8 @@ export function passo(A, corpi, dt, iter = 8) {
         // parte passiva: molla del tessuto con lunghezza a riposo fissa L0 (spinge e tira)
         const { i, j } = l, wi = 1 / B.m[i], wj = 1 / B.m[j], Ar = (l.A ?? Math.PI * Math.min(B.s[i], B.s[j]) ** 2);
         let d = [0, 1, 2].map((k) => xp[3 * i + k] - xp[3 * j + k]), r = Math.hypot(...d); if (!(r > 0)) continue;
-        const at = l.L0 / (l.E * Ar) / (dt * dt), dl = (-(r - l.L0) - at * l.lam) / (wi + wj + at);
+        const at = l.L0 / (l.E * Ar) / (dt * dt); let dl = (-(r - l.L0) - at * l.lam) / (wi + wj + at);
+        if (l.legamento) { const nuovo = Math.min(0, l.lam + dl); dl = nuovo - l.lam; } // legamento: solo trazione (λ ≤ 0)
         l.lam += dl; for (let k = 0; k < 3; k++) { xp[3 * i + k] += (wi * dl * d[k]) / r; xp[3 * j + k] -= (wj * dl * d[k]) / r; }
         // parte attiva (muscolo): SOLO TRAZIONE verso la lunghezza attiva Lr, forza ≤ σ·A (λ ∈ [−λmax, 0])
         if (!l.muscolo) continue;
@@ -187,7 +191,7 @@ export function passo(A, corpi, dt, iter = 8) {
     // viscosità del tessuto (Kelvin–Voigt): smorza la velocità relativa lungo ogni legame, implicita, conserva la quantità di moto
     const pPrima = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pPrima[k] += B.m[i] * B.v[3 * i + k];
     if (!DIAG.noViscosita) for (const l of B.legami) {
-      const { i, j } = l, d = [0, 1, 2].map((k) => xp[3 * i + k] - xp[3 * j + k]), r = Math.hypot(...d); if (!(r > 0)) continue;
+      const { i, j } = l, d = [0, 1, 2].map((k) => xp[3 * i + k] - xp[3 * j + k]), r = Math.hypot(...d); if (!(r > 0) || (l.legamento && r < l.L0)) continue;
       const nh = d.map((u) => u / r), wi = 1 / B.m[i], wj = 1 / B.m[j], c = (L.etaTessuto * (l.A ?? Math.PI * Math.min(B.s[i], B.s[j]) ** 2)) / l.L0;
       const vr = [0, 1, 2].reduce((s, k) => s + (B.v[3 * i + k] - B.v[3 * j + k]) * nh[k], 0), f = (dt * c * (wi + wj)) / (1 + dt * c * (wi + wj)), D = vr * f / (wi + wj);
       for (let k = 0; k < 3; k++) { B.v[3 * i + k] -= wi * D * nh[k]; B.v[3 * j + k] += wj * D * nh[k]; }

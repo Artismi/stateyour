@@ -94,3 +94,9 @@ Corsa con selezione, 12 generazioni, habitat 160 m² (stessi fondatori della der
 **Causa:** la cattura usava il disco πR² con R = punto più lontano dal baricentro. Le fruste allargano R quasi senza massa: l'area di cattura era 3213 mm² contro un'impronta vera di 58,5 mm² (55 volte). È un errore del modello, non un risultato.
 **Correzione:** `impronta(an)` rasterizza la proiezione orizzontale vera dei tubi (prova esatta sulla capsula: errore 0,6%, soglia 2%). Il raggio di cattura e di incontro è quello del disco con la stessa impronta. `o.impronta === false` ripristina il vecchio calcolo solo per riprodurre la corsa vecchia.
 Nuova corsa: braccio `selezione_impronta`, poi la deriva con la stessa regola.
+
+### 20c — legamenti articolari (rosso dichiarato, corretto)
+
+L'utente: «sembrano stecchi vorticanti». Misura: le articolazioni degli arti erano sfere libere (la molla passiva del muscolo, `Emolle` 10 kPa, non trattiene niente); scarto massimo dell'angolo articolare dal riposo, migliori delle generazioni 6 e 11: fino a 134°.
+**Correzione:** legamenti di collagene solo in trazione (`legamento: true` in `corpi.js`, E = 1,2 GPa, Bennett e altri 1986), tesi a ±75° (gomito umano 0–150°, AAOS 1965; limite largo, dichiarato). Per ognuna di 8 direzioni di piega e per la torsione nei due versi, la coppia di punti che a 75° si allunga di più. Una lunghezza sola per tutte le direzioni lasciava piegare fino a 101°.
+**Esito:** scarto massimo 32–78° (78 = 4% oltre, lo spazio fra direzioni è di 45°); gli animali avanzano ancora, 5,0–5,2 mm/s contro 0,2–1,7 a muscoli spenti. Il tronco non ha ancora dischi intervertebrali: aperto.
