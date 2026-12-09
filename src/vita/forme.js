@@ -8,6 +8,11 @@
 // mutazioni dalla serie dell'indirizzo. Carbonio conservato fra campo, corpi, riserve e CO₂. Nessun Math.random.
 import { serie } from '../camera/eredita.js';
 import { mantenimento, dissipazione } from './organismi.js';
+import { grafo, stazionario } from './trasporto.js';
+import { ossigenoSciolto } from './ecosistemi.js';
+import { D_O2 } from './profili.js';
+
+export const RESA_ANAEROBICA = 16; // ~32 ATP per glucosio con O₂ contro ~2 per fermentazione (Stryer [R]): costo ×16 senza O₂
 
 export const TE = 0.1; // efficienza del passaggio di carbonio al predatore (Pauly e Christensen 1995, come in P8)
 export const FISICA = Object.freeze({
@@ -37,7 +42,10 @@ const gauss = (u, k) => Math.sqrt(-2 * Math.log(1 - u(2 * k))) * Math.cos(2 * Ma
 export function mondo(o) {
   // la cellula viene dalla chimica (cellula.js: protocellula) quando c'è: raggio della vescicola e genoma dalla RAF
   const a = o.cellula?.a ?? FISICA.a;
-  const n = o.n ?? 10, L = o.L ?? 2e-3, h = L / n, W = { ...o, n, L, h, a, qc: carbonioCellula(a), t: 0, passo: 0, prossimoId: 0, CO2: 0, ingresso: 0, organismi: [] };
+  // MODULO (P14): l'unità simulata è una «cella» di scala di nm cellule (raggio A = a·(nm/φ)^⅓, carbonio nm volte, flagelli
+  // solo sul guscio); nm = 1 è esattamente la cellula singola. Dossier: research_notes/Vita/14_moduli_chimica.md.
+  const nm = o.modulo ?? 1, A = nm === 1 ? a : a * Math.cbrt(nm / 0.64), ns = nm === 1 ? 1 : Math.min(nm, Math.max(1, nm * (1 - (1 - (2 * a) / A) ** 3)));
+  const n = o.n ?? 10, L = o.L ?? 2e-3, h = L / n, W = { ...o, n, L, h, a, modulo: nm, A, ns, qc: nm * carbonioCellula(a), t: 0, passo: 0, prossimoId: 0, CO2: 0, ingresso: 0, organismi: [] };
   W.C = new Float64Array(n * n * n).fill(o.C0 ?? 1e-3);
   W.uMut = serie(o.indirizzo, 'vita/forme/mutazioni'); W.kMut = 0;
   W.uSvil = serie(o.indirizzo, 'vita/forme/sviluppo'); W.kSvil = 0;
@@ -61,7 +69,7 @@ const nodo = (W, p) => idx(W, Math.floor(p[0] / W.h), Math.floor(p[1] / W.h), Ma
 
 /** Un passo di tempo dt (s): organismi in ordine di identità, poi la diffusione del carbonio. */
 export function passo(W, dt) {
-  const fis = FISICA, a = W.a, T = W.T, cc = costoCella(W.qc), vm = vmax(W.qc), mant = (mantenimento(T) * W.qc) / (fis.kcat * 3600), sigma = W.sigma ?? 0.1;
+  const fis = FISICA, a = W.A ?? W.a, ac = W.a, nm = W.modulo ?? 1, ns = W.ns ?? 1, T = W.T, cc = costoCella(W.qc), vm = vmax(W.qc), mant = (mantenimento(T) * W.qc) / (fis.kcat * 3600), sigma = W.sigma ?? 0.1;
   const nati = [], morti = new Set();
   for (const O of W.organismi) {
     const N = O.pos.length, c = [0, 0, 0]; for (const p of O.pos) for (let d = 0; d < 3; d++) c[d] += p[d] / N;
@@ -73,7 +81,7 @@ export function passo(W, dt) {
         if (j === i) continue; const dx = O.pos[i][0] - O.pos[j][0], dy = O.pos[i][1] - O.pos[j][1], dz = O.pos[i][2] - O.pos[j][2], r = Math.hypot(dx, dy, dz) || a;
         if (r < 2.4 * a) vic++;
         for (let k = 0; k < 2; k++) {
-          const lj = lamDi(W, O.geni[j], k), e = (O.stati[j][5 + k] + 1) / 2, f = (e * Math.exp(-r / lj)) / (r / a), df = -f * (1 / lj + 1 / r);
+          const lj = lamDi(W, O.geni[j], k), e = (O.stati[j][5 + k] + 1) / 2, f = (nm * e * Math.exp(-r / lj)) / (r / ac), df = -f * (1 / lj + 1 / r);
           m[2 * i + k] += f; gr[6 * i + 3 * k] += (df * dx) / r; gr[6 * i + 3 * k + 1] += (df * dy) / r; gr[6 * i + 3 * k + 2] += (df * dz) / r;
         }
       }
@@ -89,7 +97,7 @@ export function passo(W, dt) {
     const Fv = [0, 0, 0], tau = [0, 0, 0], f = []; let zr = 0;
     for (let i = 0; i < N; i++) {
       const g = O.stati[i], rr = [0, 1, 2].map((d) => O.pos[i][d] - c[d]), dir = [0, 1, 2].map((d) => g[1] * gr[6 * i + d] + g[2] * gr[6 * i + 3 + d] + g[4] * rr[d] / a);
-      const nd = Math.hypot(...dir), att = Math.max(0, g[3]), fi = nd > 0 ? dir.map((x) => (fis.F * att * x) / nd) : [0, 0, 0];
+      const nd = Math.hypot(...dir), att = Math.max(0, g[3]), fi = nd > 0 ? dir.map((x) => (fis.F * ns * att * x) / nd) : [0, 0, 0];
       f.push(fi); for (let d = 0; d < 3; d++) Fv[d] += fi[d];
       tau[0] += rr[1] * fi[2] - rr[2] * fi[1]; tau[1] += rr[2] * fi[0] - rr[0] * fi[2]; tau[2] += rr[0] * fi[1] - rr[1] * fi[0];
       zr += 8 * Math.PI * fis.mu * a ** 3 + 6 * Math.PI * fis.mu * a * (rr[0] ** 2 + rr[1] ** 2 + rr[2] ** 2);
@@ -107,7 +115,11 @@ export function passo(W, dt) {
       const q = nodo(W, O.pos[i]), C = W.C[q], J = C > 0 ? espo[i] / (1 / vm + 1 / (4 * Math.PI * fis.D * a * C)) : 0, dm = Math.min(J * dt, C * W.h ** 3);
       W.C[q] -= dm / W.h ** 3; O.S += dm;
     }
-    const spesa = (N * mant + Math.max(0, potenza) / fis.eta / (fis.kcat * 1e3)) * dt;
+    // OSSIGENO (P15 passo 7, opzione): stazionario dell'O₂ sul grafo delle unità; un'unità anossica paga il mantenimento per
+    // fermentazione (×RESA_ANAEROBICA in carbonio). Senza opzione nulla cambia.
+    let unitaMant = N;
+    if (W.ossigeno) { const an = anossiche(W, O, espo, mant); O.anossiche = an; unitaMant = N + (RESA_ANAEROBICA - 1) * an; }
+    const spesa = (unitaMant * mant + Math.max(0, potenza) / fis.eta / (fis.kcat * 1e3)) * dt;
     if (O.S < spesa) { morti.add(O.id); continue; }
     O.S -= spesa; W.CO2 += spesa;
     // divisioni: FISICHE (Gánti, P4): una cella che ha carbonio ed energia per una figlia si divide; il gene g[0] decide solo
@@ -138,7 +150,58 @@ export function passo(W, dt) {
   // morti: corpo e riserva tornano al campo
   if (morti.size) for (const O of W.organismi) if (morti.has(O.id) && O.pos.length) { const q = nodo(W, O.pos[0]); W.C[q] += (O.pos.length * W.qc + O.S) / W.h ** 3; }
   W.organismi = W.organismi.filter((O) => !morti.has(O.id) && O.pos.length > 0).concat(nati);
+  separaPezzi(W);
   diffondi(W, dt); W.t += dt; W.passo++;
+}
+
+/** Numero di unità senza O₂ dell'organismo O (stazionario di trasporto.js). mant: C-mol/s per unità = mol O₂/s.
+ *  VALIDITÀ: un nodo per unità; vale solo se il raggio dell'unità è molto sotto la lunghezza di diffusione √(6DC/M) (dossier 15,
+ *  passo 7b: con unità vicine a quella lunghezza l'anossia è DENTRO l'unità e questo calcolo la sovrastima). */
+export function anossiche(W, O, espo, mant) {
+  const A = W.A ?? W.a, N = O.pos.length, Cs = ossigenoSciolto(W.pO2 ?? 0.21, W.T), V = (4 / 3) * Math.PI * A ** 3, mi = (d) => d - W.L * Math.round(d / W.L);
+  const nodi = O.pos.map(() => ({ V, Vmax: mant / V, Km: 0 })), lati = [], bordi = [];
+  for (let i = 0; i < N; i++) { const e = espo ? espo[i] : 1; if (e > 0) bordi.push({ i, g: 4 * Math.PI * D_O2 * A * e, C: Cs });
+    for (let j = i + 1; j < N; j++) if (Math.hypot(mi(O.pos[i][0] - O.pos[j][0]), mi(O.pos[i][1] - O.pos[j][1]), O.pos[i][2] - O.pos[j][2]) < 2.4 * A) lati.push({ i, j, g: (D_O2 * Math.PI * A * A) / (2 * A) }); }
+  if (!bordi.length) return N;
+  if ((W.ossigenoLivelli ?? 0) > 0) return anossicheFigli(W, O, mant, W.ossigenoLivelli);
+  const { C } = stazionario(grafo(nodi, lati, bordi), { tol: 1e-9 });
+  return C.reduce((s, x) => s + (x > 0 ? 0 : 1), 0);
+}
+
+/** P15 passo 7c: lo stesso calcolo una (o più) scale sotto l'unità — ogni unità si apre in 8^s figli; stessa regola d'esposizione. */
+function anossicheFigli(W, O, mant, s) {
+  const A = W.A ?? W.a, k = 2 ** s, r = A / k, Cs = ossigenoSciolto(W.pO2 ?? 0.21, W.T), V = (4 / 3) * Math.PI * r ** 3, mi = (d) => d - W.L * Math.round(d / W.L);
+  const pos = [], padre = [];
+  O.pos.forEach((p, u) => { for (let z = 0; z < k; z++) for (let y = 0; y < k; y++) for (let x = 0; x < k; x++) { pos.push([p[0] + (2 * x + 1 - k) * r, p[1] + (2 * y + 1 - k) * r, p[2] + (2 * z + 1 - k) * r]); padre.push(u); } });
+  const n = pos.length, vic = new Int32Array(n), lati = [];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (Math.hypot(mi(pos[i][0] - pos[j][0]), mi(pos[i][1] - pos[j][1]), pos[i][2] - pos[j][2]) < 2.4 * r) { vic[i]++; vic[j]++; lati.push({ i, j, g: (D_O2 * Math.PI * r * r) / (2 * r) }); }
+  const nodi = pos.map(() => ({ V, Vmax: mant / k ** 3 / V, Km: 0 })), bordi = [];
+  // i figli stanno su un reticolo cubico: un figlio interno ha 6 vicini (non 12 come nell'impacchettamento compatto delle unità)
+  for (let i = 0; i < n; i++) { const e = Math.max(0, 1 - vic[i] / 6); if (e > 0) bordi.push({ i, g: 4 * Math.PI * D_O2 * r * e, C: Cs }); }
+  if (!bordi.length) return O.pos.length;
+  const { C } = stazionario(grafo(nodi, lati, bordi), { tol: 1e-9 });
+  return C.reduce((t, x) => t + (x > 0 ? 0 : 1 / k ** 3), 0); // unità-equivalenti anossiche
+}
+
+/**
+ * Un corpo è fatto di cellule CONNESSE (contatto adesivo, distanza < 2,4a con il riavvolgimento periodico): i pezzi staccati
+ * (dopo un morso a metà di un filamento, o un'adesione che cede) diventano organismi distinti, con i loro genomi e una quota
+ * della riserva proporzionale alle cellule (il carbonio si conserva). Ordine fisso: il pezzo con la prima cella resta l'organismo.
+ */
+function separaPezzi(W) {
+  const nuovi = [], a = W.A ?? W.a, L = W.L, mi = (d) => d - L * Math.round(d / L);
+  for (const O of W.organismi) {
+    const n = O.pos.length; if (n < 2) continue;
+    const comp = new Int32Array(n).fill(-1); let nc = 0;
+    for (let s = 0; s < n; s++) { if (comp[s] >= 0) continue; const coda = [s]; comp[s] = nc;
+      while (coda.length) { const i = coda.pop(); for (let j = 0; j < n; j++) if (comp[j] < 0 && Math.hypot(mi(O.pos[i][0] - O.pos[j][0]), mi(O.pos[i][1] - O.pos[j][1]), O.pos[i][2] - O.pos[j][2]) < 2.4 * a) { comp[j] = nc; coda.push(j); } }
+      nc++; }
+    if (nc === 1) continue;
+    const S = O.S, tieni = (c) => (_, i) => comp[i] === c;
+    for (let c = 1; c < nc; c++) { const pos = O.pos.filter(tieni(c)), stati = O.stati.filter(tieni(c)), geni = O.geni.filter(tieni(c)), N = nuovoOrganismo(W, geni, pos, stati, (S * pos.length) / n); nuovi.push(N); }
+    O.pos = O.pos.filter(tieni(0)); O.stati = O.stati.filter(tieni(0)); O.geni = O.geni.filter(tieni(0)); O.genoma = O.geni[0]; O.S = (S * O.pos.length) / n;
+  }
+  if (nuovi.length) W.organismi = W.organismi.concat(nuovi);
 }
 
 /**
@@ -148,7 +211,7 @@ export function passo(W, dt) {
  * cellule per indice; una preda per cella predatrice per passo. Ricerca dei vicini con una griglia di celle di lato 4a.
  */
 function preda(W, morti) {
-  const a = W.a, lato = 4 * a, M = Math.max(1, Math.floor(W.L / lato)), mappa = new Map(), vivi = W.organismi.filter((O) => !morti.has(O.id));
+  const a = W.A ?? W.a, lato = 4 * a, M = Math.max(1, Math.floor(W.L / lato)), mappa = new Map(), vivi = W.organismi.filter((O) => !morti.has(O.id));
   const chiave = (x, y, z) => (((z * M + (((y % M) + M) % M)) * M) + (((x % M) + M) % M));
   vivi.forEach((O, o) => O.pos.forEach((p, i) => { const k = chiave(Math.floor(p[0] / lato), Math.floor(p[1] / lato), Math.floor(p[2] / lato)); (mappa.get(k) ?? mappa.set(k, []).get(k)).push([o, i]); }));
   const mangiate = vivi.map(() => new Set()), taglia = vivi.map((O) => O.pos.length), mi = (d) => d - W.L * Math.round(d / W.L);
@@ -213,5 +276,5 @@ export function scenaVita(W) {
   const cel = W.organismi.flatMap((O) => O.pos.map((p, i) => ({ p, g: O.stati[i], id: O.id }))), n = cel.length;
   const pos = new Float64Array(3 * n), colore = new Uint8Array(3 * n), organismo = new Int32Array(n);
   cel.forEach((c, i) => { pos.set(c.p, 3 * i); organismo[i] = c.id; colore.set([Math.round(127.5 * (1 + c.g[3])), Math.round(127.5 * (1 + c.g[5])), Math.round(127.5 * (1 + c.g[6]))], 3 * i); });
-  return { riferimento: { lato: W.L, periodico: [true, true, false] }, t: W.t, punti: { n, pos, raggio: W.a, colore, organismo } };
+  return { riferimento: { lato: W.L, periodico: [true, true, false] }, t: W.t, punti: { n, pos, raggio: W.A ?? W.a, colore, organismo } };
 }
