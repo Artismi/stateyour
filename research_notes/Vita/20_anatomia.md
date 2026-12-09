@@ -64,3 +64,21 @@ Velocità orizzontale del baricentro dopo 0,5 s; «spenti» = stesso corpo senza
 - **Indicatore di potenza** `potenzaSpecificaMax`: in questi corpi segna 10³–10⁶ W/kg anche quando sono stabili, perché conta come lavoro muscolare anche l'accorciamento imposto dai vincoli d'osso. Non va letto come risultato finché non si separa il lavoro del muscolo da quello dei vincoli.
 - Facce sui punti d'attacco, dentro la pelle: area sottostimata.
 - Lo schermo idrodinamico si ricalcola ogni 0,5 s (la forma cambia poco in quel tempo).
+
+## 20c: stabilità ed evoluzione (9 dicembre)
+
+### Causa delle divergenze (diagnosi per esclusione, `DIAG`)
+1. **Schermo idrodinamico** (causa principale, fondatori 3, 4, 9, 10): con punti sovrapposti di raggi molto diversi `schermo()` dava λ da −161 a +205; una resistenza negativa spinge invece di frenare.
+   - (a) Per dd < 2ā ora si usa la forma di sovrapposizione di Rotne–Prager–Yamakawa, (1 − 9r/32ā)·I + (3r/32ā)·r̂r̂ su 6πμā. Prima restava la forma lontana con r fermato a 2ā. I corpi di P11 (sfere in contatto, dd ≥ 2ā) non cambiano: `test_vita_corpi` passa.
+   - (b) Anche così una sfera sepolta in una più grande porta forza negativa. Per i corpi anatomici (`B.schermoMedio`) si usa quindi un solo λ, la media pesata sui raggi: la resistenza totale resta quella di Rotne–Prager, si perde la sua ripartizione fra i punti (dichiarato).
+2. **Passo troppo lungo per i muscoli più veloci** (fondatore 8): diverge solo con i muscoli attivi, anche spegnendo acqua, attrito e viscosità. Triplicare le iterazioni non serve, un passo 3 volte più corto sì.
+   - Non si accorcia il passo per tutti (costo ×3). Come in `prestazione()`, un corpo che diverge è **non vitale**: arresto anticipato a 10 m/s.
+   - È una selezione contro i corpi che il risolutore non regge (dichiarata); se ne conta la frazione per generazione (`vitali` contro `popolazione`).
+
+### Evoluzione (`src/vita/evoluzione_anatomia.js`, worker `prestazione_anatomia.worker.js`)
+- Stesso schema a due scale di `evoluzione.js`: finestra fisica, poi bilancio di carbonio in forma chiusa (incontri n·2R·v, cadute π R², mantenimento, lavoro/478 kJ, costo del corpo figlio).
+- Carbonio dalla massa esatta dell'anatomia: la taglia la decide il bilancio.
+- Controllo senza selezione: `o.selezione = false`.
+- Nessuna predazione: questi corpi non hanno bocche (limite dichiarato).
+- **Tetto di calcolo** `popMax`: oltre, campione uniforme dalla serie, che non guarda il corpo.
+- **Prima corsa**: 12 generazioni, 16 fondatori, finestra 0,5 s, `popMax` 24, stesso mondo dei test di `evolvi` (flussoArea 10⁻⁶, area 1 m², T 1 giorno). Due bracci: selezione e deriva.

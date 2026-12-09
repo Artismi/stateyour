@@ -100,7 +100,7 @@ export function corpoAnatomico(gen, an) {
  * Vive per T secondi nell'ambiente. muscoli: false = controllo nullo (stesso corpo, nessuna attivazione: misura l'assestamento). → { v (m/s, velocità orizzontale del baricentro dopo T/4), frames: [Float32Array], n, f, massa, ... }
  */
 export function vivi(gen, an, { T = 3, dt = 5e-5, iter = 10, fluido = 'acqua', ogniFrame = 1 / 30, muscoli = true } = {}) {
-  const K = corpoAnatomico(gen, an), A = ambiente({ fluido }), B = corpo(K.c); B.ogniIdro = Math.round(0.5 / dt); // schermo idrodinamico ricalcolato ogni 0,5 s (dichiarato: la forma cambia poco)
+  const K = corpoAnatomico(gen, an), A = ambiente({ fluido }), B = corpo(K.c); B.schermoMedio = true; B.ogniIdro = Math.round(0.5 / dt); // schermo idrodinamico ricalcolato ogni 0,5 s (dichiarato: la forma cambia poco)
   let zmin = Infinity; for (let i = 0; i < B.n; i++) zmin = Math.min(zmin, B.x[3 * i + 2] - B.s[i]);
   for (let i = 0; i < B.n; i++) B.x[3 * i + 2] += -zmin + 1e-4;
   const frames = [], cs = [], passi = Math.round(T / dt), ogni = Math.max(1, Math.round(ogniFrame / dt));
@@ -109,6 +109,9 @@ export function vivi(gen, an, { T = 3, dt = 5e-5, iter = 10, fluido = 'acqua', o
     for (const m of K.muscoli) B.legami[m.legame].att = !muscoli ? 0 : m.amp * Math.max(0, Math.sin(2 * Math.PI * K.f * t + m.fase));
     if (k % ogni === 0) { frames.push(Float32Array.from(B.x)); cs.push(baricentro(B)); }
     if (k < passi) passo(A, [B], dt, iter);
+    // ARRESTO ANTICIPATO: un punto oltre 10 m/s (o non finito) è un'instabilità numerica (stessa guardia di prestazione()):
+    // si smette subito di calcolare; il corpo risulta non vitale (finito: false)
+    if (k % 200 === 0) { let vm = 0; for (let q = 0; q < 3 * B.n; q++) vm = Math.max(vm, Math.abs(B.v[q])); if (!(vm < 10)) { frames.push(Float32Array.from(B.x)); cs.push(baricentro(B)); return { v: NaN, frames, cs, n: B.n, f: K.f, x0: K.c.x, muscoli: K.muscoli.length, lavoro: B.lavoro, potenzaMax: 0, finito: false, divergenza: t }; } }
   }
   const i0 = Math.floor(cs.length / 4), c0 = cs[i0], c1 = cs.at(-1), tt = (cs.length - 1 - i0) * ogni * dt;
   return { v: Math.hypot(c1[0] - c0[0], c1[1] - c0[1]) / tt, frames, cs, n: B.n, f: K.f, x0: K.c.x, muscoli: K.muscoli.length, lavoro: B.lavoro, potenzaMax: B.potenzaSpecificaMax ?? 0, finito: frames.every((F) => F.every(Number.isFinite)) };

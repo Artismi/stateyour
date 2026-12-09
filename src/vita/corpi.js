@@ -67,7 +67,11 @@ export function schermo(B, mu) {
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { if (i === j) continue; // (stessi conti, senza allocazioni: 50 volte più veloce)
       const d0 = B.x[3 * i] - B.x[3 * j], d1 = B.x[3 * i + 1] - B.x[3 * j + 1], d2 = B.x[3 * i + 2] - B.x[3 * j + 2], dd = Math.sqrt(d0 * d0 + d1 * d1 + d2 * d2), a = (B.s[i] + B.s[j]) / 2, r = Math.max(2 * a, dd);
       const h0 = dd > 0 ? d0 / dd : 1, h1 = dd > 0 ? d1 / dd : 0, h2 = dd > 0 ? d2 / dd : 0;
-      const c1 = (1 + (2 * a * a) / (3 * r * r)) / (8 * Math.PI * mu * r), c2 = (1 - (2 * a * a) / (r * r)) / (8 * Math.PI * mu * r), rx = h0 * x[3 * j] + h1 * x[3 * j + 1] + h2 * x[3 * j + 2];
+      // sfere sovrapposte (dd < 2ā): forma di sovrapposizione di Rotne–Prager–Yamakawa, (1 − 9r/32ā)·I + (3r/32ā)·r̂r̂, su 6πμā
+      // (Rotne e Prager 1969, eq. 15; continua con quella lontana a r = 2ā e definita positiva per raggi uguali). Prima si
+      // usava la forma lontana con r fermato a 2ā: nei corpi di anatomia.js, fatti di punti sovrapposti, dava λ da −160 a +200.
+      const ov = dd < 2 * a, c1 = ov ? (1 - (9 * dd) / (32 * a)) / (6 * Math.PI * mu * a) : (1 + (2 * a * a) / (3 * r * r)) / (8 * Math.PI * mu * r),
+        c2 = ov ? ((3 * dd) / (32 * a)) / (6 * Math.PI * mu * a) : (1 - (2 * a * a) / (r * r)) / (8 * Math.PI * mu * r), rx = h0 * x[3 * j] + h1 * x[3 * j + 1] + h2 * x[3 * j + 2];
       y[3 * i] += c1 * x[3 * j] + c2 * h0 * rx; y[3 * i + 1] += c1 * x[3 * j + 1] + c2 * h1 * rx; y[3 * i + 2] += c1 * x[3 * j + 2] + c2 * h2 * rx; } };
   for (let dir = 0; dir < 3; dir++) {
     const b = new Float64Array(3 * n); for (let i = 0; i < n; i++) b[3 * i + dir] = 1;
@@ -106,7 +110,12 @@ export function passo(A, corpi, dt, iter = 8) {
     // c_i·λ_i: stabile per costruzione. (La prima versione, esplicita col ritardo di un passo, divergeva nei grumi compatti.)
     // LIMITE dichiarato: è lo schermo del corpo che trasla, non quello fra parti in moto relativo (pinne contro corpo).
     // Si ricalcola quando cambia il numero di elementi o ogni 200 passi.
-    if (F.mu > 0 && n > 1 && !DIAG.noIdrodinamica && (!B.lamIdro || B.lamIdro.length !== n || (B.passiIdro = (B.passiIdro ?? 0) + 1) % (B.ogniIdro ?? 200) === 0)) B.lamIdro = schermo(B, F.mu);
+    if (F.mu > 0 && n > 1 && !DIAG.noIdrodinamica && (!B.lamIdro || B.lamIdro.length !== n || (B.passiIdro = (B.passiIdro ?? 0) + 1) % (B.ogniIdro ?? 200) === 0)) { B.lamIdro = schermo(B, F.mu);
+      // SCHERMO MEDIO (B.schermoMedio, corpi di anatomia.js): punti d'attacco sovrapposti di raggi molto diversi danno λ_i anche
+      // negativi (una sfera sepolta in una più grande porta forza negativa); con la resistenza implicita per punto è instabile.
+      // Si usa allora un solo λ, la resistenza totale del corpo divisa per la somma delle resistenze isolate: la resistenza
+      // complessiva in traslazione resta quella di Rotne–Prager; si perde la sua ripartizione fra i punti (dichiarato).
+      if (B.schermoMedio) { let num = 0, den = 0; for (let i = 0; i < n; i++) { num += B.lamIdro[i] * B.s[i]; den += B.s[i]; } B.lamIdro.fill(Math.min(1, Math.max(0, num / den))); } }
     for (let i = 0; i < n; i++) {
       const V = B.vol ? B.vol[i] : (4 * Math.PI * B.s[i] ** 3) / 3, vi = Math.hypot(B.v[3 * i], B.v[3 * i + 1], B.v[3 * i + 2]), c = resistenzaSfera(F, B.s[i], vi) * (B.lamIdro && B.lamIdro.length === n && !DIAG.noIdrodinamica ? B.lamIdro[i] : 1);
       f[3 * i + 2] += -B.m[i] * A.g + F.rho * V * A.g; // peso e spinta di Archimede
