@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><title>Il fibroblasto e la matrice: le molecole</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden;font:14px/1.4 system-ui,sans-serif;color:#e8e8e8}
+canvas{width:100%;height:100%;display:block;cursor:grab}
+#tit{position:fixed;left:12px;top:12px;max-width:520px;background:#000b;padding:8px 10px;border-radius:8px;text-shadow:0 1px 3px #000}#tit h1{font-size:19px;margin:0 0 4px}#tit p{margin:0;color:#c9c9c9;font-size:13px}
+#leg{position:fixed;right:12px;top:12px;background:#000b;padding:6px 8px;border-radius:8px;font-size:11px;line-height:1.25;max-height:92vh;overflow:auto}#leg i{display:inline-block;width:10px;height:10px;border-radius:5px;margin-right:6px;vertical-align:-1px}
+#viste{position:fixed;left:18px;bottom:16px;display:flex;gap:8px}#viste button{background:#1c2430;color:#dfe6ee;border:1px solid #334;border-radius:6px;padding:6px 10px;cursor:pointer}
+#scala{position:fixed;right:18px;bottom:18px;font-size:13px;color:#cfd8e2}</style></head><body>
+<canvas id="c"></canvas>
+<div id="tit"><h1>Il fibroblasto e la matrice: le molecole</h1><p id="num"></p></div>
+<div id="leg"></div><div id="scala"></div>
+<div id="viste"><button data-v="paesaggio">Il paesaggio</button><button data-v="collagene">Le fibrille di collagene</button><button data-v="reticolo">Il reticolo ruvido</button><button id="pausa">Pausa</button></div>
+<script id="fs" type="x-shader/x-fragment">#version 300 es
+precision highp float; precision highp int;
+out vec4 col;
+uniform vec2 uRes; uniform vec3 uEye, uTa; uniform float uZoom, uT; uniform uint uSeed;
+uniform vec4 uS[24]; uniform vec3 uC[24]; uniform vec3 uK[17]; // specie: raggio subunità (nm), subunità, frequenza cumulata, colore
+uniform vec4 uF; // L sarcoplasma, p sarcoplasma, L matrice, p matrice
+uniform vec4 uG; // L glicogeno, p glicogeno, raggio glicogeno, p ribosoma
+uniform vec2 uRib; // raggi delle subunità del ribosoma (nm)
+uniform highp sampler2D uCel, uMol; uniform float uA; uniform float uE; // probabilità per cella fuori dalla cella (liquido interstiziale) // passo del reticolo dei filamenti (nm)
+const float HD=200.; // spessore della fetta (nm)
+const float STRATO=20.; // le proteine solubili si mostrano nei primi 20 nm: 200 nm di citosol al 14% sono opachi (come nelle tavole di Goodsell, una fetta sottile)
+const vec3 MC=vec3(250.,65.,-90.), MS=vec3(230.,95.,150.); // mitocondrio sotto il sarcolemma
+const vec3 MTA=vec3(-420.,-10.,-120.); const vec3 MTD=vec3(.886,.266,.38);
+float ATT; bool ESATTO=false; // per normali e occlusione: niente limite del bordo di cella (sottostima la distanza)
+uint mixh(uint a){ a=(a^(a>>16u))*0x7feb352du; a=(a^(a>>15u))*0x846ca68bu; return a^(a>>16u); }
+float hU(int i,int j,int k){ uint x=mixh(uSeed^(uint(i)*0x9e3779b1u)); x=mixh(x^(uint(j)*0x85ebca77u)); x=mixh(x^(uint(k)*0xc2b2ae3du)); return float(x)/4294967296.; }
+vec3 hU3(int i,int j,int k){ return vec3(hU(i,j,k*3+1),hU(i,j,k*3+2),hU(i,j,k*3+3)); }
+float sdEll(vec3 p, vec3 r){ float k0=length(p/r), k1=length(p/(r*r)); return k0*(k0-1.)/max(k1,1e-6); }
+float hf(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float vn(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); // rumore di valore: grani a caso, niente strisce
+  return mix(mix(mix(hf(i),hf(i+vec3(1,0,0)),f.x),mix(hf(i+vec3(0,1,0)),hf(i+vec3(1,1,0)),f.x),f.y),mix(mix(hf(i+vec3(0,0,1)),hf(i+vec3(1,0,1)),f.x),mix(hf(i+vec3(0,1,1)),hf(i+vec3(1,1,1)),f.x),f.y),f.z); }
+float smin(float a,float b,float k){ float h=clamp(.5+.5*(b-a)/k,0.,1.); return mix(b,a,h)-k*h*(1.-h); }
+mat3 rot(vec3 h){ vec3 a=normalize(h-.5+1e-3); vec3 b=normalize(cross(a, abs(a.z)<.9?vec3(0,0,1):vec3(1,0,0))); return mat3(a,b,cross(a,b)); }
+const vec3 TET[4]=vec3[4](vec3(.577,.577,.577),vec3(.577,-.577,-.577),vec3(-.577,.577,-.577),vec3(-.577,-.577,.577));
+// molecole in griglia: due griglie sfalsate di lato L, una molecola per cella con probabilità pr; la distanza è
+// limitata dal bordo della cella, perché nessuna molecola esce dalla sua cella
+vec2 follaGriglia(vec3 p, float L, float pr, int s0, int s1, int set){
+  vec2 r=vec2(1e9,0.);
+  for(int g=0;g<3;g++){
+    vec3 q=p+float(g)*L/3., c=floor(q/L), lo=q-(c+.5)*L, bb=L*.5-abs(lo); float b=ESATTO?1e9:min(min(bb.x,bb.y),bb.z)+.3;
+    int ci=int(c.x)*3+g, cj=int(c.y), ck=int(c.z)+set*7919;
+    float d=b, id=0.;
+    if(hU(ci,cj,ck)<pr){
+      float hs=hU(ci,cj,ck+104729); int s=s0; for(int i=0;i<16;i++){ if(i<s0||i>=s1) continue; if(hs<=uS[i].z){ s=i; break; } }
+      float rs=uS[s].x; int n=int(uS[s].y); float ext=rs*(n==1?1.:n==2?1.85:2.);
+      vec3 hj=hU3(ci,cj,ck+7); vec3 w=sin(uT*vec3(.9,1.1,.7)+hj*40.); // moto browniano, rallentato e contenuto nella cella
+      vec3 c0=max(L*.5-ext,0.)*clamp(2.*hj-1.+.12*w,-1.,1.); mat3 R=rot(hU3(ci,cj,ck+11)+.02*w);
+      vec3 u=lo-c0; float dm=1e9; if((c.z+.5)*L-float(g)*L/3.+c0.z>-ext*.5) { d=b; if(d<r.x) r=vec2(d,0.); continue; }
+      if(n==1) dm=length(u)-rs;
+      else if(n==2){ vec3 o=R[0]*rs*.85; dm=smin(length(u-o)-rs,length(u+o)-rs,.5); }
+      else for(int k=0;k<4;k++) dm=smin(dm,length(u-R*TET[k]*rs)-rs,.5);
+      vec3 ul=transpose(R)*u*2.4+hj*30.; dm+=.3*(vn(ul*.7)-.5); // superficie a residui (≈1 nm), non sfere lisce
+      d=min(dm,b); if(dm<b) id=float(s)+.5+.4*hj.x;
+    }
+    if(d<r.x) r=vec2(d,id);
+  }
+  return r;
+}
+// liquidi agitati (src/vita/citosol.js): ogni insieme ha la sua tessera (uTS: lati, cella) e la sua griglia (uNS: celle,
+// inizio nell'indice); ogni cella elenca ciò che la tocca. uS[s].w è la forma: 0 proteina, 1 vescicola, 2 recettore, 3 asta.
+// Voci con A.w < 0 sono segmenti di filamento: −1 DNA, −2 actina (raggio in B.w).
+uniform vec4 uTS[5]; uniform ivec4 uNS[5]; uniform vec2 uRb;
+vec2 folla(vec3 p, int set){
+  vec3 TL=uTS[set].xyz; float CL=uTS[set].w; ivec3 NC=uNS[set].xyz;
+  vec3 q=mod(p,TL); ivec3 c=min(ivec3(q/CL),NC-1); vec3 lo=q-(vec3(c)+.5)*CL, bb=CL*.5-abs(lo); float b=ESATTO?1e9:min(min(bb.x,bb.y),bb.z)+.3;
+  int h=uNS[set].w+c.x+NC.x*(c.y+NC.y*c.z); vec4 H=texelFetch(uCel,ivec2(h%256,h/256),0); int e0=int(H.x), ne=int(H.y);
+  vec2 r=vec2(b,0.);
+  for(int t=0;t<48;t++){ if(t>=ne) break; int e=2*(e0+t); vec4 A=texelFetch(uMol,ivec2(e%1024,e/1024),0), B=texelFetch(uMol,ivec2((e+1)%1024,(e+1)/1024),0);
+    if(A.w<-.5){ vec3 u=q-A.xyz; u-=TL*round(u/TL); vec3 dv=B.xyz-A.xyz; float hh=clamp(dot(u,dv)/dot(dv,dv),0.,1.); vec3 w=u-dv*hh;
+      float dd; if(A.w<-3.5) dd=length(w)-.45-.1*sin(dot(u,vec3(3.1))); /* acido ialuronico: catena sottile */
+      else if(A.w<-2.5){ /* fibrilla di collagene: raggio più piccolo nelle zone di vuoto (4 molecole per sezione invece di 5), microfibrille a spirale */
+        float fa=fract(dot(A.yz,vec2(.0137,.0213))), bnd=fract(p.x/__D__+fa), gp=smoothstep(.02,.06,bnd)*(1.-smoothstep(__V__-.04,__V__,bnd));
+        float an=atan(w.z,w.y); dd=length(w)-B.w*(1.-.045*gp)-.6*sin(an*14.+p.x*.06)*.5-.35*sin(bnd*6.283*7.); dd*=.8; }
+      else if(A.w<-1.5){ float sl=dot(u,normalize(dv)); dd=length(w)-B.w*(.82+.18*abs(sin(sl*1.142+atan(w.y,w.x+1e-4)))); } /* actina: due file di subunità, passo 5,5 nm */
+      else dd=length(w)-1.-.18*sin((p.x+p.y+p.z)*1.86+atan(w.y,w.x+1e-4)*2.);
+      dd=max(dd,p.z); if(dd<r.x) r=vec2(dd,A.w-(A.w<-2.5&&A.w>-3.5?.5*float(fract(p.x/__D__+fract(dot(A.yz,vec2(.0137,.0213))))<__V__):0.)); continue; }
+    int s=int(A.w+.5); float rs=uS[s].x, fm=uS[s].w; int n=int(uS[s].y); float ext=fm>.5&&fm<1.5?rs:rs*(n==1?1.:n==2?1.85:2.);
+    vec3 hj=B.xyz, w=sin(uT*vec3(.9,1.1,.7)+hj*40.);
+    vec3 u=q-A.xyz; u-=TL*round(u/TL); u-=.3*w;
+    if(p.z-u.z>-ext*.5) continue; /* intere o assenti */
+    mat3 R=rot(fract(hj*7.13)+.02*w); float dm=1e9;
+    if(fm>.5&&fm<1.5){ /* vescicola: doppio strato di 4,5 nm, sinaptobrevina a grani, una pompa V-ATPasi */
+      float lc=length(u); dm=abs(lc-rs+2.6)-2.3+.35*(vn(u*.8+hj*30.)-.5); vec3 dvp=normalize(hj-.5+1e-3);
+      dm=min(dm, smin(length(u-dvp*(rs+6.))-5., length(u-dvp*rs)-2.,1.)); dm=min(dm, length(u-normalize(fract(hj*3.7)-.5+1e-3)*(rs+1.5))-2.2); }
+    else if(fm>1.5&&fm<2.5){ /* recettore: dominio extracellulare a Y nella fessura, in piedi sulla membrana */
+      dm=smin(smin(length(u-vec3(-2.2,3.5,0.))-rs*.8, length(u-vec3(2.2,3.5,0.))-rs*.8,1.), length(vec3(u.x,max(abs(u.y+2.)-3.,0.),u.z))-rs*.7,1.2); }
+    else if(fm>2.5){ /* asta di adesione che attraversa la fessura */
+      vec3 v=u; v.x+=1.2*sin(u.y*.3+hj.x*6.); dm=length(vec3(v.x,max(abs(v.y)-8.,0.),v.z))-1.3; dm=smin(dm,length(u-vec3(0.,8.5,0.))-2.4,1.); dm=smin(dm,length(u+vec3(0.,8.5,0.))-2.4,1.); }
+    else if(n==1) dm=length(u)-rs;
+    else if(n==2){ vec3 o=R[0]*rs*.85; dm=smin(length(u-o)-rs,length(u+o)-rs,.5); }
+    else for(int k=0;k<4;k++) dm=smin(dm,length(u-R*TET[k]*rs)-rs,.5);
+    vec3 ul=transpose(R)*u*2.4+hj*30.; if(fm<.5) dm+=.3*(vn(ul*.7)-.5);
+    if(dm<r.x) r=vec2(dm,float(s)+.5+.4*hj.x);
+  }
+  return r;
+}
+float MAT; // materiali: 1 membrana plasmatica 2 membrana del reticolo 3 ribosomi del reticolo 10 fibrilla (sovrapposizione) 11 fibrilla (vuoto) 12 ialuronico; 20+ specie
+float ym(vec3 p){ return 150.+12.*sin(p.x/97.+p.z/71.)+4.*sin(p.x/31.-p.z/43.+1.); } // membrana plasmatica: la cellula sopra, la matrice sotto
+float yr(vec3 p){ return 320.+18.*sin(p.x/140.+.7)+6.*sin(p.x/45.+p.z/60.); } // asse di una cisterna del reticolo ruvido
+const float LR=__LR__; // mezzo lume della cisterna
+float mappa(vec3 p){
+  float clip=max(p.z,-HD-p.z); float d=1e9; MAT=0.;
+  if(p.z>30.) return p.z-28.; if(-HD-p.z>2.) return -HD-p.z;
+  float Ym=ym(p), cm=p.y-Ym, Yr=yr(p), cr=abs(p.y-Yr)-LR;
+  float dm=max(abs(cm)-2.3-.25*(vn(p*1.3)-.5),clip); if(dm<d){d=dm;MAT=1.;}
+  float dr=max(abs(cr-2.3)-2.3-.25*(vn(p*1.3+3.)-.5),clip); if(dr<d){d=dr;MAT=2.;}
+  // ribosomi sulla faccia citosolica del reticolo (densità dalla letteratura: uno ogni ≈30×30 nm)
+  if(cr>0. && cr<35.){ float g=30.; vec2 q=p.xz/g, c=floor(q), lo=(q-c-.5)*g; int i=int(c.x),k=int(c.y); float sd=p.y>Yr?1.:-1.;
+    float b=ESATTO?1e9:g*.5-max(abs(lo.x),abs(lo.y))+.3, dg=b; vec3 h=hU3(i,k+(sd>0.?0:7777),701);
+    vec3 cc=vec3((c.x+.5)*g+(h.x-.5)*8.,0.,(c.y+.5)*g+(h.y-.5)*8.); cc.y=yr(cc)+sd*(LR+4.6+uRb.x);
+    if(cc.z<-uRb.x){ vec3 u=p-cc; mat3 R=rot(h); dg=min(smin(length(u)-uRb.x, length(u-R[0]*uRb.x*1.1-vec3(0.,sd*uRb.y*.6,0.))-uRb.y,2.)+.5*(vn(u*.5+h*20.)-.5),b); }
+    dg=max(dg,clip); if(dg<d){d=dg;MAT=3.;} }
+  float sg=-STRATO-p.z;
+  if(cm>2.5){ // dentro la cellula: lume del reticolo (1) o citosol (0)
+    bool lume=cr<-2.3-2.3; int st=lume?1:0; float rg=lume?max(cr+4.6,sg):max(max(2.5-cm,4.6-cr),sg); vec2 f=rg>0.?vec2(rg,0.):folla(p,st); f.x=max(f.x,rg); if(f.x<d){d=f.x;MAT=20.+f.y;} }
+  else { // matrice: liquido con l'acido ialuronico (2) e le fibrille di collagene (3), queste in tutta la profondità
+    float rg=max(cm+2.5,sg); vec2 f=rg>0.?vec2(rg,0.):folla(p,2); f.x=max(f.x,rg); if(f.x<d){d=f.x;MAT=f.y<-3.5?12.:20.+f.y;}
+    vec2 c=folla(p,3); c.x=max(c.x,cm+2.5); if(c.x<d){d=c.x;MAT=c.y<-3.25?11.:10.;} }
+  return max(d*.75,-HD-p.z);
+}
+vec3 normale(vec3 p){ vec2 e=vec2(.08,-.08); return normalize(e.xyy*mappa(p+e.xyy)+e.yyx*mappa(p+e.yyx)+e.yxy*mappa(p+e.yxy)+e.xxx*mappa(p+e.xxx)); }
+float ao(vec3 p, vec3 n){ float o=0., w=1.; for(int i=1;i<=5;i++){ float h=.35*float(i*i); o+=w*(h-mappa(p+n*h)); w*=.55; } return clamp(1.-.45*o,0.,1.); }
+vec3 tinta(float m, vec3 p){ // colori dalla tavolozza (fibroblasto3d.mjs)
+  if(m>=20.){ int s=int(m-20.); return uC[s]*(.93+.14*fract(m)); }
+  int k=clamp(int(m+.5)-1,0,16); vec3 c=uK[k];
+  if(m<1.5){ float t=abs(p.y-ym(p)); return (t>1.2?c:c*vec3(.55,.4,.35))*(.92+.16*vn(p*1.1)); }
+  if(m<2.5){ float t=abs(abs(p.y-yr(p))-LR-2.3); return (t>1.2?c:c*vec3(.55,.4,.35))*(.92+.16*vn(p*1.1)); }
+  return c;
+}
+void main(){
+  float fase=fract(uT*.5); ATT=smoothstep(0.,.1,fase)*(1.-smoothstep(.2,.6,fase));
+  vec2 uv=(2.*gl_FragCoord.xy-uRes)/uRes.y;
+  vec3 ww=normalize(uTa-uEye), uu=normalize(cross(ww,vec3(0,1,0))), vv=cross(uu,ww), rd=normalize(uv.x*uu+uv.y*vv+uZoom*ww);
+  vec3 bg=vec3(.005,.006,.01);
+  float t=0.; if(uEye.z>0. && rd.z<0.) t=max(0.,(uEye.z-1.)/-rd.z); // salta fino alla fetta
+  float m=0.; vec3 p; bool hit=false;
+  for(int i=0;i<500;i++){ p=uEye+rd*t; float h=mappa(p); if(h<.02*(1.+t*.002)){ hit=true; break; } t+=max(h,.45); /* passo minimo: al più 0,45 nm dentro una molecola (raggi ≥1,5 nm) */ if(p.z<-HD-5. || t>8000.) break; }
+  vec3 c=bg;
+  if(hit){ m=MAT; ESATTO=true; vec3 n=normale(p); vec3 base=tinta(m,p); float lb=dot(base,vec3(.299,.587,.114)); base=max(mix(vec3(lb),base,1.2),0.); // tinte sature
+    // luce: un sole caldo con ombre morbide (raggio d'ombra nella scena), cielo freddo diffuso con occlusione a due scale
+    // (fessure fra molecole e cavità fra grappoli), luce di rimbalzo dal basso, bordo; foschia luminosa in profondità
+    float o=ao(p,n); vec3 L1=normalize(vec3(-.45,.5,.75)), L2=normalize(vec3(.6,-.4,.5));
+    float dif=clamp(dot(n,L1),0.,1.), fil=clamp(dot(n,L2),0.,1.), up=.5+.5*n.z;
+    ESATTO=false; float om=1.; if(dif>0.){ float ts=1.5; for(int i=0;i<48;i++){ float h=mappa(p+n*.8+L1*ts); om=min(om,4.*h/ts); ts+=clamp(h,.4,6.); if(om<.02||ts>90.) break; } om=clamp(om,0.,1.); om=.3+.7*om*om*(3.-2.*om); /* l'ombra non è mai nera: luce diffusa */ }
+    float og=1.; for(int i=1;i<=4;i++){ float h=4.*float(i); og-=.09*max(h-mappa(p+n*h),0.)/h*float(5-i); } og=clamp(og,.25,1.); ESATTO=true;
+    float sp=pow(clamp(dot(reflect(rd,n),L1),0.,1.),32.), fr=pow(1.-clamp(dot(n,-rd),0.,1.),3.);
+    vec3 sole=vec3(1.,.8,.58)*2.4, cielo=vec3(.35,.72,.9)*1.05, rimb=vec3(1.,.3,.45)*.25;
+    c = base*(sole*dif*om + cielo*up*o*og + rimb*fil*o + .14*o) + sp*om*o*vec3(1.,.93,.85)*.6 + fr*o*og*.5*mix(base,cielo,.5);
+    // traslucenza: le parti sottili lasciano passare la luce del sole, che esce tinta e satura (diffusione nel volume)
+    float sot=0.; for(int i=1;i<=4;i++){ float hh=.7*float(i); sot+=clamp((hh+mappa(p-n*hh))/hh,0.,1.); } sot*=.25;
+    float retro=.35+.65*pow(clamp(dot(rd,L1)*.5+.5,0.,1.),2.);
+    c += mix(base,base*base,.35)*sole*.5*sot*retro*(.5+.5*om);
+    float nebbia=exp(min(p.z,0.)/170.); c=mix(vec3(.06,.17,.22)*(.7+.3*up), c, nebbia); // la profondità si perde in una foschia, non nel nero
+  } else c=vec3(.05,.13,.17);
+  // luce in volume: lungo il raggio, dentro la fetta, il sole diffonde dove non è in ombra (fasci fra le strutture)
+  { float z0=(uEye.z-0.)/max(-rd.z,1e-3), z1=hit?t:z0+260.; ESATTO=false; float acc=0., T=1., n0=.5; /* niente dither per pixel: era grana */
+    vec3 Ls=normalize(vec3(-.45,.5,.75)); float dl=(z1-z0)/12.;
+    for(int i=0;i<12;i++){ float tt=z0+(float(i)+n0)*dl; if(tt>z1) break; vec3 q=uEye+rd*tt; float vis=1., ts=1.;
+      for(int k=0;k<14;k++){ float h=mappa(q+Ls*ts); vis=min(vis,3.*h/ts); ts+=clamp(h,1.5,10.); if(vis<.02||ts>120.) break; }
+      vis=clamp(vis,0.,1.); acc+=T*vis*dl; T*=exp(-dl/320.); }
+    c=c*exp(-(z1-z0)/900.) + vec3(1.,.86,.66)*acc/320.*.45; } /* velatura leggera: i fasci si vedono senza sbiadire i neri */
+  c*=1.3; /* esposizione */
+  { float L=dot(c,vec3(.299,.587,.114)); c*= (1.+L/2.2)/(1.+L); } // compressione che conserva la tinta (niente grigio)
+  c=pow(max(c,0.),vec3(1./2.2));
+  // grading da cinema: ombre verso il blu petrolio, luci verso l'ambra, curva a S, vignettatura
+  float lg=dot(c,vec3(.299,.587,.114)); c=mix(c+vec3(-.03,.02,.05)*(1.-lg), c+vec3(.05,.01,-.04)*lg, lg);
+  // «hyper CMYK»: separa ciano, magenta e giallo (inchiostri più puri) e approfondisce il nero nelle fessure
+  { vec3 cmy=1.-c; float K=min(min(cmy.x,cmy.y),cmy.z); vec3 ink=(cmy-K)/max(1.-K,1e-3); ink*=.95; /* inchiostri un poco smorzati: né «troppo saturo» né «anemico» */
+    K=mix(K, K*K*(3.-2.*K), .8); c=(1.-ink)*(1.-K); }
+  c=mix(c, c*c*(3.-2.*c), .35);
+  vec2 v=gl_FragCoord.xy/uRes-.5; c*=1.-.3*dot(v,v)*1.6;
+  col=vec4(clamp(c,0.,1.),1.);
+}
+</script>
+<script>
+const D=__DATI__;
+const cv=document.getElementById('c'), gl=cv.getContext('webgl2',{preserveDrawingBuffer:true});
+const vs=`#version 300 es
+in vec2 a; void main(){ gl_Position=vec4(a,0,1); }`;
+function sh(t,s){ const o=gl.createShader(t); gl.shaderSource(o,s); gl.compileShader(o); if(!gl.getShaderParameter(o,gl.COMPILE_STATUS)) console.log(gl.getShaderInfoLog(o)); return o; }
+const pr=gl.createProgram(); gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs)); gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,document.getElementById('fs').textContent)); gl.linkProgram(pr);
+if(!gl.getProgramParameter(pr,gl.LINK_STATUS)) console.log(gl.getProgramInfoLog(pr)); gl.useProgram(pr);
+const b=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,b); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+const U=(n)=>gl.getUniformLocation(pr,n);
+gl.uniform4fv(U('uS'),new Float32Array(D.S.flat())); gl.uniform3fv(U('uC'),new Float32Array(D.C.flat())); gl.uniform3fv(U('uK'),new Float32Array(D.K.flat()));
+gl.uniform1ui(U('uSeed'),D.seme>>>0);
+function tessitura(u,larg,dati,unita){ const alt=Math.ceil(dati.length/4/larg), a=new Float32Array(larg*alt*4); a.set(dati); const t=gl.createTexture(); gl.activeTexture(gl.TEXTURE0+unita); gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,larg,alt,0,gl.RGBA,gl.FLOAT,a); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST); gl.uniform1i(U(u),unita); }
+gl.uniform2fv(U('uRb'),D.rib); gl.uniform4fv(U('uTS'),new Float32Array(D.TS.flat())); gl.uniform4iv(U('uNS'),new Int32Array(D.NS.flat())); tessitura('uCel',256,D.citosol.testa,0); tessitura('uMol',1024,D.citosol.voci,1);
+const VISTE={ paesaggio:{ta:[600,120,-60],d:640,az:-1.5708,el:1.15,zoom:1.6},
+  collagene:{ta:[560,-120,-60],d:300,az:-1.25,el:.9,zoom:1.6},
+  reticolo:{ta:[640,300,-10],d:240,az:-1.85,el:1.0,zoom:1.6} };
+let V=JSON.parse(JSON.stringify(VISTE[location.hash.slice(1)]||VISTE.paesaggio));
+let T0=performance.now(), tFermo=null, scala=1; const tempo=()=> tFermo ?? (performance.now()-T0)/1000;
+function disegna(){ const W=Math.round(innerWidth*devicePixelRatio*scala), H=Math.round(innerHeight*devicePixelRatio*scala); cv.width=W; cv.height=H; gl.viewport(0,0,W,H);
+  const e=[V.ta[0]+V.d*Math.cos(V.el)*Math.cos(V.az), V.ta[1]+V.d*Math.cos(V.el)*Math.sin(V.az), V.ta[2]+V.d*Math.sin(V.el)];
+  gl.uniform2f(U('uRes'),W,H); gl.uniform3fv(U('uEye'),e); gl.uniform3fv(U('uTa'),V.ta); gl.uniform1f(U('uZoom'),V.zoom); gl.uniform1f(U('uT'),tempo());
+  gl.drawArrays(gl.TRIANGLES,0,3); gl.finish();
+  const largo=2*V.d/V.zoom*innerWidth/innerHeight; document.getElementById('scala').textContent=`campo ≈ ${largo.toFixed(0)} nm`; }
+let att=null; function ridisegna(){ if(att) return; att=requestAnimationFrame(()=>{att=null; disegna();}); }
+function giro(){ if(window.__fermo) return; const a=performance.now(); disegna(); const dt=performance.now()-a; scala = dt>60 ? Math.max(.3,scala*.85) : dt<25 ? Math.min(1,scala*1.05) : scala; requestAnimationFrame(giro); }
+document.getElementById('pausa').onclick=(e)=>{ if(tFermo===null){ tFermo=tempo(); e.target.textContent='Riprendi'; } else { T0=performance.now()-tFermo*1000; tFermo=null; e.target.textContent='Pausa'; } };
+let tr=null; cv.onpointerdown=(e)=>{tr=[e.clientX,e.clientY];}; addEventListener('pointerup',()=>tr=null);
+addEventListener('pointermove',(e)=>{ if(!tr) return; V.az-=(e.clientX-tr[0])*.006; V.el=Math.max(.2,Math.min(1.5,V.el+(e.clientY-tr[1])*.006)); tr=[e.clientX,e.clientY]; ridisegna(); });
+cv.onwheel=(e)=>{ e.preventDefault(); V.d*=Math.exp(e.deltaY*.001); V.d=Math.max(60,Math.min(3000,V.d)); ridisegna(); };
+for(const bt of document.querySelectorAll('#viste button')) bt.onclick=()=>{ V=JSON.parse(JSON.stringify(VISTE[bt.dataset.v])); ridisegna(); };
+addEventListener('resize',ridisegna);
+document.getElementById('num').textContent=D.testo;
+document.getElementById('leg').innerHTML=D.leg.map(([t,c])=>`<div><i style="background:${c}"></i>${t}</div>`).join('');
+const q=new URLSearchParams(location.search); if(q.has('t')){ tFermo=+q.get('t'); window.__fermo=true; disegna(); window.__pronto=true; } else { window.__pronto=true; requestAnimationFrame(giro); }
+</script></body></html>

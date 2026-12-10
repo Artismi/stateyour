@@ -365,3 +365,15 @@ Il visore ora dà a ogni liquido la sua tessera (le vescicole non entrano in una
 (proteina, vescicola con V-ATPasi, recettore, asta, filamento). Corretto il rilassamento del liquido contro le pareti
 (si bloccava: ora la molecola scivola lungo la parete; 34 giri invece di 3000). Limiti: proiezioni dense e recettori poco
 visibili sotto la folla; niente microtubuli nel bottone; i canali del calcio sono ellissoidi.
+
+### 10.5 Il fibroblasto e la matrice (`strumenti/fibroblasto3d.mjs`, immagini 22–24)
+- **Bande del collagene** in forma chiusa (`bandeCollagene()`): molecole di 300 nm sfalsate di D = 67 nm (Hodge e
+  Petruska) → vuoto 0,52 e sovrapposizione 0,48 del periodo; misure 0,54/0,46 (test, tolleranza 0,05). Nel vuoto la
+  fibrilla è più sottile (4 molecole per sezione invece di 5) e più scura: le bande non sono disegnate a mano.
+- **Fibrille** parallele, Ø 50–100 nm [R], sezione = liquido di dischi al 30% [R: 0,2–0,4] (`liquido({piano:true})`):
+  12 fibrille, φ 0,26; tenute solo intere e lontane dalla membrana.
+- **Acido ialuronico**: catene da ≈1 MDa (2,5 µm) con persistenza 6 nm (Cowman 2015), 1 g/L → gomitoli larghi.
+- **Cellula**: citosol 200 g/L, cisterna del reticolo ruvido (lume 40 nm) con HSP47, PDI, prolil idrossilasi, BiP;
+  ribosomi sulla faccia citosolica, uno ogni ≈30×30 nm [R] (disposti su griglia con scarto: non ancora un liquido).
+Corretti nel liquido: le aree nel caso piano e la normalizzazione dei pesi delle specie. Le viste interattive del
+batterio, del neurone e del fibroblasto non sono più nel repository (24–50 MB): si rigenerano con il loro script.

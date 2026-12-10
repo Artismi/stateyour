@@ -139,3 +139,38 @@ export const SINAPSI = Object.freeze({
   actinaRaggio: 3.5, // nm
   actinaLunghezza: [100, 400], // nm, filamenti corti e ramificati nella spina [R]
 });
+
+// ── IL FIBROBLASTO E LA MATRICE DEL CONNETTIVO ───────────────────────────────────────────────────────────────────
+export const CITOSOL_FIBROBLASTO = Object.freeze([
+  { nome: 'actina G', M: 42e3, sub: 1, quota: 0.15 }, { nome: 'tubulina (dimeri)', M: 100e3, sub: 2, quota: 0.1 },
+  { nome: 'gliceraldeide-3-fosfato deidrogenasi', M: 144e3, sub: 4, quota: 0.05 }, { nome: 'vimentina (tetrameri)', M: 220e3, sub: 2, quota: 0.1 },
+  { nome: 'altre', M: 50e3, sub: 1, quota: 0.6 },
+]);
+// Lume del reticolo endoplasmatico: chaperoni del collagene (HSP47, PDI, prolil idrossilasi) [R].
+export const LUME_RE = Object.freeze([
+  { nome: 'HSP47', M: 47e3, sub: 1, quota: 0.3 }, { nome: 'PDI', M: 57e3, sub: 1, quota: 0.3 },
+  { nome: 'prolil 4-idrossilasi', M: 240e3, sub: 4, quota: 0.2 }, { nome: 'BiP', M: 78e3, sub: 1, quota: 0.2 },
+]);
+// Liquido interstiziale della matrice: proteine del plasma filtrate e proteoglicani piccoli [R: ordini di grandezza].
+export const MATRICE_EXTRA = Object.freeze([
+  { nome: 'albumina', M: 66e3, sub: 1, quota: 0.5 }, { nome: 'fibronectina (dimeri)', M: 450e3, sub: 2, quota: 0.2 },
+  { nome: 'decorina', M: 90e3, sub: 1, quota: 0.2 }, { nome: 'altre', M: 50e3, sub: 1, quota: 0.1 },
+]);
+export const CONNETTIVO = Object.freeze({
+  citosol: 200, lume: 100, matrice: 30, // g/L [R: citosol; lume e matrice LIBERO entro il fattore 2]
+  collageneLunghezza: 300, // nm, la molecola di tropocollagene (Hodge e Petruska 1963) [R]
+  collagenePeriodo: 67, // nm, periodo D delle fibrille (sfalsamento di un quarto) [R]
+  fibrillaRaggio: [25, 50], // nm (diametri 50–100 nm nel derma) [R]
+  fibrilleFrazione: 0.3, // frazione di volume delle fibrille nel connettivo lasso [R: 0,2–0,4]
+  ialuronicoPersistenza: 6, // nm (4–8 nm, Cowman 2015) [R]
+  ialuronicoMassaPerNm: 400, // Da/nm: disaccaride ≈400 Da per ≈1 nm [R]
+  ialuronico: 1, // g/L nella matrice [R: ordine di grandezza]
+  ialuronicoCatena: 2500, // nm per catena: ≈1 MDa (il derma ne ha da 0,1 a parecchi MDa) [R]
+  reLume: 40, // nm, lume delle cisterne del reticolo ruvido [R: 30–60 nm]
+  ribosomiSuRE: 1 / 900, // ribosomi per nm² sulla faccia citosolica [R: ≈1 ogni 30×30 nm]
+});
+/** Bande del collagene dall'assemblaggio sfalsato (Hodge–Petruska): molecole di lunghezza L sfalsate di D lasciano in
+ *  ogni periodo una zona di sovrapposizione (L mod D)/D e una di vuoto 1 − (L mod D)/D. Forma chiusa: nessuna banda
+ *  disegnata a mano. */
+export const bandeCollagene = (L = CONNETTIVO.collageneLunghezza, D = CONNETTIVO.collagenePeriodo) => {
+  const sovrapposizione = (L % D) / D; return { sovrapposizione, vuoto: 1 - sovrapposizione, molecolePerSezioneVuoto: Math.floor(L / D), molecolePerSezioneSovr: Math.floor(L / D) + 1 }; };

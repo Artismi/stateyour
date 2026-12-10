@@ -7,3 +7,10 @@ stateyour.zip
 dist/
 stateyour-windows.zip
 .claude/worktrees/
+
+# viste generate pesanti (si rigenerano con node strumenti/<nome>3d.mjs)
+strumenti/vista_batterio.html
+strumenti/vista_neurone.html
+strumenti/vista_fibroblasto.html
+strumenti/vista_osteocita.html
+strumenti/vista_epitelio.html

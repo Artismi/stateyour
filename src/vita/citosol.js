@@ -8,7 +8,8 @@ import { hashU } from './istologia.js';
 
 /** Riempie la scatola [x0,x1]×[y0,y1]×[z0,z1] (nm) di molecole delle specie date fino a φ, poi le agita.
  *  specie: [{ n (frazione in numero), R (raggio d'ingombro nm) }]; dentro(p, r). → { molecole: [{p, s, q}], phi, accettati } */
-export function liquido({ seme, scatola, specie, phi, dentro = () => true, passate = 40, periodico = false }) {
+export function liquido({ seme, scatola, specie, phi, dentro = () => true, passate = 40, periodico = false, piano = false }) {
+  // piano: liquido di dischi nel piano x–y (z fissa a metà scatola), per sezioni trasversali di fibre parallele
   const [x0, y0, z0, x1, y1, z1] = scatola, Lx = x1 - x0, Ly = y1 - y0, Lz = z1 - z0;
   let cnt = 0; const u = () => hashU(seme, cnt++, 11, 5);
   const Rmax = Math.max(...specie.map((s) => s.R)), nx = Math.max(1, Math.floor(Lx / (2 * Rmax))), ny = Math.max(1, Math.floor(Ly / (2 * Rmax))), nz = Math.max(1, Math.floor(Lz / (2 * Rmax))), griglia = new Map();
@@ -26,13 +27,13 @@ export function liquido({ seme, scatola, specie, phi, dentro = () => true, passa
   const togli = (i) => { const l = griglia.get(kc(...cella(M[i].p))); l.splice(l.indexOf(i), 1); };
   // volume disponibile: stimato a campione (la regione può essere una forma qualsiasi)
   let dentroN = 0; const NC = 4000; for (let t = 0; t < NC; t++) if (dentro([x0 + u() * Lx, y0 + u() * Ly, z0 + u() * Lz], 0)) dentroN++;
-  const V = (Lx * Ly * Lz * dentroN) / NC, vm = specie.reduce((t, s) => t + s.n * (4 / 3) * Math.PI * s.R ** 3, 0), N = Math.round((phi * V) / vm);
+  const V = ((piano ? Lx * Ly : Lx * Ly * Lz) * dentroN) / NC, vm = specie.reduce((t, s) => t + s.n * (piano ? Math.PI * s.R ** 2 : (4 / 3) * Math.PI * s.R ** 3), 0) / specie.reduce((t, s) => t + s.n, 0), N = Math.round((phi * V) / vm); // piano: aree
   const cum = []; let a = 0; for (const s of specie) cum.push((a += s.n));
   // 1. inserimento a caso senza sovrapposizioni; chi non trova posto riprova dopo un'agitazione (il liquido si riassesta
   //    e apre vuoti: così si arriva oltre il limite dell'inserimento casuale, ≈0,38)
   let acc = 0, prov = 0;
   const agita = () => { for (let i = 0; i < M.length; i++) {
-    const m = M[i], st = 0.5 * m.R, p = [m.p[0] + st * (2 * u() - 1), m.p[1] + st * (2 * u() - 1), m.p[2] + st * (2 * u() - 1)]; prov++;
+    const m = M[i], st = 0.5 * m.R, p = [m.p[0] + st * (2 * u() - 1), m.p[1] + st * (2 * u() - 1), piano ? m.p[2] : m.p[2] + st * (2 * u() - 1)]; prov++;
     if (periodico) { p[0] = x0 + ((((p[0] - x0) % Lx) + Lx) % Lx); p[1] = y0 + ((((p[1] - y0) % Ly) + Ly) % Ly); p[2] = z0 + ((((p[2] - z0) % Lz) + Lz) % Lz); }
     else if (!dentro(p, m.R)) continue;
     if (sovrappone(p, m.R, i)) continue;
@@ -40,7 +41,7 @@ export function liquido({ seme, scatola, specie, phi, dentro = () => true, passa
   // tutte dentro a caso, poi le sovrapposizioni si sciolgono spingendo ogni coppia lungo la congiungente (rilassamento,
   // come in un sistema di sfere morbide che si irrigidisce [R]); infine l'agitazione di Metropolis cancella la memoria
   for (let n = 0; n < N; n++) { const hs = u() * a; let s = cum.findIndex((c) => hs <= c); if (s < 0) s = specie.length - 1; const R = specie[s].R;
-    for (let t = 0; t < 200; t++) { const p = [x0 + u() * Lx, y0 + u() * Ly, z0 + u() * Lz]; if (!dentro(p, R)) continue; M.push({ p, R, s, q: [u(), u(), u()] }); aggiungi(null, M.length - 1); break; } }
+    for (let t = 0; t < 200; t++) { const p = [x0 + u() * Lx, y0 + u() * Ly, piano ? z0 + Lz / 2 : z0 + u() * Lz]; if (!dentro(p, R)) continue; M.push({ p, R, s, q: [u(), u(), u()] }); aggiungi(null, M.length - 1); break; } }
   const avvolgi = (p) => { if (periodico) { p[0] = x0 + ((((p[0] - x0) % Lx) + Lx) % Lx); p[1] = y0 + ((((p[1] - y0) % Ly) + Ly) % Ly); p[2] = z0 + ((((p[2] - z0) % Lz) + Lz) % Lz); } return p; };
   let sovr = 1, giri = 0;
   for (; giri < 3000 && sovr > 1e-4; giri++) { sovr = 0; const sp = M.map(() => [0, 0, 0]);
@@ -50,7 +51,7 @@ export function liquido({ seme, scatola, specie, phi, dentro = () => true, passa
           let dx = M[j].p[0] - M[i].p[0], dy = M[j].p[1] - M[i].p[1], dz = M[j].p[2] - M[i].p[2];
           if (periodico) { dx -= Lx * Math.round(dx / Lx); dy -= Ly * Math.round(dy / Ly); dz -= Lz * Math.round(dz / Lz); }
           const d = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-9, o = M[i].R + M[j].R - d; if (o <= 0) continue; sovr = Math.max(sovr, o);
-          const f = (0.5 * o + 1e-3) / d; sp[i][0] -= f * dx; sp[i][1] -= f * dy; sp[i][2] -= f * dz; sp[j][0] += f * dx; sp[j][1] += f * dy; sp[j][2] += f * dz; } } }
+          const f = (0.5 * o + 1e-3) / d; if (piano) dz = 0; sp[i][0] -= f * dx; sp[i][1] -= f * dy; sp[i][2] -= f * dz; sp[j][0] += f * dx; sp[j][1] += f * dy; sp[j][2] += f * dz; } } }
     for (let i = 0; i < M.length; i++) { let p = avvolgi([M[i].p[0] + sp[i][0], M[i].p[1] + sp[i][1], M[i].p[2] + sp[i][2]]);
       if (!periodico && !dentro(p, M[i].R)) { // contro una parete: scivola lungo di essa (si tengono le componenti che restano dentro)
         for (const m of [[1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 0, 0], [0, 1, 0], [0, 0, 1]]) { const t = [0, 1, 2].map((c) => M[i].p[c] + m[c] * sp[i][c]); if (dentro(t, M[i].R)) { p = t; break; } } }
@@ -59,7 +60,7 @@ export function liquido({ seme, scatola, specie, phi, dentro = () => true, passa
   const mancate = N - M.length, compressione = giri; // mancate: chi non ha trovato posto nella regione
   // 2. agitazione: spostamenti di Metropolis (accettati se nessun urto), passo ≈ metà del raggio
   acc = 0; prov = 0; for (let ps = 0; ps < passate; ps++) agita();
-  const phiR = M.reduce((t, m) => t + (4 / 3) * Math.PI * m.R ** 3, 0) / V;
+  const phiR = M.reduce((t, m) => t + (piano ? Math.PI * m.R ** 2 : (4 / 3) * Math.PI * m.R ** 3), 0) / V;
   return { molecole: M, phi: phiR, attese: N, mancate, compressione, accettati: acc / Math.max(1, prov), volume: V };
 }
 

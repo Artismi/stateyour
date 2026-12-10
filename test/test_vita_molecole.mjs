@@ -14,3 +14,11 @@ assert.ok(s.realizzata / s.phi > 0.9, `sarcoplasma ${s.realizzata}`); assert.ok(
 // 5. Stokes–Einstein: mioglobina in acqua a 37 °C ≈ 1,6·10⁻¹⁰ m²/s (misurata ≈1,1–1,6 [R]) — ordine di grandezza
 const D = M.diffusione(M.raggioProteina(17e3) * 1e-9, 0.69e-3, 310.15); assert.ok(D > 1e-10 && D < 3e-10, `D ${D}`);
 console.log(`molecole: ok — R mioglobina ${M.raggioProteina(17e3).toFixed(2)} nm, φ ${s.realizzata.toFixed(3)}/${s.phi.toFixed(3)}, matrice ${m.realizzata.toFixed(3)}/${m.phi.toFixed(3)}, D ${D.toExponential(2)}`);
+// 6. Collagene: dall'assemblaggio sfalsato (L = 300 nm, D = 67 nm) il vuoto è ≈0,54 e la sovrapposizione ≈0,46 del
+//    periodo (misure al microscopio elettronico, Hodge e Petruska 1963 [R]); tolleranza 0,05 fissata prima
+const bc = M.bandeCollagene(); assert.ok(Math.abs(bc.vuoto - 0.54) < 0.05 && Math.abs(bc.sovrapposizione - 0.46) < 0.05, `bande ${bc.vuoto}`);
+// 7. Ogni specie dei nuovi elenchi ha quote che sommano a 1
+for (const [n, l] of Object.entries({ CITOPLASMA_BATTERIO: M.CITOPLASMA_BATTERIO, NUCLEOIDE_BATTERIO: M.NUCLEOIDE_BATTERIO, PERIPLASMA_BATTERIO: M.PERIPLASMA_BATTERIO,
+  CITOSOL_PRE: M.CITOSOL_PRE, CITOSOL_POST: M.CITOSOL_POST, PSD: M.PSD, FESSURA: M.FESSURA, CITOSOL_FIBROBLASTO: M.CITOSOL_FIBROBLASTO, LUME_RE: M.LUME_RE, MATRICE_EXTRA: M.MATRICE_EXTRA }))
+  assert.ok(Math.abs(l.reduce((s, x) => s + x.quota, 0) - 1) < 1e-9, `${n}: quote ${l.reduce((s, x) => s + x.quota, 0)}`);
+console.log(`molecole: ok — bande del collagene: vuoto ${bc.vuoto.toFixed(2)}, sovrapposizione ${bc.sovrapposizione.toFixed(2)} (misure 0,54/0,46); quote di 10 elenchi = 1`);
