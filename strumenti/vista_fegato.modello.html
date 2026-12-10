@@ -99,7 +99,7 @@ vec2 folla(vec3 p, int set){
     vec3 hj=B.xyz, w=sin(uT*vec3(.9,1.1,.7)+hj*40.);
     vec3 u=q-A.xyz; u-=TL*round(u/TL);
     if(fm>9.5){ float lc=length(u); if(lc>rs+1.5){ if(lc-rs<r.x) r=vec2(lc-rs,0.); continue; } /* particella β di glicogeno: grappolo di estremità di catene (≈1,5 nm) */
-      vec3 g=u+hj*40.; float sp=(.47-vn(g*.75)*.6-vn(g*1.9)*.4)*3.; float dm=max(lc-rs, sp); dm=min(dm,lc-rs*.35); /* spugna di catene ramificate, densa al centro (glicogenina) */ dm=max(dm,p.z); /* il glicogeno è un polimero: il taglio lo seziona, come al microscopio */ if(dm<r.x) r=vec2(dm,float(s)+.5+.3*hj.x); continue; }
+      vec3 g=u+hj*40.; float dm=lc-rs+1.6*(vn(g*.45)-.5)+.5*(vn(g*1.5)-.5); /* superficie a grappolo di estremità di catene; la trama interna è nel colore */ dm=max(dm,p.z); /* il glicogeno è un polimero: il taglio lo seziona, come al microscopio */ if(dm<r.x) r=vec2(dm,float(s)+.5+.3*hj.x); continue; }
     if(fm>3.5){ /* complesso di membrana: si muove solo nel piano */
       u.xy-=.3*w.xy; float an=hj.x*6.2832+.05*w.z, ca=cos(an), sa=sin(an); vec3 v=vec3(ca*u.x+sa*u.y,-sa*u.x+ca*u.y,u.z*B.w); int kd=int(fm+.5); float dm=1e9; if(kd<8) v.z*=.8; /* le anse sporgono un poco sulle teste lipidiche: le proteine non annegano nel doppio strato */
       if(kd==4){ for(int m=0;m<2;m++){ float sg=m==0?1.:-1.; vec3 vm=v*vec3(sg,sg,1.); /* PSII: per monomero D1, D2, CP43, CP47, citocromo b559; PsbO, PsbP, PsbQ nel lume */
@@ -161,7 +161,7 @@ float mappa(vec3 p){
 vec3 normale(vec3 p){ vec2 e=vec2(.08,-.08); return normalize(e.xyy*mappa(p+e.xyy)+e.yyx*mappa(p+e.yyx)+e.yxy*mappa(p+e.yxy)+e.xxx*mappa(p+e.xxx)); }
 float ao(vec3 p, vec3 n){ float o=0., w=1.; for(int i=1;i<=5;i++){ float h=.35*float(i*i); o+=w*(h-mappa(p+n*h)); w*=.55; } return clamp(1.-.45*o,0.,1.); }
 vec3 tinta(float m, vec3 p){ // colori dalla tavolozza (vegetale3d.mjs)
-  if(m>=20.){ int s=int(m-20.); return uC[s]*(.93+.14*fract(m)); }
+  if(m>=20.){ int s=int(m-20.); if(s==__SB__){ float t=vn(p*.9)*.6+vn(p*2.3)*.4; return uC[s]*(.55+.6*t); } /* glicogeno: catene ramificate in sezione */ return uC[s]*(.93+.14*fract(m)); }
   int k=clamp(int(floor(m+.01))-1,0,16); vec3 c=uK[k];
   if(m<3.9){ if(fract(m)>.25) c*=vec3(.55,.42,.35); /* code lipidiche */ return c*(.85+.3*hf(floor(p*1.25))); }
   return c;

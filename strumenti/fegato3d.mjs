@@ -113,7 +113,7 @@ const dati = {
 };
 const geo = { XE0, XE1, XHM, RF: F.fenestraRaggio, RM: F.microvilloRaggio, RB, D: 67, V: 0.5, NP: 1, PL: 1, PW: 1, PS: 1 };
 let html = readFileSync(new URL('./vista_fegato.modello.html', import.meta.url), 'utf8').replace('__DATI__', JSON.stringify(dati));
-for (const [k, v] of Object.entries(geo)) html = html.replaceAll(`__${k}__`, Number(v).toFixed(2));
+html = html.replaceAll('__SB__', String(oB)); for (const [k, v] of Object.entries(geo)) html = html.replaceAll(`__${k}__`, Number(v).toFixed(2));
 writeFileSync(new URL('./vista_fegato.html', import.meta.url), html);
 console.log(resoconto.join(' | '), `| voci ${voci.length}, cella più piena ${piuPiena}`);
 if (!process.argv.includes('--niente-immagini')) {
