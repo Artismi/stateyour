@@ -84,3 +84,17 @@ Il comportamento e le strategie vengono dai nervi (Matsuoka, `nervi.js`) e dall'
 - **Densità dei materiali**: in gran parte [R], da verificare (chitina, cheratina, carbonato, cartilagine).
 - **Tetti di calcolo**: profondità 3, 120 gemme, 5 siti per tubo, 6 angoli, 1–8 segmenti.
 - **Non ancora**: fisica dell'albero (passo 2), evoluzione (passo 3), vista delle cavità.
+
+## Errore trovato: la selezione era quasi spenta (rosso, corretto il 10 dicembre)
+
+Tutte le corse di 20c, 20d, 20e e la prima di 21 hanno due difetti di montaggio:
+1. **Tetto di 20 figli per animale**, mai dichiarato. Il λ medio era 30–470: sopra 20 tutti lasciavano gli stessi figli, quindi le differenze fra i corpi non contavano.
+2. **Nessuna competizione.** La popolazione era tagliata a 24 dal calcolo, e 24 animali non esauriscono il cibo dell'habitat.
+3. Nei corpi di 21, inoltre, le gemme oltre 24 segmenti non erano simulate ma contavano per impronta e pelle: cibo gratis.
+
+Le conclusioni tratte da quelle corse («conviene essere piccoli», «la selezione toglie gli arti», «l'organo di scambio cresce») **non valgono** finché non si ripetono. In più erano tutte su un seme solo, e nella deriva il «migliore» era solo il primo della lista. L'organo di scambio, a fine corsa, era 1,18 volte la pelle con la barriera da 1 µm (fondatori 1,41: non è cresciuto) e 2,78 con quella da 20 µm.
+
+**Correzione** (`o.equilibrio`): ogni animale simulato ne rappresenta W (super-individui, Scheffer et al. 1995 [R]). W è tale che λ medio = 1 (regola R*, Tilman 1982 [R]), cioè ecologia all'equilibrio e molto più veloce dell'evoluzione (ipotesi dichiarata). Nessun tetto ai figli: il numero di figli è di Poisson, proporzionale a λ. La deriva usa lo stesso W.
+**Corpo simulato = corpo sviluppato**: al più 40 segmenti esterni; in ogni livello crescono prima le gemme con la presenza più forte e le coppie speculari entrano insieme o per niente. Le pieghe dentro un lume contano come superficie di scambio, non come pelle né come impronta.
+
+**Ancora aperto**: acqua sempre rinnovata nei lumi (ventilazione gratis); le pieghe di un lume possono superarne il volume; la velocità non è confrontata con i muscoli spenti nel bilancio (parte del moto è assestamento); muscoli e nervi sono ancora scritti.

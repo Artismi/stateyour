@@ -19,10 +19,10 @@
 // CONTROLLO (provvisorio, come 20b): un oscillatore per muscolo; fase e ampiezza da una rete posizionale nel genoma.
 // TETTO DI CALCOLO: al più MAX_SEGMENTI segmenti in tutto il corpo, presi per livello (dichiarato).
 import { LEGGI, corpo, ambiente, passo, baricentro } from './corpi.js';
-import { MATERIALI, NGEN_SVILUPPO } from './sviluppo.js';
+import { MATERIALI, NGEN_SVILUPPO, BANDE_SVILUPPO } from './sviluppo.js';
 
 export const BANDA_F = [0.5, 8]; // Hz (come locomozione.js, scelta dichiarata)
-export const MAX_SEGMENTI = 24;
+export const MAX_SEGMENTI = BANDE_SVILUPPO.MAX_SEGMENTI; // lo stesso tetto dello sviluppo: ogni gemma esterna è simulata
 const NI = 8, NH = 8, NC = 3;
 export const NGEN_MOTO_SV = NGEN_SVILUPPO + NH * NI + NC * NH + 1;
 const sig = (x) => 1 / (1 + Math.exp(-x));
@@ -50,9 +50,9 @@ export function corpoSviluppo(gen, sv) {
     for (const ax of assi) { let best = null;
       for (const i of prima) for (const j of dopo) { const L = dist(P[i], add(P[J], ruota(sub(P[j], P[J]), nrm(ax), TH))), g = L - dist(P[i], P[j]); if (!best || g > best.g) best = { i, j, L, g }; }
       if (best && best.g > 0) legami.push({ i: best.i, j: best.j, E: LEGGI.Etendine, A, L0: best.L, legamento: true }); } };
-  const fuori = sv.gemme.filter((g) => g.verso > 0), segDi = new Map(); let nseg = 0;
+  const fuori = sv.gemme.filter((g) => g.verso > 0 && !g.interna), segDi = new Map(); let nseg = 0;
   for (const g of fuori) {
-    if (nseg + g.segmenti > MAX_SEGMENTI) break; nseg += g.segmenti;
+    nseg += g.segmenti;
     const E = g.duro ? MATERIALI[g.duro.mat].E : LEGGI.Emolle, segs = [];
     // primo punto d'asse: sulla superficie del genitore, legato al segmento più vicino del genitore
     let prec = null, J = punto(g.st[0].c, Math.min(g.st[0].a, g.st[0].b), g.id);
