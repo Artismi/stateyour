@@ -99,7 +99,7 @@ vec2 folla(vec3 p, int set){
     vec3 hj=B.xyz, w=sin(uT*vec3(.9,1.1,.7)+hj*40.);
     vec3 u=q-A.xyz; u-=TL*round(u/TL);
     if(fm>9.5){ float lc=length(u); if(lc>rs+1.5){ if(lc-rs<r.x) r=vec2(lc-rs,0.); continue; } /* particella β di glicogeno: grappolo di estremità di catene (≈1,5 nm) */
-      float dm=max(lc-rs, grani(u/1.7+hj*20.)*1.7-1.05); dm=min(dm,lc-rs*.55); if(dm<r.x) r=vec2(dm,float(s)+.5+.3*hj.x); continue; }
+      float dm=max(lc-rs, grani(u/1.7+hj*20.)*1.7-1.05); dm=min(dm,lc-rs*.55); dm=max(dm,p.z); /* il glicogeno è un polimero: il taglio lo seziona, come al microscopio */ if(dm<r.x) r=vec2(dm,float(s)+.5+.3*hj.x); continue; }
     if(fm>3.5){ /* complesso di membrana: si muove solo nel piano */
       u.xy-=.3*w.xy; float an=hj.x*6.2832+.05*w.z, ca=cos(an), sa=sin(an); vec3 v=vec3(ca*u.x+sa*u.y,-sa*u.x+ca*u.y,u.z*B.w); int kd=int(fm+.5); float dm=1e9; if(kd<8) v.z*=.8; /* le anse sporgono un poco sulle teste lipidiche: le proteine non annegano nel doppio strato */
       if(kd==4){ for(int m=0;m<2;m++){ float sg=m==0?1.:-1.; vec3 vm=v*vec3(sg,sg,1.); /* PSII: per monomero D1, D2, CP43, CP47, citocromo b559; PsbO, PsbP, PsbQ nel lume */
