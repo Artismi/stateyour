@@ -32,6 +32,37 @@ Oggi il catalogo (litologie.js) dà le rocce già fatte. Questo dossier lo smont
 
 Per questi due motivi il catalogo non usa ancora questi colori.
 
+## 2.1 Correzione per la grana (prova M1, test/test_minerali.mjs)
+- **Modello:** lastra equivalente di Hapke [a memoria]. Da w della polvere si ricava la trasmissione interna Θ del grano, poi la si riporta alla grana della roccia.
+- **Prova:** tre serie granulometriche USGS [letto], prevedendo i grani grossi da quelli fini. Soglia fissata prima: errore su R550 sotto il 25 %.
+- **M1, lastra pura (Θ^(d/dP)):** clorite −26,9 %, antigorite −36,7 %, iperstene −28,1 %. FALLISCE (dichiarato): scurisce troppo.
+- **M1b, esponente tarato:** Θ^((d/dP)^q), con q = 0,6455 tarato sulla sola clorite. Sulle altre due serie: antigorite −4,1 %, iperstene +13,8 %. PASSA.
+- **M2:** la calcite pura alla grana della polvere restituisce la misura (scarto 2e-15). PASSA.
+- **Ipotesi dichiarate:**
+  - Polvere di riferimento: 100 µm (DEBOLE).
+  - Argille e pigmenti si usano senza correzione, perché sono misurati alla loro grana naturale; estrapolarli a 2 µm li faceva quasi bianchi.
+  - Le grane della roccia (5–2000 µm) escono in parte dall'intervallo verificato (23–180 µm).
+
+## 2.2 Il velo di ematite
+- **Modello:** il pigmento riveste i grani. Spessore t = volume del pigmento / superficie dei grani (6/(ρd)). Trasmissione exp(−2αt) con α = 4πk/λ.
+- **Valori di k [a memoria, DEBOLI]:** ematite 0,1 / 0,5 / 0,9 a 650 / 550 / 450 nm (Querry 1985); goethite stimata 0,05 / 0,2 / 0,4.
+- **Esito:** arenaria rossa 0,28 / 0,12 / 0,04; siltite rossa 0,32 / 0,21 / 0,10.
+  - Coerente con il fatto noto che l'1–3 % di ematite basta a fare rossa una roccia [a memoria, Schwertmann].
+  - L'arenaria eolica era arancio intenso con lo 0,8 % di ossidi; portata allo 0,2 % (modo DEBOLE, come gli altri).
+
+## 2.3 Nel catalogo
+- litologie.js ora calcola colore = coloreRoccia(modi, grana, velo). Nessun colore è più scritto a mano.
+- resa_canyon ricalcola i colori per nome anche sugli stati salvati.
+- **Valori:**
+
+| Gruppo | Rocce e riflettanza 650/550/450 |
+|---|---|
+| Carbonati | dolomia 0,78 / 0,76 / 0,72; calcare massiccio 0,65 / 0,66 / 0,64 |
+| Cristalline | granito 0,38 / 0,36 / 0,33; gneiss 0,32 / 0,31 / 0,30; scisto 0,31 / 0,30 / 0,27 |
+| Vulcaniche | basalto 0,19 / 0,17 / 0,15 |
+
+- **Limite:** i carbonati restano chiari. Mancano la rugosità della superficie (ombre millimetriche, Hapke) e la patina d'alterazione.
+
 ## 3. Prossimi anelli
 - **Deposizione.** La simulazione registra l'ambiente in cui ogni strato si deposita: profondità dell'acqua, clima, ossigeno, sorgente dei grani. Da questo vengono i modi:
   - mare basso e caldo: carbonati;

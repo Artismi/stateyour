@@ -6,6 +6,7 @@ import { conGPU } from './gpu_banco.mjs';
 import { ROERING } from '../src/dinamica/versanti.js';
 import { classifica, TIPI } from '../src/dinamica/suoli.js';
 import { dettaglia } from '../src/dinamica/dettaglio.js';
+import { LITOLOGIE } from '../src/dinamica/litologie.js';
 const t = process.argv[2], vista = process.argv[3] || 'bordo', W = Number(process.argv[4] || 960), Hh = Number(process.argv[5] || 540), pref = process.env.CANYON_OUT || 'canyon';
 const V = JSON.parse(readFileSync(new URL(`misure/${pref}_${t}.json`, import.meta.url))), nc = V.nx, dxc = V.dx, r = 4, n = nc * r, dx = dxc / r, lato = n * dx;
 // ricampionamento Catmull–Rom limitato tra i 4 valori vicini (dettaglia vuole lati potenza di 2: qui 160)
@@ -18,7 +19,9 @@ for (let J = 0; J < n; J++) for (let I = 0; I < n; I++) { const u = (I + 0.5) / 
 // medie delle celle conservate); DETTAGLIO=0 lo spegne per il confronto
 if ((nc & (nc - 1)) === 0 && process.env.DETTAGLIO !== '0') Bd.set(dettaglia(Float64Array.from(V.b, (v) => Math.max(0, v)), nc, dxc, r, 4.5, 7));
 const F = new Float64Array(n * n), gd = new Float32Array(2 * n * n), scost = new Float32Array(n * n);
-const S = V.strati, sol = V.U * V.t; let cum = 0; const pila = [];
+// i colori si ricalcolano dai minerali (dossier 19) per nome della roccia: gli stati salvati portano i colori di allora
+const S = V.strati; if (S.nomi) S.colori = S.nomi.map((nm, q) => LITOLOGIE[nm]?.colore ?? S.colori[q]);
+const sol = V.U * V.t; let cum = 0; const pila = [];
 for (let q = 0; q < S.spessori.length; q++) { cum += S.spessori[q]; pila.push(cum, ...S.colori[q]); }
 for (let k = 0; k < n * n; k++) { const i = k % n, j = (k - i) / n, kc = Math.floor(j / r) * nc + Math.floor(i / r); F[k] = Math.max(0, Bd[k]); gd[2 * k + 1] = V.d[kc]; scost[k] = S.scarto - (i / r < nc - 1 ? sol : 0); }
 // suoli (dossier 18 §3): tipo per cella grossa da spessore, deposito, roccia madre, pendenza e clima; copertura 1 − exp(−s/0,25)
