@@ -63,3 +63,5 @@ Già visto prima di scriverle: stirpe 0 a 3 mm, griglia 12: mobile 5,0, ferma 31
 5. Il sostegno serve: ne usa ≥ 5% almeno 3 su 4, e senza (stessa stirpe) R* è peggiore in almeno 3 su 4.
 6. L'apertura principale sta davanti in almeno 3 su 4.
 7. Il cibo non supera 10 000 mol C/m³ in nessun corpo.
+
+**Correzione prima di ogni risultato:** la prima partenza della corsa è stata fermata dopo 3 minuti, senza nessun corpo finito. Il calcolo del cibo ammassato si bloccava a un errore di 8·10⁻⁵ e lasciava valori vecchi dentro il tessuto fitto. Ora arriva a ~10⁻¹⁰ o meno. Previsioni invariate.
