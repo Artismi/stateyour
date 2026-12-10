@@ -56,6 +56,21 @@ for (const [k, sp] of elenco.entries()) {
     const dentro = (p, r) => Math.hypot(p[0], p[1]) - r > Z.canalicoloRaggio + 12 && p[1] + r < -2 && p[1] - r > -400 && Math.abs(p[0]) + r < 500;
     const liq = liquido({ seme: I.seme(ind, 'vita/osso/fibrille'), scatola: [-500, -400, 0, 500, 0, 1], specie: rr.map((R) => ({ n: 1, R: R + 2 })), phi: Z.fibrilleFrazione, passate: 30, piano: true, dentro });
     for (const m of liq.molecole) lungoX(m.p[0], TL[2] + m.p[1], m.q, -3, rr[m.s], 4);
+    // minerale fuori dalle fibrille: lamelle di idrossiapatite (largh. ${Z.piastrina[1]}, spessore ${Z.piastrina[2]} nm), asse c lungo le fibrille,
+    // tangenti alla fibrilla più vicina (Schwarcz 2014) [R]; inserimento casuale in sezione senza sovrapporsi, in colonne lungo x
+    const FB = liq.molecole.map((m) => [m.p[0], m.p[1], rr[m.s] + 4 + 1.5]); const lam = []; let cm = 0; const vm = () => I.hashU(I.seme(ind, 'vita/osso/minerale'), cm++, 5);
+    const [Lp, Wp, Tp] = Z.piastrina, area = 1000 * 400, obiettivo = Z.mineraleFuori * area * (1 - Z.fibrilleFrazione) / (Wp * Tp);
+    const punti = (c, t) => [-2, -1, 0, 1, 2].map((i) => [c[0] + t[0] * i * Wp / 5, c[1] + t[1] * i * Wp / 5]);
+    for (let tent = 0; tent < 60000 && lam.length < obiettivo; tent++) { const c = [-500 + 1000 * vm(), -400 + 400 * vm()]; if (!dentro(c, Wp / 2)) continue;
+      let fv = null, dm = 1e9; for (const f of FB) { const d = Math.hypot(c[0] - f[0], c[1] - f[1]) - f[2]; if (d < dm) { dm = d; fv = f; } } if (dm < Tp || dm > 40) continue; // aderisce a una fibrilla
+      const rad = [c[0] - fv[0], c[1] - fv[1]], nr = Math.hypot(...rad), t = [-rad[1] / nr, rad[0] / nr], P = punti(c, t);
+      if (P.some((q) => FB.some((f) => Math.hypot(q[0] - f[0], q[1] - f[1]) < f[2] + Tp / 2) || !dentro(q, 2))) continue;
+      if (lam.some((l) => Math.hypot(l.c[0] - c[0], l.c[1] - c[1]) < Wp + 2 && l.P.some((a) => P.some((b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < Tp + 1.2)))) continue;
+      lam.push({ c, t, P }); }
+    for (const l of lam) { const ang = Math.atan2(l.t[1], l.t[0]); let x = -Lp * vm();
+      while (x < TL[0]) { const L = Lp * (0.8 + 0.6 * vm()), a = [w(x, TL[0]), w(l.c[0], TL[1]), TL[2] + l.c[1]], b = [a[0] + L, a[1], a[2]], e = Wp / 2 + 3;
+        metti([a[0] - e, a[1] - e, a[2] - e], [b[0] + e, a[1] + e, a[2] + e], [...a, -13, ...b, ang]); x += L + 4 + 10 * vm(); } }
+    resoconto.push(`minerale fuori dalle fibrille: ${lam.length} colonne di lamelle (${(100 * lam.length * Wp * Tp / (area * (1 - Z.fibrilleFrazione))).toFixed(0)}% dello spazio fra le fibrille, tetto ${Math.round(Z.mineraleFuori * 100)}%)`);
     resoconto.push(`fibrille: ${liq.molecole.length} (φ ${liq.phi.toFixed(2)}/${Z.fibrilleFrazione}), minerale nelle zone di vuoto (${Math.round(bande.vuoto * 100)}% del periodo)`);
   }
   const t = new Float32Array(NCEL * 4); liste.forEach((l, c) => { t[c * 4] = voci.length; t[c * 4 + 1] = l.length; for (const v of l) voci.push(v); }); testa = testa.concat(Array.from(t));

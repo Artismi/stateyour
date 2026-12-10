@@ -186,6 +186,7 @@ export const OSSO = Object.freeze({
   fibrilleFrazione: 0.45, // frazione di volume delle fibrille nell'osso lamellare [R: 0,4–0,5]
   fibrillaRaggio: [35, 55], // nm [R: Ø 80–100 nm nell'osso]
   piastrina: [32, 25, 3], // nm: lunghezza (lungo la fibrilla, asse c), larghezza, spessore dell'idrossiapatite (Weiner e Traub 1992) [R]
+  mineraleFuori: 0.18, // frazione dell'area di sezione coperta da lamelle di minerale fra le fibrille [R: ≈70% del minerale è extrafibrillare, Schwarcz 2014; il valore qui è un tetto, LIBERO]
   piastrinePerVuoto: 10, // piastrine attorno alla fibrilla in ogni zona di vuoto [LIBERO]
   pericellulare: 30, // g/L di proteine nel fluido pericellulare [R: ordine di grandezza]
   citosol: 200, // g/L
