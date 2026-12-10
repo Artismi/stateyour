@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vasca viva</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0b2930;color:#e4eeec;font:14px/1.45 system-ui,sans-serif;overflow:hidden}
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#mira{position:fixed;left:0;top:0;border:1.5px solid #e8f5c8aa;border-radius:50%;pointer-events:none;display:none}
+.p{position:fixed;background:#0a272fdd;border-radius:10px;padding:12px 14px}
+#sx{left:12px;top:12px;width:300px}
+#sx h1{font-size:17px;font-weight:600;margin:0 0 4px}
+#eventi{margin-top:8px;color:#b5cbc9;font-size:13px}
+#scheda{right:12px;top:12px;width:268px}
+#scheda h2{font-size:16px;margin:0;font-weight:600;display:flex;gap:8px;align-items:center}
+#scheda h2 span{width:13px;height:13px;border-radius:50%}
+.t{margin:2px 0 8px;color:#b5cbc9}
+dl{display:grid;grid-template-columns:78px 1fr;gap:4px 8px;margin:0}dt{color:#9db8b6}dd{margin:0}
+dd i{display:block;height:7px;margin-top:7px;background:#23444b;border-radius:4px;overflow:hidden}dd b{display:block;height:100%;background:#bcd96f}
+#giu{left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;color:inherit;background:#1a4048;border:0;border-radius:7px;padding:7px 12px;cursor:pointer}
+button:hover{background:#25535c}button[aria-pressed=true]{background:#bcd96f;color:#10262b}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #e8f5c8;outline-offset:2px}
+.g{display:flex;gap:3px}label{display:flex;gap:8px;align-items:center}input{accent-color:#bcd96f;width:110px}
+details{margin-top:8px;color:#b5cbc9}summary{cursor:pointer;color:#e4eeec}details p{margin:6px 0}
+#avviso{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);font-size:17px;pointer-events:none;text-align:center}
+@media(max-width:760px){#sx{width:auto;right:12px}#scheda{top:92px;width:auto;left:12px;padding:8px 14px;cursor:pointer}#scheda .t{display:none}#scheda:not(.aperta) dl{grid-template-columns:auto 1fr auto 1fr}#scheda:not(.aperta) dl>:nth-child(n+5){display:none}#eventi,details{display:none}#giu{padding:8px 10px;gap:6px}button{padding:6px 10px}}
+</style></head><body>
+<canvas id="cv" aria-label="Vasca con gli animali"></canvas><div id="mira"></div><div id="avviso">Preparo la vasca…</div>
+<section class="p" id="sx"><h1>Vasca viva</h1><div id="conti"></div><div id="eventi"></div>
+<details><summary>Che cosa è vero e che cosa no</summary>
+<p><b>Dal simulatore:</b> i corpi crescono dal genoma; il nuoto lo calcola la fisica di muscoli e acqua; consumo di energia e morsi usano le stesse leggi. Anche i figli mutati e i corpi mutilati sono ricalcolati, per questo un uovo aspetta.</p>
+<p><b>Solo della vasca:</b> l'indole (tre geni che fanno girare verso cibo, più grossi e più piccoli), il colore di famiglia, la guarigione, la morte per fame e il tempo: un secondo di nuoto vale un minuto di vita.</p>
+<p><b>Gli occhi:</b> nessun tipo è scritto. Sono pelle sensibile alla luce che può gonfiarsi, dividersi, affondare e riempirsi di proteina trasparente; il posto lo decide la stessa rete che fa crescere gli arti. Che cosa vedono lo calcolano raggi, diffrazione e fotoni. L'animale reagisce solo a ciò che vede. Non c'è ancora un cervello, né udito, né olfatto. I riquadri sul fondo sono di 5 cm.</p></details></section>
+<section class="p" id="scheda"></section>
+<div class="p" id="giu"><button id="pausa">Pausa</button><div class="g" role="group" aria-label="Velocità"><button data-v="1" aria-pressed="true">1×</button><button data-v="3" aria-pressed="false">3×</button><button data-v="10" aria-pressed="false">10×</button></div><button id="segui">Segui o lascia</button><button id="raggi" aria-pressed="false">Vedi dentro</button><label>Cibo <input id="cibo" type="range" min="0" max="4" step="0.1" value="1"><span id="ciboV">1×</span></label><button id="versa">Versa cibo</button><button id="nuovo">Corpo a caso</button><button id="capi">Rimetti i capostipiti</button></div>
+<script type="text/plain" id="pacco">__PACCO__</script>
+<script>
+// motore, animali e vasca sono compressi: si aprono qui (sorgenti in stateyour, src/vita)
+let PACCO;
+(async () => {
+  const b = Uint8Array.from(atob(document.getElementById('pacco').textContent.trim()), (c) => c.charCodeAt(0));
+  PACCO = JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+  for (const t of [PACCO.motore, PACCO.pagina]) { const s = document.createElement('script'); s.textContent = t; document.body.append(s); }
+})().catch((e) => { document.getElementById('avviso').textContent = 'Errore: ' + e.message; });
+</script>
+</body></html>

@@ -137,3 +137,67 @@ Trovato costruendo la vasca. Spostando un solo punto di 10⁻¹² m, con dt = 5�
 - **Da fare prima di altre corse**: passo che converge, posa prima della misura, media su più battiti, prova di ripetibilità fra copie perturbate con soglia fissata prima.
 - Un passo riscritto con vettori piatti dà gli stessi valori entro il rumore (4,9·10⁻¹⁶ m al primo passo) e costa 7–8 volte meno (53,1 → 6,7 s; 132 → 22 s). Sta nella vasca, non ancora in `corpi.js`.
 
+
+## La regola per tutti gli organi (10 dicembre, richiesta dell'utente)
+
+Richiesta: «per tutti gli organi forma e disposizione emergono dalla funzione: cosa vede l'occhio in base alla sua forma e a dove sta, dall'occhio della mosca a quello umano, e lo stesso per tutto»; e poi: gambe, udito, posizione dei polmoni, coda, dove stanno l'ano e la bocca.
+
+Un organo entra nel simulatore solo se ha questi cinque pezzi. Nessuno dei cinque può nominare l'organo:
+1. **Tessuto**: una proprietà misurata (assorbe luce, si contrae, lascia passare ossigeno, si indurisce).
+2. **Forma**: solo operazioni generali (gonfiare, affondare, dividere, appiattire, indurire) con geni continui. Le forme intermedie devono esistere e funzionare.
+3. **Posto**: lo sceglie la rete del corpo (`sviluppo.strato`), la stessa per tutti. Il posto deve cambiare la resa per una ragione fisica.
+4. **Resa**: una legge fisica che dalla forma e dal posto calcola che cosa l'organo fa, verificata su organi veri **prima** di usarla.
+5. **Spesa**: materia, energia e spazio tolto al resto.
+
+Prova obbligatoria: partire dal tessuto piatto e senza forma, e vedere quali forme escono. Il nome si dà dopo, solo per leggere il risultato.
+
+| Organo | Perché potrebbe servire | Che cosa deve decidere il posto e la forma | Stato |
+|---|---|---|---|
+| Occhio | trovare cibo, evitare chi è più grosso | ottica e fotoni; il corpo che copre la vista | **fatto** (passo 4) |
+| Bocca | far entrare cibo | dove il cibo arriva prima nuotando; denti e muscolo vicini | la forma c'è (`predazione.js`), il posto non rende ancora: il cibo si prende con tutto il corpo |
+| Ano | svuotare senza fermare la digestione | tubo aperto a due capi: il cibo scorre, gli scarti non rientrano dalla bocca se l'uscita sta a valle della corrente | **manca** |
+| Intestino | assorbire | superficie e tempo di passaggio (diffusione) | **manca** |
+| Polmoni, branchie | ossigeno quando la pelle non basta | superficie, spessore, ricambio del mezzo, distanza dai tessuti che consumano | superficie sì, ricambio e distanza **no** |
+| Cuore e vasi | portare ossigeno lontano | lunghezza e raggio dei vasi (Murray) | costo sì, posto **no** |
+| Gambe | spinta sul fondo, reggersi | attrito, leva, peso; il carico decide l'osso | la fisica c'è, l'evoluzione sul suolo **no** |
+| Coda | spinta e timone in acqua | massa d'acqua spostata, braccio di leva dal baricentro | esce dal nuoto; timone **no** |
+| Udito | sentire chi non si vede | massa su ciglia (in acqua), lamina su cavità (in aria); distanza fra due organi per la direzione | **manca** |
+| Olfatto | seguire una traccia | portata d'acqua sulla superficie, distanza fra due organi | **manca** |
+| Nervi e cervello | unire i sensi e il moto | lunghezza dei fili e ritardo: il centro sta vicino ai sensi che parlano di più | **manca** (l'indole della vasca è un sostituto) |
+
+Ordine proposto: bocca–intestino–ano (decide davanti e dietro), poi branchie e polmoni con il ricambio, udito e olfatto con lo stesso schema dell'occhio, gambe sul fondo, e infine i nervi che li collegano.
+
+## Passo 4: l'occhio (`occhio.js`, prova `test_vita_occhio.mjs`)
+
+Sorgenti della vasca e delle corse: `esperimenti/vasca/` (`occhi_evo.mjs`, `occhi_capi.mjs`, `evolvi.mjs`, `monta.mjs`).
+
+Una toppa sensibile può gonfiarsi, dividersi in unità, affondare, chiudere la bocca, riempirsi di proteina trasparente: 11 geni di forma, 12 di posto. Macchia, coppa, foro stenopeico, camera con lente, occhio composto sono zone dello stesso spazio.
+
+**Verifica su occhi veri** (soglie fissate prima: 10% per la lente, fattore 1,5 per la risoluzione). Si danno le dimensioni, la curvatura e il gradiente della lente si lasciano trovare:
+
+| | calcolato | misurato | |
+|---|---|---|---|
+| cristallino di pesce, focale in raggi | 2,44 | 2,55 | verde |
+| ape, accettanza | 2,1° | 2,6° [R] | verde |
+| Nautilus | 5,7° | 5,5–11° [R] | verde |
+| uomo, pupilla 3 mm | 0,88′ | ~1′ [R] | verde |
+| Drosophila, in luce | 5,0° | 7,7° (Juusola 2017) | **rosso** |
+
+Il primo giro aveva dato rossi ape, Drosophila e uomo: il codice vietava una lente più larga della faccetta, e la lente sferica omogenea data all'uomo sfocava di 20′. Le prove sono state cambiate (lente libera) dopo aver visto quei rossi: va detto.
+
+**Evoluzione dalla macchia piatta** (raggi del corpo 0,3–30 mm, acqua e aria, 4 semi ciascuno, 500 generazioni, vince chi pareggia con meno cibo):
+- da **una** macchia: nessuna delle 40 stirpi resta macchia: 31 camere con lente, 6 coppe, 3 fori stenopeici;
+- da **50** macchie su una cupola: 35 stirpi su 40 finiscono con occhi composti o a grappolo (molte unità, ognuna con una piccola retina); 3 stirpi su 40 restano macchie, 2 tornano a una camera sola.
+- La storia conta: a parità di legge, il punto di partenza decide la famiglia di occhio.
+- Una prima prova con sole prede piccole dava occhi spenti in metà dei casi: una macchia rozza non le distingue. Con oggetti di ogni taglia (Sheldon) il primo passo rende.
+
+**Limiti e rossi aperti**
+- Il vantaggio assoluto è assurdo (10⁴–10⁵ volte il cieco): non si conta il tempo per raggiungere e mangiare ciò che si vede. La soglia messa per la macchia (≤ 50 volte) è **rossa**: 197.
+- Elaborare i segnali non costa: mancano i nervi. Per questo le stirpi della vasca arrivano quasi sempre al tetto di calcolo di 8 occhi e a molti recettori.
+- Rendimento del contrasto dello sfondo (× 0,25), assorbimento, luce e saturazione: scelte o valori [R].
+- Niente colore, polarizzazione, movimento dell'immagine, messa a fuoco variabile né palpebre.
+- Nella vasca gli occhi sono evoluti su corpi già evoluti: il loro peso non rientra nel nuoto.
+
+## Spasmi, compenetrazioni e pelle (10 dicembre, nella vasca; da portare in `corpi.js`)
+- Riflesso da stiramento, accorciamento al 10%, smorzamento proporzionale, massa d'acqua aggiunta, fondo cedevole, contatto fra segmenti. Indice di scatto (1 = liscio) nei 4 corpi di prova: 3,1→1,4; 10,3→2,6; 6,3→5,3; 11,2→7,4. La velocità **non** è ancora ripetibile: il terzo difetto resta aperto.
+- Crescita che rispetta lo spazio (inibizione laterale e da contatto): volume conteso fra parti 8,1% → 1,4% su 29 corpi.

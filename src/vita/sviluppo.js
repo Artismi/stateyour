@@ -49,6 +49,8 @@ function rete(gen, x) {
   for (let r = 0; r < NO; r++) { let t = 0; for (let j = 0; j < NH; j++) t += gen[o + r * NH + j] * h[j]; y[r] = Math.tanh(t); }
   return y;
 }
+/** Lo strato nascosto della rete in un punto del corpo: è l'«indirizzo» che ogni altro tessuto (occhi, udito…) può leggere per decidere dove nascere. */
+export function strato(gen, x) { const h = new Float64Array(NH); for (let j = 0; j < NH; j++) { let t = 0; for (let i = 0; i < NI; i++) t += gen[j * NI + i] * x[i]; h[j] = Math.tanh(t); } return h; }
 // Uscite: 0 presenza  1 verso (>0 fuori, <0 dentro)  2 lunghezza  3 raggio  4 rastremazione  5 appiattimento  6 elevazione
 // 7 curvatura  8 quantità di duro  9–13 scelta del materiale (osso, cartilagine, chitina, cheratina, carbonato: il massimo)
 // 14 duro dentro (<0) o fuori (>0)  15 muscolo  16 grasso  17 segmenti  18 siti di gemme lungo di sé  19 torsione  20 punta
@@ -104,7 +106,7 @@ export function sviluppa(gen) {
       if (k < m) { const lato = nrm(crs(d, su)); d = nrm(ruota(d, lato, curv / m)); su = nrm(ruota(su, lato, curv / m)); su = nrm(ruota(su, d, (g.tau * tors) / m)); c = add(c, sc(d, lung / m)); }
     }
     const scelta = DURI[[9, 10, 11, 12, 13].reduce((b, i) => (y[i] > y[b] ? i : b), 9) - 9];
-    const gemma = { id, padre: g.padre, interna: g.interna, tau: g.tau, livello: g.livello, verso: g.verso, st, d: g.d, segmenti: m, punta: pos(y[20]),
+    const gemma = { id, forza: g.forza, chir: g.chir, padre: g.padre, interna: g.interna, tau: g.tau, livello: g.livello, verso: g.verso, st, d: g.d, segmenti: m, punta: pos(y[20]),
       duro: y[8] > 0 ? { mat: scelta, frac: 0.6 * sig(3 * y[8]), fuori: y[14] > 0 } : null,
       muscolo: g.verso > 0 ? 0.1 + 0.6 * sig(2 * y[15]) : 0, grasso: g.verso > 0 ? 0.3 * pos(y[16]) : 0 };
     gemme.push(gemma);
