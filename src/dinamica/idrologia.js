@@ -30,9 +30,9 @@ function coda() {
 const bordo = (i, j, nx, ny) => i === 0 || j === 0 || i === ny - 1 || j === nx - 1;
 
 /** Priority-Flood (Barnes et al. 2014): epsilon = false → Alg. 1 (esatto); true → Alg. 3 (pendenza strettamente positiva). */
-export function riempi(Z, nx, ny, epsilon = false) {
+export function riempi(Z, nx, ny, epsilon = false, uscite = null) { // uscite: maschera degli sbocchi (default: il bordo)
   const W = Float64Array.from(Z), chiuso = new Uint8Array(nx * ny), q = coda();
-  for (let i = 0; i < ny; i++) for (let j = 0; j < nx; j++) if (bordo(i, j, nx, ny)) { const c = i * nx + j; chiuso[c] = 1; q.metti(W[c], c); }
+  for (let i = 0; i < ny; i++) for (let j = 0; j < nx; j++) if (uscite ? uscite[i * nx + j] : bordo(i, j, nx, ny)) { const c = i * nx + j; chiuso[c] = 1; q.metti(W[c], c); }
   while (!q.vuota) {
     const c = q.togli(), ci = Math.floor(c / nx), cj = c - ci * nx;
     for (const [di, dj] of VICINI) {

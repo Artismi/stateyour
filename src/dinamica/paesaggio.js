@@ -10,20 +10,22 @@ import { passoVersanti, passoStabile, passoVersantiImplicito } from './versanti.
 
 const VIC = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
-// ricevitori D8 sulla superficie riempita, ordine dal basso verso l'alto, area drenata (m²)
-export function drenaggio(h, nx, ny, dx) {
+// ricevitori D8 sulla superficie riempita, ordine dal basso verso l'alto, area drenata (m²). uscite: maschera degli sbocchi
+// (default: bordo e mare); apporto: area drenata che entra da fuori (m², per cella: un fiume con il suo bacino a monte, §16)
+export function drenaggio(h, nx, ny, dx, uscite = null, apporto = null) {
   const N = nx * ny, W = Float64Array.from(h);
   for (let k = 0; k < N; k++) if (W[k] < 0) W[k] = 0; // il mare è piatto al suo livello
-  const R = riempi(W, nx, ny, true);
+  let usc = null; if (uscite) { usc = Uint8Array.from(uscite); for (let k = 0; k < N; k++) if (h[k] < 0) usc[k] = 1; }
+  const R = riempi(W, nx, ny, true, usc);
   const ric = new Int32Array(N).fill(-1), dist = new Float64Array(N);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const k = j * nx + i; if (h[k] < 0 || i === 0 || j === 0 || i === nx - 1 || j === ny - 1) continue;
+    const k = j * nx + i; if (h[k] < 0 || (usc ? usc[k] : i === 0 || j === 0 || i === nx - 1 || j === ny - 1)) continue;
     let best = 0, r = -1, d = 0;
-    for (const [a, b] of VIC) { const q = (j + b) * nx + i + a, l = Math.hypot(a, b) * dx, s = (R[k] - R[q]) / l; if (s > best) { best = s; r = q; d = l; } }
+    for (const [a, b] of VIC) { if (i + a < 0 || j + b < 0 || i + a >= nx || j + b >= ny) continue; const q = (j + b) * nx + i + a, l = Math.hypot(a, b) * dx, s = (R[k] - R[q]) / l; if (s > best) { best = s; r = q; d = l; } }
     ric[k] = r; dist[k] = d;
   }
   const ordine = Array.from({ length: N }, (_, k) => k).sort((a, b) => R[a] - R[b] || a - b);
-  const A = new Float64Array(N).fill(dx * dx);
+  const A = new Float64Array(N).fill(dx * dx); if (apporto) for (let k = 0; k < N; k++) A[k] += apporto[k];
   for (let t = N - 1; t >= 0; t--) { const k = ordine[t]; if (ric[k] >= 0) A[ric[k]] += A[k]; }
   return { ric, dist, ordine, A, riempita: R };
 }
@@ -74,7 +76,7 @@ export function stratoDi(h, k, nx, dx, strati) {
 // Le pareti nude arretrano e il ghiaione si posa a 32°; dove il ghiaione copre la roccia (d > nudo) valgono le sue
 // proprietà: K dello strato più tenero e Sc = riposo. Fiumi e versanti tolgono o posano ghiaione (prima il ghiaione, poi la
 // roccia: d = max(0, d + Δh)).
-export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti = null, coste = null, Ac = 0, G = 0, strati = null, ghiaione = null, fissi = null }) {
+export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti = null, coste = null, Ac = 0, G = 0, strati = null, ghiaione = null, fissi = null, uscite = null, apporto = null }) {
   // fissi: celle a quota imposta (bordo di una finestra ritagliata da un paesaggio più grande: §14)
   const N = nx * ny, uu = (k) => (typeof U === 'number' ? U : U[k]);
   for (let k = 0; k < N; k++) if (!(fissi && fissi[k])) h[k] += uu(k) * dt; // il sollevamento alza anche il fondale: le terre emergono
@@ -91,7 +93,7 @@ export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti 
     if (!Kc) { Kc = new Float64Array(N).fill(K); ScC = new Float64Array(N).fill(versanti ? versanti.Sc : 1.25); }
     for (let k = 0; k < N; k++) if (ghiaione.d[k] > nudo) { Kc[k] = K * Kt; ScC[k] = Math.min(ScC[k], rip); }
   }
-  const { ric, dist, ordine, A } = drenaggio(h, nx, ny, dx);
+  const { ric, dist, ordine, A } = drenaggio(h, nx, ny, dx, uscite, apporto);
   const Fk = new Float64Array(N);
   for (let k = 0; k < N; k++) if (ric[k] >= 0 && A[k] >= Ac) Fk[k] = ((Kc ? Kc[k] : K) * dt * Math.pow(A[k], m)) / dist[k];
   const h0 = Float64Array.from(h), Qin = new Float64Array(N);

@@ -118,6 +118,7 @@ export function passoVersantiImplicito(h, nx, ny, dx, dt, { K, Sc, U = 0, fisso 
   nb = Math.sqrt(nb) || 1; let rz = 0; for (let k = 0; k < N; k++) rz += r[k] * z[k];
   for (let it = 0; it < 20000; it++) {
     Mx(p, q); let pq = 0; for (let k = 0; k < N; k++) pq += p[k] * q[k];
+    if (!(pq > 0) || !(rz > 0)) break; // residuo nullo (niente flusso: tutta roccia a blocchi, §16): già risolto, niente 0/0
     const al = rz / pq; let rr = 0; for (let k = 0; k < N; k++) { x[k] += al * p[k]; r[k] -= al * q[k]; rr += r[k] * r[k]; }
     if (Math.sqrt(rr) < 1e-10 * nb) break;
     let rz2 = 0; for (let k = 0; k < N; k++) { z[k] = r[k] / dg[k]; rz2 += r[k] * z[k]; }

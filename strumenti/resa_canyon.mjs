@@ -1,0 +1,42 @@
+// resa_canyon.mjs — dossier 18: rende uno stato di canyon.mjs con i colori delle formazioni (litologie.js) alla quota vera
+// del punto colpito (z_roccia = z − sollevamento + scarto). Uso: node strumenti/resa_canyon.mjs t [vista=bordo|mappa|fiume] [W] [H]
+import { readFileSync, writeFileSync } from 'node:fs';
+import { deflateSync } from 'node:zlib';
+import { conGPU } from './gpu_banco.mjs';
+import { ROERING } from '../src/dinamica/versanti.js';
+const t = process.argv[2], vista = process.argv[3] || 'bordo', W = Number(process.argv[4] || 960), Hh = Number(process.argv[5] || 540), pref = process.env.CANYON_OUT || 'canyon';
+const V = JSON.parse(readFileSync(new URL(`misure/${pref}_${t}.json`, import.meta.url))), nc = V.nx, dxc = V.dx, r = 4, n = nc * r, dx = dxc / r, lato = n * dx;
+// ricampionamento Catmull–Rom limitato tra i 4 valori vicini (dettaglia vuole lati potenza di 2: qui 160)
+const cr = (p0, p1, p2, p3, u) => p1 + 0.5 * u * (p2 - p0 + u * (2 * p0 - 5 * p1 + 4 * p2 - p3 + u * (3 * (p1 - p2) + p3 - p0)));
+const qc = (i, j) => Math.max(0, V.b[Math.min(nc - 1, Math.max(0, j)) * nc + Math.min(nc - 1, Math.max(0, i))]), Bd = new Float64Array(n * n);
+for (let J = 0; J < n; J++) for (let I = 0; I < n; I++) { const u = (I + 0.5) / r - 0.5, v = (J + 0.5) / r - 0.5, i = Math.floor(u), j = Math.floor(v), fx = u - i, fy = v - j, rr = [];
+  for (let b = -1; b <= 2; b++) rr.push(cr(qc(i - 1, j + b), qc(i, j + b), qc(i + 1, j + b), qc(i + 2, j + b), fx));
+  const lo = Math.min(qc(i, j), qc(i + 1, j), qc(i, j + 1), qc(i + 1, j + 1)), hi = Math.max(qc(i, j), qc(i + 1, j), qc(i, j + 1), qc(i + 1, j + 1)); Bd[J * n + I] = Math.min(hi, Math.max(lo, cr(rr[0], rr[1], rr[2], rr[3], fy))); }
+const F = new Float64Array(n * n), gd = new Float32Array(2 * n * n), scost = new Float32Array(n * n);
+const S = V.strati, sol = V.U * V.t; let cum = 0; const pila = [];
+for (let q = 0; q < S.spessori.length; q++) { cum += S.spessori[q]; pila.push(cum, ...S.colori[q]); }
+for (let k = 0; k < n * n; k++) { const i = k % n, j = (k - i) / n, kc = Math.floor(j / r) * nc + Math.floor(i / r); F[k] = Math.max(0, Bd[k]); gd[2 * k + 1] = V.d[kc]; scost[k] = S.scarto - (i / r < nc - 1 ? sol : 0); }
+let kz = 0; for (let k = 0; k < n * n; k++) if (F[k] > F[kz]) kz = k; const zmax = F[kz];
+// il fiume a metà dominio: la quota minima sulla colonna centrale
+const ic = Math.floor(n / 2); let jr = 0; jr = 8; for (let j = 8; j < n - 8; j++) if (F[j * n + ic] < F[jr * n + ic]) jr = j; // lontano dal bordo
+const yr = (jr + 0.5) * dx, zr = F[jr * n + ic], q = (x, y) => F[Math.min(n - 1, Math.max(0, Math.floor(y / dx))) * n + Math.min(n - 1, Math.max(0, Math.floor(x / dx)))];
+const viste = {
+  mappa: () => ({ occhio: [-lato * 0.15, -lato * 0.2, zmax + 6000], guarda: [lato * 0.55, lato * 0.55, 0], fov: 0.75 }),
+  bordo: () => { const sg = yr < lato / 2 ? 1 : -1, x = lato * 0.35, y = yr + sg * 4500; return { occhio: [x, y, q(x, y) + 80], guarda: [x + 3000, yr - sg * 1500, zr + 200], fov: 0.95 }; },
+  fiume: () => { const x = lato * 0.3, y = yr; return { occhio: [x, y, zr + 120], guarda: [x + 3000, y, zr + 250], fov: 1.0 }; },
+};
+const cam = viste[vista]();
+const ax = cam.guarda[0] - cam.occhio[0], ay = cam.guarda[1] - cam.occhio[1], al = Math.hypot(ax, ay), ca = Math.cos(0.7), sa = Math.sin(0.7), sx0 = -ax / al, sy0 = -ay / al, sole = [sx0 * ca - sy0 * sa, sx0 * sa + sy0 * ca, Math.tan(0.5)];
+console.error(`zmax ${zmax.toFixed(0)} fiume ${zr.toFixed(0)} m a y ${yr.toFixed(0)}`);
+const px = await conGPU(async (a) => { const { rendi } = await import('/src/dinamica/resa.js'); return Array.from(await rendi(window.gpu, a)); }, {
+  Z: Array.from(F, (v) => Math.round(v * 100) / 100), n, lato, ...cam, sole, W, H: Hh, esposizione: Number(process.env.ESPOSIZIONE || 0.2), sc: ROERING.Sc,
+  roccia: [0.214, 0.191, 0.158], scalaMat: dxc, gd: Array.from(gd, (v) => Math.round(v * 1000) / 1000), ela: 1e9, hstella: 0.066,
+  pila, periodo: cum, scost: Array.from(scost), suolo: 0.85,
+});
+const crc = (bb) => { let c, tt = []; for (let p = 0; p < 256; p++) { c = p; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; tt[p] = c >>> 0; } c = 0xffffffff; for (const x of bb) c = tt[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+const blocco = (tipo, dati) => { const l = Buffer.alloc(4); l.writeUInt32BE(dati.length); const td = Buffer.concat([Buffer.from(tipo), dati]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+const ih = Buffer.alloc(13); ih.writeUInt32BE(W, 0); ih.writeUInt32BE(Hh, 4); ih[8] = 8; ih[9] = 6;
+const raw = Buffer.alloc((W * 4 + 1) * Hh); for (let y = 0; y < Hh; y++) for (let i = 0; i < W * 4; i++) raw[y * (W * 4 + 1) + 1 + i] = px[y * W * 4 + i];
+const out = new URL(`misure/${pref}_${t}_${vista}.png`, import.meta.url);
+writeFileSync(out, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), blocco('IHDR', ih), blocco('IDAT', deflateSync(raw)), blocco('IEND', Buffer.alloc(0))]));
+console.error('scritto ' + out.pathname);
