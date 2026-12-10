@@ -16,7 +16,8 @@
 // CADUTA. Il blocco caduto scende lungo la massima pendenza finché il pendio è meno ripido del riposo (32°, Wegner e altri
 // 2021 [letto]) e lì resta come masso intero (prisma s × s × banco, orientato come i giunti).
 // ROTTURA. Ogni masso si spacca in due lungo il lato più lungo con tasso λ = 1/(2·10⁴ anni) [a memoria, DEBOLE: da
-// leggere]; le metà più piccole della cella fine diventano ghiaione liscio.
+// leggere]; le metà più piccole di minimo·dx diventano ghiaione liscio (minimo = 1; 2 nella finestra di §14: un masso
+// sotto le due celle per lato non si risolve, è rumore a punta).
 // ROCCE TENERE ('omogeneo'): restano un continuo; sopra il riposo si consumano di e_tenera·√(1+S²) per anno e il
 // materiale va a ghiaione (pareti.js).
 const VIC = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -40,7 +41,7 @@ export function bancoDi(z, x, strati, sol = 0, y = 0) {
 // stato = { Z (quota fine), d (ghiaione fine), sol (sollevamento cumulato per cella fine: riferimento della roccia),
 //          massi: [], danno: Map }
 export function passoBlocchi(stato, nf, dx, dt, strati, opz = {}) {
-  const { e, FSR, lambda, riposo, eTenera } = { ...BLOCCHI, ...opz }, { Z, d } = stato, N = nf * nf, th = strati.direzione || 0, ct = Math.cos(th), st = Math.sin(th);
+  const { e, FSR, lambda, riposo, eTenera, minimo = 1 } = { ...BLOCCHI, ...opz }, { Z, d } = stato, N = nf * nf, th = strati.direzione || 0, ct = Math.cos(th), st = Math.sin(th);
   if (!stato.danno) stato.danno = new Map();
   if (!stato.massi) stato.massi = [];
   // 1. a ogni cella il suo blocco (se la superficie è in roccia a blocchi e non è coperta di ghiaione)
@@ -93,7 +94,7 @@ export function passoBlocchi(stato, nf, dx, dt, strati, opz = {}) {
   }
   stato.massi = [];
   for (const m of nuovi) {
-    if (Math.max(m.a, m.b, m.c) < dx) { const i = Math.min(nf - 1, Math.max(0, Math.floor(m.x / dx))), j = Math.min(nf - 1, Math.max(0, Math.floor(m.y / dx))), k = j * nf + i, v = (m.a * m.b * m.c) / (dx * dx); if (Z[k] > 0 && !bordo(k, nf)) { Z[k] += v; d[k] += v; } }
+    if (Math.max(m.a, m.b, m.c) < minimo * dx) { const i = Math.min(nf - 1, Math.max(0, Math.floor(m.x / dx))), j = Math.min(nf - 1, Math.max(0, Math.floor(m.y / dx))), k = j * nf + i, v = (m.a * m.b * m.c) / (dx * dx); if (Z[k] > 0 && !bordo(k, nf)) { Z[k] += v; d[k] += v; } }
     else stato.massi.push(m);
   }
   // 6. il ghiaione sta al riposo (50 passate per passo: converge nei passi successivi)

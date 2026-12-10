@@ -398,3 +398,19 @@ larghezza della roccia. La misura saturava (200,0 m, «0 %»), quindi i passi so
 - Colore per strato.
 - Pieghe (Rainbow Mountain).
 - Horn glaciale (Cervino): la glaciazione deve girare sopra il paesaggio a strati.
+
+## 14. Dolomiti: due scale accoppiate
+
+**Grosso** (altopiano.mjs, ALT_SCEN=dolomiti): 128² a 50 m, 1 Ma, K = 4e-5. Piattaforma di dolomia a banchi (facies laterale, ellisse irregolare 900 × 600 m) dentro rocce di bacino tenere alla stessa quota (eteropia, Bosellini 1984 [a memoria]).
+**Fine** (dolomiti_fine.mjs): finestra di 512² a 3,125 m (1,6 km) ritagliata dal grosso con dettaglia. Il bordo è fisso alle quote del grosso (nuova opzione `fissi` di passoPaesaggio). Dentro girano fiumi, versanti e blocchi; nella finestra non c'è sollevamento.
+
+### 14.1 Correzioni dichiarate
+1. Con 400 m di dolomia, 1 Ma di erosione (circa 800 m di roccia asportata) la attraversava tutta: piattaforma 700 m contro 668 m dell'intorno, nessun rilievo. Spessore portato a 1000 m (lo Sciliar supera i 700 m [a memoria]), scarto 1280.
+2. Con arretramento delle pareti e = 1 mm/anno (valore glaciale, Wegner) le pareti avanzano di 1 km in 1 Ma e smantellano la piattaforma dai lati; il ghiaione (che conta come roccia tenera) copriva 267 celle su 684. Per le pareti non glaciali del grosso uso e = 0,1 mm/anno, limite basso dell'intervallo alpino [a memoria, DEBOLE] (ALT_E). Risultato: piattaforma 1109 m di media, massimo 1469 m, anello attorno 727 m.
+3. Massi: sui pendii ripidi ricampionati ogni blocco è largo una cella, quindi le cadute sono molte e piccole. Il volume misurato è coerente con e·area vera (circa 5000 m³/anno). Ogni caduta però si spaccava in fino a 32 massi di 3–6 m, cioè punte di una o due celle: 1,06 milioni di massi a 50 000 anni. Nuova opzione `minimo` di passoBlocchi: nella finestra un masso sotto 2·dx per lato diventa ghiaione, perché non si risolve. K3 è invariato (default 1): K3a PASSA, K3b FALLISCE (dichiarato, +29,5 %).
+
+### 14.2 Cosa resta
+- Le pareti sono campi di quota: niente strapiombi, solo strisce verticali.
+- Ondulazioni sul tetto, dovute al rumore rosso iniziale ricampionato.
+- Un solo colore di roccia.
+- Instradamento multiplo dell'acqua.

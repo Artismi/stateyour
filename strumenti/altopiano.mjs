@@ -31,7 +31,7 @@ for (let q = 0; q < 24; q++) {
 }
 const strati = process.env.ALT_SCEN === 'dolomiti' ? stratiDolomiti(3500, 3200, 900, 600) : STRATI_ALTOPIANO; // ALT_SCEN=dolomiti: piattaforma di §14
 const VERS = { ...ROERING, implicito: true, diagonali: true }, dt = 2e4, dG = new Float64Array(n * n); // dG: ghiaione (pareti.js)
-for (let t = 0; t < aF; t += dt) passoPaesaggio(h, n, n, dx, dt, { K: Number(process.env.VALLE_K || 1e-5), m: 0.5, U, versanti: VERS, Ac: 5e4, G: 1, strati, ghiaione: { d: dG } });
+for (let t = 0; t < aF; t += dt) passoPaesaggio(h, n, n, dx, dt, { K: Number(process.env.VALLE_K || 1e-5), m: 0.5, U, versanti: VERS, Ac: 5e4, G: 1, strati, ghiaione: { d: dG, ...(process.env.ALT_E ? { e: Number(process.env.ALT_E) } : {}) } }); // ALT_E: arretramento delle pareti (m/anno), §14.2
 let zmax = -1e9; for (const v of h) zmax = Math.max(zmax, v);
 console.error(`fiumi (${((Date.now() - T0) / 1000).toFixed(0)} s): quota massima ${zmax.toFixed(0)} m`);
 const b = Float64Array.from(h, (v) => Math.max(v, 0)), H = new Float64Array(n * n), d = Float64Array.from(dG);
