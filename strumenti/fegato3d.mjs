@@ -52,16 +52,19 @@ const fuoriMV = (p, m) => mv.every((v) => { const [a, b] = asseMV(v); return dSe
 const inFenestra = (p, m) => fen.some(([y, z]) => Math.hypot(p[1] - y, p[2] - z) < F.fenestraRaggio - BI - m);
 resoconto.push(`fenestre ${fen.length}, microvilli ${mv.length}`);
 // 3. reticolo liscio: tubuli semiflessibili nel citoplasma
-const tubi = []; for (let i = 0; i < 6; i++) { const { punti } = catena({ seme: I.seme(ind, `vita/fegato/RE ${i}`), L: 1400, P: 350, b: 20, scatola: [XHM + 80, 0, -200, 1180, 800, -40] });
+const tubi = []; for (let i = 0; i < 10; i++) { const { punti } = catena({ seme: I.seme(ind, `vita/fegato/RE ${i}`), L: 1400, P: 350, b: 20, scatola: [XHM + 80, 0, -200, 1180, 800, -40] });
   const dentro = punti.filter((q) => q[0] > XHM + 60 && q[0] < 1190 && q[1] > 10 && q[1] < 790 && q[2] < -1 && q[2] > -215); if (dentro.length < 10) continue;
   const tr = []; let cur = []; for (const q of punti) { if (q[0] > XHM + 60 && q[0] < 1190 && q[1] > 10 && q[1] < 790 && q[2] < 20 && q[2] > -215) cur.push(q); else { if (cur.length > 1) tr.push(cur); cur = []; } } if (cur.length > 1) tr.push(cur);
   for (const t of tr) tubi.push(t); }
 for (const t of tubi) segmenti(t, -12, F.tubuloRE, F.tubuloRE + 4);
-const dTubi = (p) => { let d = 1e9; for (const t of tubi) for (let i = 1; i < t.length; i++) d = Math.min(d, dSeg(p, t[i - 1], t[i])); return d; };
+const SG = new Map(), G = 80, kg = (x, y, z) => `${Math.floor(x / G)},${Math.floor(y / G)},${Math.floor(z / G)}`; // griglia dei segmenti: vicino basta
+for (const t of tubi) for (let i = 1; i < t.length; i++) { const m = t[i - 1].map((x, c) => (x + t[i][c]) / 2); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) { const k = kg(m[0] + a * G, m[1] + b * G, m[2] + c * G); (SG.get(k) ?? SG.set(k, []).get(k)).push([t[i - 1], t[i]]); } }
+const dTubiEsatto = (p) => { let d = 1e9; for (const t of tubi) for (let i = 1; i < t.length; i++) d = Math.min(d, dSeg(p, t[i - 1], t[i])); return d; };
+const dTubi = (p) => { let d = 60; for (const [a, b] of SG.get(kg(...p)) ?? []) d = Math.min(d, dSeg(p, a, b)); return d; }; // oltre 60 nm basta «lontano»
 // P450 sul lato citosolico dei tubuli
 const posti = []; let np = 0, cu = 0; const u = () => I.hashU(I.seme(ind, 'vita/fegato/P450'), cu++, 1);
 for (const t of tubi) for (let i = 1; i < t.length; i++) { const a = t[i - 1], b = t[i], d = b.map((x, c) => x - a[c]), L = Math.hypot(...d), e1 = [0, -d[2], d[1]].map((x) => x / (Math.hypot(d[1], d[2]) + 1e-9)), e2 = [d[1] * e1[2] - d[2] * e1[1], d[2] * e1[0] - d[0] * e1[2], d[0] * e1[1] - d[1] * e1[0]].map((x) => x / L);
-  for (let s = u() * F.P450Passo; s < L; s += F.P450Passo * (0.4 + 1.2 * u()) / 3) { const an = u() * 6.283, rr = F.tubuloRE + BI + p450.R + 0.3, q = a.map((x, c) => x + (s / L) * d[c] + rr * (Math.cos(an) * e1[c] + Math.sin(an) * e2[c]));
+  for (let s = u() * F.P450Passo; s < L; s += F.P450Passo * (0.4 + 1.2 * u()) / 8) { const an = u() * 6.283, rr = F.tubuloRE + BI + p450.R + 0.3, q = a.map((x, c) => x + (s / L) * d[c] + rr * (Math.cos(an) * e1[c] + Math.sin(an) * e2[c]));
     if (q[2] + p450.R > 0 || dTubi(q) < rr - 0.5 || posti.some((o) => Math.hypot(o[0] - q[0], o[1] - q[1], o[2] - q[2]) < 2 * p450.R + 0.3)) continue; posti.push(q); molecola(q, oP, [u(), u(), u()]); np++; } }
 resoconto.push(`tubuli del RE ${tubi.length}, P450 ${np}`);
 // 4. rosette di glicogeno: aggregazione balistica di particelle β, poi le rosette come liquido di sfere nel citoplasma
@@ -69,13 +72,15 @@ const rosetta = (k) => { const B = [[0, 0, 0]]; let c = 0; const v = () => I.has
   while (B.length < F.betaPerAlfa) { const th = Math.acos(2 * v() - 1), ph = 6.283 * v(), d = [Math.sin(th) * Math.cos(ph), Math.sin(th) * Math.sin(ph), Math.cos(th)];
     const Rm = Math.max(...B.map((b) => Math.hypot(...b))) + 2 * RB, e1 = Math.abs(d[2]) < 0.9 ? [d[1], -d[0], 0] : [0, d[2], -d[1]], n1 = Math.hypot(...e1), e = e1.map((x) => x / n1), f = [d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]];
     const ra = Rm * Math.sqrt(v()), an = 6.283 * v(), o = [0, 1, 2].map((i) => d[i] * (Rm + 10) + ra * (Math.cos(an) * e[i] + Math.sin(an) * f[i]));
-    let tm = Infinity; for (const b of B) { const w = o.map((x, i) => x - b[i]), bb = -w.reduce((s, x, i) => s + x * d[i], 0), cc = w.reduce((s, x) => s + x * x, 0) - (2 * RB) ** 2, D = bb * bb - cc; if (D < 0) continue; const t = bb - Math.sqrt(D); if (t > 0 && t < tm) tm = t; }
+    let tm = Infinity; for (const b of B) { const w = o.map((x, i) => x - b[i]), bb = w.reduce((s, x, i) => s + x * d[i], 0), cc = w.reduce((s, x) => s + x * x, 0) - (2 * RB) ** 2, D = bb * bb - cc; if (D < 0) continue; const t = bb - Math.sqrt(D); if (t > 0 && t < tm) tm = t; }
     if (tm < Infinity) B.push(o.map((x, i) => x - tm * d[i])); }
   const cm = [0, 1, 2].map((i) => B.reduce((s, b) => s + b[i], 0) / B.length); return B.map((b) => b.map((x, i) => x - cm[i])); };
 const ROS = Array.from({ length: 12 }, (_, k) => rosetta(k)), Ra = ROS.map((B) => Math.max(...B.map((b) => Math.hypot(...b))) + RB);
 const ra = Ra.reduce((s, x) => s + x, 0) / Ra.length;
-const la = liquido({ seme: I.seme(ind, 'vita/fegato/rosette'), scatola: [XHM + 20, 0, -224, 1200, 800, 40], specie: [{ n: 1, R: ra + 4 }], phi: 0.14, passate: 30,
-  dentro: (p, R) => p[0] - R > XHM + 8 && p[0] + R < 1200 && p[1] - R > 0 && p[1] + R < 800 && p[2] - R > -222 && p[2] - 0.6 * R < 0 && dTubi(p) > R + F.tubuloRE + 12 }).molecole;
+// rosette: inserimento casuale in sequenza (niente sovrapposizioni con altre rosette e con i tubuli) fino a φ 0,22 o 4000 tentativi [LIBERO]
+const la = []; { let c = 0; const v = () => I.hashU(I.seme(ind, 'vita/fegato/rosette'), c++, 4); const Vreg = (1200 - XHM) * 800 * 222, Nmax = Math.round(0.22 * Vreg / ((4 / 3) * Math.PI * ra ** 3));
+  for (let t = 0; t < 4000 && la.length < Nmax; t++) { const p = [XHM + 8 + ra + v() * (1200 - XHM - 8 - 2 * ra), v() * 800, -222 + ra + v() * (222 - ra)];
+    if (la.some((m) => Math.hypot(...m.p.map((x, i) => x - p[i])) < 2 * ra) || dTubiEsatto(p) < ra + F.tubuloRE + 6) continue; la.push({ p, q: [v(), v(), v()] }); } }
 const betas = []; for (const [k, m] of la.entries()) for (const b of ROS[k % ROS.length]) { const q = b.map((x, i) => x + m.p[i]); if (q[2] + RB > 0 || q[0] - RB < XHM + 6 || q[0] + RB > 1200 || q[1] < RB || q[1] > 800 - RB || dTubi(q) < RB + F.tubuloRE + BI + 6) continue; betas.push(q); molecola(q, oB, m.q, RB + 1); }
 resoconto.push(`particella β: ${gb.glucosi} glucosi, raggio di girazione ${gb.raggioGirazione.toFixed(1)} nm → sfera di ${RB.toFixed(1)} nm (ingombro massimo Ø ${gb.diametro.toFixed(0)} nm); rosette ${la.length} (raggio medio ${ra.toFixed(0)} nm), β disegnate ${betas.length}`);
 // 5. citosol nel citoplasma, plasma nel lume, nelle fenestre e nello spazio di Disse

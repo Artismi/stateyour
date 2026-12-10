@@ -289,9 +289,9 @@ export const FEGATO = Object.freeze({
   fenestraRaggio: 50, porosita: 0.07, // fenestre dell'endotelio sinusoidale: Ø ≈100 nm, ≈6–8% dell'area (Wisse 1970; Braet e Wisse 2002) [R]
   endotelioSpessore: 60, // nm, la lamina a setaccio [R: 50–150]
   disse: 220, // nm fra endotelio e membrana dell'epatocita [R: 0,2–0,5 µm]
-  microvilloRaggio: 45, microvilliPhi: 0.18, microvilloLunghezza: [110, 200], // [R: Ø ≈0,1 µm; densità e lunghezza LIBERO]
+  microvilloRaggio: 45, microvilliPhi: 0.3, microvilloLunghezza: [150, 215], // [R: Ø ≈0,1 µm; densità e lunghezza LIBERO]
   glucosiBeta: 55000, // glucosi in una particella β (Meléndez-Hevia 1993) [R]; il raggio esce dalla crescita (glicogeno.js)
-  betaPerAlfa: 24, // particelle β in una rosetta α [LIBERO: α 0,1–0,3 µm, R]
+  betaPerAlfa: 12, // particelle β in una rosetta α [LIBERO: α 0,1–0,3 µm, R; con 24 l'aggregato balistico veniva Ø ≈330 nm]
   tubuloRE: 22, // raggio dei tubuli del reticolo liscio (nm) [R: Ø 30–60]
   P450Passo: 14, // nm medi fra citocromi P450 (e reduttasi) sul tubulo [LIBERO]
 });
