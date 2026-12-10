@@ -27,21 +27,30 @@ export const BLOCCHI = { e: 1e-3, FSR: 1.3, lambda: 1 / 2e4, riposo: Math.tan((3
 const bordo = (k, nf) => { const i = k % nf, j = (k - i) / nf; return i === 0 || j === 0 || i === nf - 1 || j === nf - 1; };
 function hash(a, b, c) { let h = (a * 374761393 + b * 668265263 + c * 2147483647) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 
-// unità, banco e quote del banco alla quota z (riferimento della roccia; immersione verso +x)
+// RIFERIMENTO DELLA ROCCIA: zr = z − sol + scostamento(x, y). Lo scostamento mette insieme lo scarto (dove sta la superficie
+// iniziale nella pila), l'immersione (verso +x) e le PIEGHE (§15): strati.pieghe = { A, lambda, direzione } aggiunge
+// A·sin(2π·(x·cos φ + y·sin φ)/λ), pieghe cilindriche di asse perpendicolare a φ. A e λ sono ingressi di scenario; per una
+// singola lamina competente λ ≈ 2π·t·(μ_l/6μ_m)^(1/3) (Biot 1961, Ramberg [a memoria]).
+export function scostamento(x, y, strati) {
+  let s = (strati.scarto || 0) + Math.tan(strati.immersione || 0) * x; const p = strati.pieghe;
+  if (p) s += p.A * Math.sin((2 * Math.PI * (x * Math.cos(p.direzione || 0) + y * Math.sin(p.direzione || 0))) / p.lambda);
+  return s;
+}
+// unità, banco e quote del banco alla quota z (riferimento della roccia)
 export function bancoDi(z, x, strati, sol = 0, y = 0) {
-  const zr = z - sol + (strati.scarto || 0) + Math.tan(strati.immersione || 0) * x, P = strati.spessori.reduce((a, b) => a + b, 0);
+  const sc = scostamento(x, y, strati), zr = z - sol + sc, P = strati.spessori.reduce((a, b) => a + b, 0);
   const ciclo = Math.floor(zr / P); let t = zr - ciclo * P, u = 0, base = ciclo * P;
   while (t >= strati.spessori[u]) { t -= strati.spessori[u]; base += strati.spessori[u]; u++; }
   if (strati.facies) u = strati.facies(u, x, y); // facies laterali: stessa quota, altra roccia
   if (strati.tipo[u] !== 'blocchi') return { u, blocchi: false };
-  const tb = strati.banco[u], kb = Math.floor(t / tb), b0 = base + kb * tb - Math.tan(strati.immersione || 0) * x + sol - (strati.scarto || 0);
+  const tb = strati.banco[u], kb = Math.floor(t / tb), b0 = base + kb * tb + sol - sc;
   return { u, blocchi: true, id: (ciclo * 64 + u) * 4096 + kb, base: b0, tetto: b0 + tb, tb };
 }
 
 // stato = { Z (quota fine), d (ghiaione fine), sol (sollevamento cumulato per cella fine: riferimento della roccia),
 //          massi: [], danno: Map }
 export function passoBlocchi(stato, nf, dx, dt, strati, opz = {}) {
-  const { e, FSR, lambda, riposo, eTenera, minimo = 1, frammenti = false, ingombro = false } = { ...BLOCCHI, ...opz }, { Z, d } = stato, N = nf * nf, th = strati.direzione || 0, ct = Math.cos(th), st = Math.sin(th);
+  const { e, FSR, lambda, riposo, eTenera, minimo = 1, frammenti = false, ingombro = false, sisma = null } = { ...BLOCCHI, ...opz }, { Z, d } = stato, N = nf * nf, th = strati.direzione || 0, ct = Math.cos(th), st = Math.sin(th);
   if (!stato.danno) stato.danno = new Map();
   if (!stato.massi) stato.massi = [];
   // 1. a ogni cella il suo blocco (se la superficie è in roccia a blocchi e non è coperta di ghiaione)
@@ -109,6 +118,33 @@ export function passoBlocchi(stato, nf, dx, dt, strati, opz = {}) {
     for (const [a2, c2] of VIC) { const w = (j + c2) * nf + i + a2; if (Z[w] > mx) mx = Z[w]; if (Z[w] < mn) { mn = Z[w]; kmn = w; } }
     if (Z[k] - mx > 0.5 * b.tb) { const v = Z[k] - mx; Z[k] = mx; if (!bordo(kmn, nf) && Z[kmn] > 0) { Z[kmn] += v; d[kmn] += v; } else stato.perso = (stato.perso || 0) + v; }
   }
+  // 8. lame (§14.8): una lama o una punta più stretta di mezza maglia dei giunti non è roccia intatta (è già fratturata) e
+  // cede. Per ogni cella a blocchi, lungo x, y e le due diagonali, si misura la larghezza della roccia mezzo banco sotto la
+  // cima: se da entrambi i lati scende entro meno di s/2, la cella crolla fino alla più alta delle due celle che chiudono la
+  // lama; il volume va a ghiaione nel vicino più basso. Una parete (roccia alle spalle) non chiude da un lato e resta.
+  // 8b. terremoti (§14.9): sisma = { a475, k }. La massima accelerazione del passo si estrae dalla curva di pericolosità
+  // λ(a) = (1/475)·(a/a475)^(−k) (anni⁻¹): P(max < a in dt) = exp(−λ(a)·dt). Una punta larga w che sporge h sui lati si ribalta
+  // se a > g·w/h (blocco rigido, Housner 1963 [a memoria]). a475 ≈ 0,1 g per le Alpi orientali, k ≈ 2,5 [a memoria, DEBOLI].
+  let aS = 0;
+  if (sisma) { const U = Math.max(1e-12, hash(Math.floor(stato.t || 0), 17, 29)); aS = sisma.a475 * Math.pow(dt / 475 / -Math.log(U), 1 / sisma.k); stato.sismaUltimo = aS; }
+  if (frammenti || sisma) {
+    const ASSI = [[1, 0], [0, 1], [1, 1], [1, -1]], cala = [];
+    for (let j = 1; j < nf - 1; j++) for (let i = 1; i < nf - 1; i++) {
+      const k = j * nf + i, b = info.get(chiave[k]); if (!b || d[k] > 0.5) continue;
+      const soglia = Z[k] - 0.5 * b.tb, smax = frammenti ? 0.5 * b.s : 0, wmax = Math.max(smax, 40 * dx);
+      for (const [a, c] of ASSI) {
+        const passo = Math.hypot(a, c) * dx; let w = passo, chiusi = 0, zc = -Infinity;
+        for (const sg of [1, -1]) { let ii = i, jj = j; while (w < wmax) { ii += sg * a; jj += sg * c; if (ii < 0 || jj < 0 || ii >= nf || jj >= nf) break; const q = jj * nf + ii; if (Z[q] < soglia) { chiusi++; zc = Math.max(zc, Z[q]); break; } w += passo; } }
+        if (chiusi === 2 && (w < smax || (aS > 0 && aS > w / (Z[k] - zc)))) { cala.push(k, zc); break; } // fratturata o ribaltata dal sisma
+      }
+    }
+    for (let q = 0; q < cala.length; q += 2) {
+      const k = cala[q], z = cala[q + 1]; if (Z[k] <= z) continue; const v = Z[k] - z; Z[k] = z;
+      let mn = Infinity, kmn = -1; const i = k % nf, j = (k - i) / nf; for (const [a2, c2] of VIC) { const w = (j + c2) * nf + i + a2; if (Z[w] < mn) { mn = Z[w]; kmn = w; } }
+      if (!bordo(kmn, nf) && Z[kmn] > 0) { Z[kmn] += v; d[kmn] += v; } else stato.perso = (stato.perso || 0) + v;
+    }
+  }
+
   stato.t = (stato.t || 0) + dt;
   return { cadute: cadute.length, blocchi: info.size, massi: stato.massi.length, ...(opz.debug ? { info, chiave } : {}) };
 }
@@ -166,4 +202,36 @@ export function posaMassiBlocchi(Z, nf, dx, massi, ingombro = false) {
       if (q > 0) { const k = j * nf + i; Z[k] = Math.max(Z[k], zb + m.c * Math.pow(q, 0.25)); }
     }
   }
+}
+
+// SQUADRATURA (§14.7): condizione iniziale di una finestra fine ricampionata da un paesaggio grosso. Il ricampionamento
+// dà pareti lisce a 70–85°, che in roccia a banchi non esistono: ogni blocco (banco × maglia dei giunti, la stessa del
+// passo) c'è tutto o non c'è. Un blocco resta se la roccia del campo liscio ne riempie almeno metà del volume (somma su
+// tutte le celle della maglia di clamp((z − base)/tb, 0, 1), diviso per (s/dx)²); la quota di una cella diventa il tetto del
+// banco più alto presente sopra di lei. Il volume cambia (condizione iniziale, non dinamica: si dichiara il bilancio).
+// Celle coperte di ghiaione (d > 0,5) e rocce tenere restano come sono.
+export function squadraBlocchi(Z, d, nf, dx, strati, sol, { FSR = BLOCCHI.FSR } = {}) {
+  const N = nf * nf, th = strati.direzione || 0, ct = Math.cos(th), st = Math.sin(th), Rr = new Float64Array(N), X = new Float64Array(N), Y = new Float64Array(N);
+  let rmin = Infinity, rmax = -Infinity;
+  for (let k = 0; k < N; k++) { const i = k % nf, j = (k - i) / nf; X[k] = (i + 0.5) * dx; Y[k] = (j + 0.5) * dx; Rr[k] = Z[k] - (sol ? sol[k] : 0) + scostamento(X[k], Y[k], strati); rmin = Math.min(rmin, Rr[k]); rmax = Math.max(rmax, Rr[k]); }
+  const tbMin = Math.min(...strati.banco.filter((b) => b > 0)), nuovo = Float64Array.from(Z), fatto = new Uint8Array(N);
+  // dall'alto: il primo livello presente sopra una cella ne fissa il tetto
+  for (let L = Math.floor(rmax / tbMin); L >= Math.floor(rmin / tbMin); L--) {
+    const lo = L * tbMin, somma = new Map(), chiaveDi = new Float64Array(N).fill(NaN), tbDi = new Float64Array(N);
+    for (let k = 0; k < N; k++) {
+      if (fatto[k] || d[k] > 0.5 || Rr[k] < lo) continue;
+      const zl = lo + 0.5 * tbMin - scostamento(X[k], Y[k], strati) + (sol ? sol[k] : 0), B = bancoDi(zl, X[k], strati, sol ? sol[k] : 0, Y[k]);
+      if (!B.blocchi) continue;
+      const s = FSR * B.tb, ox = hash(B.id, 1, 7) * s, oy = hash(B.id, 2, 7) * s, u = Math.floor((ct * X[k] + st * Y[k] + ox) / s), v = Math.floor((-st * X[k] + ct * Y[k] + oy) / s);
+      const key = B.id * 1e8 + (u + 5000) * 1e4 + (v + 5000); chiaveDi[k] = key; tbDi[k] = B.tb;
+      const zb = B.base; somma.set(key, (somma.get(key) || 0) + Math.min(1, Math.max(0, (Z[k] - zb) / B.tb)));
+    }
+    for (let k = 0; k < N; k++) {
+      if (Number.isNaN(chiaveDi[k])) continue; const s = FSR * tbDi[k];
+      if (somma.get(chiaveDi[k]) / ((s / dx) * (s / dx)) >= 0.5) { const B = bancoDi(lo + 0.5 * tbMin - scostamento(X[k], Y[k], strati) + (sol ? sol[k] : 0), X[k], strati, sol ? sol[k] : 0, Y[k]); nuovo[k] = B.tetto; fatto[k] = 1; }
+    }
+  }
+  // celle a blocchi mai coperte da un blocco presente: scendono al livello più basso esaminato (fondo della roccia a banchi)
+  let dV = 0; for (let k = 0; k < N; k++) { if (fatto[k]) { dV += (nuovo[k] - Z[k]) * dx * dx; Z[k] = nuovo[k]; } }
+  return { dV };
 }

@@ -3,6 +3,7 @@
 // Il mare è il livello di base: sotto quota 0 non si erode e non si deposita (il delta non c'è ancora); il sollevamento
 // vale ovunque. I laghi: la quota riempita (idrologia.riempi, con ε: Barnes 2014) dà i ricevitori D8; una cella in
 // una conca non scava sotto il suo ricevitore.
+import { scostamento } from './blocchi.js';
 import { riempi } from './idrologia.js';
 import { crolli } from './pareti.js';
 import { passoVersanti, passoStabile, passoVersantiImplicito } from './versanti.js';
@@ -63,7 +64,7 @@ function costa(h, nx, ny, dx, dt, { Kc, Sc, Hs, dirVento, rho = 1025, g = 9.81 }
 // finché la quota cambia meno di 1e-9 m (al più 500 giri). G adimensionale; G = 0 è il modello di sola erosione (prova P1).
 const SOLLEVATO = new WeakMap();
 export function stratoDi(h, k, nx, dx, strati) {
-  const sol = SOLLEVATO.get(h), zr = h[k] - (sol ? sol[k] : 0) + (strati.scarto || 0) + Math.tan(strati.immersione || 0) * (k % nx) * dx; // scarto: dove sta la superficie iniziale nella pila
+  const sol = SOLLEVATO.get(h), zr = h[k] - (sol ? sol[k] : 0) + scostamento((k % nx) * dx, Math.floor(k / nx) * dx, strati); // scarto: dove sta la superficie iniziale nella pila
   const P = strati.spessori.reduce((a, b) => a + b, 0); let t = ((zr % P) + P) % P, i = 0;
   while (t >= strati.spessori[i]) { t -= strati.spessori[i]; i++; }
   // facies laterali (§14): strati.facies(i, x, y) può sostituire l'unità con un'altra alla stessa quota (eteropia)

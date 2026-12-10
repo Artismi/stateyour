@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dettaglia } from '../src/dinamica/dettaglio.js';
 import { passoPaesaggio } from '../src/dinamica/paesaggio.js';
-import { passoBlocchi, BLOCCHI } from '../src/dinamica/blocchi.js';
+import { passoBlocchi, BLOCCHI, squadraBlocchi } from '../src/dinamica/blocchi.js';
 import { ROERING } from '../src/dinamica/versanti.js';
 import { sollevamentoAltopiano, stratiDolomiti } from './scenari.mjs';
 const anni = Number(process.argv[2] || 2e5), dt = Number(process.argv[3] || 2000), ogni = Number(process.argv[4] || 25), dir = process.env.FINE_DIR;
@@ -24,6 +24,7 @@ for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
   Z[k] = F[(j0 + j) * nf + i0 + i]; d[k] = Math.max(0, bil(dC, x, y)); sol[k] = bil(solC, x, y);
   if (i === 0 || j === 0 || i === n - 1 || j === n - 1) fissi[k] = 1;
 }
+if (process.env.SQUADRA !== '0') { const q = squadraBlocchi(Z, d, n, dx, strati, sol); console.error(`squadratura: ΔV ${(q.dV / 1e6).toFixed(3)} Mm³`); } // §14.7
 console.error(`finestra pronta (${((Date.now() - T0) / 1000).toFixed(0)} s)`);
 // il riferimento della roccia nel passo del paesaggio: SOLLEVATO non c'è (U = 0), quindi lo scarto per cella va nello strato
 // tramite la quota: si usa uno scarto medio (la variazione di sol nella finestra è dichiarata in §14)
@@ -38,7 +39,7 @@ const salva = (t) => {
 salva(0);
 for (let t = 0, p = 1; t < anni; t += dt, p++) {
   passoPaesaggio(Z, n, n, dx, dt, { K: 4e-5, m: 0.5, U: 0, versanti: VERS, Ac: 5e4, G: 1, strati: stratiP, ghiaione: { d, crolli: false }, fissi });
-  const rr = passoBlocchi(stato, n, dx, dt, strati, { e: BLOCCHI.e / 1.295, minimo: 2, frammenti: true, ingombro: true });
+  const rr = passoBlocchi(stato, n, dx, dt, strati, { e: BLOCCHI.e / 1.295, minimo: 2, frammenti: true, ingombro: true, sisma: { a475: 0.1, k: 2.5 } });
   if (p % 5 === 0) console.error(`t ${t + dt} (${((Date.now() - T0) / 1000).toFixed(0)} s): cadute ${rr.cadute}, massi ${rr.massi}`);
   if (p % ogni === 0) salva(t + dt);
 }

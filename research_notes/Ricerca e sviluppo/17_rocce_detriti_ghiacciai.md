@@ -458,3 +458,20 @@ Punte misurate nel campo che va al render (celle più di 3 m sopra tutti gli 8 v
 K3: K3a PASSA, K3b invariato (FALLISCE, dichiarato), K3c PASSA (1,89e-14; arretramento 51,2 m).
 
 **Resta:** strisce e denti verticali sulle pareti. Nella finestra la parete parte dal ricampionamento del grosso come superficie liscia a 70–85°. I crolli la intagliano in scanalature larghe una cella, e il campo di quote stira ogni gradino orizzontale in una striscia verticale. Servono pareti iniziali verticali, così che crollino blocchi interi di 13 m, oppure una resa a volume invece del campo di quote.
+
+### 14.7 Squadratura iniziale (squadraBlocchi)
+- **Regola:** la finestra ricampionata ha pareti lisce a 70–85°. Ogni blocco (banco × maglia) resta solo se la roccia del campo liscio ne riempie almeno metà del volume; la quota della cella diventa il tetto del banco più alto presente.
+- **Bilancio:** ΔV = −27,8 Mm³ (condizione iniziale, dichiarato).
+- **Effetto:** pareti a pilastri e diedri lungo i giunti, tavolato piatto.
+
+### 14.8 Lame (frammenti)
+- **Regola:** lungo x, y e le diagonali si misura la larghezza della roccia mezzo banco sotto la cima. Se da entrambi i lati scende entro meno di s/2, la roccia è già fratturata e cede. Generalizza la regola delle guglie: una parete ha roccia alle spalle e resta.
+- **Prove:** K3a PASSA, K3c PASSA (4e-15; arretramento 48,5 m).
+
+### 14.9 Cause del crollo (proposte dall'utente: vento, urti, terremoti)
+- **Terremoti (fatto):** la massima accelerazione del passo si estrae dalla pericolosità λ(a) = (1/475)·(a/a475)^(−k), con a475 = 0,1 g e k = 2,5 [a memoria, DEBOLI]. Una punta larga w che sporge h si ribalta se a > g·w/h (Housner 1963 [a memoria]). La snellezza decide: non c'è una soglia a mano.
+- **Urti delle cadute (da fare):** danno proporzionale a m·g·H del blocco che cade rispetto al blocco colpito. Manca una fonte per l'efficienza di trasferimento.
+- **Vento (scartato con motivo):** 0,5·ρ·v² ≈ 1 kPa contro i MPa del peso proprio della roccia, un fattore mille. Il vento conta su neve, alberi e abrasione, non sul crollo delle pareti.
+
+### 14.10 Limite della resa
+A 40 000 anni le pareti restano a strisce verticali: un campo di quote stira ogni irregolarità orizzontale della parete in verticale. Sulla scala della parete singola la resa a campo di quote è al limite.
