@@ -9,6 +9,7 @@ import { writeFileSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import * as I from '../src/vita/istologia.js';
 import * as M from '../src/vita/molecole.js';
+import { liquido } from '../src/vita/citosol.js';
 const ind = 'cosmo 1/prova istologia', nm = 1e9;
 const hex = (c) => '#' + c.map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('');
 // lato della cella: il più piccolo che contiene la molecola più grande senza tagliarla
@@ -27,15 +28,35 @@ const rib = [M.raggioProteina(2.8e6), M.raggioProteina(1.5e6)]; // subunità 60S
 const a = ((2 * M.NANO.d10) / Math.sqrt(3)) * nm;
 const dati = {
   S, C, F: [Ls, fs.p, Lm, fm.p], E: fe.p, G: [Lg, pG, rg, 0.04], rib, a, seme: I.seme(ind, 'vita/molecole'),
-  testo: `Una fetta di 200 nm sotto il sarcolemma. Proteine solubili: ${M.CONCENTRAZIONE.sarcoplasma} g/L → ${(fs.realizzata * 100).toFixed(1).replace('.', ',')}% del volume (attesa ${(fs.phi * 100).toFixed(1).replace('.', ',')}%), quasi tutte enzimi della glicolisi e mioglobina; matrice del mitocondrio ${(fm.realizzata * 100).toFixed(0)}% (attesa ${(fm.phi * 100).toFixed(0)}%). Filamenti a passo ${a.toFixed(1).replace('.', ',')} nm. Raggi dalla massa (Erickson). Proteine solubili mostrate nei primi 20 nm della fetta (oltre, il citosol è opaco). Moto browniano rallentato e contenuto; colori illustrativi.`,
+  testo: `Una fetta di 200 nm sotto il sarcolemma. Proteine solubili: ${M.CONCENTRAZIONE.sarcoplasma} g/L → __PHI0__ del volume, quasi tutte enzimi della glicolisi e mioglobina; matrice del mitocondrio __PHI1__. Le posizioni non sono messe a mano: sono un liquido di sfere dure agitato finché urti e vuoti si equilibrano. Filamenti a passo ${a.toFixed(1).replace('.', ',')} nm. Raggi dalla massa (Erickson). Proteine solubili mostrate nei primi 20 nm della fetta (oltre, il citosol è opaco). Moto browniano rallentato; colori illustrativi.`,
   leg: [...fs.specie.map((x) => [x.nome, hex(x.tinta)]), ...fm.specie.map((x) => [x.nome + ' (matrice)', hex(x.tinta)]),
     ['doppio strato lipidico', '#c7a86b'], ['proteine di membrana', '#5973f2'], ['caveolina', '#269eb3'], ['lamina basale', '#9e994d'],
     ['miosina: fusto', '#8c2e52'], ['miosina: teste', '#db406b'], ['actina', '#d1c773'], ['tropomiosina', '#4db859'], ['troponina', '#f28026'],
     ['tubulina (microtubulo)', '#6b7079'], ['glicogeno', '#f2b840'], ['ribosoma', '#734dd9'], ['membrane del mitocondrio', '#b39973'], ['ATP sintasi', '#f24d4d'],
     ['reticolo sarcoplasmatico', '#99bf8c'], ['pompa SERCA', '#40cc8c'], ['calsequestrina', '#f28c33']],
 };
-const html = readFileSync(new URL('./vista_molecole.modello.html', import.meta.url), 'utf8').replace('__DATI__', JSON.stringify(dati));
+// proteine solubili come liquido: tessere periodiche (200×200×24 nm) di sfere dure agitate (src/vita/citosol.js);
+// raggio d'urto = raggio dell'oligomero intero (Erickson), φ dalla concentrazione. Il visore cerca in celle di 4 nm.
+const TL = [200, 200, 24], CL = 4, NC = TL.map((x) => Math.round(x / CL)), NCEL = NC[0] * NC[1] * NC[2];
+const ext = (x) => x.r * (x.sub === 1 ? 1 : x.sub === 2 ? 1.85 : 2) + 0.7 + 0.3; // ingombro disegnato + grani + moto
+const insiemi = [[fs.specie, 0, fs.phi], [fm.specie, fs.specie.length, fm.phi], [fe.specie, 0, M.frazioneVolume(30)]]; // sarcoplasma, matrice, interstizio
+const testa = new Float32Array(NCEL * 3 * 4), voci = [], resoconto = [];
+for (const [k, [sp, s0, phi]] of insiemi.entries()) {
+  const liq = liquido({ seme: I.seme(ind, `vita/molecole/citosol ${k}`), scatola: [0, 0, 0, ...TL], specie: sp.map((x) => ({ n: x.n, R: x.R })), phi, passate: 40, periodico: true });
+  dati.testo = dati.testo.replace(`__PHI${k}__`, `${(liq.phi * 100).toFixed(1).replace('.', ',')}% (attesa ${(phi * 100).toFixed(1).replace('.', ',')}%)`);
+  resoconto.push(`${liq.molecole.length} molecole, φ ${liq.phi.toFixed(3)}/${phi.toFixed(3)}, mancate ${liq.mancate}`);
+  const liste = Array.from({ length: NCEL }, () => []);
+  for (const m of liq.molecole) { const e = ext(sp[m.s]);
+    for (let i = Math.floor((m.p[0] - e) / CL); i <= Math.floor((m.p[0] + e) / CL); i++) for (let j = Math.floor((m.p[1] - e) / CL); j <= Math.floor((m.p[1] + e) / CL); j++) for (let l = Math.floor((m.p[2] - e) / CL); l <= Math.floor((m.p[2] + e) / CL); l++) {
+      const w = (v, n) => ((v % n) + n) % n; liste[w(i, NC[0]) + NC[0] * (w(j, NC[1]) + NC[1] * w(l, NC[2]))].push(m); } }
+  liste.forEach((l, c) => { const h = (k * NCEL + c) * 4; testa[h] = voci.length; testa[h + 1] = l.length; for (const m of l) voci.push([...m.p, s0 + m.s, ...m.q.map((x) => x - Math.floor(x)), 0]); });
+}
+const piuPiena = Math.max(...Array.from({ length: NCEL * 3 }, (_, c) => testa[c * 4 + 1]));
+if (piuPiena > 48) throw new Error(`cella con ${piuPiena} voci: il visore ne legge 48`);
+dati.citosol = { TL, CL, NC, testa: Array.from(testa), voci: voci.flat().map((x) => Math.round(x * 1000) / 1000) };
+const html = readFileSync(new URL('./vista_molecole.modello.html', import.meta.url), 'utf8').replace('__DATI__', JSON.stringify(dati)).replace('__TL__', TL.map((x) => x.toFixed(1)).join(',')).replace('__CL__', CL.toFixed(1)).replace('__NC__', NC.join(','));
 writeFileSync(new URL('./vista_molecole.html', import.meta.url), html);
+console.log(resoconto.join(' | '), `| voci ${voci.length}, cella più piena ${piuPiena}`);
 console.log(`L ${Ls.toFixed(1)}/${Lm.toFixed(1)} nm, p ${fs.p.toFixed(2)}/${fm.p.toFixed(2)}, φ ${fs.realizzata.toFixed(3)}/${fs.phi.toFixed(3)} e ${fm.realizzata.toFixed(3)}/${fm.phi.toFixed(3)}, glicogeno p ${pG.toFixed(2)}, a ${a.toFixed(1)} nm`);
 if (!process.argv.includes('--niente-immagini')) {
   const require = createRequire(import.meta.url), { chromium } = require('playwright');
@@ -45,7 +66,7 @@ if (!process.argv.includes('--niente-immagini')) {
     if (sole && sole !== vista) continue;
     const pg = await b.newPage({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2 });
     pg.on('console', (m) => console.log('pagina:', m.text()));
-    await pg.goto('file://' + new URL('./vista_molecole.html', import.meta.url).pathname + '?t=0.3#' + vista);
+    await pg.goto('file://' + new URL('./vista_molecole.html', import.meta.url).pathname + '?t=0.3#' + vista, { timeout: 900000 });
     await pg.waitForFunction('window.__pronto === true', null, { timeout: 900000 });
     await pg.screenshot({ path: process.argv.find((x) => x.startsWith('--uscita='))?.slice(9) ?? `research_notes/Vita/immagini/${nome}` }); console.log(nome); await pg.close();
   }

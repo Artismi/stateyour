@@ -312,5 +312,12 @@ Le proteine solubili non stanno più su griglie sfalsate: sfere dure (raggio dal
 spostamento senza urti è accettato). Vuoti, grappoli e ordine a corto raggio nascono dagli urti. Test (tolleranze fissate
 prima): a φ 0,30 g(r) al contatto 2,23 contro Carnahan–Starling 2,48 (entro ±25%, il cassetto di 0,2 nm smussa il picco),
 nessuna sovrapposizione, g → 1 lontano. Corretto un errore: con il periodico le celle della griglia devono dividere la
-scatola esattamente. Prossimo passo: usarlo nella vista molecolare al posto delle griglie (la regione `dentro` la danno
-membrane e organelli).
+scatola esattamente. Sopra φ ≈ 0,3 l'inserimento casuale si blocca (limite ≈ 0,38): ora tutte le molecole entrano a caso e le sovrapposizioni
+si sciolgono spingendo ogni coppia lungo la congiungente, poi l'agitazione di Metropolis cancella la memoria del
+rilassamento (test: g(contatto) 2,57 contro 2,48).
+**Nella vista molecolare** (immagini 11–13): le griglie sfalsate non ci sono più. Tre tessere periodiche 200×200×24 nm
+(sarcoplasma φ 0,151/0,146, matrice 0,361/0,365, interstizio 0,020/0,022, nessuna molecola mancante) passano al
+visore in due tessiture; il visore cerca le molecole in celle di 4 nm. Raggio d'urto = raggio dell'oligomero intero
+(Erickson); i tetrameri disegnati come quattro lobi possono sporgere un poco oltre (scelta dichiarata). Limiti: la tessera
+si ripete ogni 200 nm; le molecole non conoscono ancora filamenti e membrane (la regione le taglia, come prima): il passo
+dopo è far nascere il liquido dentro la regione vera, con `dentro`.

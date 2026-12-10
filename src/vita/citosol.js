@@ -28,23 +28,36 @@ export function liquido({ seme, scatola, specie, phi, dentro = () => true, passa
   let dentroN = 0; const NC = 4000; for (let t = 0; t < NC; t++) if (dentro([x0 + u() * Lx, y0 + u() * Ly, z0 + u() * Lz], 0)) dentroN++;
   const V = (Lx * Ly * Lz * dentroN) / NC, vm = specie.reduce((t, s) => t + s.n * (4 / 3) * Math.PI * s.R ** 3, 0), N = Math.round((phi * V) / vm);
   const cum = []; let a = 0; for (const s of specie) cum.push((a += s.n));
-  // 1. inserimento a caso senza sovrapposizioni (fino a 2000 tentativi per molecola)
-  let mancate = 0;
-  for (let n = 0; n < N; n++) { const hs = u() * a; let s = cum.findIndex((c) => hs <= c); if (s < 0) s = specie.length - 1; const R = specie[s].R; let ok = false;
-    for (let t = 0; t < 2000 && !ok; t++) { const p = [x0 + u() * Lx, y0 + u() * Ly, z0 + u() * Lz]; if (!dentro(p, R) || sovrappone(p, R)) continue;
-      M.push({ p, R, s, q: [u(), u(), u()] }); aggiungi(null, M.length - 1); ok = true; }
-    if (!ok) mancate++; }
-  // 2. agitazione: spostamenti di Metropolis (accettati se nessun urto), passo ≈ metà del raggio
+  // 1. inserimento a caso senza sovrapposizioni; chi non trova posto riprova dopo un'agitazione (il liquido si riassesta
+  //    e apre vuoti: così si arriva oltre il limite dell'inserimento casuale, ≈0,38)
   let acc = 0, prov = 0;
-  for (let ps = 0; ps < passate; ps++) for (let i = 0; i < M.length; i++) {
+  const agita = () => { for (let i = 0; i < M.length; i++) {
     const m = M[i], st = 0.5 * m.R, p = [m.p[0] + st * (2 * u() - 1), m.p[1] + st * (2 * u() - 1), m.p[2] + st * (2 * u() - 1)]; prov++;
     if (periodico) { p[0] = x0 + ((((p[0] - x0) % Lx) + Lx) % Lx); p[1] = y0 + ((((p[1] - y0) % Ly) + Ly) % Ly); p[2] = z0 + ((((p[2] - z0) % Lz) + Lz) % Lz); }
     else if (!dentro(p, m.R)) continue;
     if (sovrappone(p, m.R, i)) continue;
-    togli(i); m.p = p; m.q = [m.q[0] + 0.05 * (u() - 0.5), m.q[1] + 0.05 * (u() - 0.5), m.q[2] + 0.05 * (u() - 0.5)]; aggiungi(null, i); acc++;
-  }
+    togli(i); m.p = p; m.q = [m.q[0] + 0.05 * (u() - 0.5), m.q[1] + 0.05 * (u() - 0.5), m.q[2] + 0.05 * (u() - 0.5)]; aggiungi(null, i); acc++; } };
+  // tutte dentro a caso, poi le sovrapposizioni si sciolgono spingendo ogni coppia lungo la congiungente (rilassamento,
+  // come in un sistema di sfere morbide che si irrigidisce [R]); infine l'agitazione di Metropolis cancella la memoria
+  for (let n = 0; n < N; n++) { const hs = u() * a; let s = cum.findIndex((c) => hs <= c); if (s < 0) s = specie.length - 1; const R = specie[s].R;
+    for (let t = 0; t < 200; t++) { const p = [x0 + u() * Lx, y0 + u() * Ly, z0 + u() * Lz]; if (!dentro(p, R)) continue; M.push({ p, R, s, q: [u(), u(), u()] }); aggiungi(null, M.length - 1); break; } }
+  const avvolgi = (p) => { if (periodico) { p[0] = x0 + ((((p[0] - x0) % Lx) + Lx) % Lx); p[1] = y0 + ((((p[1] - y0) % Ly) + Ly) % Ly); p[2] = z0 + ((((p[2] - z0) % Lz) + Lz) % Lz); } return p; };
+  let sovr = 1, giri = 0;
+  for (; giri < 3000 && sovr > 1e-4; giri++) { sovr = 0; const sp = M.map(() => [0, 0, 0]);
+    for (let i = 0; i < M.length; i++) { const [a1, b1, c1] = cella(M[i].p); const visti = new Set();
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (let dk = -1; dk <= 1; dk++) { const key = kc(a1 + di, b1 + dj, c1 + dk); if (visti.has(key)) continue; visti.add(key);
+        for (const j of griglia.get(key) ?? []) { if (j <= i) continue;
+          let dx = M[j].p[0] - M[i].p[0], dy = M[j].p[1] - M[i].p[1], dz = M[j].p[2] - M[i].p[2];
+          if (periodico) { dx -= Lx * Math.round(dx / Lx); dy -= Ly * Math.round(dy / Ly); dz -= Lz * Math.round(dz / Lz); }
+          const d = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-9, o = M[i].R + M[j].R - d; if (o <= 0) continue; sovr = Math.max(sovr, o);
+          const f = (0.5 * o + 1e-3) / d; sp[i][0] -= f * dx; sp[i][1] -= f * dy; sp[i][2] -= f * dz; sp[j][0] += f * dx; sp[j][1] += f * dy; sp[j][2] += f * dz; } } }
+    for (let i = 0; i < M.length; i++) { const p = avvolgi([M[i].p[0] + sp[i][0], M[i].p[1] + sp[i][1], M[i].p[2] + sp[i][2]]); if (!periodico && !dentro(p, M[i].R)) continue; togli(i); M[i].p = p; aggiungi(null, i); } }
+  if (sovr > 1e-4) throw new Error(`liquido: sovrapposizioni non sciolte (φ ${phi} troppo alta per questa regione)`);
+  const mancate = N - M.length, compressione = giri; // mancate: chi non ha trovato posto nella regione
+  // 2. agitazione: spostamenti di Metropolis (accettati se nessun urto), passo ≈ metà del raggio
+  acc = 0; prov = 0; for (let ps = 0; ps < passate; ps++) agita();
   const phiR = M.reduce((t, m) => t + (4 / 3) * Math.PI * m.R ** 3, 0) / V;
-  return { molecole: M, phi: phiR, attese: N, mancate, accettati: acc / Math.max(1, prov), volume: V };
+  return { molecole: M, phi: phiR, attese: N, mancate, compressione, accettati: acc / Math.max(1, prov), volume: V };
 }
 
 /** Funzione di distribuzione radiale g(r) di un liquido periodico monodisperso (per il test). */
