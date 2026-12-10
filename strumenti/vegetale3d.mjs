@@ -15,8 +15,8 @@ const hex = (c) => '#' + c.map((x) => Math.round(x * 255).toString(16).padStart(
 const h = (x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) / 255);
 const PALETTA = { 'actina G': '#ffb02a', 'tubulina (dimeri)': '#2ac8ff', 'gliceraldeide-3-fosfato deidrogenasi': '#ff6a2a', 'saccarosio sintasi': '#ff2a6a', 'altre': '#5f7d8a',
   'Rubisco': '#ffd42a', 'fosforibulochinasi': '#ff8a2a', 'altre dello stroma': '#6f8a7a',
-  'fotosistema II (dimero)': '#2ee86b', 'LHCII (trimero)': '#b8ff3a', 'citocromo b6f': '#ff9a2a', 'fotosistema I': '#2a7dff', 'ATP sintasi del cloroplasto': '#ff2aa8' };
-const STRUTTURE = [['membrana plasmatica', '#ffd9a8'], ['involucro del cloroplasto', '#ffb070'], ['membrana dei tilacoidi', '#c48cff'], ['—', '#000000'], ['cellulosa', '#eef4ff'], ['microtubuli', '#2ae0ff']];
+  'fotosistema II (dimero)': '#2ee86b', 'LHCII (trimero)': '#b8ff3a', 'citocromo b6f': '#ff9a2a', 'fotosistema I': '#2a7dff', 'ATP sintasi del cloroplasto': '#ff2aa8', 'altre di membrana': '#3fa3a0' };
+const STRUTTURE = [['membrana plasmatica', '#ffd9a8'], ['involucro del cloroplasto', '#ffb070'], ['membrana dei tilacoidi', '#8f7aa3'], ['—', '#000000'], ['cellulosa', '#eef4ff'], ['microtubuli', '#2ae0ff']];
 const prepara = (lista, forma = () => 0) => { const tot = lista.reduce((s, x) => s + x.quota / x.M, 0);
   return lista.map((x) => ({ ...x, n: x.quota / x.M / tot, r: M.raggioProteina(x.M / x.sub), R: M.raggioProteina(x.M), forma: forma(x), tinta: h(PALETTA[x.nome] ?? PALETTA[x.nome + ' dello stroma']) })); };
 const cit = prepara(M.CITOSOL_VEGETALE), str = prepara(M.STROMA.map((x) => (x.nome === 'altre' ? { ...x, nome: 'altre dello stroma' } : x)));
@@ -28,11 +28,14 @@ const TL = [1200, 800, 240], CL = 8, XPM = 182, XE = [336, 347], XG = 760, YG = 
 const hs = V.membrana + V.tilacoideLume / 2, spazio = V.granaPasso - 2 * V.membrana - V.tilacoideLume; // mezzo spessore del sacco; spazio fra due tilacoidi
 const zDisco = (k) => ZT - hs - k * V.granaPasso, taglio = (k, y) => (k < 6 ? XG - 30 - 32 * k + 6 * Math.sin(y / 45 + k) : -1e9); // spaccato a gradini (illustrativo)
 // irregolarità [LIBERO]: la pila ondeggia tutta insieme, ogni disco ha il suo orlo (stesse formule nel visore)
-const ondT = (x, y) => 2.5 * Math.sin(x / 110) + 1.5 * Math.sin(y / 80), rw = (th, k) => 5 * Math.sin(3 * th + 1.7 * k) + 3 * Math.sin(5 * th + 2.9 * k);
+const ondT = (x, y) => 4 * Math.sin(x / 110) + 3 * Math.sin(y / 80) + 2 * Math.sin((x + y) / 47);
+const rw = (th, k) => 14 * Math.sin(2 * th + 1.3 * k) + 8 * Math.sin(3 * th + 2.1 * k) + 4 * Math.sin(7 * th + 0.7 * k) + 10 * Math.sin(1.9 * k);
+const cD = (k) => [XG + 4 * Math.sin(1.1 * k), YG + 4 * Math.cos(0.8 * k)]; // ogni disco un poco fuori asse
+const bordoL = (x, k) => [YL[0] + 30 * Math.sin(x / 95 + k), YL[1] + 30 * Math.sin(x / 120 + 2 * k)]; // orli sinuosi delle lamelle
 const LAM = [1, 4, 7], YL = [YG - 180, YG + 180]; // lamelle dello stroma: fogli alla quota dei dischi 1, 4, 7
 const areaDisco = Math.PI * (RG - hs) ** 2, areaTot = 2 * ND * areaDisco, areaLam = (V.lamelleFrazione / (1 - V.lamelleFrazione)) * areaTot / (2 * LAM.length);
-const nelLamella = (x, y, m) => x > XG && y > YL[0] + hs + m && y < YL[1] - hs - m && Math.hypot(x - XG, y - YG) > RG + m;
-let XL = XG + 100; for (;;) { let n = 0; const N = 40000; for (let t = 0; t < N; t++) { const x = XG + (XL - XG) * I.hashU(7, t, 1), y = YL[0] + (YL[1] - YL[0]) * I.hashU(7, t, 2); if (nelLamella(x, y, 0)) n++; } if ((XL - XG) * (YL[1] - YL[0]) * n / N >= areaLam) break; XL += 10; }
+const nelLamella = (x, y, m, k = LAM[0]) => { const [a, b] = bordoL(x, k); return x > XG && y > a + hs + m && y < b - hs - m && Math.hypot(x - XG, y - YG) > RG + 40 + m; };
+let XL = XG + 100; for (;;) { let n = 0; const N = 40000; for (let t = 0; t < N; t++) { const x = XG + (XL - XG) * I.hashU(7, t, 1), y = YL[0] - 30 + (YL[1] - YL[0] + 60) * I.hashU(7, t, 2); if (nelLamella(x, y, 0)) n++; } if ((XL - XG) * (YL[1] - YL[0] + 60) * n / N >= areaLam) break; XL += 10; }
 const voci = [], resoconto = [], NC = TL.map((x) => Math.round(x / CL)), NCEL = NC[0] * NC[1] * NC[2], liste = Array.from({ length: NCEL }, () => []);
 const w = (v, n) => ((v % n) + n) % n;
 const metti = (lo, hi, voce) => { const c = (v, n) => Math.max(0, Math.min(n - 1, v)); // niente avvolgimento: la scena non è periodica
@@ -68,8 +71,8 @@ const membrane = []; // { z, lato (+1 stroma in su), appressata, dove: 'disco'|'
 for (let k = 0; k < ND; k++) { membrane.push({ z: zDisco(k) + hs - 2, lato: 1, appressata: k > 0, dove: 'disco', k }); membrane.push({ z: zDisco(k) - hs + 2, lato: -1, appressata: k < ND - 1, dove: 'disco', k }); }
 for (const k of LAM) for (const lato of [1, -1]) membrane.push({ z: zDisco(k) + lato * (hs - 2), lato, appressata: false, dove: 'lamella', k });
 for (const [i, mb] of membrane.entries()) {
-  const dentro = mb.dove === 'disco' ? (p, R) => Math.hypot(p[0] - XG, p[1] - YG) + R < RG + rw(Math.atan2(p[1] - YG, p[0] - XG), mb.k) - hs : (p, R) => nelLamella(p[0], p[1], R) && p[0] + R < XL;
-  const box = mb.dove === 'disco' ? [XG - RG - 10, YG - RG - 10, 0, XG + RG + 10, YG + RG + 10, 1] : [XG, YL[0], 0, XL, YL[1], 1];
+  const c = cD(mb.k), dentro = mb.dove === 'disco' ? (p, R) => Math.hypot(p[0] - c[0], p[1] - c[1]) + R < RG + rw(Math.atan2(p[1] - c[1], p[0] - c[0]), mb.k) - hs : (p, R) => nelLamella(p[0], p[1], R, mb.k) && p[0] + R < XL;
+  const box = mb.dove === 'disco' ? [XG - RG - 50, YG - RG - 50, 0, XG + RG + 50, YG + RG + 50, 1] : [XG, YL[0] - 40, 0, XL, YL[1] + 40, 1];
   mb.liq = liquido({ seme: I.seme(ind, `vita/foglia/tilacoide ${i}`), scatola: box, specie: til.map((x) => ({ n: x.n, R: x.R })), phi: V.occupazioneMembrana, passate: 20, piano: true, dentro }).molecole; }
 // la regola: dove non c'è spazio verso lo stroma il complesso scambia il posto con uno della stessa impronta dove c'è
 const entra = (mb, s) => !mb.appressata || til[s].stromale <= spazio;
@@ -90,7 +93,7 @@ for (const mb of membrane) { if (mb.lato < 0 || (mb.dove === 'lamella' && mb.k !
     if (mb.dove === 'disco' && (x - R < taglio(mb.k, m.p[1]) || (mb.k > 0 && x - R > taglio(mb.k - 1, m.p[1])))) continue;
     if (x + R > TL[0]) continue; molecola([x, m.p[1], mb.z + ondT(x, m.p[1])], o2 + m.s, m.q, mb.lato, 16); nm++; } }
 // 5. lo stroma: Rubisco a 250 g/L, mostrato solo in una fascia (spaccato) per scoprire i tilacoidi
-const fuoriTil = (p, R) => (Math.hypot(p[0] - XG, p[1] - YG) > RG + 8 + R + 2 || p[2] - R > ZT + 20) && !(nelLamella(p[0], p[1], -R - 2) && p[2] - R < zDisco(LAM[0]) + hs + 20);
+const fuoriTil = (p, R) => (Math.hypot(p[0] - XG, p[1] - YG) > RG + 50 + R + 2 || p[2] - R > ZT + 20) && !(nelLamella(p[0], p[1], -R - 2 - 40) && p[2] - R < zDisco(LAM[0]) + hs + 20);
 const ls = liquido({ seme: I.seme(ind, 'vita/foglia/stroma'), scatola: [350, 600, -110, 1200, 800, 0], specie: str.map((x) => ({ n: x.n, R: x.R })), phi: M.frazioneVolume(V.stroma), passate: 20,
   dentro: (p, R) => p[0] - R > XE[1] + 4 && p[0] + R < 1200 && p[1] - R > 600 && p[1] + R < 800 && p[2] + R < 0 && p[2] - R > -110 && fuoriTil(p, R) });
 for (const m of ls.molecole) molecola(m.p, o1 + m.s, m.q);

@@ -109,6 +109,7 @@ vec2 folla(vec3 p, int set){
       else if(kd==7){ dm=sdEll(v-vec3(-2.6,-1.6,0.),vec3(2.6,2.2,2.5)); dm=smin(dm,sdEll(v-vec3(2.6,-1.4,0.),vec3(2.6,2.3,2.5)),.6); dm=smin(dm,sdEll(v-vec3(0.,1.,0.),vec3(2.4,2.,2.5)),.6);
         for(int i=0;i<4;i++){ float x=-4.6+3.07*float(i); dm=smin(dm,sdEll(v-vec3(x,4.4-.12*x*x,0.),vec3(1.5,1.2,2.2)),.5); } /* PSI: PsaA/B e la mezzaluna di quattro LHCI */
         dm=smin(dm,length(v-vec3(-.9,-1.,3.6))-1.5,.5); dm=smin(dm,length(v-vec3(1.,-.4,3.9))-1.4,.5); dm=smin(dm,length(v-vec3(0.,-2.4,3.3))-1.3,.5); dm=smin(dm,length(v-vec3(.4,-1.,-3.))-1.,.5); } /* PsaC, D, E; plastocianina */
+      else if(kd==9){ dm=smin(sdEll(v-vec3(.4,0,0),vec3(1.8,1.5,2.7)),length(v-vec3(-1.,.6,.4*hj.z-.2))-1.3,.5); } /* altre di membrana: piccole */
       else { float an=atan(v.y,v.x); float cr=length(max(vec2(length(v.xy)-2.7+.35*abs(cos(an*7.)),abs(v.z)-2.5),0.))-.45; /* ATP sintasi: anello di 14 subunità c */
         for(int i=0;i<6;i++){ float a=float(i)*1.0472; dm=min(dm,length(v-vec3(2.7*cos(a),2.7*sin(a),10.+.7*(float(i&1)*2.-1.)))-2.35); } dm=smin(dm,cr,.3); /* α3β3 alternate */
         dm=smin(dm,length(v-vec3(0,0,12.9))-1.4,.6); vec3 st=v-vec3(0,0,clamp(v.z,2.,8.)); dm=smin(dm,length(st)-1.1,.8); dm=smin(dm,length(v-vec3(1.6,0,4.))-1.2,.6);
@@ -140,15 +141,14 @@ float lipidi(float c, vec3 p){ // doppio strato: teste a grani a |c|≈1,75 nm, 
   float teste=max(abs(ac-1.75)-.6, grani(p*1.25)/1.25-.42), code=ac-1.15+.15*sin(p.x*5.1+p.y*4.3+p.z*4.7);
   return min(teste,code); }
 float CODA; float lipidiM(float c, vec3 p){ float d=lipidi(c,p); CODA=abs(c)<1.3?1.:0.; return d; }
-float ondT(vec2 q){ return 2.5*sin(q.x/110.)+1.5*sin(q.y/80.); }
-float rw(float th, float k){ return 5.*sin(3.*th+1.7*k)+3.*sin(5.*th+2.9*k); }
+float ondT(vec2 q){ return 4.*sin(q.x/110.)+3.*sin(q.y/80.)+2.*sin((q.x+q.y)/47.); }
+float rw(float th, float k){ return 14.*sin(2.*th+1.3*k)+8.*sin(3.*th+2.1*k)+4.*sin(7.*th+.7*k)+10.*sin(1.9*k); }
 float sacco(float dp, float dz){ return length(vec2(max(dp+HS,0.),dz))-HS; } // tilacoide: sacco piatto con l'orlo arrotondato
-float tilacoidi(vec3 p){ float d=1e9, r=length(p.xy-vec2(XG,YG));
+float tilacoidi(vec3 p){ float d=1e9;
   float k0=clamp(floor((ZT+ondT(p.xy)-p.z)/PASSO),0.,ND-1.);
-  float th=atan(p.y-YG,p.x-XG);
-  for(int j=-1;j<=1;j++){ float k=k0+float(j); if(k<0.||k>ND-1.) continue; float zc=ZT-HS-k*PASSO+ondT(p.xy); float dp=r-RG-rw(th,k);
+  for(int j=-1;j<=1;j++){ float k=k0+float(j); if(k<0.||k>ND-1.) continue; float zc=ZT-HS-k*PASSO+ondT(p.xy); vec2 cd=vec2(XG+4.*sin(1.1*k),YG+4.*cos(.8*k)); float dp=length(p.xy-cd)-RG-rw(atan(p.y-cd.y,p.x-cd.x),k);
     float tg=k<5.5?XG-30.-32.*k+6.*sin(p.y/45.+k):-1e9; dp=max(dp,tg-p.x); /* spaccato a gradini */
-    if(k==1.||k==4.||k==7.){ vec2 bq=vec2(max(XG-p.x,0.), max(abs(p.y-.5*(YL0+YL1))-.5*(YL1-YL0),0.)); float dl=length(bq)+min(max(XG-p.x,abs(p.y-.5*(YL0+YL1))-.5*(YL1-YL0)),0.); dp=min(dp,dl); }
+    if(k==1.||k==4.||k==7.){ float ya=YL0+30.*sin(p.x/95.+k), yb=YL1+30.*sin(p.x/120.+2.*k), dy=abs(p.y-.5*(ya+yb))-.5*(yb-ya); vec2 bq=vec2(max(XG-p.x,0.),max(dy,0.)); float dl=(length(bq)+min(max(XG-p.x,dy),0.))*.9; dp=min(dp,dl); }
     float sc=sacco(dp,p.z-zc)+2.; d=min(d,sc>-4.&&sc<4.?lipidi(sc,p):abs(sc)-2.); }
   return d; }
 float mappa(vec3 p){
