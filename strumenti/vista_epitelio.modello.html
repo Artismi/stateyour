@@ -69,7 +69,10 @@ vec2 folla(vec3 p, int set){
   vec2 r=vec2(b,0.);
   for(int t=0;t<96;t++){ if(t>=ne) break; int e=2*(e0+t); vec4 A=texelFetch(uMol,ivec2(e%1024,e/1024),0), B=texelFetch(uMol,ivec2((e+1)%1024,(e+1)/1024),0);
     if(A.w<-.5){ vec3 u=q-A.xyz; u-=TL*round(u/TL); vec3 dv=B.xyz-A.xyz; float hh=clamp(dot(u,dv)/dot(dv,dv),0.,1.); vec3 w=u-dv*hh;
-      float dd, idm=0.; if(A.w<-6.5){ float sl=dot(u,normalize(dv)); dd=length(w)-B.w+.6*sin(atan(w.y,w.x+1e-4)*4.+sl*.14)+.4*(vn(u*.6)-.5); } /* cheratina: corda di protofibrille */
+      float dd, idm=0.; if(A.w<-6.5){ float sl=dot(u,normalize(dv)); vec3 ax=normalize(dv), e1=normalize(cross(ax,abs(ax.z)<.9?vec3(0,0,1):vec3(1,0,0))), e2=cross(ax,e1); dd=1e9;
+        for(int k=0;k<4;k++){ float an=float(k)*1.5708+sl*.07; vec3 c=(e1*cos(an)+e2*sin(an))*B.w*.5; /* 4 protofibrille attorcigliate, ciascuna di dimeri a spirale (≈ 46 nm di passo) [R] */
+          dd=min(dd, length(w-c)-B.w*.42-.3*cos(sl*.68+float(k)*1.7)); }
+        dd+=.25*(vn(u*1.1)-.5); } /* cheratina: filamento intermedio di 4 protofibrille */
       else if(A.w<-5.5){ float sl=dot(u,normalize(dv))+40.*hh; dd=smin(length(w)-1., length(vec3(length(w),mod(sl,4.5)-2.25,0.))-1.9,.8); } /* caderina: 5 domini EC */
       else if(A.w<-4.5){ float sl=dot(u,normalize(dv)); dd=smin(length(w)-.9, length(vec3(length(w),mod(sl+40.*hh,9.)-4.5,0.))-2.,1.2); } /* fibra d'ancoraggio (perlecano): filo con domini globulari */
       else if(A.w<-3.5) dd=length(w)-.45-.1*sin(dot(u,vec3(3.1))); /* acido ialuronico: catena sottile */
