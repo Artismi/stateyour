@@ -67,9 +67,11 @@ for (const [k, sp] of elenco.entries()) {
       if (P.some((q) => FB.some((f) => Math.hypot(q[0] - f[0], q[1] - f[1]) < f[2] + Tp / 2) || !dentro(q, 2))) continue;
       if (lam.some((l) => Math.hypot(l.c[0] - c[0], l.c[1] - c[1]) < Wp + 2 && l.P.some((a) => P.some((b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < Tp + 1.2)))) continue;
       lam.push({ c, t, P }); }
-    for (const l of lam) { const ang = Math.atan2(l.t[1], l.t[0]); let x = -Lp * vm();
-      while (x < TL[0]) { const L = Lp * (0.8 + 0.6 * vm()), a = [w(x, TL[0]), w(l.c[0], TL[1]), TL[2] + l.c[1]], b = [a[0] + L, a[1], a[2]], e = Wp / 2 + 3;
-        metti([a[0] - e, a[1] - e, a[2] - e], [b[0] + e, a[1] + e, a[2] + e], [...a, -13, ...b, ang]); x += L + 4 + 10 * vm(); } }
+    // ogni cristallo ha misure e posa sue: lunghezza 0,6–2 volte, larghezza 0,6–1 volta, inclinazione ±8°, spostamento ±2 nm [LIBERO, dentro le misure di Weiner e Traub]
+    for (const l of lam) { const ang0 = Math.atan2(l.t[1], l.t[0]); let x = -Lp * vm();
+      while (x < TL[0]) { const L = Lp * (0.6 + 1.4 * vm()), W = Math.floor(Wp * (0.6 + 0.4 * vm())), ang = ang0 + 0.28 * (vm() - 0.5), sh = 4 * (vm() - 0.5);
+        const a = [w(x, TL[0]), w(l.c[0] + l.t[0] * sh, TL[1]), TL[2] + l.c[1] + l.t[1] * sh], b = [a[0] + L, a[1] + 1.5 * (vm() - 0.5), a[2] + 1.5 * (vm() - 0.5)], e = Wp / 2 + 4;
+        metti([a[0] - e, a[1] - e, a[2] - e], [b[0] + e, a[1] + e, a[2] + e], [...a, -13, ...b, W * 10 + ang + 3.2]); x += L + 2 + 14 * vm(); } }
     resoconto.push(`minerale fuori dalle fibrille: ${lam.length} colonne di lamelle (${(100 * lam.length * Wp * Tp / (area * (1 - Z.fibrilleFrazione))).toFixed(0)}% dello spazio fra le fibrille, tetto ${Math.round(Z.mineraleFuori * 100)}%)`);
     resoconto.push(`fibrille: ${liq.molecole.length} (φ ${liq.phi.toFixed(2)}/${Z.fibrilleFrazione}), minerale nelle zone di vuoto (${Math.round(bande.vuoto * 100)}% del periodo)`);
   }
