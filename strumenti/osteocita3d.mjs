@@ -61,8 +61,8 @@ for (const [k, sp] of elenco.entries()) {
     const FB = liq.molecole.map((m) => [m.p[0], m.p[1], rr[m.s] + 4 + 1.5]); const lam = []; let cm = 0; const vm = () => I.hashU(I.seme(ind, 'vita/osso/minerale'), cm++, 5);
     const [Lp, Wp, Tp] = Z.piastrina, area = 1000 * 400, obiettivo = Z.mineraleFuori * area * (1 - Z.fibrilleFrazione) / (Wp * Tp);
     const punti = (c, t) => [-2, -1, 0, 1, 2].map((i) => [c[0] + t[0] * i * Wp / 5, c[1] + t[1] * i * Wp / 5]);
-    for (let tent = 0; tent < 60000 && lam.length < obiettivo; tent++) { const c = [-500 + 1000 * vm(), -400 + 400 * vm()]; if (!dentro(c, Wp / 2)) continue;
-      let fv = null, dm = 1e9; for (const f of FB) { const d = Math.hypot(c[0] - f[0], c[1] - f[1]) - f[2]; if (d < dm) { dm = d; fv = f; } } if (dm < Tp || dm > 40) continue; // aderisce a una fibrilla
+    for (let tent = 0; tent < 400000 && lam.length < obiettivo; tent++) { const c = [-500 + 1000 * vm(), -400 + 400 * vm()]; if (!dentro(c, Wp / 2)) continue;
+      let fv = null, dm = 1e9; for (const f of FB) { const d = Math.hypot(c[0] - f[0], c[1] - f[1]) - f[2]; if (d < dm) { dm = d; fv = f; } } if (dm < Tp / 2 || dm > Tp + 4) continue; // aderisce a una fibrilla (o alla lamella già posata su di essa)
       const rad = [c[0] - fv[0], c[1] - fv[1]], nr = Math.hypot(...rad), t = [-rad[1] / nr, rad[0] / nr], P = punti(c, t);
       if (P.some((q) => FB.some((f) => Math.hypot(q[0] - f[0], q[1] - f[1]) < f[2] + Tp / 2) || !dentro(q, 2))) continue;
       if (lam.some((l) => Math.hypot(l.c[0] - c[0], l.c[1] - c[1]) < Wp + 2 && l.P.some((a) => P.some((b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < Tp + 1.2)))) continue;
