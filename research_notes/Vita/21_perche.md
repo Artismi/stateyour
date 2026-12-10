@@ -109,3 +109,20 @@ La finestra fissa di 0,5 s copre circa un battito. Migliori del mondo 1, muscoli
 **Legge**: si ingoia una preda se passa dalla bocca (l'apertura di una cavità aperta sull'esterno) e se il suo volume sta nella cavità. I pezzi duri che sporgono contano dove sono, quelli molli si piegano. Incontri casuali davanti alla bocca, √(v₁²+v₂²). λ × exp(−rischio·Tgen). Il carbonio ingerito è uguale a quello perso dalle prede (1e-12).
 **Limiti dichiarati**: niente morsi, quindi denti, artigli e gusci che resistono allo schiacciamento non servono ancora; niente digestione né fuga.
 **Prova condizionale fissata prima**: stessi fondatori, mondi 1 e 2, con e senza predazione. Se la predazione conta, con essa la frazione di corpi con bocca e l'ingombro duro relativo alla taglia devono essere più alti che senza, in entrambi i mondi. Altrimenti è rosso.
+
+### Passo 3b: il morso stacca un pezzo (10 dicembre, richiesta dell'utente)
+
+**Perché**: ingoiare intero premia solo bocche larghe. Un morso vero toglie una parte, apre gli strati interni e nutre solo con ciò che stacca.
+**Legge** (`morso`, per strati da fuori a dentro: guscio, pelle, grasso, muscolo, osso):
+
+- uno strato si apre se la pressione della bocca supera la sua resistenza; la pressione non può superare la resistenza del dente;
+- il pezzo è una semisfera di raggio ρ, staccata finché la forza paga il lavoro di taglio: F ≥ 2π·∫G dz (superficie della semisfera per strato, Archimede); deve stare nella bocca e nella cavità;
+- un arto più sottile della bocca può essere reciso: si mangia il tratto in bocca, il resto cade e torna cibo per tutti;
+- la ferita resta: il morso successivo, lì, parte dallo strato esposto; si muore solo se si recide il tronco (o se si è ingoiati interi);
+- chi perde un pezzo paga la ricrescita in carbonio.
+
+**Denti, non scritti**: conta come dente qualunque pezzo duro la cui punta arriva nell'apertura; concentra la forza su poca area.
+**Numeri**: tenacità di derma 17, adipe 4,1 (Comley e Fleck), muscolo 0,84 ± 0,80 (contestato da Taylor et al. 2012), cuticola di locusta 5,56 kJ/m² (Dirks e Taylor 2012), letti in estratti di ricerca [Va]. Osso, cheratina, madreperla e tutte le resistenze dei duri, salvo la cartilagine, sono [R]. La resistenza dei molli, 1 MPa, è la banda 0,1–10 del dossier 12.
+**Prove**: pezzo minore del segmento e fatto solo degli strati attraversati; lavoro = F entro 1e-9; senza muscolo, pressione o durezza non stacca niente; il guscio rotto non protegge più; carbonio conservato a 1e-12.
+**Limiti dichiarati**: un morso per incontro; ogni bocca usa tutto il muscolo della sua gemma; lavoro del morso non addebitato; niente emorragia, guarigione, digestione, fuga; l'arto perso non rallenta; la ferita è contata in media, non disegnata sul corpo.
+**Prova condizionale**: resta quella fissata sopra (bocca e ingombro duro). I nuovi contatori (denti, guscio, uccisi, pelle ferita) si riportano senza soglia.

@@ -18,7 +18,7 @@ import { FRAZ_C } from './evoluzione.js';
 import { anatomia, primitive } from './anatomia.js';
 import { vivi, NGEN_MOTO } from './locomozione.js';
 import { sviluppa, primitiveSviluppo, MATERIALI } from './sviluppo.js';
-import { bocche, ingombro, incontri, bilancioPrede } from './predazione.js';
+import { bocche, ingombro, siti, incontri, bilancioPrede } from './predazione.js';
 import { viviSviluppo, NGEN_MOTO_SV } from './moto_sviluppo.js';
 import { LEGGI } from './corpi.js';
 import { D_O2 } from './profili.js';
@@ -137,7 +137,7 @@ export function prestazioneSviluppo(gen, { finestra = 1, dt = 5e-5 } = {}) {
   const Ri = Math.sqrt(improntaDa(primitiveSviluppo(sv).filter((p) => p[8] !== 3)) / Math.PI), S = superficiSviluppo(sv), ps = sv.perStrato;
   const duro = Object.keys(MATERIALI).reduce((s, k) => s + ps[k], 0), L = Math.hypot(...[0, 1, 2].map((k) => sv.gemme[0].st.at(-1).c[k] - sv.gemme[0].st[0].c[k]));
   return { v: r.v, P, R, Ri, pelle: S.pelle, lumi: S.lumi, sez: S.sez, massa: sv.massa, N: sv.gemme.length, arti: sv.gemme.filter((g) => g.verso > 0 && !g.interna).length - 1, dentro: sv.gemme.filter((g) => g.verso < 0).length,
-    osso: duro / sv.massa, muscolo: ps.muscolo / sv.massa, L, f: r.f, segmenti: r.segmenti, bocche: bocche(sv), ingombro: ingombro(sv), volume: sv.volume };
+    osso: duro / sv.massa, muscolo: ps.muscolo / sv.massa, L, f: r.f, segmenti: r.segmenti, bocche: bocche(sv), ingombro: ingombro(sv), volume: sv.volume, siti: siti(sv) };
 }
 
 /** Evoluzione. o: { indirizzo, flussoArea, areaHabitat?, kDecadimento?, T?, sigma?, selezione? }. → storia per generazione. */
@@ -175,18 +175,19 @@ export async function evolviAnatomia(o, { generazioni = 10, popolazione0 = 12, T
       const cad = vivi_.reduce((s, x) => s + caduta(x.p), 0), tas = vivi_.reduce((s, x) => s + tasso(x.p), 0);
       // W = animali veri per ogni animale simulato (super-individui, Scheffer et al. 1995): il cibo lo mangiano tutti, non solo
       // i 24 che il calcolo regge
-      const cibo = (W) => ({ n: Math.max(0, (apporto - W * cad) / (W * tas + kdec * A)), scala: W * cad > apporto ? apporto / (W * cad) : 1 });
+      // i resti delle prede (ciò che il morso recide e nessuno ingoia) cadono e tornano cibo per tutti
+      const cibo = (W, b = null) => { const ap = apporto + (b ? W * carbonio(b.caduto.reduce((s, q) => s + q, 0)) : 0); return { n: Math.max(0, (ap - W * cad) / (W * tas + kdec * A)), scala: W * cad > ap ? ap / (W * cad) : 1 }; };
       const guadW = (p, c) => assimilazione * (c.n * tasso(p) + caduta(p)) * c.scala - mant(p) - p.P / 478e3;
       // PREDAZIONE (o.predazione, predazione.js): il carbonio delle prede si assimila come il cibo; chi è mangiato prima di fine
       // generazione non lascia figli: λ × exp(−rischio·Tgen)
-      const K = o.predazione ? incontri(vivi_.map((x) => x.p)) : null, Cp = vivi_.map((x) => C(x.p));
-      const lamW = (W) => { const c = cibo(W), b = K ? bilancioPrede(K, Cp, W, A) : null; return vivi_.map((x, i) => (Math.max(0, (guadW(x.p, c) + (b ? assimilazione * b.preso[i] : 0)) * Tgen) / costoCorpo(x.p)) * (b ? Math.exp(-b.rischio[i] * Tgen) : 1)); };
+      const K = o.predazione ? incontri(vivi_.map((x) => x.p)) : null, Mp = vivi_.map((x) => x.p.massa), cT = carbonio(1);
+      const lamW = (W) => { const b = K ? bilancioPrede(K, Mp, W, A, Tgen) : null, c = cibo(W, b); return vivi_.map((x, i) => (Math.max(0, (guadW(x.p, c) + (b ? cT * (assimilazione * b.preso[i] - b.perso[i] * (1 + D_COSTR / 478)) : 0)) * Tgen) / costoCorpo(x.p)) * (b ? Math.exp(-b.rischio[i] * Tgen) : 1)); };
       const med = (v) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
       // ECOLOGIA ALL'EQUILIBRIO (o.equilibrio, dossier 21): la popolazione cresce finché il cibo che resta dà in media un figlio a
       // testa (λ medio = 1, la regola R* di Tilman 1982): W dalla bisezione, λ medio cala con W. Chi rende più della media
       // cresce. Se nemmeno un mondo vuoto dà λ medio ≥ 1 la popolazione si estingue davvero. Senza opzione: W = 1, come prima.
       let W = 1; if (o.equilibrio && vivi_.length) { let a = -12, b = 12; if (med(lamW(10 ** a)) > 1) { for (let q = 0; q < 80; q++) { const m = (a + b) / 2; if (med(lamW(10 ** m)) > 1) a = m; else b = m; } W = 10 ** ((a + b) / 2); } else W = 10 ** a; }
-      const { n, scala } = cibo(W), lams = lamW(W), lamMedio = med(lams);
+      const bp = K ? bilancioPrede(K, Mp, W, A, Tgen) : null, { n, scala } = cibo(W, bp), lams = lamW(W), lamMedio = med(lams);
       let figli = [];
       vivi_.forEach((x, i) => {
         const lam = o.selezione === false ? lamMedio : lams[i], nf = o.equilibrio ? poisson((lam * popMax) / vivi_.length, o.indirizzo, `vita/anatomia/evoluzione/figli/${gnr}/${i}`) : Math.min(20, poisson(lam, o.indirizzo, `vita/anatomia/evoluzione/figli/${gnr}/${i}`)); // (il tetto di 20 figli delle prime corse spegneva la selezione: λ medio 30–470)
@@ -197,8 +198,9 @@ export async function evolviAnatomia(o, { generazioni = 10, popolazione0 = 12, T
       const media = (f) => (vivi_.length ? vivi_.reduce((s, x) => s + f(x), 0) / vivi_.length : 0);
       vivi_.forEach((x, i) => { x.lam = lams[i]; }); // il migliore si sceglie sul λ vero anche nella deriva
       const migliore = vivi_.reduce((a, x) => (x.lam > (a?.lam ?? -1) ? x : a), null);
-      const bp = K ? bilancioPrede(K, Cp, W, A) : null;
-      const riga = { W, lams, conBocca: media((x) => (x.p.bocche?.length ? 1 : 0)), predatori: K ? K.filter((r) => r.some((k) => k > 0)).length : 0, mangiati: bp ? med([...bp.rischio].map((r) => 1 - Math.exp(-r * Tgen))) : 0, dietaPrede: bp ? med(vivi_.map((x, i) => bp.preso[i] / (bp.preso[i] + (n * tasso(x.p) + caduta(x.p)) * scala || 1))) : 0, duroEsposto: media((x) => (x.p.ingombro ?? 0) / Math.cbrt(x.p.massa)), generazione: gnr, generazione: gnr, popolazione: pop.length, vitali: vivi_.length, figli: figli.length, v: media((x) => x.p.v), vMax: Math.max(0, ...vivi_.map((x) => x.p.v)),
+            const riga = { W, lams, conBocca: media((x) => (x.p.bocche?.length ? 1 : 0)), predatori: K ? new Set(K.map((e) => e.i)).size : 0, mordono: K ? new Set(K.filter((e) => !e.intero).map((e) => e.i)).size : 0, denti: media((x) => (x.p.bocche ? Math.max(0, ...x.p.bocche.map((m) => m.denti)) : 0)),
+        uccisi: bp ? med([...bp.rischio].map((r) => 1 - Math.exp(-r * Tgen))) : 0, pelleFerita: bp ? med([...bp.feriti].map((q) => 1 - Math.exp(-q))) : 0, perMorsi: bp ? med(Mp.map((m, i) => (bp.perso[i] * Tgen) / m)) : 0, dietaPrede: bp ? med(vivi_.map((x, i) => { const a = cT * bp.preso[i], q = a + (n * tasso(x.p) + caduta(x.p)) * scala; return q > 0 ? a / q : 0; })) : 0,
+        guscio: media((x) => (x.p.siti ? x.p.siti.siti.reduce((s, q) => s + (q.strati[0].R > 1e7 ? q.p : 0), 0) : 0)), duroEsposto: media((x) => (x.p.ingombro ?? 0) / Math.cbrt(x.p.massa)), generazione: gnr, generazione: gnr, popolazione: pop.length, vitali: vivi_.length, figli: figli.length, v: media((x) => x.p.v), vMax: Math.max(0, ...vivi_.map((x) => x.p.v)),
         massa: media((x) => x.p.massa), segmenti: media((x) => x.p.N), arti: media((x) => x.p.arti), osso: media((x) => x.p.osso), muscolo: media((x) => x.p.muscolo), lam: media((x) => x.lam), n, cibo: media((x) => assimilazione * (n * tasso(x.p) + caduta(x.p)) * scala), mant: media((x) => mant(x.p)), moto: media((x) => x.p.P / 478e3), organo: media((x) => (x.p.Ao ?? 0) / (x.p.pelle || 1)), dentro: media((x) => x.p.dentro ?? 0), core: media((x) => x.p.fa ?? 0), irrorato: media((x) => x.p.c ?? 0), anossia: media((x) => { const d = deficit(x.p); return d ? d / (mant0(x.p) + x.p.P / 478e3) : 0; }), positivi: lams.filter((l) => l > 0).length, area: A,
         migliore: migliore ? { gen: Array.from(migliore.g), p: migliore.p, lam: migliore.lam } : null };
       storia.push(riga); cb?.(riga);
