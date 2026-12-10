@@ -100,7 +100,7 @@ const dati = {
 };
 const geo = { XPM, XE0: XE[0], XE1: XE[1], XG, YG, ZT, RG, HS: hs, PASSO: V.granaPasso, ND, YL0: YL[0], YL1: YL[1] };
 let html = readFileSync(new URL('./vista_vegetale.modello.html', import.meta.url), 'utf8').replace('__DATI__', JSON.stringify(dati));
-for (const [k, v] of Object.entries(geo)) html = html.replaceAll(`__${k}__`, Number(v).toFixed(2));
+Object.assign(geo, { D: 67, V: 0.5, NP: 1, PL: 1, PW: 1, PS: 1 }); for (const [k, v] of Object.entries(geo)) html = html.replaceAll(`__${k}__`, Number(v).toFixed(2));
 writeFileSync(new URL('./vista_vegetale.html', import.meta.url), html);
 console.log(resoconto.join(' | '), `| voci ${voci.length}, cella più piena ${piuPiena}`);
 if (!process.argv.includes('--niente-immagini')) {
