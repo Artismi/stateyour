@@ -276,3 +276,28 @@ Ambiente: senza Electron nel contenitore i test girano col node di sistema; le i
   lume dei capillari ovale e irregolare, campi di Cohnheim irregolari (posizione ±0,12 µm, raggio con E[r²] invariato).
 - **Molecole**: mitocondrio deformato, creste ondulate e incomplete di lunghezza diversa, reticolo dei filamenti con
   disordine termico ≈2 nm, microtubulo piegato, reticolo sarcoplasmatico e membrana ondulati, caveole di 52–70 nm.
+
+## 10. Verso la cellula emergente (richiesta: «deve prendere forma dalle leggi e dai processi vitali»)
+
+Finora le viste (§ 9) prendono numeri dal modello ma **disegnano** le forme: mitocondrio, creste, reticolo dei filamenti,
+membrane e granuli sono messi a mano. Il programma: ogni forma nasce da un processo con le sue regole, e il disegno legge il
+risultato. In ordine (dal più verificabile):
+1. **Glicogeno** da glicogenina, sintasi, enzima ramificante (+ fosforilasi e deramificante): granulo, strati, dimensione. — iniziato (22h).
+2. **Citosol affollato** da dinamica browniana con volume escluso (niente griglia: struttura di liquido, g(r) misurabile).
+3. **Filamenti**: actina dalla polimerizzazione (nucleazione, allungamento alle due estremità, treadmilling); il reticolo
+   miofibrillare dall'equilibrio fra repulsione elettrostatica e pressione osmotica (passo d10 come risultato).
+4. **Membrane**: forma dall'energia di Helfrich (curvatura, tensione, area) con proteine che impongono curvatura
+   (caveolina → caveole; dimeri di ATP sintasi → creste).
+5. **Mitocondrio**: fusione e fissione, area interna in eccesso → creste.
+Ogni passo con un test sul risultato emergente contro la letteratura, tolleranze fissate prima.
+
+### 10.1 Glicogeno, primo risultato (`src/vita/glicogeno.js`, `test/test_vita_glicogeno.mjs`)
+Regole [R]: glicogenina innesca ≈8 residui; la sintasi aggiunge un glucosio se nel suo volume (raggio da 84 kDa) le altre
+catene occupano < 50% [LIBERO, fissato prima]; il ramificante, con tratto esterno ≥ 11, stacca 7 residui e li attacca a ≥ 4
+dal ramo precedente; catene = eliche di amilosio (0,133 nm per residuo, diametro 1,4 nm) che non si compenetrano.
+**Emerge**: lunghezza media delle catene 12,6–13,4 (letteratura ≈13 ✓). **Non torna ancora**: grado di ramificazione 1,3
+(letteratura 2) e la crescita **non termina** da sola (dove i rami non trovano posto le catene si allungano verso fuori;
+a 200 000 glucosi: 39 strati, ≈90 nm). Sensibilità: la soglia d'accesso fra 0,2 e 0,4 non cambia nulla → il limite non è
+l'accesso. Prossimo passo: fosforilasi e deramificante (la dimensione nel muscolo è un equilibrio fra sintesi e
+demolizione, guidato dal consumo di glucosio della contrazione), e la flessibilità delle eliche (impilamento in doppie
+eliche). Il granulo emergente **non** è ancora usato nelle immagini: lo sarà quando i test lo convalidano.
