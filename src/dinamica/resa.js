@@ -30,7 +30,7 @@ struct Par {
   hs: f32, ela: f32, hstella: f32, campi: f32, // onde (m); linea di equilibrio (m); h* dei detriti (m); 1 = ghiaccio e detriti presenti
   npila: f32, periodo: f32, suolo: f32, r2: f32, // pila delle formazioni (dossier 18): unità, periodo (m), suolo = frazione del colore della roccia madre
   mA: f32, bR: f32, bS: f32, dirG: f32, // microrilievo (dossier 16 §9): ampiezza (m) dell'ottava sotto la cella fine, β roccia, β suolo, azimut dei giunti
-  dMax: f32, sOmog: f32, pad1: f32, pad2: f32, // spostamento massimo (m) della superficie; lato dei blocchi delle rocce senza banchi (m)
+  dMax: f32, sOmog: f32, bosco: f32, prato: f32, // spostamento massimo (m); lato dei blocchi senza banchi (m); limite del bosco e del prato (m, 0 = niente vegetazione)
 };
 @group(0) @binding(0) var<uniform> P: Par;
 @group(0) @binding(1) var<storage, read> Z: array<f32>;
@@ -101,6 +101,21 @@ fn diffusa(z0: f32, d: vec3<f32>, Lmax: f32) -> vec3<f32> {
 fn normale(x: f32, y: f32) -> vec3<f32> { let e = P.lato / P.n; return normalize(vec3<f32>(quota(x - e, y) - quota(x + e, y), quota(x, y - e) - quota(x, y + e), 2.0 * e)); }
 // pendenza alla scala del versante: il suolo sta o non sta su un versante (Roering), non su un granello del dettaglio
 fn pendenzaVersante(x: f32, y: f32) -> f32 { let e = max(P.scalaMat, P.lato / P.n); let gx = (quota(x + e, y) - quota(x - e, y)) / (2.0 * e); let gy = (quota(x, y + e) - quota(x, y - e)) / (2.0 * e); return sqrt(gx * gx + gy * gy); }
+// frazione di roccia nuda (0–1): non più un taglio netto a Sc, ma una fascia ±15 % di Sc spostata da un campo liscio
+// a 40 m (la soglia vera varia con fratture e spessore del suolo: ampiezza e scala DEBOLI)
+fn fraRoccia(p: vec3<f32>) -> f32 { let pend = pendenzaVersante(p.x, p.y); return smoothstep(0.85 * P.sc, 1.15 * P.sc, pend + 0.12 * P.sc * rum(vec3<f32>(p.x, p.y, 0.0) / 40.0)); }
+// SEGNAPOSTO della vegetazione (della chat Vita, non nostra): copertura per quota, sfumata con un campo liscio a 60 m.
+// prato fino a P.prato, bosco di conifere sotto P.bosco su pendenze < 40°. Riflettanze [a memoria, DEBOLI]:
+// prato alpino di fine estate 0,07/0,09/0,04; chioma di conifere 0,03/0,045/0,025.
+fn vegetazione(p: vec3<f32>, alb: vec3<f32>, fr: f32) -> vec3<f32> {
+  if (P.prato <= 0.0) { return alb; }
+  let q = vec3<f32>(p.x, p.y, 5.0); let r = 60.0 * rum(q / 80.0) + 30.0 * rum(q / 40.0 + 3.1) + 15.0 * rum(q / 20.0 + 7.7); let pend = pendenzaVersante(p.x, p.y);
+  let v = (1.0 - fr) * smoothstep(P.prato + 150.0, P.prato - 150.0, p.z + r);
+  // sopra il prato il suolo non è terra bruna ma detrito della roccia madre (frazione P.suolo del suo colore, DEBOLE)
+  let a0 = mix(alb, P.roccia * P.suolo, (1.0 - fr) * (1.0 - v));
+  let b = (1.0 - fr) * smoothstep(P.bosco + 80.0, P.bosco - 80.0, p.z + r) * smoothstep(0.95, 0.75, pend);
+  return mix(mix(a0, vec3<f32>(0.07, 0.09, 0.04), v), vec3<f32>(0.03, 0.045, 0.025), b);
+}
 fn ombra(p: vec3<f32>) -> f32 {
   var t = P.lato / P.n; for (var k = 0; k < 400; k++) { let q = p + P.sole * t; if (!dentro(q) || q.z > 3000.0) { return 1.0; } let dz = q.z - quota(q.x, q.y); if (dz < 0.0) { return 0.0; } t += max(dz * 0.5, P.lato / P.n * 0.5); }
   return 1.0;
@@ -183,7 +198,7 @@ fn dettaglio(p: vec3<f32>, fp: f32) -> vec3<f32> {
     let v = voronoi(p / r); let lu = smoothstep(0.0, 0.15, 0.5 * (v.f2 - v.f1));
     return vec3<f32>(r * 0.6 * sqrt(max(0.0, 1.0 - v.f1 * v.f1)) - 0.2 * r, mix(1.0, 0.45 + 0.55 * lu, min(1.0, r / (4.0 * fp))), 0.85 + 0.3 * 0.5 * (h3(v.id) + 1.0));
   }
-  if (pend <= P.sc) { return vec3<f32>(frattale(p, P.bS, fp), 1.0, 1.0); }  // suolo
+  if (fraRoccia(p) < 0.5) { return vec3<f32>(frattale(p, P.bS, fp), 1.0, 1.0); }  // suolo
   var D = frattale(p, P.bR, fp); var luce = 1.0; var tinta = 1.0; var s = select(P.sOmog, tb, tb > 0.0); var q = p;
   for (var o = 0; o < 5; o++) {
     if (s < 2.0 * fp) { break; }
@@ -229,12 +244,12 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
     if (zt > 0.0 && colpo == 1) {
       var nn = normale(p.x, p.y); let pend = pendenzaVersante(p.x, p.y);
       var alb = vec3<f32>(0.128, 0.097, 0.063);                               // suolo (USGS)
-      if (pend > P.sc) { alb = P.roccia; }                                    // roccia nuda oltre Sc (USGS: vedi Par.roccia)
+      let fr = fraRoccia(p); alb = mix(alb, P.roccia, fr);                    // roccia nuda oltre Sc, a fascia (vedi fraRoccia)
       let gdv = campo(p.x, p.y);
       if (gdv.y > 0.0 && gdv.x <= 0.0) { alb = P.roccia; }                      // ghiaione: la stessa roccia, in blocchi
       // formazioni (dossier 18): roccia e ghiaione col colore dell'unità alla quota del punto; il suolo arido eredita il colore
       // della roccia madre (frazione P.suolo, DEBOLE)
-      if (P.npila > 0.0) { var cp = colorePila(p.x, p.y, p.z); { let n3 = i32(P.n); let d3 = P.lato / P.n; let rv = rocce[clamp(i32(p.y / d3), 0, n3 - 1) * n3 + clamp(i32(p.x / d3), 0, n3 - 1)]; if (rv.w > 0.5) { cp = rv.xyz; } } if (pend > P.sc || gdv.y > 0.0) { alb = cp; } else { alb = cp * P.suolo; }
+      if (P.npila > 0.0) { var cp = colorePila(p.x, p.y, p.z); { let n3 = i32(P.n); let d3 = P.lato / P.n; let rv = rocce[clamp(i32(p.y / d3), 0, n3 - 1) * n3 + clamp(i32(p.x / d3), 0, n3 - 1)]; if (rv.w > 0.5) { cp = rv.xyz; } } alb = mix(cp * P.suolo, cp, select(fr, 1.0, gdv.y > 0.0));
         if (P.r2 > 0.0) { let n2 = i32(P.n); let d2 = P.lato / P.n; let sv = suoli[clamp(i32(p.y / d2), 0, n2 - 1) * n2 + clamp(i32(p.x / d2), 0, n2 - 1)]; if (gdv.y <= 0.5) { alb = mix(cp, sv.xyz, sv.w); } } }
       // banchi (gradini.js, §14.4): gd.x < 0 codifica −(1 + φ + 100·tb). Alla quota vera del punto la tinta del banco
       // ± 10 % (resa, parametro DEBOLE; la riga scura del giunto, provata, faceva carta millimetrata: tolta)
@@ -246,6 +261,7 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
           alb = mix(pulito, sporco, clamp(gdv.y / P.hstella, 0.0, 1.0));
         }
       }
+      if (gdv.x <= 0.0 && gdv.y <= 0.5) { alb = vegetazione(p, alb, fr); }
       if (zt < P.hs && pend < P.sc) { alb = vec3<f32>(0.271, 0.244, 0.181); } // battigia (sabbia secca, USGS)
       if (zt < 0.5 * P.hs && pend < P.sc) { alb = vec3<f32>(0.142, 0.123, 0.073); } // sabbia bagnata (USGS)
       // superficie spostata (§10): normale dal gradiente della distanza, luce nelle fessure, tinta del blocco
@@ -295,11 +311,11 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 }`;
 
 // crea e lancia una resa; ritorna i pixel RGBA (Uint8Array) — da chiamare dove c'è un GPUDevice
-export async function rendi(device, { Z, n, lato, occhio, guarda, sole, fov = 0.9, W = 960, H = 540, esposizione = 1, sc = 1.25, onde = null, Lo = 1, Mo = 0, hs = 0, roccia = [0.145, 0.129, 0.103], scalaMat = 0, gd = null, ela = 1e9, hstella = 0.066, pila = null, periodo = 1, scost = null, suolo = 0.85, suoli = null, rocce = null, micro = null }) {
+export async function rendi(device, { Z, n, lato, occhio, guarda, sole, fov = 0.9, W = 960, H = 540, esposizione = 1, sc = 1.25, onde = null, Lo = 1, Mo = 0, hs = 0, roccia = [0.145, 0.129, 0.103], scalaMat = 0, gd = null, ela = 1e9, hstella = 0.066, pila = null, periodo = 1, scost = null, suolo = 0.85, suoli = null, rocce = null, micro = null, vegeta = null }) {
   const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
   const croce = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const av = norm(guarda.map((g, i) => g - occhio[i])), de = norm(croce(av, [0, 0, 1])), su = croce(de, av), so = norm(sole);
-  const par = new Float32Array([...occhio, lato, ...av, n, ...de, fov, ...su, esposizione, ...so, sc, ...roccia, scalaMat, W, H, Lo, onde ? Mo : 0, hs, ela, hstella, gd ? 1 : 0, pila ? pila.length / 4 : 0, periodo, suolo, suoli ? 1 : 0, ...(micro ? [micro.A, micro.betaR, micro.betaS, micro.dir, micro.dMax, micro.sOmog, 0, 0] : [0, 3.5, 4.5, 0, 0, 1, 0, 0])]);
+  const par = new Float32Array([...occhio, lato, ...av, n, ...de, fov, ...su, esposizione, ...so, sc, ...roccia, scalaMat, W, H, Lo, onde ? Mo : 0, hs, ela, hstella, gd ? 1 : 0, pila ? pila.length / 4 : 0, periodo, suolo, suoli ? 1 : 0, ...(micro ? [micro.A, micro.betaR, micro.betaS, micro.dir, micro.dMax, micro.sOmog] : [0, 3.5, 4.5, 0, 0, 1]), vegeta ? vegeta.bosco : 0, vegeta ? vegeta.prato : 0]);
   const ub = device.createBuffer({ size: par.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(ub, 0, par);
   const zb = device.createBuffer({ size: Z.length * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });

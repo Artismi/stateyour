@@ -151,3 +151,14 @@ campo «copertura» in ingresso con la riflettanza della chioma (USGS); finché 
   3. Foschia quasi assente su 5 km; il cielo è troppo saturo.
   4. A 30 m le pareti vere sembrano fuse. Il microrilievo da solo non le salva.
 - **Decisione:** d'ora in poi ogni modifica della resa si prova prima sul terreno vero, che fa da banco di prova. Poi la stessa resa va sulle scene simulate.
+
+## 14. Transizioni, segnaposto della vegetazione, patina (resa.js, resa_dem.mjs)
+- **Roccia/suolo a fascia**: fraRoccia = smoothstep su ±15 % di Sc, soglia spostata da un campo liscio a 40 m (DEBOLI). Prima era un taglio netto a Sc: chiazze binarie.
+- **Vegetazione, SEGNAPOSTO** (spetta alla chat Vita): prato fino a 2450 m, bosco di conifere sotto 1950 m su pendenze < 40°. Limiti sfumati da un campo a 3 ottave (80/40/20 m). Riflettanze prato 0,07/0,09/0,04, conifere 0,03/0,045/0,025 [a memoria, DEBOLI]. Opzione `vegeta: {bosco, prato}`; VEG=0 la toglie.
+- **Sopra il prato**: il suolo è detrito della roccia madre (P.suolo × colore della roccia), non terra bruna di pascolo.
+- **Patina della parete**: 0,55 × la riflettanza di laboratorio della polvere [a memoria, DEBOLE] (PATINA in resa_dem.mjs).
+- **Esito** (strumenti/misure/vero_contro_simulato_veg.png): il vero ora si legge come Dolomiti (prati verdi, pareti chiare); il simulato ha la parete del plateau ma il primo piano è un dosso liscio.
+- **Restano**:
+  - la geometria (troppo poche pareti, curvatura liscia: dossier 20);
+  - la roccia ancora vicina al bianco dopo la mappatura dei toni;
+  - le chiazze verdi grandi da vicino.
