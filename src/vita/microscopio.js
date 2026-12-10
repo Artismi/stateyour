@@ -172,7 +172,7 @@ export const MARCATURE = Object.freeze({
     { nome: 'TOM20 (mitocondri)', em: 519, tinta: [0.15, 1, 0.2], legame: { mitocondrio: 1, perimisio: 0.06, endomisio: 0.03, globulo: 0.25, sarcoplasma: 0.02 } },
     { nome: 'falloidina (actina F)', em: 603, tinta: [1, 0.12, 0.08], legame: { miofibrilla: 0.3, sarcoplasma: 0.05, endotelio: 0.8 } },
   ],
-  fotoni: 45, // fotoni al massimo per pixel e canale (confocale a scansione, PMT) [LIBERO]
+  fotoni: 300, // fotoni al massimo per pixel e canale: media di più scansioni, come nelle immagini pubblicate [LIBERO]
   fondo: 0.6, // fotoni di fondo (luce diffusa, corrente di buio) [LIBERO]
   foro: 1, // diametro del foro in unità di Airy
 });

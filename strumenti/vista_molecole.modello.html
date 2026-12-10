@@ -28,6 +28,9 @@ uint mixh(uint a){ a=(a^(a>>16u))*0x7feb352du; a=(a^(a>>15u))*0x846ca68bu; retur
 float hU(int i,int j,int k){ uint x=mixh(uSeed^(uint(i)*0x9e3779b1u)); x=mixh(x^(uint(j)*0x85ebca77u)); x=mixh(x^(uint(k)*0xc2b2ae3du)); return float(x)/4294967296.; }
 vec3 hU3(int i,int j,int k){ return vec3(hU(i,j,k*3+1),hU(i,j,k*3+2),hU(i,j,k*3+3)); }
 float sdEll(vec3 p, vec3 r){ float k0=length(p/r), k1=length(p/(r*r)); return k0*(k0-1.)/max(k1,1e-6); }
+float hf(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float vn(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); // rumore di valore: grani a caso, niente strisce
+  return mix(mix(mix(hf(i),hf(i+vec3(1,0,0)),f.x),mix(hf(i+vec3(0,1,0)),hf(i+vec3(1,1,0)),f.x),f.y),mix(mix(hf(i+vec3(0,0,1)),hf(i+vec3(1,0,1)),f.x),mix(hf(i+vec3(0,1,1)),hf(i+vec3(1,1,1)),f.x),f.y),f.z); }
 float smin(float a,float b,float k){ float h=clamp(.5+.5*(b-a)/k,0.,1.); return mix(b,a,h)-k*h*(1.-h); }
 mat3 rot(vec3 h){ vec3 a=normalize(h-.5+1e-3); vec3 b=normalize(cross(a, abs(a.z)<.9?vec3(0,0,1):vec3(1,0,0))); return mat3(a,b,cross(a,b)); }
 const vec3 TET[4]=vec3[4](vec3(.577,.577,.577),vec3(.577,-.577,-.577),vec3(-.577,.577,-.577),vec3(-.577,-.577,.577));
@@ -48,6 +51,7 @@ vec2 folla(vec3 p, float L, float pr, int s0, int s1, int set){
       if(n==1) dm=length(u)-rs;
       else if(n==2){ vec3 o=R[0]*rs*.85; dm=smin(length(u-o)-rs,length(u+o)-rs,.5); }
       else for(int k=0;k<4;k++) dm=smin(dm,length(u-R*TET[k]*rs)-rs,.5);
+      vec3 ul=transpose(R)*u*2.4+hj*30.; dm+=.7*(vn(ul)-.5)+.25*(vn(ul*2.3)-.5); // superficie a residui (≈1 nm), non sfere lisce
       d=min(dm,b); if(dm<b) id=float(s)+.5+.4*hj.x;
     }
     if(d<r.x) r=vec2(d,id);
@@ -69,7 +73,7 @@ float mappa(vec3 p){
   if(p.z>30.) return p.z-28.; if(-HD-p.z>2.) return -HD-p.z;
   float y0=ym(p), cin=(p.y-y0)*.85;
   // sarcolemma: doppio strato con le caveole (vescicole a fiasco, rivestite di caveolina)
-  float dmem=abs(cin)-2.25;
+  float dmem=abs(cin)-2.25-.6*(vn(p*2.2)-.5); /* teste dei lipidi */
   { float xi=floor(p.x/110.); int ix=int(xi); float hc=hU(ix,0,901); if(hc<.75){ vec3 c=vec3((xi+.5)*110.+20.*(hU(ix,1,901)-.5), 0., -25.-150.*hU(ix,2,901)); c.y=ym(c)-40.;
       float rcv=26.+9.*hU(ix,3,901), lc=length(p-c), dv=abs(lc-rcv)-2.25, nk=length(p.xz-c.xz); float collo=max(abs(nk-13.)-2.25, max(p.y-ym(p)+1., c.y+27.-p.y));
       dmem=max(dmem, 15.5-nk); dmem=min(dmem, min(dv, collo)); dmem=max(dmem,clip); if(dmem<d){d=dmem;MAT=1.;}
@@ -92,18 +96,18 @@ float mappa(vec3 p){
   if(e<4.){
     float dm=min(abs(e)-2.3, abs(e+9.)-2.3); float xw=p.x-MC.x+7.*sin(p.y/23.+p.z/31.)+3.*sin(p.y/11.-p.z/9.); float kx=floor(xw/40.+.5), xc=xw-kx*40.; int ik=int(kx);
     float yk=(hU(ik,0,77)-.5)*70., hl=35.+55.*hU(ik,1,77), dyk=abs(p.y-MC.y-yk)-hl; /* creste ondulate e incomplete */
-    float cr=max(max(abs(abs(xc)-7.5)-2.3, e+10.), dyk); dm=max(min(dm,cr),clip); if(dm<d){d=dm;MAT=13.;}
+    float cr=max(max(abs(abs(xc)-7.5)-2.3, e+10.), dyk); dm=max(min(dm,cr)-.7*(vn(p*1.7)-.5)-.3*(vn(p*4.1)-.5),clip); if(dm<d){d=dm;MAT=13.;}
     if(e<-8.){
       float sg=sign(xc); vec2 q=p.yz/12., c=floor(q), lo=(q-c-.5)*12.; int j=int(c.x), l=int(c.y), kk=ik*2+(sg>0.?1:0);
       float b=ESATTO?1e9:6.-max(abs(lo.x),abs(lo.y))+.3, da=b;
-      if(hU(kk,j,l*5+401)<.55 && (c.y+.5)*12.<-5.){ float x0=sg*(10.+5.+1.5*sin(uT*3.+float(j))); vec3 u=vec3(xc-x0, lo); da=min(min(length(u)-4.5, max(length(u.yz)-1.1, abs(xc-sg*12.)-3.)), b); }
+      if(hU(kk,j,l*5+401)<.55 && (c.y+.5)*12.<-5.){ float x0=sg*(10.+5.+1.5*sin(uT*3.+float(j))); vec3 u=vec3(xc-x0, lo); da=min(min(length(u)-4.5+.6*(vn(u*2.4+float(j))-.5), max(length(u.yz)-1.1, abs(xc-sg*12.)-3.)), b); }
       da=max(max(da, e+12.), dyk); if(da<d){d=da;MAT=14.;}
       float reg=max(e+11.5, -max(abs(xc)-10.6, dyk)); vec2 f=reg>0.?vec2(reg,0.):folla(p,uF.z,uF.w,10,14,1); f.x=max(f.x,reg); if(f.x<d){d=f.x;MAT=40.+f.y;}
     }
     if(e<0.) return max(d*.75,-HD-p.z);
   }
   // reticolo sarcoplasmatico: tubulo lungo la fibra, con le pompe SERCA fuori e la calsequestrina dentro
-  vec2 sw=p.yz-vec2(5.,-62.)-vec2(7.*sin(p.x/61.),5.*cos(p.x/47.)); float sx=max(p.x+30.,0.), rs=length(vec3(sx,sw))-4.*sin(p.x/35.+1.), ds=max(abs(rs-30.)-2.3,clip); if(ds<d){d=ds;MAT=15.;}
+  vec2 sw=p.yz-vec2(5.,-62.)-vec2(7.*sin(p.x/61.),5.*cos(p.x/47.)); float sx=max(p.x+30.,0.), rs=length(vec3(sx,sw))-4.*sin(p.x/35.+1.), ds=max(abs(rs-30.)-2.3-.6*(vn(p*1.8)-.5),clip); if(ds<d){d=ds;MAT=15.;}
   if(rs<40. && p.x<-30.){
     float th=atan(sw.y,sw.x), tq=th/.349, tc=floor(tq); float xq=p.x/10., xcq=floor(xq); int i=int(xcq), k=int(tc);
     float a=(tc+.5)*.349; vec3 c=vec3((xcq+.5)*10., 34.*cos(a)+5., 34.*sin(a)-62.); float b=min(abs(xq-xcq-.5)*-10.+5., (.5-abs(tq-tc-.5))*.349*rs)+.3;
@@ -114,25 +118,26 @@ float mappa(vec3 p){
   vec3 v=p-MTA; float s0=dot(v,MTD); v-=normalize(cross(MTD,vec3(0,0,1)))*18.*sin(s0/230.); float s=dot(v,MTD); /* il microtubulo si piega */ vec3 rv=v-s*MTD; float rho=length(rv);
   if(rho<18. && s>0. && s<900.){ vec3 e1=normalize(cross(MTD,vec3(0,0,1))), e2=cross(MTD,e1); float th=atan(dot(rv,e2),dot(rv,e1));
     float pf=floor(th/.4833+.5), sk=s-pf*.923, k=floor(sk/4.+.5); vec3 c=MTA+MTD*(k*4.+pf*.923)+10.*(cos(pf*.4833)*e1+sin(pf*.4833)*e2);
-    float dt=c.z<-2.?max(length(p-c)-2.55, abs(rho-10.)-3.):max(abs(rho-10.)-6.,.5); if(dt<d){d=dt;MAT=10.+.3*mod(k,2.);} }
+    float dt=c.z<-2.?max(length(p-c)-2.55+.2*sin(p.x*2.8)*sin(p.y*3.1)*sin(p.z*2.6), abs(rho-10.)-3.):max(abs(rho-10.)-6.,.5); if(dt<d){d=dt;MAT=10.+.3*mod(k,2.);} }
   // miofibrilla: reticolo esagonale di filamenti spessi (miosina) e sottili (actina) lungo la fibra
   float ymf=-40.+6.*sin(p.x/53.);
   if(p.y<ymf+25.){
-    vec2 u=p.yz+2.2*vec2(sin(p.x/83.+p.z*.05), cos(p.x/101.+p.y*.05)); vec2 ct=reticolo(u,vec2(0.),-9.); /* disordine termico del reticolo, ≈2 nm */ vec2 w=u-ct; float r0=length(w);
-    float ph=6.283*hU(int(floor(ct.x)),int(floor(ct.y)),601);
-    float dk=r0-6.5+.5*sin(p.x*.88)*sin(atan(w.y,w.x)*6.); float mk=5.; 
+    vec2 u=p.yz+2.2*vec2(sin(p.x/83.+p.z*.05), cos(p.x/101.+p.y*.05)); vec2 ct=reticolo(u,vec2(0.),-9.); /* disordine termico del reticolo, ≈2 nm */ int fi=int(floor(ct.x)), fj=int(floor(ct.y)); vec3 fb=hU3(fi,fj,603); vec2 w=u-ct-3.5*vec2(sin(p.x/(140.+160.*fb.x)+6.283*fb.y), cos(p.x/(170.+150.*fb.z)+6.283*fb.x)); float r0=length(w); /* ogni filamento si piega a modo suo */
+    float ph=6.283*hU(fi,fj,601);
+    float dk=r0-6.5+.5*sin(p.x*.88)*sin(atan(w.y,w.x)*6.)+.7*(vn(vec3(p.x,w)*1.9)-.5); float mk=5.; 
     if(r0<26.){ int k0=int(floor(p.x/14.3+.5));
       for(int dk2=-1;dk2<=1;dk2++){ int kc=k0+dk2; float xk=float(kc)*14.3;
-        for(int m=0;m<3;m++){ float an=ph+float(m)*2.0944+float(kc)*.698; vec2 er=vec2(cos(an),sin(an)), et=vec2(-er.y,er.x);
-          float tl=1.05+.35*sin(uT*2.+float(kc)*1.7+float(m)*2.1)+.25*ATT; vec2 dr=vec2(cos(tl),sin(tl));
-          vec3 lp=vec3(p.x-xk, dot(w,er)-6.5, dot(w,et)); vec2 cc=dr*8.; vec2 uu=lp.xy-cc;
-          float hd=sdEll(vec3(dot(uu,dr), dot(uu,vec2(-dr.y,dr.x)), lp.z), vec3(9.,3.4,2.6)); if(hd<dk){dk=hd;mk=6.;} } } }
+        for(int m=0;m<3;m++){ vec3 hh=hU3(fi*7+m,fj,kc); float an=ph+float(m)*2.0944+float(kc)*.698+.5*(hh.x-.5); vec2 er=vec2(cos(an),sin(an)), et=vec2(-er.y,er.x);
+          float tl=.75+.8*hh.y+.25*sin(uT*1.3+hh.z*40.)+.3*ATT*step(.5,hh.z); vec2 dr=vec2(cos(tl),sin(tl)); /* ogni testa al suo punto del ciclo (attaccata, staccata) */
+          vec3 lp=vec3(p.x-xk, dot(w,er)-6.5, dot(w,et)-1.5*(hh.x-.5)); vec2 cc=dr*8.; vec2 uu=lp.xy-cc;
+          float hd=sdEll(vec3(dot(uu,dr), dot(uu,vec2(-dr.y,dr.x)), lp.z), vec3(8.,3.3,2.6)); hd=smin(hd, sdEll(vec3(dot(uu-dr*6.,dr), dot(uu-dr*6.,vec2(-dr.y,dr.x)), lp.z-1.2), vec3(4.,2.4,2.8)),1.);
+          hd+=.6*(vn(lp*2.6+hh*30.)-.5); if(hd<dk){dk=hd;mk=6.;} } } }
     dk=max(dk, p.y-ymf); if(dk<d){d=dk;MAT=mk;}
     float a=uA; vec2 o1=vec2(a*.5, a*.288675), o2=vec2(0., a*.57735);
-    for(int t=0;t<2;t++){ vec2 ca=reticolo(u, t==0?o1:o2, -6.); vec2 w2=u-ca; float r2=length(w2);
+    for(int t=0;t<2;t++){ vec2 ca=reticolo(u, t==0?o1:o2, -6.); vec3 ab=hU3(int(floor(ca.x)),int(floor(ca.y)),703); vec2 w2=u-ca-2.5*vec2(sin(p.x/(110.+120.*ab.x)+6.283*ab.y), cos(p.x/(130.+90.*ab.z)+6.283*ab.x)); float r2=length(w2);
       float dt=r2-5.; float mt=7.;
       if(r2<9.){ float p0=6.283*hU(int(floor(ca.x)),int(floor(ca.y)),701); int n0=int(floor(p.x/2.75+.5)); dt=1e9;
-        for(int dn=-1;dn<=1;dn++){ int n=n0+dn; float an=p0+float(n)*-2.89986; vec3 c=vec3(float(n)*2.75, 2.5*cos(an), 2.5*sin(an)); dt=min(dt, length(vec3(p.x,w2)-c)-2.6); }
+        for(int dn=-1;dn<=1;dn++){ int n=n0+dn; float an=p0+float(n)*-2.89986; vec3 c=vec3(float(n)*2.75, 2.5*cos(an), 2.5*sin(an)); vec3 ua=vec3(p.x,w2)-c; dt=min(dt, length(ua)-2.6+.5*(vn(ua*2.8+float(n)*3.7)-.5)); }
         for(int sg=0;sg<2;sg++){ float ps=p0+p.x*.0879+1.57+float(sg)*3.1416; float tm=length(w2-4.6*vec2(cos(ps),sin(ps)))-1.1; if(tm<dt){dt=tm;mt=8.;}
           float xt=p.x-floor(p.x/38.5+.5)*38.5+float(sg)*19.; float tn=length(vec3(xt, w2-5.2*vec2(cos(ps),sin(ps))))-3.; if(tn<dt){dt=tn;mt=9.;} } }
       dt=max(dt, p.y-ymf); if(dt<d){d=dt;MAT=mt;} }
@@ -143,7 +148,7 @@ float mappa(vec3 p){
     vec3 q=p/uG.x, c=floor(q), lo=(q-c-.5)*uG.x; int i=int(c.x), j=int(c.y), k=int(c.z); float b=ESATTO?1e9:uG.x*.5-max(max(abs(lo.x),abs(lo.y)),abs(lo.z))+.3, dg=b, mg=11.;
     float hh=hU(i,j,k+801);
     vec3 c0=(hU3(i,j,k+803)-.5)*(uG.x-2.*uG.z-4.); if(hh<uG.y+uG.w && (c.z+.5)*uG.x+c0.z<-6.){ vec3 u=lo-c0;
-      if(hh<uG.y){ dg=length(u)-uG.z*.55; for(int m=0;m<8;m++){ vec3 o=normalize(hU3(i,j,k*9+m+900)-.5)*uG.z*.55; dg=smin(dg,length(u-o)-uG.z*.42,1.5); } }
+      if(hh<uG.y){ dg=length(u)-uG.z*.55; for(int m=0;m<8;m++){ vec3 o=normalize(hU3(i,j,k*9+m+900)-.5)*uG.z*.55; dg=smin(dg,length(u-o)-uG.z*.42,1.5); } dg+=.9*(vn(u*1.4)-.5); }
       else { mat3 R=rot(hU3(i,j,k+811)); dg=smin(length(u)-uRib.x, length(u-R[0]*uRib.x*1.1)-uRib.y, 2.)+.6*sin(u.x*1.3)*sin(u.y*1.3)*sin(u.z*1.3); mg=12.; }
       dg=min(dg,b); }
     dg=max(dg,reg); if(dg<d){d=dg;MAT=mg;}
@@ -154,23 +159,23 @@ float mappa(vec3 p){
 vec3 normale(vec3 p){ vec2 e=vec2(.08,-.08); return normalize(e.xyy*mappa(p+e.xyy)+e.yyx*mappa(p+e.yyx)+e.yxy*mappa(p+e.yxy)+e.xxx*mappa(p+e.xxx)); }
 float ao(vec3 p, vec3 n){ float o=0., w=1.; for(int i=1;i<=5;i++){ float h=.35*float(i*i); o+=w*(h-mappa(p+n*h)); w*=.55; } return clamp(1.-.45*o,0.,1.); }
 vec3 tinta(float m, vec3 p){
-  if(m>=60.){ int s=int(m-60.); return mix(uC[s],vec3(.55,.5,.3),.6); }
+  if(m>=60.){ int s=int(m-60.); return mix(uC[s],vec3(.18,.2,.26),.75); } // liquido interstiziale: scuro, di sfondo
   if(m>=40.){ int s=int(m-40.); return uC[s]*(.8+.5*fract(m)); }
   if(m>=20.){ int s=int(m-20.); return uC[s]*(.8+.5*fract(m)); }
-  if(m<1.5){ float t=abs((p.y-ym(p))*.85); vec3 c=t>1.1?vec3(.78,.66,.42):vec3(.5,.4,.25); float gr=.5+.5*sin(p.x*3.1)*sin(p.z*3.1); return c*(.8+.3*gr); }
+  if(m<1.5){ float t=abs((p.y-ym(p))*.85); vec3 c=t>1.1?vec3(.78,.66,.42):vec3(.5,.4,.25); return c*(.7+.6*vn(p*2.2)); }
   if(m<2.5) return vec3(.35,.45,.95);
   if(m<3.5) return vec3(.62,.6,.3);
   if(m<4.5) return vec3(.15,.62,.7);
   if(m<5.5) return vec3(.55,.18,.32);
   if(m<6.5) return vec3(.86,.25,.42);
-  if(m<7.5) return vec3(.82,.78,.45);
+  if(m<7.5) return vec3(.98,.86,.6);
   if(m<8.5) return vec3(.3,.72,.35);
   if(m<9.5) return vec3(.95,.5,.15);
   if(m<10.2) return vec3(.42,.44,.48);
   if(m<11.) return vec3(.55,.57,.6);
   if(m<11.5) return vec3(.95,.72,.25);
   if(m<12.5) return vec3(.45,.3,.85);
-  if(m<13.5){ float g=.5+.5*sin(p.y*3.)*sin(p.z*3.); return vec3(.7,.6,.45)*(.85+.25*g); }
+  if(m<13.5){ float g=vn(p*2.); return mix(vec3(.55,.42,.28),vec3(.95,.8,.55),g); }
   if(m<14.5) return vec3(.95,.3,.3);
   if(m<15.5) return vec3(.6,.75,.55);
   if(m<16.5) return vec3(.25,.8,.55);
@@ -185,13 +190,14 @@ void main(){
   float m=0.; vec3 p; bool hit=false;
   for(int i=0;i<500;i++){ p=uEye+rd*t; float h=mappa(p); if(h<.02*(1.+t*.002)){ hit=true; break; } t+=max(h,.45); /* passo minimo: al più 0,45 nm dentro una molecola (raggi ≥1,5 nm) */ if(p.z<-HD-5. || t>8000.) break; }
   vec3 c=bg;
-  if(hit){ m=MAT; ESATTO=true; vec3 n=normale(p); vec3 base=tinta(m,p);
-    float o=ao(p,n); vec3 L1=normalize(vec3(-.4,.5,.8)); float dif=clamp(dot(n,L1),0.,1.), up=.5+.5*n.z;
-    float sp=pow(clamp(dot(reflect(rd,n),L1),0.,1.),24.)*.25, fr=pow(1.-clamp(dot(n,-rd),0.,1.),3.);
-    c = base*(.75*dif+.45*up)*o + sp*o + fr*.08*base;
-    c *= exp(min(p.z,0.)/150.); // la profondità sprofonda nel buio, come nelle tavole al microscopio elettronico
+  if(hit){ m=MAT; ESATTO=true; vec3 n=normale(p); vec3 base=tinta(m,p); float lb=dot(base,vec3(.299,.587,.114)); base=max(mix(vec3(lb),base,1.45),0.); // tinte sature
+    float o=ao(p,n); vec3 L1=normalize(vec3(-.5,.55,.75)), L2=normalize(vec3(.6,-.4,.5));
+    float dif=clamp(dot(n,L1),0.,1.), fil=clamp(dot(n,L2),0.,1.), up=.5+.5*n.z;
+    float sp=pow(clamp(dot(reflect(rd,n),L1),0.,1.),40.), fr=pow(1.-clamp(dot(n,-rd),0.,1.),4.);
+    c = base*(1.25*dif*vec3(1.,.93,.82) + .35*fil*vec3(.55,.65,1.) + .18*up)*o + .45*sp*o*vec3(1.,.95,.9) + fr*.35*base*o;
+    c *= exp(min(p.z,0.)/80.); // la profondità sprofonda nel buio: fra le molecole si vede il nero
   }
-  c = c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);
+  { float L=dot(c,vec3(.299,.587,.114)); c*= (1.+L/2.2)/(1.+L); } // compressione che conserva la tinta (niente grigio)
   col=vec4(pow(max(c,0.),vec3(1./2.2)),1.);
 }
 </script>

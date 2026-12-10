@@ -43,7 +43,7 @@ if (!process.argv.includes('--niente-immagini')) {
   const sole = process.argv.find((x) => x.startsWith('--vista='))?.slice(8);
   for (const [vista, nome] of [['paesaggio', '11_molecole_paesaggio.png'], ['filamenti', '12_molecole_filamenti.png'], ['mitocondrio', '13_molecole_mitocondrio.png']]) {
     if (sole && sole !== vista) continue;
-    const pg = await b.newPage({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 1 });
+    const pg = await b.newPage({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2 });
     pg.on('console', (m) => console.log('pagina:', m.text()));
     await pg.goto('file://' + new URL('./vista_molecole.html', import.meta.url).pathname + '?t=0.3#' + vista);
     await pg.waitForFunction('window.__pronto === true', null, { timeout: 900000 });
