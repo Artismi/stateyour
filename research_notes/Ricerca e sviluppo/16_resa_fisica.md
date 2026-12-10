@@ -138,3 +138,16 @@ campo «copertura» in ingresso con la riflettanza della chioma (USGS); finché 
 - **Ora:** dettaglia vale solo dove la roccia non è a blocchi (peso bilineare dell'indicatore, quindi passaggio continuo). La roccia a blocchi tiene la forma simulata più il microrilievo a fratture.
 - **Nuova vista "piattaforma"** in resa_canyon.
 - **Resta:** il selciato del Voronoi sulle cenge; i gradoni sono alti quanto una cella da 50 m.
+
+## 13. Prova di controllo: il terreno VERO con il nostro shader
+- **Domanda:** il finto viene dalla simulazione o dalla resa?
+- **Prova:** si rende con lo stesso shader, la stessa luce e la dolomia del catalogo un modello di terreno vero:
+  - Copernicus GLO-30 (tessera N46 E011, dati aperti AWS [letto]);
+  - ritaglio di 15,8 km attorno al Gruppo del Sella, griglia quadrata da 30,9 m, quote 1304–3209 m;
+  - strumenti/resa_dem.mjs; immagini sella_vera_liscia.png, sella_vera_micro.png e il confronto.
+- **Esito:** anche il Sella vero sembra finto. Quindi la resa è oggi il collo di bottiglia, non solo la simulazione. Difetti visibili:
+  1. Suolo nudo marrone dove in realtà ci sono prati e boschi. È il difetto più grande: la vegetazione manca del tutto.
+  2. Roccia solo dove la pendenza supera Sc: macchie bianche dai contorni netti, mentre il passaggio vero (roccia, ghiaione, prato) è graduale.
+  3. Foschia quasi assente su 5 km; il cielo è troppo saturo.
+  4. A 30 m le pareti vere sembrano fuse. Il microrilievo da solo non le salva.
+- **Decisione:** d'ora in poi ogni modifica della resa si prova prima sul terreno vero, che fa da banco di prova. Poi la stessa resa va sulle scene simulate.
