@@ -79,9 +79,15 @@ export const ROERING = { K: 0.0032, Sc: 1.25 };
 // per il punto tagliato g* = ±0,999·Sc (sopra, coefficienti ~10¹²): la parte oltre la riportano a Sc le frane.
 // Sc può essere un numero o un array per cella (strati: dossier 17 §1.3); su una faccia vale quello della cella più alta.
 // diagonali = true: frane anche sulle diagonali (√2·dx), la soglia non dipende dalla direzione della griglia.
-export function passoVersantiImplicito(h, nx, ny, dx, dt, { K, Sc, U = 0, fisso = null, diagonali = false }) {
+// Oltre r = 0,95 il flusso si tiene al suo valore a r = 0,95 (10·K·S), esplicito e costante; oltre Sc franano.
+// (Correzione dichiarata §14: fra 0,95 e 0,999 i coefficienti rendevano il gradiente coniugato lento a ogni parete.)
+// Kv (facoltativo): moltiplicatore di K per cella (vale quello della cella più alta: è il suo materiale che si muove);
+// 0 sulla roccia compatta, che non scorre come un suolo (dossier 17 §14). Facce oltre r = 0,999: nessun flusso diffusivo,
+// le riportano a Sc le frane (correzione dichiarata §14: prima la retta di Newton al punto tagliato dava coefficienti
+// ~10⁵ volte quelli tipici e il gradiente coniugato rallentava a ogni parete nuova).
+export function passoVersantiImplicito(h, nx, ny, dx, dt, { K, Sc, U = 0, fisso = null, diagonali = false, Kv = null }) {
   const N = nx * ny, Cx = new Float64Array(N), Cy = new Float64Array(N), Ex = new Float64Array(N), Ey = new Float64Array(N), uu = (k) => (typeof U === 'number' ? U : U[k]);
-  const faccia = (a, b, C, E, k) => { const g0 = (h[b] - h[a]) / dx, S = typeof Sc === 'number' ? Sc : Sc[g0 > 0 ? b : a], r = Math.min(Math.abs(g0) / S, 0.999), g = Math.sign(g0) * r * S, u = 1 - r * r, F = (K * g) / u, Fp = (K * (1 + r * r)) / (u * u); C[k] = (Fp * dt) / (dx * dx); E[k] = F - Fp * g; };
+  const faccia = (a, b, C, E, k) => { const g0 = (h[b] - h[a]) / dx, alto = g0 > 0 ? b : a, S = typeof Sc === 'number' ? Sc : Sc[alto], Kf = Kv ? K * Kv[alto] : K, r0 = Math.abs(g0) / S; if (Kf === 0) { C[k] = 0; E[k] = 0; return; } if (r0 >= 0.95) { C[k] = 0; E[k] = (Kf * Math.sign(g0) * 0.95 * S) / (1 - 0.95 * 0.95); return; } const r = r0, g = g0, u = 1 - r * r, F = (Kf * g) / u, Fp = (Kf * (1 + r * r)) / (u * u); C[k] = (Fp * dt) / (dx * dx); E[k] = F - Fp * g; };
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (i + 1 < nx) faccia(k, k + 1, Cx, Ex, k); if (j + 1 < ny) faccia(k, k + nx, Cy, Ey, k); }
   const libero = (k) => !(fisso && fisso[k]);
   // M·x = x − dt·A·x sulle celle libere (le fisse restano: identità, e i loro valori vanno a destra)

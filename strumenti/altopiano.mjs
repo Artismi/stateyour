@@ -14,7 +14,7 @@ import { writeFileSync } from 'node:fs';
 import { passoPaesaggio } from '../src/dinamica/paesaggio.js';
 import { glaciazione } from '../src/dinamica/glaciazione.js';
 import { ROERING } from '../src/dinamica/versanti.js';
-import { sollevamentoAltopiano, STRATI_ALTOPIANO } from './scenari.mjs';
+import { sollevamentoAltopiano, STRATI_ALTOPIANO, stratiDolomiti } from './scenari.mjs';
 
 const aF = Number(process.argv[2] || 1e6), aG = Number(process.argv[3] || 0), out = process.env.VALLE_OUT || 'altopiano.json';
 const T0 = Date.now(), n = Number(process.env.VALLE_N || 128), dx = 6400 / n, h = new Float64Array(n * n), U = sollevamentoAltopiano(n, dx);
@@ -29,7 +29,7 @@ for (let q = 0; q < 24; q++) {
   const L = 3000 * Math.pow(200 / 3000, q / 23), th = 2 * Math.PI * caso(), ph = 2 * Math.PI * caso(), a = (2 * L) / 3000 / 4;
   for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) h[j * n + i] += a * Math.sin((2 * Math.PI * (Math.cos(th) * i + Math.sin(th) * j) * dx) / L + ph);
 }
-const strati = STRATI_ALTOPIANO;
+const strati = process.env.ALT_SCEN === 'dolomiti' ? stratiDolomiti(3500, 3200, 900, 600) : STRATI_ALTOPIANO; // ALT_SCEN=dolomiti: piattaforma di §14
 const VERS = { ...ROERING, implicito: true, diagonali: true }, dt = 2e4, dG = new Float64Array(n * n); // dG: ghiaione (pareti.js)
 for (let t = 0; t < aF; t += dt) passoPaesaggio(h, n, n, dx, dt, { K: Number(process.env.VALLE_K || 1e-5), m: 0.5, U, versanti: VERS, Ac: 5e4, G: 1, strati, ghiaione: { d: dG } });
 let zmax = -1e9; for (const v of h) zmax = Math.max(zmax, v);
@@ -37,5 +37,5 @@ console.error(`fiumi (${((Date.now() - T0) / 1000).toFixed(0)} s): quota massima
 const b = Float64Array.from(h, (v) => Math.max(v, 0)), H = new Float64Array(n * n), d = Float64Array.from(dG);
 const ELA = 0.6 * zmax;
 if (aG > 0) glaciazione({ b, H, d }, n, n, dx, { ELA, anni: aG, ciclo: Number(process.env.VALLE_CICLO || 1000), anniGhiaccio: Number(process.env.VALLE_AG || 1000), dt: 1, log: (m) => console.error(m) });
-writeFileSync(new URL('misure/' + out, import.meta.url), JSON.stringify({ n, dx, ELA: aG > 0 ? ELA : 1e9, strati, b: Array.from(b, (v) => +v.toFixed(2)), H: Array.from(H, (v) => +v.toFixed(2)), d: Array.from(d, (v) => +v.toFixed(3)) }));
+writeFileSync(new URL('misure/' + out, import.meta.url), JSON.stringify({ n, dx, ELA: aG > 0 ? ELA : 1e9, strati: { ...strati, facies: undefined }, scen: process.env.ALT_SCEN || '', b: Array.from(b, (v) => +v.toFixed(2)), H: Array.from(H, (v) => +v.toFixed(2)), d: Array.from(d, (v) => +v.toFixed(3)) }));
 console.error('scritto strumenti/misure/' + out);

@@ -22,15 +22,18 @@
 const VIC = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 export const BLOCCHI = { e: 1e-3, FSR: 1.3, lambda: 1 / 2e4, riposo: Math.tan((32 * Math.PI) / 180), eTenera: 1e-3 };
 
+// il bordo del riquadro è livello di base (mare): quello che ci arriva esce
+const bordo = (k, nf) => { const i = k % nf, j = (k - i) / nf; return i === 0 || j === 0 || i === nf - 1 || j === nf - 1; };
 function hash(a, b, c) { let h = (a * 374761393 + b * 668265263 + c * 2147483647) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 
 // unità, banco e quote del banco alla quota z (riferimento della roccia; immersione verso +x)
-export function bancoDi(z, x, strati, sol = 0) {
-  const zr = z - sol + Math.tan(strati.immersione || 0) * x, P = strati.spessori.reduce((a, b) => a + b, 0);
+export function bancoDi(z, x, strati, sol = 0, y = 0) {
+  const zr = z - sol + (strati.scarto || 0) + Math.tan(strati.immersione || 0) * x, P = strati.spessori.reduce((a, b) => a + b, 0);
   const ciclo = Math.floor(zr / P); let t = zr - ciclo * P, u = 0, base = ciclo * P;
   while (t >= strati.spessori[u]) { t -= strati.spessori[u]; base += strati.spessori[u]; u++; }
+  if (strati.facies) u = strati.facies(u, x, y); // facies laterali: stessa quota, altra roccia
   if (strati.tipo[u] !== 'blocchi') return { u, blocchi: false };
-  const tb = strati.banco[u], kb = Math.floor(t / tb), b0 = base + kb * tb - Math.tan(strati.immersione || 0) * x + sol;
+  const tb = strati.banco[u], kb = Math.floor(t / tb), b0 = base + kb * tb - Math.tan(strati.immersione || 0) * x + sol - (strati.scarto || 0);
   return { u, blocchi: true, id: (ciclo * 64 + u) * 4096 + kb, base: b0, tetto: b0 + tb, tb };
 }
 
@@ -44,7 +47,7 @@ export function passoBlocchi(stato, nf, dx, dt, strati, opz = {}) {
   const chiave = new Float64Array(N).fill(-1), info = new Map();
   for (let j = 0; j < nf; j++) for (let i = 0; i < nf; i++) {
     const k = j * nf + i; if (Z[k] <= 0 || d[k] > 0.5) continue;
-    const x = (i + 0.5) * dx, y = (j + 0.5) * dx, B = bancoDi(Z[k] - 1e-6, x, strati, stato.sol ? stato.sol[k] : 0); if (!B.blocchi) continue;
+    const x = (i + 0.5) * dx, y = (j + 0.5) * dx, B = bancoDi(Z[k] - 1e-6, x, strati, stato.sol ? stato.sol[k] : 0, y); if (!B.blocchi) continue;
     const s = FSR * B.tb, ox = hash(B.id, 1, 7) * s, oy = hash(B.id, 2, 7) * s, u = Math.floor((ct * x + st * y + ox) / s), v = Math.floor((-st * x + ct * y + oy) / s);
     const key = B.id * 1e8 + (u + 5000) * 1e4 + (v + 5000); chiave[k] = key;
     let b = info.get(key); if (!b) { b = { celle: [], base: B.base, s, tb: B.tb, area: 0, vol: 0, u, v }; info.set(key, b); }
@@ -75,10 +78,10 @@ export function passoBlocchi(stato, nf, dx, dt, strati, opz = {}) {
   // 4. rocce tenere: consumo sopra il riposo, materiale a ghiaione nella cella a valle
   for (let j = 1; j < nf - 1; j++) for (let i = 1; i < nf - 1; i++) {
     const k = j * nf + i; if (chiave[k] >= 0 || d[k] > 0.5 || Z[k] <= 0) continue;
-    if (bancoDi(Z[k] - 1e-6, (i + 0.5) * dx, strati, stato.sol ? stato.sol[k] : 0).blocchi) continue;
+    if (bancoDi(Z[k] - 1e-6, (i + 0.5) * dx, strati, stato.sol ? stato.sol[k] : 0, (j + 0.5) * dx).blocchi) continue;
     let sm = 0, best = -1; for (const [a, c] of VIC) { const q = (j + c) * nf + i + a, S = (Z[k] - Z[q]) / (Math.hypot(a, c) * dx); if (S > sm) { sm = S; best = q; } }
     if (sm <= riposo) continue;
-    const v = Math.min(eTenera * dt * Math.sqrt(1 + sm * sm), 0.5 * (Z[k] - Z[best])); Z[k] -= v; Z[best] += v; d[best] += v;
+    const v = Math.min(eTenera * dt * Math.sqrt(1 + sm * sm), 0.5 * (Z[k] - Z[best])); Z[k] -= v; if (!bordo(best, nf) && Z[best] > 0) { Z[best] += v; d[best] += v; } // al bordo o in mare: perso
   }
   // 5. rottura dei massi; i pezzi sotto la cella fine diventano ghiaione
   const p = 1 - Math.exp(-lambda * dt), nuovi = [];
@@ -90,7 +93,7 @@ export function passoBlocchi(stato, nf, dx, dt, strati, opz = {}) {
   }
   stato.massi = [];
   for (const m of nuovi) {
-    if (Math.max(m.a, m.b, m.c) < dx) { const i = Math.min(nf - 1, Math.max(0, Math.floor(m.x / dx))), j = Math.min(nf - 1, Math.max(0, Math.floor(m.y / dx))), k = j * nf + i, v = (m.a * m.b * m.c) / (dx * dx); if (Z[k] > 0) { Z[k] += v; d[k] += v; } }
+    if (Math.max(m.a, m.b, m.c) < dx) { const i = Math.min(nf - 1, Math.max(0, Math.floor(m.x / dx))), j = Math.min(nf - 1, Math.max(0, Math.floor(m.y / dx))), k = j * nf + i, v = (m.a * m.b * m.c) / (dx * dx); if (Z[k] > 0 && !bordo(k, nf)) { Z[k] += v; d[k] += v; } }
     else stato.massi.push(m);
   }
   // 6. il ghiaione sta al riposo (50 passate per passo: converge nei passi successivi)
@@ -105,7 +108,7 @@ function scendi(m, Z, nf, dx, riposo) {
   for (let passi = 0; passi < 2000; passi++) {
     const k = j * nf + i; let nb = -1, s2 = 0, bi = 0, bj = 0;
     for (const [a, c] of VIC) { const ii = i + a, jj = j + c; if (ii < 0 || jj < 0 || ii >= nf || jj >= nf) continue; const w = jj * nf + ii, S = (Z[k] - Z[w]) / (Math.hypot(a, c) * dx); if (S > s2) { s2 = S; nb = w; bi = ii; bj = jj; } }
-    if (s2 <= riposo || nb < 0 || Z[nb] <= 0) break; i = bi; j = bj;
+    if (s2 <= riposo || nb < 0 || Z[nb] <= 0 || bordo(nb, nf)) break; i = bi; j = bj;
   }
   return { ...m, x: (i + 0.5) * dx, y: (j + 0.5) * dx };
 }
@@ -115,7 +118,7 @@ function rilassaFine(Z, d, nf, dx, riposo, giri) {
     let mosso = 0;
     for (let j = 1; j < nf - 1; j++) for (let i = 1; i < nf - 1; i++) {
       const k = j * nf + i; if (d[k] <= 0) continue;
-      for (let q = 0; q < 8; q++) { const [a, c] = VIC[q], w = (j + c) * nf + i + a, ecc = Z[k] - Z[w] - riposo * Math.hypot(a, c) * dx; if (ecc > 0) { const m = Math.min(d[k], ecc / 2); d[k] -= m; Z[k] -= m; if (Z[w] > 0) { d[w] += m; Z[w] += m; } mosso = Math.max(mosso, m); } }
+      for (let q = 0; q < 8; q++) { const [a, c] = VIC[q], w = (j + c) * nf + i + a, ecc = Z[k] - Z[w] - riposo * Math.hypot(a, c) * dx; if (ecc > 0) { const m = Math.min(d[k], ecc / 2); d[k] -= m; Z[k] -= m; if (Z[w] > 0 && !bordo(w, nf)) { d[w] += m; Z[w] += m; } mosso = Math.max(mosso, m); } }
     }
     if (mosso < 1e-3) break;
   }

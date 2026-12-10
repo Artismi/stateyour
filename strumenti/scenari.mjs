@@ -10,3 +10,21 @@ export function sollevamentoAltopiano(n, dx) {
 }
 // calcare a banchi di 10 m (giunti ogni 13 m: Narr e Suppe 1991 [a memoria]) e marna omogenea; direzione dei giunti 0,35 rad
 export const STRATI_ALTOPIANO = { spessori: [100, 60], K: [0.2, 3], Sc: [2.75, 0.6], immersione: (2 * Math.PI) / 180, tipo: ['blocchi', 'omogeneo'], banco: [10, 0], direzione: 0.35 };
+
+// DOLOMITI (dossier 17 §14): una piattaforma di dolomia (scogliera fossile) dentro rocce tenere di bacino alla stessa quota
+// (eteropia di facies: Bosellini 1984 [a memoria]). Pila ripetuta ogni 1000 m: 300 m teneri, 400 m di dolomia a banchi di
+// 10 m (dentro l'impronta della piattaforma; fuori, bacino tenero), 300 m teneri. La superficie iniziale sta a 680 m della
+// pila (20 m sotto il tetto della dolomia): scarto. cx, cy, ax, ay: centro e semiassi dell'impronta (m).
+export function stratiDolomiti(cx, cy, ax, ay) {
+  const fase = [0.7, 2.1, 4.0, 5.3], amp = [0.12, 0.08, 0.05, 0.04];
+  return {
+    spessori: [300, 400, 300], K: [3, 0.2, 3, 3], Sc: [0.6, 10, 0.6, 0.6], tipo: ['omogeneo', 'blocchi', 'omogeneo', 'omogeneo'], banco: [0, 10, 0, 0],
+    immersione: (2 * Math.PI) / 180, direzione: 0.35, scarto: 675,
+    facies: (u, x, y) => {
+      if (u !== 1) return u;
+      const px = (x - cx) / ax, py = (y - cy) / ay, th = Math.atan2(py, px); let rb = 1;
+      for (let q = 0; q < 4; q++) rb += amp[q] * Math.sin((q + 2) * th + fase[q]);
+      return Math.hypot(px, py) < rb ? 1 : 3;
+    },
+  };
+}

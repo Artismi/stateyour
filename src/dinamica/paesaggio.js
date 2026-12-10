@@ -63,18 +63,20 @@ function costa(h, nx, ny, dx, dt, { Kc, Sc, Hs, dirVento, rho = 1025, g = 9.81 }
 // finché la quota cambia meno di 1e-9 m (al più 500 giri). G adimensionale; G = 0 è il modello di sola erosione (prova P1).
 const SOLLEVATO = new WeakMap();
 export function stratoDi(h, k, nx, dx, strati) {
-  const sol = SOLLEVATO.get(h), zr = h[k] - (sol ? sol[k] : 0) + Math.tan(strati.immersione || 0) * (k % nx) * dx;
+  const sol = SOLLEVATO.get(h), zr = h[k] - (sol ? sol[k] : 0) + (strati.scarto || 0) + Math.tan(strati.immersione || 0) * (k % nx) * dx; // scarto: dove sta la superficie iniziale nella pila
   const P = strati.spessori.reduce((a, b) => a + b, 0); let t = ((zr % P) + P) % P, i = 0;
   while (t >= strati.spessori[i]) { t -= strati.spessori[i]; i++; }
-  return i;
+  // facies laterali (§14): strati.facies(i, x, y) può sostituire l'unità con un'altra alla stessa quota (eteropia)
+  return strati.facies ? strati.facies(i, (k % nx + 0.5) * dx, (Math.floor(k / nx) + 0.5) * dx) : i;
 }
 // GHIAIONE (pareti.js, dossier 17 §1.6): ghiaione = { d: Float64Array (spessore, stato del chiamante), e, riposo, nudo }.
 // Le pareti nude arretrano e il ghiaione si posa a 32°; dove il ghiaione copre la roccia (d > nudo) valgono le sue
 // proprietà: K dello strato più tenero e Sc = riposo. Fiumi e versanti tolgono o posano ghiaione (prima il ghiaione, poi la
 // roccia: d = max(0, d + Δh)).
-export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti = null, coste = null, Ac = 0, G = 0, strati = null, ghiaione = null }) {
+export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti = null, coste = null, Ac = 0, G = 0, strati = null, ghiaione = null, fissi = null }) {
+  // fissi: celle a quota imposta (bordo di una finestra ritagliata da un paesaggio più grande: §14)
   const N = nx * ny, uu = (k) => (typeof U === 'number' ? U : U[k]);
-  for (let k = 0; k < N; k++) h[k] += uu(k) * dt; // il sollevamento alza anche il fondale: le terre emergono
+  for (let k = 0; k < N; k++) if (!(fissi && fissi[k])) h[k] += uu(k) * dt; // il sollevamento alza anche il fondale: le terre emergono
   let Kc = null, ScC = null;
   if (strati) {
     if (!SOLLEVATO.has(h)) SOLLEVATO.set(h, new Float64Array(N));
@@ -107,14 +109,16 @@ export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti 
   }
   if (coste) costa(h, nx, ny, dx, dt, coste);
   if (versanti) {
-    const fisso = new Uint8Array(N); for (let k = 0; k < N; k++) if (h[k] < 0) fisso[k] = 1;
-    if (versanti.implicito) passoVersantiImplicito(h, nx, ny, dx, dt, { ...versanti, ...(ScC ? { Sc: ScC } : {}), fisso });
+    const fisso = new Uint8Array(N); for (let k = 0; k < N; k++) if (h[k] < 0 || (fissi && fissi[k])) fisso[k] = 1;
+    let Kv = null;
+    if (strati && strati.tipo) { Kv = new Float64Array(N).fill(1); for (let k = 0; k < N; k++) if (strati.tipo[stratoDi(h, k, nx, dx, strati)] === 'blocchi' && !(ghiaione && ghiaione.d[k] > (ghiaione.nudo ?? 0.5))) Kv[k] = 0; }
+    if (versanti.implicito) passoVersantiImplicito(h, nx, ny, dx, dt, { ...versanti, ...(ScC ? { Sc: ScC } : {}), fisso, Kv });
     else { let t = 0; while (t < dt) { const d = Math.min(dt - t, passoStabile(h, nx, ny, dx, versanti)); passoVersanti(h, nx, ny, dx, d, { ...versanti, fisso }); t += d; } }
   }
   if (ghiaione) {
     const dd = ghiaione.d; for (let k = 0; k < N; k++) dd[k] = h[k] < 0 ? 0 : Math.max(0, dd[k] + h[k] - hPrima[k]);
     const fisso = new Uint8Array(N); for (let k = 0; k < N; k++) if (h[k] < 0) fisso[k] = 1;
-    crolli(h, dd, nx, ny, dx, dt, { ...ghiaione, fisso });
+    if (ghiaione.crolli !== false) crolli(h, dd, nx, ny, dx, dt, { ...ghiaione, fisso }); // false: le pareti le fa blocchi.js
   }
   return h;
 }
