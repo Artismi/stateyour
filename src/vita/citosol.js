@@ -1,0 +1,55 @@
+// citosol.js — IL CITOSOL COME LIQUIDO AFFOLLATO (prototipo 22h, secondo processo emergente).
+// Le proteine solubili non stanno su una griglia: urtano e si spostano per agitazione termica. Si equilibra un liquido di
+// sfere dure (raggio d'ingombro = raggio dell'oligomero dalla massa, Erickson) con il Monte Carlo di Metropolis: per sfere
+// dure, la statistica d'equilibrio del moto browniano è la stessa (ogni spostamento senza sovrapposizioni è accettato).
+// Struttura di liquido, vuoti e grappoli nascono dagli urti; frazione di volume dalla concentrazione (molecole.js).
+// La regione è data da una funzione dentro(p, r) → vero se una sfera di raggio r in p sta tutta dentro (membrane, organelli).
+import { hashU } from './istologia.js';
+
+/** Riempie la scatola [x0,x1]×[y0,y1]×[z0,z1] (nm) di molecole delle specie date fino a φ, poi le agita.
+ *  specie: [{ n (frazione in numero), R (raggio d'ingombro nm) }]; dentro(p, r). → { molecole: [{p, s, q}], phi, accettati } */
+export function liquido({ seme, scatola, specie, phi, dentro = () => true, passate = 40, periodico = false }) {
+  const [x0, y0, z0, x1, y1, z1] = scatola, Lx = x1 - x0, Ly = y1 - y0, Lz = z1 - z0;
+  let cnt = 0; const u = () => hashU(seme, cnt++, 11, 5);
+  const Rmax = Math.max(...specie.map((s) => s.R)), nx = Math.max(1, Math.floor(Lx / (2 * Rmax))), ny = Math.max(1, Math.floor(Ly / (2 * Rmax))), nz = Math.max(1, Math.floor(Lz / (2 * Rmax))), griglia = new Map();
+  const cx = Lx / nx, cy = Ly / ny, cz = Lz / nz; // celle ≥ 2·Rmax che dividono esattamente la scatola (necessario col periodico)
+  const cella = (p) => [Math.floor((p[0] - x0) / cx), Math.floor((p[1] - y0) / cy), Math.floor((p[2] - z0) / cz)];
+  const kc = (i, j, k) => (periodico ? `${((i % nx) + nx) % nx},${((j % ny) + ny) % ny},${((k % nz) + nz) % nz}` : `${i},${j},${k}`);
+  const M = [];
+  const sovrappone = (p, R, io = -1) => { const [a, b, c] = cella(p);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) { const l = griglia.get(kc(a + i, b + j, c + k)); if (!l) continue;
+      for (const m of l) { if (m === io) continue; let dx = M[m].p[0] - p[0], dy = M[m].p[1] - p[1], dz = M[m].p[2] - p[2];
+        if (periodico) { dx -= Lx * Math.round(dx / Lx); dy -= Ly * Math.round(dy / Ly); dz -= Lz * Math.round(dz / Lz); }
+        const r = M[m].R + R; if (dx * dx + dy * dy + dz * dz < r * r) return true; } }
+    return false; };
+  const aggiungi = (m, i) => { const k = kc(...cella(M[i].p)); (griglia.get(k) ?? griglia.set(k, []).get(k)).push(i); };
+  const togli = (i) => { const l = griglia.get(kc(...cella(M[i].p))); l.splice(l.indexOf(i), 1); };
+  // volume disponibile: stimato a campione (la regione può essere una forma qualsiasi)
+  let dentroN = 0; const NC = 4000; for (let t = 0; t < NC; t++) if (dentro([x0 + u() * Lx, y0 + u() * Ly, z0 + u() * Lz], 0)) dentroN++;
+  const V = (Lx * Ly * Lz * dentroN) / NC, vm = specie.reduce((t, s) => t + s.n * (4 / 3) * Math.PI * s.R ** 3, 0), N = Math.round((phi * V) / vm);
+  const cum = []; let a = 0; for (const s of specie) cum.push((a += s.n));
+  // 1. inserimento a caso senza sovrapposizioni (fino a 2000 tentativi per molecola)
+  let mancate = 0;
+  for (let n = 0; n < N; n++) { const hs = u() * a; let s = cum.findIndex((c) => hs <= c); if (s < 0) s = specie.length - 1; const R = specie[s].R; let ok = false;
+    for (let t = 0; t < 2000 && !ok; t++) { const p = [x0 + u() * Lx, y0 + u() * Ly, z0 + u() * Lz]; if (!dentro(p, R) || sovrappone(p, R)) continue;
+      M.push({ p, R, s, q: [u(), u(), u()] }); aggiungi(null, M.length - 1); ok = true; }
+    if (!ok) mancate++; }
+  // 2. agitazione: spostamenti di Metropolis (accettati se nessun urto), passo ≈ metà del raggio
+  let acc = 0, prov = 0;
+  for (let ps = 0; ps < passate; ps++) for (let i = 0; i < M.length; i++) {
+    const m = M[i], st = 0.5 * m.R, p = [m.p[0] + st * (2 * u() - 1), m.p[1] + st * (2 * u() - 1), m.p[2] + st * (2 * u() - 1)]; prov++;
+    if (periodico) { p[0] = x0 + ((((p[0] - x0) % Lx) + Lx) % Lx); p[1] = y0 + ((((p[1] - y0) % Ly) + Ly) % Ly); p[2] = z0 + ((((p[2] - z0) % Lz) + Lz) % Lz); }
+    else if (!dentro(p, m.R)) continue;
+    if (sovrappone(p, m.R, i)) continue;
+    togli(i); m.p = p; m.q = [m.q[0] + 0.05 * (u() - 0.5), m.q[1] + 0.05 * (u() - 0.5), m.q[2] + 0.05 * (u() - 0.5)]; aggiungi(null, i); acc++;
+  }
+  const phiR = M.reduce((t, m) => t + (4 / 3) * Math.PI * m.R ** 3, 0) / V;
+  return { molecole: M, phi: phiR, attese: N, mancate, accettati: acc / Math.max(1, prov), volume: V };
+}
+
+/** Funzione di distribuzione radiale g(r) di un liquido periodico monodisperso (per il test). */
+export function gDiR(M, L, dr, rmax) {
+  const nb = Math.ceil(rmax / dr), h = new Float64Array(nb), N = M.length, rho = N / (L[0] * L[1] * L[2]);
+  for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) { let d = 0; for (let c = 0; c < 3; c++) { let x = M[j].p[c] - M[i].p[c]; x -= L[c] * Math.round(x / L[c]); d += x * x; } d = Math.sqrt(d); if (d < rmax) h[Math.floor(d / dr)] += 2; }
+  return Array.from(h, (v, k) => v / (N * rho * (4 / 3) * Math.PI * (((k + 1) * dr) ** 3 - (k * dr) ** 3)));
+}

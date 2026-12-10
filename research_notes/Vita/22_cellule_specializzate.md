@@ -301,3 +301,16 @@ a 200 000 glucosi: 39 strati, ≈90 nm). Sensibilità: la soglia d'accesso fra 0
 l'accesso. Prossimo passo: fosforilasi e deramificante (la dimensione nel muscolo è un equilibrio fra sintesi e
 demolizione, guidato dal consumo di glucosio della contrazione), e la flessibilità delle eliche (impilamento in doppie
 eliche). Il granulo emergente **non** è ancora usato nelle immagini: lo sarà quando i test lo convalidano.
+Aggiornamento: la sintasi ora sonda la densità centrata sul sito e anche il ramificante deve trovare posto; il risultato
+non cambia (lunghezza 14,3, ramificazione 1,42, nessun blocco d'accesso: la densità media nel granulo, ≈1,45 glucosi/nm³ ×
+0,205 nm³ ≈ 0,3, resta sotto la soglia 0,5). Quindi a governare è l'ingombro dei tubi, non l'accesso; la soglia **non**
+viene abbassata per far tornare i conti. La strada resta la demolizione (fosforilasi + deramificante).
+
+### 10.2 Citosol affollato (`src/vita/citosol.js`, `test/test_vita_citosol.mjs`)
+Le proteine solubili non stanno più su griglie sfalsate: sfere dure (raggio dalla massa, Erickson) inserite a caso fino alla
+φ della concentrazione e poi agitate con Metropolis (per sfere dure l'equilibrio è quello del moto browniano: ogni
+spostamento senza urti è accettato). Vuoti, grappoli e ordine a corto raggio nascono dagli urti. Test (tolleranze fissate
+prima): a φ 0,30 g(r) al contatto 2,23 contro Carnahan–Starling 2,48 (entro ±25%, il cassetto di 0,2 nm smussa il picco),
+nessuna sovrapposizione, g → 1 lontano. Corretto un errore: con il periodico le celle della griglia devono dividere la
+scatola esattamente. Prossimo passo: usarlo nella vista molecolare al posto delle griglie (la regione `dentro` la danno
+membrane e organelli).
