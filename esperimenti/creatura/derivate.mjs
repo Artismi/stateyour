@@ -1,0 +1,12 @@
+import {mondo,VITA} from '../../src/vita/creatura.js';
+// 1. resistenza su solidi noti: Cd di pressione (senza attrito) contro Hoerner: 0,44/f per ellissoidi sottocritici; disco 1,1
+for(const fi of [])for(const f of [.15,1,2,4,6]){const R0=3e-3,h=R0/fi,b=R0/Math.cbrt(f),a=b*f,nx=2*Math.ceil(a/h)+8,ny=Math.ceil(b/h)+4,nz=2*Math.ceil(b/h)+8,W=mondo({nx,ny,nz,h,V:VITA,R0}),r=W.f64(),l=W.f64();for(let c=0;c<W.N;c++){const x=(W.X[c]+.5-nx/2)*h,y=(W.Y[c]+.5)*h,z=(W.Z[c]+.5-nz/2)*h;const q=(Math.hypot(x/a,y/b,z/b)-1)*Math.min(a,b)/h;r[c]=.998/(1+Math.exp(5*q))}W.filtro(r,l);const s=W.superficie(l),fr=Math.PI*b*b,e=Math.sqrt(Math.abs(1-1/f/f)),Sv=f===1?4*Math.PI*b*b:f>1?2*Math.PI*b*b*(1+f/e*Math.asin(e)):NaN;console.log('maglie/R',fi,'snellezza',f,'Cd pressione',(VITA.c1*s.P/fr).toFixed(3),'Hoerner',(.44/f).toFixed(3),'area/vera',(s.S/Sv).toFixed(3))}
+// 2. derivate
+const R0=3e-3,nx=26,ny=7,nz=13,h=R0/3.5,W=mondo({nx,ny,nz,h,V:VITA,R0}),N=W.N,x={T:W.f64(),Z:W.f64(),M:W.f64(),S:W.f64(),ac:[W.f64(),W.f64()],f:3,ff:7,qm:.5,fame:50};
+for(let c=0;c<N;c++){const X=(W.X[c]+.5-nx/2),Y=W.Y[c]+.5,Z=W.Z[c]+.5-nz/2,r=.95/(1+Math.exp(5*(Math.hypot(X/9,Y/2.6,Z/(3+Math.max(0,X)*.12))-1)));x.T[c]=r*.4;x.Z[c]=r*(X<-3?.3:.1);x.M[c]=r*.2;x.S[c]=r-x.T[c]-x.Z[c]-x.M[c];x.ac[0][c]=Math.cos(X*.35);x.ac[1][c]=-Math.sin(X*.35)}
+const g={T:W.f64(),Z:W.f64(),M:W.f64(),S:W.f64(),A:[W.f64(),W.f64()]},r=W.valuta(x,g);console.log('U mm/s',r.U*1e3,'R',r.R,'costi E/man/W/pelle/tr',[r.E,r.man,r.W,r.Pe,r.Tr].map(a=>(a/(r.R*r.G)).toFixed(2)).join(' '),'onda mm',[...r.nuoto.H[0]].map((a,i)=>(1e3*Math.hypot(a,r.nuoto.H[1][i])).toFixed(2)).join(' '));
+for(const i of [W.ix(5,0,6),W.ix(12,2,6),W.ix(18,1,3),W.ix(21,0,7),W.ix(13,0,6)]){const o=[];for(const [A,G] of [[x.T,g.T],[x.Z,g.Z],[x.M,g.M],[x.S,g.S],[x.ac[0],g.A[0]],[x.ac[1],g.A[1]]]){const e=2e-4,v=A[i];A[i]=v+e;const p=W.valuta(x).J;A[i]=v-e;const m=W.valuta(x).J;A[i]=v;o.push(((p-m)/2/e).toExponential(3)+'|'+G[i].toExponential(3))}console.log(i,o.join('  '))}
+const e=1e-3;x.f=3*(1+e);const p=W.valuta(x).J;x.f=3*(1-e);console.log('f',(p-W.valuta(x).J)/2/e,g.f);
+
+x.f=3;x.ff=7*(1+e);const p2=W.valuta(x).J;x.ff=7*(1-e);console.log('ff',(p2-W.valuta(x).J)/2/e,g.ff,'Ufuga',r.fuga.U);
+x.ff=7;x.qm=.5*(1+e);const p3=W.valuta(x).J;x.qm=.5*(1-e);console.log('c',(p3-W.valuta(x).J)/2/e,g.c);
