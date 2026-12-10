@@ -81,7 +81,10 @@ vec2 folla(vec3 p, int set){
       float lc=length(u); dm=abs(lc-rs+2.6)-2.3+.35*(vn(u*.8+hj*30.)-.5); vec3 dvp=normalize(hj-.5+1e-3);
       dm=min(dm, smin(length(u-dvp*(rs+6.))-5., length(u-dvp*rs)-2.,1.)); dm=min(dm, length(u-normalize(fract(hj*3.7)-.5+1e-3)*(rs+1.5))-2.2); }
     else if(fm>1.5&&fm<2.5){ /* recettore: dominio extracellulare a Y nella fessura, in piedi sulla membrana */
-      dm=smin(smin(length(u-vec3(-2.2,3.5,0.))-rs*.8, length(u-vec3(2.2,3.5,0.))-rs*.8,1.), length(vec3(u.x,max(abs(u.y+2.)-3.,0.),u.z))-rs*.7,1.2); }
+      /* tetramero: transmembrana (basso), 4 domini del ligando (mezzo), 2 coppie di domini N-terminali a Y (alto) [R: Sobolevsky 2009, ≈ 13 nm sopra la membrana] */
+      dm=length(vec3(u.x,max(abs(u.y+3.5)-2.5,0.),u.z))-rs*.55;
+      for(int k=0;k<4;k++){ float an=float(k)*1.5708+.785; dm=smin(dm,length(u-vec3(2.3*cos(an),2.,2.3*sin(an)))-rs*.42,.8); }
+      dm=smin(dm,length(u-vec3(-2.6,7.,0.))-rs*.5,.8); dm=smin(dm,length(u-vec3(2.6,7.,0.))-rs*.5,.8); }
     else if(fm>2.5){ /* asta di adesione che attraversa la fessura */
       vec3 v=u; v.x+=1.2*sin(u.y*.3+hj.x*6.); dm=length(vec3(v.x,max(abs(v.y)-8.,0.),v.z))-1.3; dm=smin(dm,length(u-vec3(0.,8.5,0.))-2.4,1.); dm=smin(dm,length(u+vec3(0.,8.5,0.))-2.4,1.); }
     else if(n==1) dm=length(u)-rs;
@@ -106,7 +109,11 @@ float mappa(vec3 p){
   if(abs(p.x-XC)<200. && cp>0. && cp<55.){ float g=80., xi=floor((p.x-XC)/g), zi=floor(p.z/g); vec2 c=vec2(XC+(xi+.5)*g, (zi+.5)*g)+20.*(hU3(int(xi),int(zi),601).xy-.5);
     vec2 lo=vec2(p.x,p.z)-c; float b=ESATTO?1e9:g*.5-max(abs(p.x-XC-(xi+.5)*g),abs(p.z-(zi+.5)*g))+.3+20.;
     if(c.y<-25.){ float hgt=45.+10.*hU(int(xi),int(zi),602); float pr=max(length(lo)-22.*(1.-cp/hgt), cp-hgt)+1.8*(vn(p*.6)-.5)+.8*(vn(p*1.7)-.5);
-      pr=max(pr,-cp); if(pr<d){d=pr;MAT=3.;}
+      pr=max(pr,-cp); if(pr<6.){ /* la proiezione è un ammasso di proteine (RIM, Munc13, bassoon, ELKS ≈ 3–4 nm), non un solido */
+        vec3 gq=p/7.; vec3 gi=floor(gq); float bd=1e9; for(int a=0;a<8;a++){ vec3 o=gi+vec3(a&1,(a>>1)&1,(a>>2)&1); vec3 hh=hU3(int(o.x)+997,int(o.y)+31*int(o.z),603);
+          if(hh.z<.82){ vec3 cb=(o+.25+.5*hh)*7.; bd=min(bd,length(p-cb)-2.6-1.4*hh.x); } }
+        pr=max(max(pr-2.,bd),-cp); }
+      if(pr<d){d=pr;MAT=3.;}
       for(int k=0;k<3;k++){ vec2 o=c+14.*vec2(cos(float(k)*2.1),sin(float(k)*2.1)); vec3 cc=vec3(o.x,Yp,o.y); float ca=sdEll(p-cc,vec3(3.,5.,3.)); if(ca<d){d=ca;MAT=4.;} } } }
   // liquidi: 0 citosol presinaptico, 3 vescicole, 4 fessura, 2 densità postsinaptica, 1 citosol della spina (con l'actina)
   float sg=-STRATO-p.z;

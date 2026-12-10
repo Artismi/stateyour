@@ -56,6 +56,8 @@ for (const k of [3, 1, 2, 4, 0]) { const sp = elenco[k];
     const dentro = k === 4 ? (p, r) => p[1] - r > 0 && p[1] + r < TL[1] : k === 0 ? (p, r) => p[0] - r > 0 && p[0] + r < TL[0] && p[1] - r > 0 && p[1] + r < TL[1] && fuoriV(p, r) : () => true;
     const liq = liquido({ seme: I.seme(ind, `vita/sinapsi/liquido ${k}`), scatola: [0, 0, 0, ...TL], specie: sp.map((x) => ({ n: x.n, R: x.R })), phi: M.frazioneVolume(conc), passate: 40, periodico: k !== 4 && k !== 0, dentro });
     // la fessura: tessera alta 40 nm, la scena y ∈ [−20,20) → recettori in piedi sulla membrana postsinaptica (y ≈ −10)
+    // i recettori AMPA restano dove PSD-95 li ancora (di fronte alla densità postsinaptica); fuori ne diffonde solo una parte [R: ≈ 10–20% extrasinaptici; quota LIBERO]
+    if (k === 4) { let cr = 0; liq.molecole = liq.molecole.filter((m) => sp[m.s].forma !== 2 || Math.abs(m.p[0] - XC) < 240 || I.hashU(I.seme(ind, 'vita/sinapsi/recettori'), cr++, 1) < 0.15); }
     if (k === 4) for (const m of liq.molecole) if (sp[m.s].forma === 2) m.p[1] = 20 - 10 + 2.5 + 5.5; else if (sp[m.s].forma === 3) m.p[1] = 20;
     resoconto.push(`${['citosol pre', 'citosol post', 'PSD', '', 'fessura'][k]}: ${liq.molecole.length}, φ ${liq.phi.toFixed(3)}/${M.frazioneVolume(conc).toFixed(3)}`); mol = liq.molecole;
   }

@@ -464,3 +464,17 @@ Il bordo di un epatocita tagliato. Da sinistra:
 - Nel fegato le β misurano Ø 20–30 nm, quindi il nostro granulo è meno denso del vero. È lo stesso difetto noto della crescita (ramificazione bassa).
 - Le rosette α nascono per aggregazione balistica di 12 β [LIBERO]: raggio medio ≈ 124 nm, cioè Ø ≈ 250 nm, dentro la banda vera di 0,1–0,3 µm.
 - Le rosette sono inserite a caso senza sovrapporsi, fino a φ 0,3.
+- Fosforilasi ed enzima deramificante in `cresci` (`fosforilasi`: probabilità per passo di accorciare una catena A oltre 4 glucosi; sotto, la catena è tolta). Con 0,2 e 0,4 il raggio non cambia (Rg 16,2–16,3 nm, ramificazione 1,39–1,42): il ricambio non compatta il granulo.
+- Ipotesi da verificare [R]: la molecola teorica a 12 livelli di Meléndez-Hevia (1993) ha raggio ≈ 21 nm, come la nostra; le β viste al microscopio (20–30 nm) potrebbero essere particelle incomplete o disidratate. Da rileggere prima di cambiare le regole.
+
+### 10.11 Completamenti (10 dicembre)
+
+- **Batterio**: il flagello (anello C, anello MS, 11 statori, asta, anelli P e L, uncino curvo, filamento di 11 protofilamenti) attraversa le due membrane e il peptidoglicano, che hanno fori veri. Immagine 40.
+- **Epitelio**: la cheratina è in fasci (tonofibrille) di 8 filamenti attorcigliati lentamente attorno a una catena semiflessibile, non in filamenti singoli.
+- **Osso**: c'è il minerale fuori dalle fibrille. Sono lamelle di idrossiapatite 32 × 25 × 3 nm [R Weiner e Traub], tangenti alla fibrilla più vicina, inserite a caso senza sovrapporsi, in colonne lungo l'asse.
+  - Raggiungono il tetto scelto: 18% dello spazio fra le fibrille. Il tetto è LIBERO; [R Schwarcz 2014: ≈ 70% del minerale è extrafibrillare].
+- **Sinapsi**:
+  - le proiezioni dense sono ammassi di proteine (grani di 3–4 nm), non coni pieni;
+  - i recettori AMPA sono tetrameri (transmembrana, quattro domini del ligando, due coppie di domini N a Y) [R Sobolevsky 2009];
+  - restano di fronte alla densità postsinaptica, dove PSD-95 li ancora; fuori ne resta il 15% [quota LIBERO].
+- **Citosol** (`liquido`): se dopo il rilassamento restano incastrate meno dello 0,1% delle molecole, sono tolte e contate; oltre quella soglia l'errore resta.
