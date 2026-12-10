@@ -97,7 +97,7 @@ vec2 folla(vec3 p, int set){
     vec3 hj=B.xyz, w=sin(uT*vec3(.9,1.1,.7)+hj*40.);
     vec3 u=q-A.xyz; u-=TL*round(u/TL);
     if(fm>3.5){ /* complesso di membrana: si muove solo nel piano */
-      u.xy-=.3*w.xy; float an=hj.x*6.2832+.05*w.z, ca=cos(an), sa=sin(an); vec3 v=vec3(ca*u.x+sa*u.y,-sa*u.x+ca*u.y,u.z*B.w); int kd=int(fm+.5); float dm=1e9;
+      u.xy-=.3*w.xy; float an=hj.x*6.2832+.05*w.z, ca=cos(an), sa=sin(an); vec3 v=vec3(ca*u.x+sa*u.y,-sa*u.x+ca*u.y,u.z*B.w); int kd=int(fm+.5); float dm=1e9; if(kd<8) v.z*=.8; /* le anse sporgono un poco sulle teste lipidiche: le proteine non annegano nel doppio strato */
       if(kd==4){ for(int m=0;m<2;m++){ float sg=m==0?1.:-1.; vec3 vm=v*vec3(sg,sg,1.); /* PSII: per monomero D1, D2, CP43, CP47, citocromo b559; PsbO, PsbP, PsbQ nel lume */
           dm=smin(dm,sdEll(vm-vec3(2.6,1.5,0.),vec3(1.9,1.6,2.5)),.5); dm=smin(dm,sdEll(vm-vec3(2.4,-1.7,0.),vec3(1.8,1.6,2.5)),.5);
           dm=smin(dm,sdEll(vm-vec3(5.9,1.9,.2),vec3(1.7,1.9,2.4)),.5); dm=smin(dm,sdEll(vm-vec3(5.6,-2.2,-.1),vec3(1.8,1.8,2.4)),.5); dm=smin(dm,length(vm-vec3(.6,-3.,0.))-1.,.4);
