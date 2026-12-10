@@ -390,3 +390,19 @@ processo (Ø 120 nm) nel canalicolo (Ø 260 nm, spazio pericellulare ≈70 nm, Y
   delle bande (dove l'assemblaggio sfalsato lascia spazio): la periodicità del minerale viene da `bandeCollagene()`.
 Limiti: manca il minerale fra le fibrille (nell'osso è la parte maggiore); le fibrille sono tutte parallele (una lamella);
 10 piastrine per zona di vuoto [LIBERO].
+
+### 10.7 L'epitelio della bocca: il desmosoma (`strumenti/epitelio3d.mjs`, immagini 28–30)
+Numeri in `molecole.js` (`EPITELIO`, `PLACCA`, `CITOSOL_CHERATINOCITA`). Due cheratinociti, due desmosomi Ø 440 nm [R].
+- **caderine** (5 domini EC, sporgenza 17 nm, Al-Amoudi 2007): liquido di dischi su ciascuna membrana, passo 9 nm
+  [LIBERO] → 4313; nella fessura di 30 nm le punte delle due cellule si sovrappongono a metà: la **linea densa** non è
+  disegnata, è dove le due file si incontrano (tutte le punte passano la metà di 1–3 nm);
+- **placca densa** spessa 20 nm (desmoplachina, placoglobina, placofilina) a 400 g/L [LIBERO];
+- **cheratina**: filamenti Ø 10 nm, persistenza 500 nm [R], metà ancorati alle placche (partono verso l'interno della
+  cellula), metà liberi; troncati dove entrerebbero nella fessura. 15 g/L [LIBERO, ridotta per leggibilità].
+Il visore legge fino a 64 voci per cella (le caderine sono fitte). Limiti: fuori dai desmosomi la fessura è vuota
+(niente glicocalice né giunzioni strette); la cheratina non forma ancora fasci (tonofilamenti).
+
+**Stato del giro «tutte le cellule»**: muscolo (11–14), batterio (15–17), neurone (18–21), fibroblasto (22–24),
+osteocita (25–27), epitelio (28–30). Tutti con lo stesso motore: liquidi agitati, catene semiflessibili, bande in forma
+chiusa, la stessa luce. Prossimo: un visore condiviso (oggi ogni modello è una copia del precedente), i difetti
+segnati sopra, poi le altre cellule del corpo (sangue: globulo rosso ed emoglobina; fegato; cellula vegetale).

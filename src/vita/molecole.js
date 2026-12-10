@@ -197,3 +197,26 @@ export const CITOSOL_OSTEOCITA = Object.freeze([
   { nome: 'actina G', M: 42e3, sub: 1, quota: 0.2 }, { nome: 'tubulina (dimeri)', M: 100e3, sub: 2, quota: 0.1 },
   { nome: 'fimbrina', M: 68e3, sub: 1, quota: 0.1 }, { nome: 'altre', M: 50e3, sub: 1, quota: 0.6 },
 ]);
+
+// ── L'EPITELIO DELLA BOCCA: DUE CHERATINOCITI UNITI DA DESMOSOMI ─────────────────────────────────────────────────
+export const PLACCA = Object.freeze([ // placca densa del desmosoma [R]
+  { nome: 'desmoplachina', M: 660e3, sub: 2, quota: 0.45 }, { nome: 'placoglobina', M: 82e3, sub: 1, quota: 0.3 }, { nome: 'placofilina', M: 80e3, sub: 1, quota: 0.25 },
+]);
+export const CITOSOL_CHERATINOCITA = Object.freeze([
+  { nome: 'actina G', M: 42e3, sub: 1, quota: 0.15 }, { nome: 'tubulina (dimeri)', M: 100e3, sub: 2, quota: 0.1 },
+  { nome: 'gliceraldeide-3-fosfato deidrogenasi', M: 144e3, sub: 4, quota: 0.05 }, { nome: 'altre', M: 50e3, sub: 1, quota: 0.7 },
+]);
+export const EPITELIO = Object.freeze({
+  citosol: 200, placca: 400, // g/L [R per il citosol; placca LIBERO, è la parte più densa al microscopio elettronico]
+  fessuraDesmosoma: 30, // nm fra le membrane nel desmosoma (Al-Amoudi et al. 2007, crio-ET) [R]
+  fessuraFuori: 50, // nm fuori dai desmosomi [R: ordine di grandezza, con interdigitazioni]
+  desmosomaRaggio: 220, // nm (dischi di Ø 0,2–0,5 µm) [R]
+  placcaSpessa: 20, // nm, placca densa esterna [R: 15–20 nm]
+  caderinaSporgenza: 17, // nm da ciascuna membrana: 5 domini EC da ≈4,5 nm, piegati (Al-Amoudi 2007) [R]
+  caderinePasso: 9, // nm medi fra caderine nella stessa membrana [LIBERO]
+  cheratinaRaggio: 5, // nm (filamento intermedio Ø 10 nm) [R]
+  cheratinaPersistenza: 500, // nm (0,3–1 µm per i filamenti intermedi) [R]
+  cheratinaMassaPerNm: 18e3, // Da/nm [R: ≈ vimentina]
+  cheratina: 15, // g/L [LIBERO: nei cheratinociti basali la cheratina arriva al 30% delle proteine; ridotta per leggibilità]
+  cheratinaLunghezza: 1000, // nm per filamento [LIBERO]
+});
