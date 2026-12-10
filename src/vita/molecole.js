@@ -101,3 +101,41 @@ export const BATTERIO = Object.freeze({
   dnaMassaPerNm: 1925, // Da/nm: 650 Da per coppia di basi × 2,96 coppie per nm (0,338 nm/bp) [R]
   dnaNucleoide: 15, // g/L di DNA nel nucleoide (≈10–20 mg/mL) [R]
 });
+
+// ── IL NEURONE: LA SINAPSI ECCITATORIA (bottone presinaptico, fessura, spina con la densità postsinaptica) ────────
+// Masse degli oligomeri e quote [R: ordini di grandezza da rileggere, LIBERO entro il fattore 2].
+export const CITOSOL_PRE = Object.freeze([
+  { nome: 'sinapsina', M: 148e3, sub: 2, quota: 0.1 }, { nome: 'tubulina (dimeri)', M: 100e3, sub: 2, quota: 0.15 },
+  { nome: 'actina G', M: 42e3, sub: 1, quota: 0.1 }, { nome: 'calmodulina', M: 17e3, sub: 1, quota: 0.05 },
+  { nome: 'NSF', M: 500e3, sub: 4, quota: 0.05 }, { nome: 'altre', M: 50e3, sub: 1, quota: 0.55 },
+]);
+export const CITOSOL_POST = Object.freeze([
+  { nome: 'CaMKII', M: 650e3, sub: 4, quota: 0.1 }, { nome: 'actina G', M: 42e3, sub: 1, quota: 0.1 },
+  { nome: 'tubulina (dimeri)', M: 100e3, sub: 2, quota: 0.1 }, { nome: 'calmodulina', M: 17e3, sub: 1, quota: 0.05 }, { nome: 'altre', M: 50e3, sub: 1, quota: 0.65 },
+]);
+// Densità postsinaptica: impalcatura fitta sotto la membrana, spessa 30–50 nm (Chen et al. 2005) [R]; CaMKII ne è una
+// delle proteine più abbondanti (Cheng et al. 2006) [R].
+export const PSD = Object.freeze([
+  { nome: 'PSD-95', M: 190e3, sub: 2, quota: 0.25 }, { nome: 'CaMKII', M: 650e3, sub: 4, quota: 0.35 },
+  { nome: 'SynGAP', M: 280e3, sub: 2, quota: 0.1 }, { nome: 'Shank / Homer', M: 400e3, sub: 2, quota: 0.15 }, { nome: 'altre', M: 50e3, sub: 1, quota: 0.15 },
+]);
+// Fessura: recettori del glutammato (tetrameri, la parte extracellulare alta ≈13 nm, Sobolevsky 2009) e coppie di adesione
+// neurexina–neuroligina che attraversano la fessura [R]. forma: 'recettore' | 'asta'.
+export const FESSURA = Object.freeze([
+  { nome: 'recettore AMPA', M: 400e3, sub: 4, quota: 0.45, forma: 'recettore' },
+  { nome: 'neurexina–neuroligina', M: 250e3, sub: 1, quota: 0.35, forma: 'asta' }, { nome: 'altre', M: 50e3, sub: 1, quota: 0.2 },
+]);
+export const SINAPSI = Object.freeze({
+  citosol: 200, psd: 400, fessura: 100, // g/L [R per il citosol; PSD e fessura LIBERO]
+  fessuraLarga: 20, // nm (Zuber 2005, crio-EM) [R]
+  psdSpessa: 40, // nm [R]
+  vescicolaRaggio: 21, // nm, raggio esterno (diametro ≈42 nm, Takamori et al. 2006) [R]
+  vescicoleFrazione: 0.25, // frazione del volume del bottone occupata dalle vescicole [R: 20–30%]
+  zonaAttiva: 150, // nm, semilarghezza della zona attiva (diametro ≈300 nm) [R]
+  aggancio: 12, // nm: una vescicola più vicina di così alla zona attiva si aggancia (SNARE) [LIBERO]
+  actinaSpina: 17, // g/L di actina F nella spina (≈400 µM) [R]
+  actinaMassaPerNm: 15.3e3, // Da/nm: 370 subunità per µm × 42 kDa [R]
+  actinaPersistenza: 10000, // nm (Gittes 1993: 10–17 µm) [R]
+  actinaRaggio: 3.5, // nm
+  actinaLunghezza: [100, 400], // nm, filamenti corti e ramificati nella spina [R]
+});

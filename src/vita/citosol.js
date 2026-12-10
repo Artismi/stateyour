@@ -51,8 +51,11 @@ export function liquido({ seme, scatola, specie, phi, dentro = () => true, passa
           if (periodico) { dx -= Lx * Math.round(dx / Lx); dy -= Ly * Math.round(dy / Ly); dz -= Lz * Math.round(dz / Lz); }
           const d = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-9, o = M[i].R + M[j].R - d; if (o <= 0) continue; sovr = Math.max(sovr, o);
           const f = (0.5 * o + 1e-3) / d; sp[i][0] -= f * dx; sp[i][1] -= f * dy; sp[i][2] -= f * dz; sp[j][0] += f * dx; sp[j][1] += f * dy; sp[j][2] += f * dz; } } }
-    for (let i = 0; i < M.length; i++) { const p = avvolgi([M[i].p[0] + sp[i][0], M[i].p[1] + sp[i][1], M[i].p[2] + sp[i][2]]); if (!periodico && !dentro(p, M[i].R)) continue; togli(i); M[i].p = p; aggiungi(null, i); } }
-  if (sovr > 1e-4) throw new Error(`liquido: sovrapposizioni non sciolte (φ ${phi} troppo alta per questa regione)`);
+    for (let i = 0; i < M.length; i++) { let p = avvolgi([M[i].p[0] + sp[i][0], M[i].p[1] + sp[i][1], M[i].p[2] + sp[i][2]]);
+      if (!periodico && !dentro(p, M[i].R)) { // contro una parete: scivola lungo di essa (si tengono le componenti che restano dentro)
+        for (const m of [[1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 0, 0], [0, 1, 0], [0, 0, 1]]) { const t = [0, 1, 2].map((c) => M[i].p[c] + m[c] * sp[i][c]); if (dentro(t, M[i].R)) { p = t; break; } } }
+      if (!periodico && !dentro(p, M[i].R)) continue; togli(i); M[i].p = p; aggiungi(null, i); } }
+  if (sovr > 1e-4) throw new Error(`liquido: sovrapposizioni non sciolte (φ ${phi}, resta ${sovr.toFixed(4)} nm dopo ${giri} giri)`);
   const mancate = N - M.length, compressione = giri; // mancate: chi non ha trovato posto nella regione
   // 2. agitazione: spostamenti di Metropolis (accettati se nessun urto), passo ≈ metà del raggio
   acc = 0; prov = 0; for (let ps = 0; ps < passate; ps++) agita();

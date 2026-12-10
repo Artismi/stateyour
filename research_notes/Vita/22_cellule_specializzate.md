@@ -352,3 +352,16 @@ Tessera del liquido 600×200×24 nm (con 200 nm si vedevano file uguali di ribos
 (luce, traslucenza, luce in volume, grading), scena e colori propri. Limiti: niente flagello né pili; il ribosoma è
 disegnato come due lobi; la tessera è periodica; il nucleoide non è ancora compattato dalle proteine (HU, Fis piegano
 il DNA: oggi sono solo nel liquido).
+
+### 10.4 Il neurone: una sinapsi eccitatoria (`strumenti/neurone3d.mjs`, immagini 18–21)
+Numeri in `molecole.js` (`CITOSOL_PRE`, `CITOSOL_POST`, `PSD`, `FESSURA`, `SINAPSI`). Che cosa emerge e da che cosa:
+- **vescicole** (42 nm, Takamori 2006): liquido di sfere al 25% del bottone [R: 20–30%]; restano quelle tutte sopra la
+  membrana (363 di 430); sulla zona attiva (Ø 300 nm) chi è entro 12 nm [LIBERO] si aggancia (SNARE): 4 agganciate;
+- **citosol presinaptico**: nasce *fra* le vescicole (stesso riferimento; nessuna proteina dentro una vescicola);
+- **fessura** di 20 nm (Zuber 2005): recettori AMPA a Y e coppie neurexina–neuroligina come liquido nella fessura;
+- **densità postsinaptica** spessa 40 nm a 400 g/L [LIBERO] (PSD-95, CaMKII, SynGAP, Shank/Homer);
+- **actina F** della spina: filamenti rigidi (persistenza 10 µm, Gittes 1993) lunghi 100–400 nm, quantità da 17 g/L.
+Il visore ora dà a ogni liquido la sua tessera (le vescicole non entrano in una tessera spessa 24 nm) e conosce le forme
+(proteina, vescicola con V-ATPasi, recettore, asta, filamento). Corretto il rilassamento del liquido contro le pareti
+(si bloccava: ora la molecola scivola lungo la parete; 34 giri invece di 3000). Limiti: proiezioni dense e recettori poco
+visibili sotto la folla; niente microtubuli nel bottone; i canali del calcio sono ellissoidi.
