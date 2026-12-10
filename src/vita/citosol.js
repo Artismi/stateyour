@@ -66,3 +66,19 @@ export function gDiR(M, L, dr, rmax) {
   for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) { let d = 0; for (let c = 0; c < 3; c++) { let x = M[j].p[c] - M[i].p[c]; x -= L[c] * Math.round(x / L[c]); d += x * x; } d = Math.sqrt(d); if (d < rmax) h[Math.floor(d / dr)] += 2; }
   return Array.from(h, (v, k) => v / (N * rho * (4 / 3) * Math.PI * (((k + 1) * dr) ** 3 - (k * dr) ** 3)));
 }
+
+/** Catena semiflessibile (worm-like chain) di lunghezza L (nm) e persistenza P (nm), a passi b, in una scatola periodica.
+ *  Ogni passo la direzione devia di un angolo gaussiano con <θ²> = 2b/P, così che <t(0)·t(s)> = exp(−s/P) (Kratky–Porod)
+ *  [R]. → { punti: [[x,y,z]…] (coordinate non avvolte: la catena è continua), passo }. */
+export function catena({ seme, L, P, b = 2.5, scatola }) {
+  let cnt = 0; const u = () => hashU(seme, cnt++, 13, 7), g = () => Math.sqrt(-2 * Math.log(1 - u())) * Math.cos(2 * Math.PI * u());
+  const [x0, y0, z0, x1, y1, z1] = scatola, s = Math.sqrt(b / P); // σ per componente perpendicolare: 2 componenti → <θ²> = 2b/P
+  let t = [g(), g(), g()], n = Math.hypot(...t); t = t.map((x) => x / n);
+  const punti = [[x0 + u() * (x1 - x0), y0 + u() * (y1 - y0), z0 + u() * (z1 - z0)]];
+  for (let k = 0; k < Math.round(L / b); k++) {
+    const a = [g() * s, g() * s, g() * s], d = a[0] * t[0] + a[1] * t[1] + a[2] * t[2]; // perturbazione perpendicolare a t
+    t = t.map((x, i) => x + a[i] - d * x); n = Math.hypot(...t); t = t.map((x) => x / n);
+    const p = punti[punti.length - 1]; punti.push([p[0] + b * t[0], p[1] + b * t[1], p[2] + b * t[2]]);
+  }
+  return { punti, passo: b };
+}

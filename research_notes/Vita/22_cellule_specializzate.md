@@ -334,3 +334,21 @@ intermedia; traslucenza (le parti sottili, stimate sondando la distanza dentro l
 luce in volume lungo il raggio dentro la fetta (12 campioni, ciascuno con il suo raggio d'ombra); separazione in
 inchiostri ciano/magenta/giallo/nero con inchiostri smorzati (0,85) per non saturare; grana delle superfici dimezzata. Poi «anemico, sbiadito»: la velatura della luce in volume schiariva i neri → dimezzata; inchiostri 0,95, saturazione della base 1,2, nero e curva a S più decisi. Un'unica
 tavolozza in `molecole3d.mjs` alimenta visore e legenda (prima i colori delle strutture erano scritti due volte).
+
+### 10.3 Tutte le cellule: il batterio (`strumenti/batterio3d.mjs`, immagini 15–17)
+Richiesta: «ora voglio tutte le cellule, batteri ecc.». Ordine: il procariote (già nella chimica dei luoghi,
+`organismi.js`), poi i tessuti del modello: neurone (nervo), fibroblasto (connettivo), osteocita (osso), epitelio (bocca).
+Il batterio è un gram-negativo del tipo di E. coli; numeri in `molecole.js` (`CITOPLASMA_BATTERIO`, `NUCLEOIDE_BATTERIO`,
+`PERIPLASMA_BATTERIO`, `BATTERIO`), tutti [R] salvo dove detto:
+- citoplasma 300 g/L (Zimmerman e Trach 1991), un terzo della massa nei ribosomi (Bremer e Dennis 2008): φ 0,223/0,219;
+- nucleoide senza membrana, con bordo irregolare, senza ribosomi (Bakshi 2012); proteine 150 g/L [LIBERO];
+- DNA: catena semiflessibile (`catena()` in `citosol.js`) con persistenza 50 nm (Hagerman 1988), 15 g/L → 13,5 µm di
+  DNA per tessera; test: <t·t(s)> = exp(−s/P) entro 0,05 a 10, 50, 100 nm. La forma dei fili nasce dalla rigidità;
+- periplasma 21 nm (Matias 2003) con proteine leganti a 150 g/L; peptidoglicano in due strati, catene circonferenziali,
+  ponti peptidici al 40% [R: ordine di grandezza];
+- membrana esterna asimmetrica con porine trimeriche fitte e catene O del lipopolisaccaride (4–18 nm); membrana interna
+  con trasportatori e ATP sintasi.
+Tessera del liquido 600×200×24 nm (con 200 nm si vedevano file uguali di ribosomi). Visore: lo stesso del muscolo
+(luce, traslucenza, luce in volume, grading), scena e colori propri. Limiti: niente flagello né pili; il ribosoma è
+disegnato come due lobi; la tessera è periodica; il nucleoide non è ancora compattato dalle proteine (HU, Fis piegano
+il DNA: oggi sono solo nel liquido).

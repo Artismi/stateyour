@@ -65,3 +65,39 @@ export function riempimento(specie, c, L, strati = 2) {
   const phi = frazioneVolume(c), p = (phi * L ** 3) / (strati * Vm);
   return { specie: specieN, phi, p: Math.min(1, p), realizzata: Math.min(1, p) * strati * Vm / L ** 3, Vm };
 }
+
+// ── IL BATTERIO (procariote gram-negativo, del tipo di Escherichia coli) ──────────────────────────────────────────
+// Citoplasma: le macromolecole arrivano a 300–400 g/L (Zimmerman e Trach 1991) [R]; a crescita veloce circa un terzo
+// della massa secca è nei ribosomi (Bremer e Dennis 2008) [R]. Masse degli oligomeri [R]; volume specifico unico 0,73
+// cm³/g anche per l'RNA del ribosoma (in realtà ≈0,55: il ribosoma è più compatto, scelta dichiarata).
+export const CITOPLASMA_BATTERIO = Object.freeze([
+  { nome: 'ribosoma 70S', M: 2.5e6, sub: 2, quota: 0.3, pdb: '4YBB' },
+  { nome: 'fattore di allungamento EF-Tu', M: 43e3, sub: 1, quota: 0.06, pdb: '1EFC' },
+  { nome: 'RNA polimerasi', M: 450e3, sub: 2, quota: 0.04, pdb: '4YG2' },
+  { nome: 'GroEL (chaperonina)', M: 800e3, sub: 4, quota: 0.03, pdb: '1AON' },
+  { nome: 'gliceraldeide-3-fosfato deidrogenasi', M: 144e3, sub: 4, quota: 0.04, pdb: '1DC4' },
+  { nome: 'enolasi', M: 92e3, sub: 2, quota: 0.03, pdb: '1E9I' },
+  { nome: 'altre', M: 50e3, sub: 1, quota: 0.5 },
+]);
+// Nucleoide: DNA più proteine che lo piegano (HU, Fis, H-NS) e polimerasi; i ribosomi ne restano fuori (Bakshi 2012) [R].
+export const NUCLEOIDE_BATTERIO = Object.freeze([
+  { nome: 'proteine del nucleoide (HU, Fis)', M: 20e3, sub: 2, quota: 0.4 },
+  { nome: 'RNA polimerasi', M: 450e3, sub: 2, quota: 0.2, pdb: '4YG2' },
+  { nome: 'altre', M: 50e3, sub: 1, quota: 0.4 },
+]);
+// Periplasma: proteine leganti dei trasportatori (≈40 kDa) e proteasi/chaperoni; gel denso, viscoso (Brass 1986) [R].
+export const PERIPLASMA_BATTERIO = Object.freeze([
+  { nome: 'proteine leganti (MalE, OppA)', M: 40e3, sub: 1, quota: 0.7, pdb: '1ANF' },
+  { nome: 'DegP / Skp', M: 150e3, sub: 4, quota: 0.3 },
+]);
+export const BATTERIO = Object.freeze({
+  citoplasma: 300, // g/L (Zimmerman e Trach 1991) [R]
+  nucleoide: 150, // g/L di proteine nel nucleoide [LIBERO, metà del citoplasma]
+  periplasma: 150, // g/L [R: ordine di grandezza]
+  periplasmaSpessore: 21, // nm fra le due membrane (Matias et al. 2003, crio-EM) [R]
+  peptidoglicano: 6, // nm di spessore, 1–3 strati (Gan, Chen e Jensen 2008) [R]
+  dnaPersistenza: 50, // nm, lunghezza di persistenza della doppia elica (Hagerman 1988) [R]
+  dnaRaggio: 1, // nm
+  dnaMassaPerNm: 1925, // Da/nm: 650 Da per coppia di basi × 2,96 coppie per nm (0,338 nm/bp) [R]
+  dnaNucleoide: 15, // g/L di DNA nel nucleoide (≈10–20 mg/mL) [R]
+});
