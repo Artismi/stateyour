@@ -10,27 +10,25 @@ import { crolli } from './pareti.js';
 import { passoVersanti, passoStabile, passoVersantiImplicito } from './versanti.js';
 
 // INCISIONE LUNGO D∞ (dossier 20 §3): E = K·A^m·S con S la pendenza D∞ (Tarboton 1997: la faccetta più ripida delle otto,
-// direzione continua) sulla superficie riempita, esplicita a sotto-passi stabili (Courant: K·A^m·dt/dx ≤ 0,5). Una cella non
-// scende sotto il più basso dei due vicini della sua faccetta. Il passo implicito D8 incideva lungo le direzioni della
-// griglia (anisotropia 1,32 anche con l'area D∞). Senza deposito (G = 0).
+// direzione continua r). Implicita come Braun e Willett 2013 ma lungo D∞: dal basso verso l'alto (ordine della superficie
+// riempita), ogni cella va verso il punto a valle sulla sua faccetta, h_t = e1 + (e2 − e1)·tan r a distanza L = dx/cos r,
+// con le quote a valle GIÀ aggiornate: h = (h0 + F·h_t)/(1 + F), F = K·A^m·dt/L. Stabile a ogni dt, non scava buche
+// (h ≥ h_t). Prima versione esplicita: lenta e scavava sotto il livello di base (dichiarato). Senza deposito (G = 0).
 const FAC = [[[1, 0], [1, -1]], [[0, -1], [1, -1]], [[0, -1], [-1, -1]], [[-1, 0], [-1, -1]], [[-1, 0], [-1, 1]], [[0, 1], [-1, 1]], [[0, 1], [1, 1]], [[1, 0], [1, 1]]];
-function incisioneDinf(h, nx, ny, dx, dt, { K, Kc, m, A, Ac, ric, R }) {
-  const N = nx * ny, W = Float64Array.from(R), C = new Float64Array(N); let cmax = 0;
-  for (let k = 0; k < N; k++) if (ric[k] >= 0 && A[k] >= Ac && h[k] >= 0) { C[k] = (Kc ? Kc[k] : K) * Math.pow(A[k], m); cmax = Math.max(cmax, C[k]); }
-  const ns = Math.max(1, Math.ceil((cmax * dt) / (0.5 * dx))), ds = dt / ns, E = new Float64Array(N), F = new Float64Array(N), d2 = dx * Math.SQRT2;
-  for (let p = 0; p < ns; p++) {
-    for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
-      const k = j * nx + i; E[k] = 0; if (C[k] === 0) continue; const e0 = W[k]; let sm = 0, fl = e0;
-      for (const [[a1, b1], [a2, b2]] of FAC) {
-        const e1 = W[(j + b1) * nx + i + a1], e2 = W[(j + b2) * nx + i + a2], s1 = (e0 - e1) / dx, s2 = (e1 - e2) / dx; let sl;
-        const r = Math.atan2(s2, s1); if (r < 0) sl = s1; else if (r > Math.PI / 4) sl = (e0 - e2) / d2; else sl = Math.hypot(s1, s2);
-        if (sl > sm) { sm = sl; fl = Math.min(e1, e2); }
-      }
-      E[k] = Math.min(C[k] * sm * ds, Math.max(0, e0 - fl)); F[k] = fl;
+function incisioneDinf(h, nx, ny, dx, dt, { K, Kc, m, A, Ac, ric, R, ordine }) {
+  const W = Float64Array.from(R), d2 = dx * Math.SQRT2;
+  for (const k of ordine) {
+    if (ric[k] < 0 || A[k] < Ac || h[k] < 0) continue; const i = k % nx, j = (k - i) / nx; if (i < 1 || j < 1 || i > nx - 2 || j > ny - 2) continue;
+    const e0 = W[k]; let sm = 0, ht = e0, L = dx;
+    for (const [[a1, b1], [a2, b2]] of FAC) {
+      const e1 = W[(j + b1) * nx + i + a1], e2 = W[(j + b2) * nx + i + a2], s1 = (e0 - e1) / dx, s2 = (e1 - e2) / dx, r = Math.atan2(s2, s1);
+      let sl, t, l; if (r < 0) { sl = s1; t = e1; l = dx; } else if (r > Math.PI / 4) { sl = (e0 - e2) / d2; t = e2; l = d2; } else { sl = Math.hypot(s1, s2); t = e1 + (e2 - e1) * Math.tan(r); l = dx / Math.cos(r); }
+      if (sl > sm) { sm = sl; ht = t; L = l; }
     }
-    for (let k = 0; k < N; k++) W[k] -= E[k];
+    if (sm <= 0) continue;
+    const F = ((Kc ? Kc[k] : K) * Math.pow(A[k], m) * dt) / L; W[k] = Math.max(ht, (e0 + F * ht) / (1 + F));
   }
-  for (let k = 0; k < N; k++) if (h[k] >= 0 && ric[k] >= 0) h[k] = Math.min(h[k], W[k]); // nei laghi (h < R) il fondo non scende con la superficie
+  for (let k = 0; k < h.length; k++) if (h[k] >= 0 && ric[k] >= 0) h[k] = Math.min(h[k], W[k]); // nei laghi (h < R) il fondo non scende con la superficie
 }
 const LISCI = new Map();
 function campoLiscio(nx, ny, dx, scala, seme) {
@@ -143,7 +141,7 @@ export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti 
   const Fk = new Float64Array(N);
   for (let k = 0; k < N; k++) if (ric[k] >= 0 && A[k] >= Ac) Fk[k] = ((Kc ? Kc[k] : K) * dt * Math.pow(A[k], m)) / dist[k];
   const h0 = Float64Array.from(h), Qin = new Float64Array(N);
-  if (dinf && G === 0) incisioneDinf(h, nx, ny, dx, dt, { K, Kc, m, A, Ac, ric, R: drenaggio.ultimaR });
+  if (dinf && G === 0) incisioneDinf(h, nx, ny, dx, dt, { K, Kc, m, A, Ac, ric, R: drenaggio.ultimaR, ordine });
   else for (let it = 0; it < (G > 0 ? 500 : 1); it++) {
     if (G > 0) { // flusso di sedimento in ingresso (m³/anno) dal volume eroso a monte, dall'alto verso il basso
       Qin.fill(0);

@@ -52,3 +52,15 @@ Istogramma delle pendenze:
   - pendenze come il vero (moda 22°, area oltre 45° 2,5 % contro 8 %);
   - rilievo troppo basso (mediana sopra il minimo 125 m) e anisotropia ancora 1,32;
   - da qui l'incisione D∞ esplicita e la taratura di K sul rilievo (le altre misure restano di verifica).
+5. **Incisione D∞ implicita** (paesaggio.js, incisioneDinf): ordine dal basso, quota bersaglio sulla faccetta D∞ di Tarboton, passo implicito alla Braun–Willett; sostituisce la versione esplicita (lenta, buche).
+- **Taratura di K sull'ipsometria** [misurato] (256² × 100 m, U 5e-4, 4 Ma, D∞, scVar 0,15, BASE 1300):
+
+| K | quote 5/50/95 % (m) | ipsometria | anisotropia | β |
+|---|---|---|---|---|
+| 2e-6 | 1370/1512/1945 | 0,14 | 1,12 | — |
+| 5e-7 | 1415/1740/2365 | 0,25 | 1,14 | 4,23 |
+| **2,5e-7** | 1444/1986/3007 | 0,38 | 1,19 | 4,38 |
+| Sella vera | 1534/2026/2747 | 0,40 | 1,01 | 4,62 |
+
+- Verifica (non tarate): pendenza mediana 28° contro 24°; area oltre 45° **1,6 % contro 8,2 %** (mancano le pareti); curvatura 5/95 % −7,1/6,9 contro −13,6/12,0 1/km (troppo liscia); anisotropia 1,19 contro 1,01.
+- Confronto visivo: strumenti/misure/vero_contro_simulato.png (stessa resa). La resa fa sembrare finto anche il vero: il difetto più grosso visibile è nella resa (suolo marrone uniforme, roccia a chiazze binarie, niente foschia, niente vegetazione).

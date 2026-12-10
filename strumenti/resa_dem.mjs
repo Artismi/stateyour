@@ -8,7 +8,7 @@ import { ROERING } from '../src/dinamica/versanti.js';
 import { LITOLOGIE } from '../src/dinamica/litologie.js';
 const V = JSON.parse(readFileSync(process.argv[2])), n = V.n, dx = V.dx, lato = n * dx, W = 960, Hh = 540;
 const q = (x, y) => V.Z[Math.min(n - 1, Math.max(0, Math.floor(y / dx))) * n + Math.min(n - 1, Math.max(0, Math.floor(x / dx)))];
-const cx = lato / 2, cy = lato / 2, ox = cx - 3500, oy = cy - 3500, cam = { occhio: [ox, oy, q(ox, oy) + 300], guarda: [cx, cy, 2700], fov: 0.8 };
+const off = Number(process.env.OFFSET || 3500), zg = process.env.GUARDA_Z ? Number(process.env.GUARDA_Z) : 2700, cx = lato / 2, cy = lato / 2, ox = cx - off, oy = cy - off, cam = { occhio: [ox, oy, q(ox, oy) + 300], guarda: [cx, cy, zg], fov: 0.8 };
 const ax = cam.guarda[0] - cam.occhio[0], ay = cam.guarda[1] - cam.occhio[1], al = Math.hypot(ax, ay), ca = Math.cos(0.7), sa = Math.sin(0.7), sx0 = -ax / al, sy0 = -ay / al, sole = [sx0 * ca - sy0 * sa, sx0 * sa + sy0 * ca, Math.tan(0.5)];
 const micro = process.env.MICRO === '0' ? null : { A: 1.0, betaR: 3.5, betaS: 4.5, dir: 0.35, dMax: 3.6, sOmog: 2 };
 const px = await conGPU(async (a) => { const { rendi } = await import('/src/dinamica/resa.js'); return Array.from(await rendi(window.gpu, a)); }, {
