@@ -40,3 +40,15 @@ Istogramma delle pendenze:
 3. Sc delle rocce tenere dall'angolo di attrito residuo, letto da una fonte; soglia distribuita invece di un tetto rigido.
 4. Scenario più lungo o con sollevamento più lento, fino a un paesaggio maturo; dominio più grande, con valli principali.
 5. Poi la resa, provata sul terreno vero (dossier 16 §13).
+
+## Correzioni (codice)
+1. **D∞ nel paesaggio** (paesaggio.js, opzione dinf):
+   - area di Tarboton e incisione esplicita lungo la faccetta D∞, a sotto-passi di Courant 0,5;
+   - nei laghi il fondo non scende con la superficie (errore trovato e corretto: scavava buche sotto il livello di base).
+2. **Soglia distribuita** (scVar): Sc × exp(σ·g), con g campo liscio a scala 500 m e σ 0,15 (DEBOLI).
+3. **Rocce tenere** (litologie.js): Sc dall'angolo di attrito completamente rammollito, 20–30° [a memoria, DEBOLI].
+4. **Scenario** (canyon.mjs): BASE (livello di base del bordo, valle interna), CANYON_U, DINF, SCVAR, PIATT_A/B, GLAC anche per le Dolomiti.
+- **Prima misura** (D8 per l'incisione, solo area D∞; U 0,5 mm/anno, 4 Ma, 25,6 km):
+  - pendenze come il vero (moda 22°, area oltre 45° 2,5 % contro 8 %);
+  - rilievo troppo basso (mediana sopra il minimo 125 m) e anisotropia ancora 1,32;
+  - da qui l'incisione D∞ esplicita e la taratura di K sul rilievo (le altre misure restano di verifica).

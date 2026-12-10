@@ -5,15 +5,52 @@
 // una conca non scava sotto il suo ricevitore.
 import { scostamento } from './blocchi.js';
 import { produci, SUOLI } from './suoli.js';
-import { riempi } from './idrologia.js';
+import { riempi, areaDinf } from './idrologia.js';
 import { crolli } from './pareti.js';
 import { passoVersanti, passoStabile, passoVersantiImplicito } from './versanti.js';
 
+// INCISIONE LUNGO D∞ (dossier 20 §3): E = K·A^m·S con S la pendenza D∞ (Tarboton 1997: la faccetta più ripida delle otto,
+// direzione continua) sulla superficie riempita, esplicita a sotto-passi stabili (Courant: K·A^m·dt/dx ≤ 0,5). Una cella non
+// scende sotto il più basso dei due vicini della sua faccetta. Il passo implicito D8 incideva lungo le direzioni della
+// griglia (anisotropia 1,32 anche con l'area D∞). Senza deposito (G = 0).
+const FAC = [[[1, 0], [1, -1]], [[0, -1], [1, -1]], [[0, -1], [-1, -1]], [[-1, 0], [-1, -1]], [[-1, 0], [-1, 1]], [[0, 1], [-1, 1]], [[0, 1], [1, 1]], [[1, 0], [1, 1]]];
+function incisioneDinf(h, nx, ny, dx, dt, { K, Kc, m, A, Ac, ric, R }) {
+  const N = nx * ny, W = Float64Array.from(R), C = new Float64Array(N); let cmax = 0;
+  for (let k = 0; k < N; k++) if (ric[k] >= 0 && A[k] >= Ac && h[k] >= 0) { C[k] = (Kc ? Kc[k] : K) * Math.pow(A[k], m); cmax = Math.max(cmax, C[k]); }
+  const ns = Math.max(1, Math.ceil((cmax * dt) / (0.5 * dx))), ds = dt / ns, E = new Float64Array(N), F = new Float64Array(N), d2 = dx * Math.SQRT2;
+  for (let p = 0; p < ns; p++) {
+    for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+      const k = j * nx + i; E[k] = 0; if (C[k] === 0) continue; const e0 = W[k]; let sm = 0, fl = e0;
+      for (const [[a1, b1], [a2, b2]] of FAC) {
+        const e1 = W[(j + b1) * nx + i + a1], e2 = W[(j + b2) * nx + i + a2], s1 = (e0 - e1) / dx, s2 = (e1 - e2) / dx; let sl;
+        const r = Math.atan2(s2, s1); if (r < 0) sl = s1; else if (r > Math.PI / 4) sl = (e0 - e2) / d2; else sl = Math.hypot(s1, s2);
+        if (sl > sm) { sm = sl; fl = Math.min(e1, e2); }
+      }
+      E[k] = Math.min(C[k] * sm * ds, Math.max(0, e0 - fl)); F[k] = fl;
+    }
+    for (let k = 0; k < N; k++) W[k] -= E[k];
+  }
+  for (let k = 0; k < N; k++) if (h[k] >= 0 && ric[k] >= 0) h[k] = Math.min(h[k], W[k]); // nei laghi (h < R) il fondo non scende con la superficie
+}
+const LISCI = new Map();
+function campoLiscio(nx, ny, dx, scala, seme) {
+  const key = `${nx},${ny},${dx},${scala},${seme}`; if (LISCI.has(key)) return LISCI.get(key);
+  const hs = (i, j) => { let v = (Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(seme, 83492791)) >>> 0; v ^= v >>> 13; v = Math.imul(v, 0x5bd1e995) >>> 0; v ^= v >>> 15; return (v / 4294967296) * 2 - 1; };
+  const G = new Float64Array(nx * ny); let m = 0, q = 0;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const x = (i * dx) / scala, y = (j * dx) / scala, i0 = Math.floor(x), j0 = Math.floor(y), fx = x - i0, fy = y - j0, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const v = (hs(i0, j0) * (1 - sx) + hs(i0 + 1, j0) * sx) * (1 - sy) + (hs(i0, j0 + 1) * (1 - sx) + hs(i0 + 1, j0 + 1) * sx) * sy; G[j * nx + i] = v; m += v; q += v * v; }
+  m /= nx * ny; const sd = Math.sqrt(q / (nx * ny) - m * m) || 1; for (let k = 0; k < G.length; k++) G[k] = (G[k] - m) / sd;
+  LISCI.set(key, G); return G;
+}
 const VIC = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 // ricevitori D8 sulla superficie riempita, ordine dal basso verso l'alto, area drenata (m²). uscite: maschera degli sbocchi
 // (default: bordo e mare); apporto: area drenata che entra da fuori (m², per cella: un fiume con il suo bacino a monte, §16)
-export function drenaggio(h, nx, ny, dx, uscite = null, apporto = null) {
+// dinf = true: l'AREA drenata è quella D∞ di Tarboton 1997 (idrologia.areaDinf, dossier 9) sulla superficie riempita, che
+// divide il flusso fra i due vicini dell'angolo di massima pendenza: niente valli lungo le direzioni della griglia (dossier
+// 20: anisotropia 1,36 con D8 contro 1,01 del vero). I RICEVITORI dell'incisione implicita restano D8 (Braun e Willett
+// vogliono un ricevitore solo): approssimazione dichiarata. Con apporto esterno si resta in D8.
+export function drenaggio(h, nx, ny, dx, uscite = null, apporto = null, dinf = false) {
   const N = nx * ny, W = Float64Array.from(h);
   for (let k = 0; k < N; k++) if (W[k] < 0) W[k] = 0; // il mare è piatto al suo livello
   let usc = null; if (uscite) { usc = Uint8Array.from(uscite); for (let k = 0; k < N; k++) if (h[k] < 0) usc[k] = 1; }
@@ -26,8 +63,10 @@ export function drenaggio(h, nx, ny, dx, uscite = null, apporto = null) {
     ric[k] = r; dist[k] = d;
   }
   const ordine = Array.from({ length: N }, (_, k) => k).sort((a, b) => R[a] - R[b] || a - b);
-  const A = new Float64Array(N).fill(dx * dx); if (apporto) for (let k = 0; k < N; k++) A[k] += apporto[k];
-  for (let t = N - 1; t >= 0; t--) { const k = ordine[t]; if (ric[k] >= 0) A[ric[k]] += A[k]; }
+  let A;
+  if (dinf && !apporto) { const Rr = new Float64Array(N); for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) Rr[j * nx + i] = R[j * nx + i]; A = areaDinf(Rr, nx, ny, dx); }
+  else { A = new Float64Array(N).fill(dx * dx); if (apporto) for (let k = 0; k < N; k++) A[k] += apporto[k]; for (let t = N - 1; t >= 0; t--) { const k = ordine[t]; if (ric[k] >= 0) A[ric[k]] += A[k]; } }
+  drenaggio.ultimaR = R;
   return { ric, dist, ordine, A, riempita: R };
 }
 
@@ -77,7 +116,7 @@ export function stratoDi(h, k, nx, dx, strati) {
 // Le pareti nude arretrano e il ghiaione si posa a 32°; dove il ghiaione copre la roccia (d > nudo) valgono le sue
 // proprietà: K dello strato più tenero e Sc = riposo. Fiumi e versanti tolgono o posano ghiaione (prima il ghiaione, poi la
 // roccia: d = max(0, d + Δh)).
-export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti = null, coste = null, Ac = 0, G = 0, strati = null, ghiaione = null, fissi = null, uscite = null, apporto = null, suolo = null }) {
+export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti = null, coste = null, Ac = 0, G = 0, strati = null, ghiaione = null, fissi = null, uscite = null, apporto = null, suolo = null, dinf = false, scVar = null }) {
   // suolo = { s: spessore (m), dep: deposito cumulato (m), clima: moltiplicatore della produzione } (suoli.js, dossier 18 §3)
   // fissi: celle a quota imposta (bordo di una finestra ritagliata da un paesaggio più grande: §14)
   const N = nx * ny, uu = (k) => (typeof U === 'number' ? U : U[k]);
@@ -96,11 +135,16 @@ export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti 
     if (!Kc) { Kc = new Float64Array(N).fill(K); ScC = new Float64Array(N).fill(versanti ? versanti.Sc : 1.25); }
     for (let k = 0; k < N; k++) if (ghiaione.d[k] > nudo) { Kc[k] = K * Kt; ScC[k] = Math.min(ScC[k], rip); }
   }
-  const { ric, dist, ordine, A } = drenaggio(h, nx, ny, dx, uscite, apporto);
+  // SOGLIA DISTRIBUITA (dossier 20 §2): Sc di ogni cella × exp(σ·g), g un campo liscio a media 0 e varianza 1 (rumore di
+  // valore su una griglia di passo scVar.scala, con seme): la resistenza dell'ammasso varia nello spazio (fratture,
+  // alterazione, acqua) e l'istogramma delle pendenze non si ammassa più su un tetto rigido. σ e scala DEBOLI.
+  if (scVar && ScC) { const G = campoLiscio(nx, ny, dx, scVar.scala, scVar.seme ?? 1); for (let k = 0; k < N; k++) ScC[k] *= Math.exp(scVar.sigma * G[k]); }
+  const { ric, dist, ordine, A } = drenaggio(h, nx, ny, dx, uscite, apporto, dinf);
   const Fk = new Float64Array(N);
   for (let k = 0; k < N; k++) if (ric[k] >= 0 && A[k] >= Ac) Fk[k] = ((Kc ? Kc[k] : K) * dt * Math.pow(A[k], m)) / dist[k];
   const h0 = Float64Array.from(h), Qin = new Float64Array(N);
-  for (let it = 0; it < (G > 0 ? 500 : 1); it++) {
+  if (dinf && G === 0) incisioneDinf(h, nx, ny, dx, dt, { K, Kc, m, A, Ac, ric, R: drenaggio.ultimaR });
+  else for (let it = 0; it < (G > 0 ? 500 : 1); it++) {
     if (G > 0) { // flusso di sedimento in ingresso (m³/anno) dal volume eroso a monte, dall'alto verso il basso
       Qin.fill(0);
       for (let t = ordine.length - 1; t >= 0; t--) { const k = ordine[t], r = ric[k]; if (r >= 0 && h0[k] >= 0) Qin[r] += Math.max(0, Qin[k] + ((h0[k] - h[k]) * dx * dx) / dt); }
