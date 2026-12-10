@@ -118,3 +118,13 @@ campo «copertura» in ingresso con la riflettanza della chioma (USGS); finché 
   - niente vegetazione (sul suolo sarebbe prato);
   - le tinte per blocco da lontano fanno macchie;
   - mare, schiuma e acque basse del riferimento non provati qui.
+
+## 11. Un rimbalzo di luce
+- **Prima:** la luce del cielo era solo la frazione di cielo visibile (8 raggi pesati in coseno); un raggio che toccava il terreno portava zero. Ombre quasi nere e blu: il segnale di finto più forte.
+- **Ora:** il raggio che colpisce il terreno porta la radianza lambertiana di quel punto: albedo/π · (sole · cos · ombra + cielo · (1 + n_z)/2). Stima E = π·⟨L⟩ (Monte Carlo pesato in coseno).
+- **Approssimazioni dichiarate:**
+  - un solo rimbalzo;
+  - cielo uniforme e non occluso al secondo punto;
+  - albedo del rimbalzo semplificata: neve, colore della formazione o della facies, senza suolo.
+- **Esito** (strumenti/misure/dolom_parete_rimbalzo_confronto.png, sopra prima e sotto dopo): le pareti in ombra si riempiono della luce calda della roccia al sole.
+- **Effetto collaterale:** ora si vede bene che il Voronoi 3D fa un selciato a "pelle di serpente". Le fratture vere sono famiglie di piani che tagliano la roccia per lunghi tratti, non celle chiuse: è da rifare insieme alla forma delle pareti (§12, da concordare).

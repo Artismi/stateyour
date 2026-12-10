@@ -113,17 +113,32 @@ fn ombraVicina(p: vec3<f32>, fp: f32) -> f32 {
 }
 // visibilità del cielo (occlusione): frazione di 8 raggi distribuiti come cos θ sull'emisfero della normale che non
 // toccano il terreno entro 2 km (oltre, l'orizzonte del riquadro). Pesata in coseno: è il fattore della luce diffusa.
-fn cieloVisto(p: vec3<f32>, nn: vec3<f32>) -> f32 {
+// albedo approssimata nel punto di rimbalzo: neve sopra l'ELA, colore della roccia (formazioni o facies) altrove
+fn albedoRimbalzo(q: vec3<f32>) -> vec3<f32> {
+  let g = campo(q.x, q.y); if (g.x > 0.0 && q.z > P.ela) { return vec3<f32>(0.822, 0.832, 0.833); }
+  if (P.npila > 0.0) { let n3 = i32(P.n); let d3 = P.lato / P.n; let rv = rocce[clamp(i32(q.y / d3), 0, n3 - 1) * n3 + clamp(i32(q.x / d3), 0, n3 - 1)]; if (rv.w > 0.5) { return rv.xyz; } return colorePila(q.x, q.y, q.z); }
+  return P.roccia;
+}
+// LUCE DEL CIELO E UN RIMBALZO (dossier 16 §11): 8 raggi pesati in coseno sull'emisfero della normale. Il raggio che
+// esce porta il cielo (frazione di visibilità × irradianza del cielo); quello che colpisce il terreno porta la radianza
+// di quel punto, lambertiano: albedo/π · (sole · cos · ombra + cielo · (1 + n_z)/2), cioè il cielo uniforme visto da
+// un piano inclinato (approssimazione dichiarata: niente occlusione del cielo al secondo punto). Ritorna l'irradianza.
+fn luceIndiretta(p: vec3<f32>, nn: vec3<f32>, cielo: vec3<f32>) -> vec3<f32> {
   var t1 = normalize(cross(nn, vec3<f32>(0.0, 1.0, 0.0))); if (length(cross(nn, vec3<f32>(0.0, 1.0, 0.0))) < 1e-3) { t1 = vec3<f32>(1.0, 0.0, 0.0); }
-  let t2 = cross(nn, t1); var v = 0.0;
+  let t2 = cross(nn, t1); var E = vec3<f32>(0.0);
   for (var k = 0; k < 8; k++) {
     let u1 = (f32(k) + 0.5) / 8.0; let ph = f32(k) * 2.39996; let r = sqrt(u1); // spirale aurea, distribuzione coseno
     let d = normalize(t1 * r * cos(ph) + t2 * r * sin(ph) + nn * sqrt(1.0 - u1));
-    var t = P.lato / P.n; var libero = 1.0;
-    for (var s = 0; s < 40; s++) { let q = p + d * t; if (!dentro(q) || t > 2000.0) { break; } let dz = q.z - quota(q.x, q.y); if (dz < 0.0) { libero = 0.0; break; } t += max(dz * 0.5, P.lato / P.n * 0.5); }
-    v += libero;
+    var t = P.lato / P.n; var colpo = false; var q = p;
+    for (var s = 0; s < 60; s++) { q = p + d * t; if (!dentro(q) || t > 3000.0) { break; } let dz = q.z - quota(q.x, q.y); if (dz < 0.0) { colpo = true; break; } t += max(dz * 0.5, P.lato / P.n * 0.5); }
+    if (!colpo) { E += cielo / 8.0; }
+    else {
+      let nq = normale(q.x, q.y); let qs = vec3<f32>(q.x, q.y, quota(q.x, q.y)) + nq * (1.5 * P.lato / P.n);
+      let Lq = albedoRimbalzo(q) / PI * (sole_su_terreno(max(q.z, 0.0)) * max(dot(nq, P.sole), 0.0) * ombra(qs) + cielo * 0.5 * (1.0 + nq.z));
+      E += PI * Lq / 8.0;                                                   // stima di Monte Carlo pesata in coseno: E = π·⟨L⟩
+    }
   }
-  return v / 8.0;
+  return E;
 }
 fn aces(x: vec3<f32>) -> vec3<f32> { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3<f32>(0.0), vec3<f32>(1.0)); }
 
@@ -243,7 +258,7 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
         let dv = dettaglio(p, fp); luceF = dv.y; alb = alb * dv.z;
       }
       let diretta = Ls * max(dot(nn, P.sole), 0.0) * ombra(p + normale(p.x, p.y) * (1.5 * P.lato / P.n)) * ombraVicina(p + nn * 0.05, t * kp) * luceF;
-      col = alb / PI * (diretta + cielo * cieloVisto(p + normale(p.x, p.y) * (1.5 * P.lato / P.n), nn) * luceF);
+      col = alb / PI * (diretta + luceIndiretta(p + normale(p.x, p.y) * (1.5 * P.lato / P.n), nn, cielo) * luceF);
     } else { // acqua
       let sl = pendenzaMare(p.x, p.y); let nn = normalize(vec3<f32>(-sl.x, -sl.y, 1.0)); let c = max(dot(-d, nn), 0.0); let F = 0.02 + 0.98 * pow(1.0 - c, 5.0);
       var rd = reflect(d, nn); rd.z = abs(rd.z); let rifl = diffusa(0.0, rd, -1.0);
