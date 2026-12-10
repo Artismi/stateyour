@@ -12,7 +12,9 @@ export function gradini(Z, d, n, dx, r, strati, sol, opz = {}) {
   for (let J = 0; J < m; J++) for (let I = 0; I < m; I++) {
     const u = (I + 0.5) / r - 0.5, v = (J + 0.5) / r - 0.5, i = Math.floor(u), j = Math.floor(v), fx = u - i, fy = v - j, rr = [];
     for (let b = -1; b <= 2; b++) rr.push(cr(q(i - 1, j + b), q(i, j + b), q(i + 1, j + b), q(i + 2, j + b), fx));
-    F[J * m + I] = cr(rr[0], rr[1], rr[2], rr[3], fy);
+    // limitato tra i 4 valori vicini: senza, sulle pareti Catmull–Rom sfora e fa punte (da 114 a 600 sopra 3 m: §14.6)
+    const lo = Math.min(q(i, j), q(i + 1, j), q(i, j + 1), q(i + 1, j + 1)), hi = Math.max(q(i, j), q(i + 1, j), q(i, j + 1), q(i + 1, j + 1));
+    F[J * m + I] = Math.min(hi, Math.max(lo, cr(rr[0], rr[1], rr[2], rr[3], fy)));
     const kc = Math.min(n - 1, Math.max(0, Math.round(v))) * n + Math.min(n - 1, Math.max(0, Math.round(u))); G[J * m + I] = d[kc];
   }
   const dxf = dx / r, out = Float64Array.from(F), fase = new Float32Array(m * m); // fase: base del banco modulo tb (m), −1 fuori dai blocchi

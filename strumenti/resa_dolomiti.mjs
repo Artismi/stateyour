@@ -20,7 +20,7 @@ for (let j = 0; j < n0; j++) for (let i = 0; i < n0; i++) sol[j * n0 + i] = bil(
 const rG = Number(process.env.GRADINI || 3), R = rG > 1 ? gradini(Z0, d0, n0, dx0, rG, strati, sol) : { Z: Z0, d: d0, n: n0, dx: dx0 };
 const Z = R.Z, d = R.d, n = R.n, dx = R.dx, lato = n * dx;
 let z0 = Infinity; for (const v of Z) z0 = Math.min(z0, v); for (let k = 0; k < Z.length; k++) Z[k] -= z0; // quote relative al punto più basso: le camere si posano sul rilievo, non sul mare
-posaMassiBlocchi(Z, n, dx, info.massi.map(([x, y, a, b, c, rot]) => ({ x, y, a, b, c, rot })), true); // ingombro: §14.5
+posaMassiBlocchi(Z, n, dx, info.massi.map(([x, y, a, b, c, rot]) => ({ x, y, a, b, c, rot })), false); // §14.6: il volume è già nel terreno (ingombro); sottrarlo e ridisegnare faceva buche e punte (da 446 a 8768 sopra 3 m)
 const gd = new Float32Array(2 * n * n); for (let k = 0; k < n * n; k++) gd[2 * k + 1] = d[k];
 // banchi nello shader (§14.4): gd.x < 0 codifica −(1 + φ + 100·tb), φ tale che (z_relativa + φ)/tb è intero ai giunti di strato
 if (R.fase) for (let k = 0; k < n * n; k++) { const c = R.fase[k]; if (c < 0) continue; const tb = Math.floor(c / 100), psi = c - 100 * tb, phi = (((z0 - psi) % tb) + tb) % tb; gd[2 * k] = -(1 + phi + 100 * tb); }

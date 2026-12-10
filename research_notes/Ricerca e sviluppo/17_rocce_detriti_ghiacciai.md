@@ -442,3 +442,19 @@ larghezza della roccia. La misura saturava (200,0 m, «0 %»), quindi i passi so
 - **Massa:** il bordo è un pozzo (§13). Nel vecchio K3 non c'era ghiaione (λ = 0), quindi il pozzo non si vedeva; con l'ingombro sì (K3a falliva a 0,67). Il volume uscito ora si conta in `stato.perso`.
 - **K3c:** Σ quote + perso si conserva, 1,56e-14, PASSA. L'arretramento scende a 49,6 m (solo misura): la falda di massi al piede copre la base della parete (seppellimento, Fisher–Lehmann [a memoria]).
 - **Dopo:** al massimo 45–49 massi per cella, invece di 767.
+
+### 14.6 Punte nel render (segnalate ancora dall'utente)
+Punte misurate nel campo che va al render (celle più di 3 m sopra tutti gli 8 vicini, griglia di 1,04 m):
+| Caso | > 3 m | > 6 m |
+|---|---|---|
+| campo fine nudo (3 m) | 114 | 34 |
+| gradini | 600 | 196 |
+| gradini + massi | 9056 | 6711 |
+
+1. **Massi in piedi.** Il 97 % dei massi era più alto che largo: prismi 3 × 3 × 10 m dei pendii ripidi, cioè colonne. Ora il masso fermo si adagia sulla faccia più larga (minima energia): dimensione minore in verticale. Le punte oltre 6 m scendono a 3059.
+2. **Catmull–Rom limitato** tra i 4 valori vicini: da 600 a 560 punte (poco).
+3. **Sottrazione nel render.** Togliere il volume spalmato (ingombro) e ridisegnare il masso scavava buche e lasciava picchi dove decine di massi si sovrappongono. Senza sottrazione: 446 punte sopra 3 m e 130 sopra 6 m, come il terreno nudo.
+
+K3: K3a PASSA, K3b invariato (FALLISCE, dichiarato), K3c PASSA (1,89e-14; arretramento 51,2 m).
+
+**Resta:** strisce e denti verticali sulle pareti. Nella finestra la parete parte dal ricampionamento del grosso come superficie liscia a 70–85°. I crolli la intagliano in scanalature larghe una cella, e il campo di quote stira ogni gradino orizzontale in una striscia verticale. Servono pareti iniziali verticali, così che crollino blocchi interi di 13 m, oppure una resa a volume invece del campo di quote.

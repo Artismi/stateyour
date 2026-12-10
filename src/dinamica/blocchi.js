@@ -135,7 +135,10 @@ function scendi(m, Z, nf, dx, riposo) {
     for (const [a, c] of VIC) { const ii = i + a, jj = j + c; if (ii < 0 || jj < 0 || ii >= nf || jj >= nf) continue; const w = jj * nf + ii, S = (Z[k] - Z[w]) / (Math.hypot(a, c) * dx); if (S > s2) { s2 = S; nb = w; bi = ii; bj = jj; } }
     if (s2 <= riposo || nb < 0 || Z[nb] <= 0 || bordo(nb, nf)) break; i = bi; j = bj;
   }
-  return { ...m, x: (i + 0.5) * dx, y: (j + 0.5) * dx };
+  // ADAGIATO (§14.6): il masso fermo giace sulla faccia più larga (minima energia potenziale): la dimensione minore va in
+  // verticale. Senza, i prismi s × s × banco con s < banco (blocchi stretti dei pendii ripidi) stavano in piedi come colonne.
+  const [c0, b0, a0] = [m.a, m.b, m.c].sort((p, q) => p - q), rot = m.b > m.a ? m.rot + Math.PI / 2 : m.rot;
+  return { ...m, a: a0, b: b0, c: c0, rot, x: (i + 0.5) * dx, y: (j + 0.5) * dx };
 }
 
 function rilassaFine(Z, d, nf, dx, riposo, giri) {
