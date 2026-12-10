@@ -14,14 +14,13 @@ import { writeFileSync } from 'node:fs';
 import { passoPaesaggio } from '../src/dinamica/paesaggio.js';
 import { glaciazione } from '../src/dinamica/glaciazione.js';
 import { ROERING } from '../src/dinamica/versanti.js';
+import { sollevamentoAltopiano, STRATI_ALTOPIANO } from './scenari.mjs';
 
 const aF = Number(process.argv[2] || 1e6), aG = Number(process.argv[3] || 0), out = process.env.VALLE_OUT || 'altopiano.json';
-const T0 = Date.now(), n = Number(process.env.VALLE_N || 128), dx = 6400 / n, h = new Float64Array(n * n), U = new Float64Array(n * n);
+const T0 = Date.now(), n = Number(process.env.VALLE_N || 128), dx = 6400 / n, h = new Float64Array(n * n), U = sollevamentoAltopiano(n, dx);
 let s = 77; const caso = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
 for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
   const k = j * n + i, bordo = i === 0 || j === 0 || i === n - 1 || j === n - 1;
-  const x = (i - n * 0.55) / (n * 0.42), y = (j - n * 0.5) / (n * 0.38), r = Math.hypot(x, y), sf = 1200 / (n * dx * 0.4);
-  U[k] = bordo ? 0 : 1.5e-3 * Math.min(1, Math.max(0, (1 - r) / sf));
   h[k] = bordo ? -1 : 5;
 }
 // rugosità iniziale rossa (non bianca): somma di 24 onde piane con ampiezza ∝ lunghezza d'onda, da 3 km a 200 m, 2 m in
@@ -30,7 +29,7 @@ for (let q = 0; q < 24; q++) {
   const L = 3000 * Math.pow(200 / 3000, q / 23), th = 2 * Math.PI * caso(), ph = 2 * Math.PI * caso(), a = (2 * L) / 3000 / 4;
   for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) h[j * n + i] += a * Math.sin((2 * Math.PI * (Math.cos(th) * i + Math.sin(th) * j) * dx) / L + ph);
 }
-const strati = { spessori: [100, 60], K: [0.2, 3], Sc: [2.75, 0.6], immersione: (2 * Math.PI) / 180 };
+const strati = STRATI_ALTOPIANO;
 const VERS = { ...ROERING, implicito: true, diagonali: true }, dt = 2e4, dG = new Float64Array(n * n); // dG: ghiaione (pareti.js)
 for (let t = 0; t < aF; t += dt) passoPaesaggio(h, n, n, dx, dt, { K: Number(process.env.VALLE_K || 1e-5), m: 0.5, U, versanti: VERS, Ac: 5e4, G: 1, strati, ghiaione: { d: dG } });
 let zmax = -1e9; for (const v of h) zmax = Math.max(zmax, v);

@@ -1,0 +1,134 @@
+// LA ROCCIA A BLOCCHI (dossier 17 §13). Una roccia dura non si consuma come un continuo: è tagliata da superfici di
+// strato (banchi) e da giunti, e cade a blocchi interi lungo quelle superfici. Le forme (pareti verticali lungo i giunti,
+// torri, cenge sui banchi, ghiaioni di blocchi) devono uscire da questo, non da una pendenza critica.
+//
+// STRUTTURA. Ogni unità dura (strati.tipo[i] = 'blocchi') è fatta di banchi di spessore strati.banco[i] (m). I giunti
+// verticali sono due famiglie ortogonali (direzione strati.direzione, rad) con spaziatura s = FSR·banco, FSR = 1,3
+// (rapporto spaziatura/spessore: Narr e Suppe 1991, J. Struct. Geol. 13 [a memoria, da leggere]); a ogni banco la
+// maglia è spostata a caso (i giunti di banchi diversi non si allineano). Un blocco = un banco × una maglia.
+// DISTACCO. Le facce libere di un blocco si alterano: il danno cresce di e·A_libera/V per anno (e = 1 mm/anno, Anderson e
+// Anderson 2016 [letto]: così un blocco con una faccia libera di lato s vive in media s/e, e la parete arretra di e). Il
+// blocco cade quando il danno supera una soglia estratta per blocco da un'esponenziale di media 1 (vite casuali senza
+// memoria: [scelta], da leggere). Più facce libere (uno spigolo, una torre) → vita più breve; una parete scalzata (la
+// roccia sotto arretrata) ha più faccia libera: la vita si accorcia da sé. [Non ancora: la faccia libera è contata solo per
+// l'altezza del blocco, quindi lo scalzamento non accorcia la vita: §13.]
+// CADUTA. Il blocco caduto scende lungo la massima pendenza finché il pendio è meno ripido del riposo (32°, Wegner e altri
+// 2021 [letto]) e lì resta come masso intero (prisma s × s × banco, orientato come i giunti).
+// ROTTURA. Ogni masso si spacca in due lungo il lato più lungo con tasso λ = 1/(2·10⁴ anni) [a memoria, DEBOLE: da
+// leggere]; le metà più piccole della cella fine diventano ghiaione liscio.
+// ROCCE TENERE ('omogeneo'): restano un continuo; sopra il riposo si consumano di e_tenera·√(1+S²) per anno e il
+// materiale va a ghiaione (pareti.js).
+const VIC = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+export const BLOCCHI = { e: 1e-3, FSR: 1.3, lambda: 1 / 2e4, riposo: Math.tan((32 * Math.PI) / 180), eTenera: 1e-3 };
+
+function hash(a, b, c) { let h = (a * 374761393 + b * 668265263 + c * 2147483647) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+
+// unità, banco e quote del banco alla quota z (riferimento della roccia; immersione verso +x)
+export function bancoDi(z, x, strati, sol = 0) {
+  const zr = z - sol + Math.tan(strati.immersione || 0) * x, P = strati.spessori.reduce((a, b) => a + b, 0);
+  const ciclo = Math.floor(zr / P); let t = zr - ciclo * P, u = 0, base = ciclo * P;
+  while (t >= strati.spessori[u]) { t -= strati.spessori[u]; base += strati.spessori[u]; u++; }
+  if (strati.tipo[u] !== 'blocchi') return { u, blocchi: false };
+  const tb = strati.banco[u], kb = Math.floor(t / tb), b0 = base + kb * tb - Math.tan(strati.immersione || 0) * x + sol;
+  return { u, blocchi: true, id: (ciclo * 64 + u) * 4096 + kb, base: b0, tetto: b0 + tb, tb };
+}
+
+// stato = { Z (quota fine), d (ghiaione fine), sol (sollevamento cumulato per cella fine: riferimento della roccia),
+//          massi: [], danno: Map }
+export function passoBlocchi(stato, nf, dx, dt, strati, opz = {}) {
+  const { e, FSR, lambda, riposo, eTenera } = { ...BLOCCHI, ...opz }, { Z, d } = stato, N = nf * nf, th = strati.direzione || 0, ct = Math.cos(th), st = Math.sin(th);
+  if (!stato.danno) stato.danno = new Map();
+  if (!stato.massi) stato.massi = [];
+  // 1. a ogni cella il suo blocco (se la superficie è in roccia a blocchi e non è coperta di ghiaione)
+  const chiave = new Float64Array(N).fill(-1), info = new Map();
+  for (let j = 0; j < nf; j++) for (let i = 0; i < nf; i++) {
+    const k = j * nf + i; if (Z[k] <= 0 || d[k] > 0.5) continue;
+    const x = (i + 0.5) * dx, y = (j + 0.5) * dx, B = bancoDi(Z[k] - 1e-6, x, strati, stato.sol ? stato.sol[k] : 0); if (!B.blocchi) continue;
+    const s = FSR * B.tb, ox = hash(B.id, 1, 7) * s, oy = hash(B.id, 2, 7) * s, u = Math.floor((ct * x + st * y + ox) / s), v = Math.floor((-st * x + ct * y + oy) / s);
+    const key = B.id * 1e8 + (u + 5000) * 1e4 + (v + 5000); chiave[k] = key;
+    let b = info.get(key); if (!b) { b = { celle: [], base: B.base, s, tb: B.tb, area: 0, vol: 0, u, v }; info.set(key, b); }
+    b.celle.push(k);
+  }
+  // 2. facce libere e volume di ogni blocco
+  for (const [key, b] of info) {
+    for (const k of b.celle) {
+      b.vol += Math.max(0, Z[k] - b.base) * dx * dx;
+      const i = k % nf, j = (k - i) / nf;
+      for (let q = 0; q < 4; q++) { const [a, c] = VIC[q], ii = i + a, jj = j + c; if (ii < 0 || jj < 0 || ii >= nf || jj >= nf) continue; const w = jj * nf + ii; if (chiave[w] === key) continue; const f = Math.min(Z[k] - Z[w], Z[k] - b.base); if (f > 0) b.area += f * dx; /* faccia libera: solo l altezza del blocco */ }
+    }
+  }
+  // 3. danno e cadute
+  const cadute = [];
+  for (const [key, b] of info) {
+    if (b.vol <= 0 || b.area <= 0) continue;
+    const D = (stato.danno.get(key) || 0) + (e * dt * b.area) / b.vol; stato.danno.set(key, D);
+    const soglia = -Math.log(1 - hash(key % 1e9, Math.floor(key / 1e9), 3) * 0.999999);
+    if (D >= soglia) cadute.push(b);
+  }
+  for (const b of cadute) {
+    let cx = 0, cy = 0, V = 0;
+    for (const k of b.celle) { const h = Math.max(0, Z[k] - b.base); if (h <= 0) continue; const i = k % nf, j = (k - i) / nf; cx += (i + 0.5) * dx * h; cy += (j + 0.5) * dx * h; V += h * dx * dx; Z[k] = Math.min(Z[k], b.base); }
+    if (V <= 0) continue; cx /= V / (dx * dx); cy /= V / (dx * dx);
+    const lato = Math.sqrt(V / b.tb); stato.massi.push(scendi({ x: cx, y: cy, a: lato, b: lato, c: b.tb, rot: th }, Z, nf, dx, riposo));
+  }
+  // 4. rocce tenere: consumo sopra il riposo, materiale a ghiaione nella cella a valle
+  for (let j = 1; j < nf - 1; j++) for (let i = 1; i < nf - 1; i++) {
+    const k = j * nf + i; if (chiave[k] >= 0 || d[k] > 0.5 || Z[k] <= 0) continue;
+    if (bancoDi(Z[k] - 1e-6, (i + 0.5) * dx, strati, stato.sol ? stato.sol[k] : 0).blocchi) continue;
+    let sm = 0, best = -1; for (const [a, c] of VIC) { const q = (j + c) * nf + i + a, S = (Z[k] - Z[q]) / (Math.hypot(a, c) * dx); if (S > sm) { sm = S; best = q; } }
+    if (sm <= riposo) continue;
+    const v = Math.min(eTenera * dt * Math.sqrt(1 + sm * sm), 0.5 * (Z[k] - Z[best])); Z[k] -= v; Z[best] += v; d[best] += v;
+  }
+  // 5. rottura dei massi; i pezzi sotto la cella fine diventano ghiaione
+  const p = 1 - Math.exp(-lambda * dt), nuovi = [];
+  for (const m of stato.massi) {
+    if (hash(Math.floor(m.x * 1000), Math.floor(m.y * 1000), Math.floor(stato.t || 0)) < p) {
+      const lungo = m.a >= m.b && m.a >= m.c ? 'a' : m.b >= m.c ? 'b' : 'c';
+      for (const sg of [-1, 1]) { const f = { ...m }; f[lungo] = m[lungo] / 2; if (lungo !== 'c') { const ang = m.rot + (lungo === 'b' ? Math.PI / 2 : 0); f.x += sg * Math.cos(ang) * m[lungo] / 4; f.y += sg * Math.sin(ang) * m[lungo] / 4; } nuovi.push(scendi(f, Z, nf, dx, riposo)); }
+    } else nuovi.push(m);
+  }
+  stato.massi = [];
+  for (const m of nuovi) {
+    if (Math.max(m.a, m.b, m.c) < dx) { const i = Math.min(nf - 1, Math.max(0, Math.floor(m.x / dx))), j = Math.min(nf - 1, Math.max(0, Math.floor(m.y / dx))), k = j * nf + i, v = (m.a * m.b * m.c) / (dx * dx); if (Z[k] > 0) { Z[k] += v; d[k] += v; } }
+    else stato.massi.push(m);
+  }
+  // 6. il ghiaione sta al riposo (50 passate per passo: converge nei passi successivi)
+  rilassaFine(Z, d, nf, dx, riposo, 50);
+  stato.t = (stato.t || 0) + dt;
+  return { cadute: cadute.length, blocchi: info.size, massi: stato.massi.length };
+}
+
+// un masso scende lungo la massima pendenza finché il pendio è meno ripido del riposo
+function scendi(m, Z, nf, dx, riposo) {
+  let i = Math.min(nf - 1, Math.max(0, Math.floor(m.x / dx))), j = Math.min(nf - 1, Math.max(0, Math.floor(m.y / dx)));
+  for (let passi = 0; passi < 2000; passi++) {
+    const k = j * nf + i; let nb = -1, s2 = 0, bi = 0, bj = 0;
+    for (const [a, c] of VIC) { const ii = i + a, jj = j + c; if (ii < 0 || jj < 0 || ii >= nf || jj >= nf) continue; const w = jj * nf + ii, S = (Z[k] - Z[w]) / (Math.hypot(a, c) * dx); if (S > s2) { s2 = S; nb = w; bi = ii; bj = jj; } }
+    if (s2 <= riposo || nb < 0 || Z[nb] <= 0) break; i = bi; j = bj;
+  }
+  return { ...m, x: (i + 0.5) * dx, y: (j + 0.5) * dx };
+}
+
+function rilassaFine(Z, d, nf, dx, riposo, giri) {
+  for (let it = 0; it < giri; it++) {
+    let mosso = 0;
+    for (let j = 1; j < nf - 1; j++) for (let i = 1; i < nf - 1; i++) {
+      const k = j * nf + i; if (d[k] <= 0) continue;
+      for (let q = 0; q < 8; q++) { const [a, c] = VIC[q], w = (j + c) * nf + i + a, ecc = Z[k] - Z[w] - riposo * Math.hypot(a, c) * dx; if (ecc > 0) { const m = Math.min(d[k], ecc / 2); d[k] -= m; Z[k] -= m; if (Z[w] > 0) { d[w] += m; Z[w] += m; } mosso = Math.max(mosso, m); } }
+    }
+    if (mosso < 1e-3) break;
+  }
+}
+
+// i massi come rilievo sulla griglia fine (per la resa): superellissoide di esponente 4 (spigoli smussati) sul terreno
+export function posaMassiBlocchi(Z, nf, dx, massi) {
+  for (const m of massi) {
+    const R = Math.hypot(m.a, m.b) / 2, ca = Math.cos(m.rot), sa = Math.sin(m.rot);
+    const i0 = Math.max(0, Math.floor((m.x - R) / dx)), i1 = Math.min(nf - 1, Math.floor((m.x + R) / dx)), j0 = Math.max(0, Math.floor((m.y - R) / dx)), j1 = Math.min(nf - 1, Math.floor((m.y + R) / dx));
+    let zb = Infinity; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) zb = Math.min(zb, Z[j * nf + i]);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = (i + 0.5) * dx - m.x, y = (j + 0.5) * dx - m.y, u = (ca * x + sa * y) / (m.a / 2), v = (-sa * x + ca * y) / (m.b / 2), q = 1 - u ** 4 - v ** 4;
+      if (q > 0) { const k = j * nf + i; Z[k] = Math.max(Z[k], zb + m.c * Math.pow(q, 0.25)); }
+    }
+  }
+}

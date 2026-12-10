@@ -333,3 +333,68 @@ Difetti visibili:
 - ELA che cambia nel tempo (cicli glaciali): basta passare un'ELA funzione di t.
 - Crepacci, ghiaccio speculare, licheni.
 - Le prove I3 e I4 (Vialov) del dossier 15 restano aperte.
+
+
+## 13. La roccia a blocchi (blocchi.js, stadio fine) — terza versione
+
+Osservazione dell'utente: le punte a ventaglio sono il modo di erodersi delle rocce fini e omogenee, quelle che la
+pioggia consuma in modo uniforme (calanchi). Le altre rocce si rompono in blocchi grossi lungo giunti e strati, e i
+blocchi col tempo si spaccano e cadono. Le forme devono emergere da questo.
+
+Riferimenti visivi dati dall'utente:
+- Sassolungo: dolomia a banchi su rocce tenere, con conoidi di ghiaione;
+- Cervino: horn glaciale;
+- Rainbow Mountain: strati fini piegati e colorati;
+- Teide: paesaggio vulcanico;
+- una pietraia di lastre angolose con licheni.
+
+### 13.1 Il modello
+**Struttura.**
+- Ogni unità dura è fatta di banchi di spessore t_b.
+- I giunti verticali sono due famiglie ortogonali (direzione 0,35 rad nello scenario), con spaziatura
+  s = FSR·t_b e FSR = 1,3 (Narr e Suppe 1991, J. Struct. Geol. 13 [a memoria, da leggere]).
+- A ogni banco la maglia è spostata a caso.
+- Un blocco = un banco × una maglia. Nello scenario: calcare a banchi di 10 m, quindi blocchi 13 × 13 × 10 m.
+
+**Distacco.**
+- Il danno di un blocco cresce di e_b·A_libera/V per anno, dove A_libera è la faccia libera, contata solo per l'altezza
+  del blocco.
+- Il blocco cade quando il danno supera una soglia estratta per blocco da un'esponenziale di media 1. Le vite casuali
+  senza memoria sono una scelta mia, da leggere.
+- Un blocco con più facce libere (spigolo, torre) vive meno.
+- Lo scalzamento da sotto non accorcia ancora la vita: manca.
+
+**Caduta.**
+- Il blocco intero scende lungo la massima pendenza fino a un pendio sotto i 32° e lì resta come masso: un prisma
+  orientato come i giunti.
+
+**Rottura.**
+- Ogni masso si spacca in due lungo il lato più lungo con tasso λ = 1/(2·10⁴ anni) [a memoria, DEBOLE].
+- I pezzi più piccoli di una cella fine diventano ghiaione liscio.
+
+**Rocce tenere.** Restano un continuo: sopra il riposo si consumano di e·√(1+S²) e il materiale va a ghiaione.
+
+**Due scale.** Il paesaggio grosso (25 m, 1 Ma) dà la forma grande. Lo stadio fine (3,1 m, 5·10⁴ anni) parte dal grosso
+portato a celle fini (dettaglio.js) e fa lavorare i blocchi. Il riferimento della roccia (il sollevamento cumulato) è lo
+stesso del grosso: scenari.mjs.
+
+### 13.2 Prova K3 [misurato]
+Una parete diritta di calcare a banchi di 10 m, alta 120 m, celle da 2 m, 100 passi da 1000 anni.
+
+- **K3a.** La massa si conserva: variazione 0. PASSA.
+- **K3b.** Arretramento medio entro ±25 % di e·T: **FALLISCE**, 129,5 m contro 100 (+29,5 %). La causa è essa stessa
+  emergente: il fronte si frastaglia e i blocchi rimasti espongono anche i fianchi, quindi la parete arretra più in fretta
+  del tasso di alterazione di una faccia. La soglia non si allarga. Lo stadio fine usa come tasso di alterazione del
+  blocco e_b = e/1,295, così l'arretramento emergente coincide con quello misurato in natura (1 mm/anno). È una taratura
+  dichiarata, non una prova.
+
+Correzione dichiarata prima del giudizio: la prima corsa valida aveva 200 passi, e l'atteso (200 m) era l'intera
+larghezza della roccia. La misura saturava (200,0 m, «0 %»), quindi i passi sono stati portati a 100.
+
+### 13.3 Che cosa manca, dalle foto
+- Le lastre devono inclinarsi quando si posano: oggi restano piatte.
+- Rottura dei blocchi sul posto, per gelo, senza caduta: la pietraia.
+- Licheni sulle facce in alto (USGS 0,169 / 0,155 / 0,104, pronto).
+- Colore per strato.
+- Pieghe (Rainbow Mountain).
+- Horn glaciale (Cervino): la glaciazione deve girare sopra il paesaggio a strati.

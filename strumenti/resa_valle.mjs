@@ -10,6 +10,7 @@ import { conGPU } from './gpu_banco.mjs';
 import { dettaglia } from '../src/dinamica/dettaglio.js';
 import { posaMassi } from '../src/dinamica/massi.js';
 import { ROERING } from '../src/dinamica/versanti.js';
+import { posaMassiBlocchi } from '../src/dinamica/blocchi.js';
 
 const vista = process.argv[2] || 'valle', W = Number(process.argv[3] || 960), Hh = Number(process.argv[4] || 540), r = Number(process.argv[5] || 16);
 const V = JSON.parse(readFileSync(new URL('misure/' + (process.env.VALLE_OUT || 'valle.json'), import.meta.url)));
@@ -29,6 +30,14 @@ for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
 // massi sul ghiaione (detrito fuori dal ghiaccio)
 const dR = dc.map((v, k) => (Hc[k] > 0 ? 0 : v)), mas = !process.env.MASSI ? { posati: 0, volume: 0 } : posaMassi(F, nc, r, dxF, dR, zc, { seme: 3 });
 console.error(`massi ${mas.posati}, ${(mas.volume / 1e6).toFixed(3)} milioni di m³`);
+// stato fine dei blocchi (blocchi_fine.mjs, FINE = cartella): sostituisce quote e ghiaione, e posa i massi come prismi
+if (process.env.FINE) {
+  const D = process.env.FINE, info = JSON.parse(readFileSync(D + '/fine.json'));
+  if (info.nf !== n) throw new Error(`stato fine ${info.nf}² ma resa ${n}²: usa r = ${info.nf / nc}`);
+  const Zf = new Float32Array(readFileSync(D + '/fine_Z.bin').buffer.slice(0)), df = new Float32Array(readFileSync(D + '/fine_d.bin').buffer.slice(0));
+  for (let k = 0; k < n * n; k++) { F[k] = Zf[k]; gd[2 * k] = 0; gd[2 * k + 1] = df[k]; }
+  posaMassiBlocchi(F, n, dxF, info.massi); console.error(`stato fine: ${info.massi.length} massi`);
+}
 // dove guardare: il fronte del ghiacciaio (la cella di ghiaccio più bassa) e la cima
 let kf = -1, kc = 0; for (let k = 0; k < nc * nc; k++) { if (Hc[k] > 1 && (kf < 0 || zc[k] < zc[kf])) kf = k; if (zc[k] > zc[kc]) kc = k; }
 if (kf < 0) kf = (nc - 8) * nc + (nc >> 1); // senza ghiaccio: un punto basso verso il bordo nord
