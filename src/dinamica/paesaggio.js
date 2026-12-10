@@ -40,6 +40,25 @@ function campoLiscio(nx, ny, dx, scala, seme) {
   m /= nx * ny; const sd = Math.sqrt(q / (nx * ny) - m * m) || 1; for (let k = 0; k < G.length; k++) G[k] = (G[k] - m) / sd;
   LISCI.set(key, G); return G;
 }
+// GIUNTI (dossier 21): due famiglie di fratture verticali ortogonali (azimut, passo medio), linee ondulate da un campo
+// liscio (±15 % del passo) e discontinue (persistenza: un tratto è attivo dove un secondo campo liscio > soglia).
+// Nei corridoi dei giunti l'ammasso è più fratturato: K, arretramento delle pareti × (1 + fattore), Sc × 1/(1 + fattore/2).
+// Da qui canaloni lungo i giunti e torri tra di essi (Dolomiti: famiglie a 100–500 m [a memoria, DEBOLI]).
+const GIUNTI = new Map();
+export function campoGiunti(nx, ny, dx, { passo = 400, fattore = 3, seme = 7, azimut = 0.4, persistenza = 0.6 } = {}) {
+  const key = `${nx},${ny},${dx},${passo},${fattore},${seme},${azimut},${persistenza}`; if (GIUNTI.has(key)) return GIUNTI.get(key);
+  const J = new Float64Array(nx * ny), c = Math.cos(azimut), s = Math.sin(azimut), w = 0.6 * dx;
+  const soglia = -0.25 + (0.6 - persistenza) * 2; // persistenza 0,6 ≈ 60 % dei tratti attivi (DEBOLE)
+  for (let f = 0; f < 2; f++) {
+    const On = campoLiscio(nx, ny, dx, passo * 0.5, seme + 11 * f), Pe = campoLiscio(nx, ny, dx, passo * 1.5, seme + 5 + 11 * f), Sp = campoLiscio(nx, ny, dx, passo * 3, seme + 29 + 11 * f);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, x = i * dx, y = j * dx;
+      const u = (f === 0 ? c * x + s * y : -s * x + c * y) + 0.15 * passo * On[k], pl = passo * (1 + 0.3 * Sp[k] / 3);
+      const dd = Math.abs(u / pl - Math.round(u / pl)) * pl; if (Pe[k] < soglia) continue;
+      J[k] = Math.max(J[k], Math.exp(-(dd * dd) / (w * w))); }
+  }
+  for (let k = 0; k < J.length; k++) J[k] = 1 + fattore * J[k];
+  GIUNTI.set(key, J); return J;
+}
 const VIC = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 // ricevitori D8 sulla superficie riempita, ordine dal basso verso l'alto, area drenata (m²). uscite: maschera degli sbocchi
@@ -114,7 +133,7 @@ export function stratoDi(h, k, nx, dx, strati) {
 // Le pareti nude arretrano e il ghiaione si posa a 32°; dove il ghiaione copre la roccia (d > nudo) valgono le sue
 // proprietà: K dello strato più tenero e Sc = riposo. Fiumi e versanti tolgono o posano ghiaione (prima il ghiaione, poi la
 // roccia: d = max(0, d + Δh)).
-export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti = null, coste = null, Ac = 0, G = 0, strati = null, ghiaione = null, fissi = null, uscite = null, apporto = null, suolo = null, dinf = false, scVar = null }) {
+export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti = null, coste = null, Ac = 0, G = 0, strati = null, ghiaione = null, fissi = null, uscite = null, apporto = null, suolo = null, dinf = false, scVar = null, giunti = null }) {
   // suolo = { s: spessore (m), dep: deposito cumulato (m), clima: moltiplicatore della produzione } (suoli.js, dossier 18 §3)
   // fissi: celle a quota imposta (bordo di una finestra ritagliata da un paesaggio più grande: §14)
   const N = nx * ny, uu = (k) => (typeof U === 'number' ? U : U[k]);
@@ -136,6 +155,8 @@ export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti 
   // SOGLIA DISTRIBUITA (dossier 20 §2): Sc di ogni cella × exp(σ·g), g un campo liscio a media 0 e varianza 1 (rumore di
   // valore su una griglia di passo scVar.scala, con seme): la resistenza dell'ammasso varia nello spazio (fratture,
   // alterazione, acqua) e l'istogramma delle pendenze non si ammassa più su un tetto rigido. σ e scala DEBOLI.
+  const J = giunti ? campoGiunti(nx, ny, dx, giunti) : null;
+  if (J) { if (!Kc) { Kc = new Float64Array(N).fill(K); ScC = new Float64Array(N).fill(versanti ? versanti.Sc : 1.25); } for (let k = 0; k < N; k++) { if (strati && strati.tipo && strati.tipo[stratoDi(h, k, nx, dx, strati)] !== 'blocchi') continue; Kc[k] *= J[k]; ScC[k] /= 1 + (J[k] - 1) / 2; } } // solo la roccia a blocchi: le tenere sono già fratturate ovunque
   if (scVar && ScC) { const G = campoLiscio(nx, ny, dx, scVar.scala, scVar.seme ?? 1); for (let k = 0; k < N; k++) ScC[k] *= Math.exp(scVar.sigma * G[k]); }
   const { ric, dist, ordine, A } = drenaggio(h, nx, ny, dx, uscite, apporto, dinf);
   const Fk = new Float64Array(N);
@@ -169,7 +190,7 @@ export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti 
     const fisso = new Uint8Array(N); for (let k = 0; k < N; k++) if (h[k] < 0) fisso[k] = 1;
     // roccia a blocchi: arretramento parallelo (pareti.js §15) con l'accumulatore nello stato del ghiaione
     let par = null; if (strati && strati.tipo && ghiaione.parallelo !== false) { par = new Uint8Array(N); for (let k = 0; k < N; k++) if (h[k] > 0 && strati.tipo[stratoDi(h, k, nx, dx, strati)] === 'blocchi') par[k] = 1; ghiaione.A ??= new Float64Array(N); }
-    if (ghiaione.crolli !== false) crolli(h, dd, nx, ny, dx, dt, { ...ghiaione, fisso, parallelo: par, A: par ? ghiaione.A : null }); // false: le pareti le fa blocchi.js
+    if (ghiaione.crolli !== false) crolli(h, dd, nx, ny, dx, dt, { ...ghiaione, fisso, parallelo: par, A: par ? ghiaione.A : null, eMolt: J }); // false: le pareti le fa blocchi.js
   }
   return h;
 }

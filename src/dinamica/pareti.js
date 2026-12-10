@@ -13,7 +13,7 @@ export const PARETI = { e: 1e-3, riposo: Math.tan((32 * Math.PI) / 180), nudo: 0
 // incontrano), ma accumula l'arretramento della faccia A[k] += e·dt per ogni faccia esposta (lati cardinali più bassi
 // oltre il riposo); quando A ≥ dx la colonna crolla fino al piede e il volume va al ghiaione. Stessa regola delle coste
 // (Sunamura, sopra in paesaggio.js). In media il volume è lo stesso: e·dt·H·dx per faccia. A: stato del chiamante.
-export function crolli(h, d, nx, ny, dx, dt, { e = PARETI.e, riposo = PARETI.riposo, nudo = PARETI.nudo, fisso = null, parallelo = null, A = null } = {}) {
+export function crolli(h, d, nx, ny, dx, dt, { e = PARETI.e, riposo = PARETI.riposo, nudo = PARETI.nudo, fisso = null, parallelo = null, A = null, eMolt = null } = {}) {
   const N = nx * ny, caduto = new Float64Array(N);
   let volume = 0;
   for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
@@ -23,13 +23,13 @@ export function crolli(h, d, nx, ny, dx, dt, { e = PARETI.e, riposo = PARETI.rip
     if (sm <= riposo || best < 0) { if (A) A[k] = 0; continue; }
     if (parallelo && parallelo[k] && A) {
       let facce = 0; for (const [a, c] of VIC.slice(0, 4)) { const q = (j + c) * nx + i + a; if ((h[k] - h[q]) / dx > riposo) facce++; }
-      A[k] += e * dt * facce;
+      A[k] += e * (eMolt ? eMolt[k] : 1) * dt * facce;
       if (A[k] >= dx) { const v = h[k] - h[best] - riposo * Math.hypot((best % nx) - i, Math.floor(best / nx) - j) * dx; if (v > 0) { h[k] -= v; caduto[best] += v; volume += v; } A[k] = 0; }
       continue;
     }
     // arretramento e·dt lungo la normale: volume ≈ e·dt·dx²·√(1+S²) (area inclinata della cella), non più di metà del
     // salto verso il vicino (la parete non scava sotto il suo piede in un passo)
-    const v = Math.min(e * dt * Math.sqrt(1 + sm * sm), 0.5 * (h[k] - h[best]));
+    const v = Math.min(e * (eMolt ? eMolt[k] : 1) * dt * Math.sqrt(1 + sm * sm), 0.5 * (h[k] - h[best]));
     h[k] -= v; caduto[best] += v; volume += v;
   }
   // il materiale caduto scende finché il pendio sotto è meno ripido del riposo, e lì si posa

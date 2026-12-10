@@ -6,9 +6,30 @@ import { deflateSync } from 'node:zlib';
 import { conGPU } from './gpu_banco.mjs';
 import { ROERING } from '../src/dinamica/versanti.js';
 import { LITOLOGIE } from '../src/dinamica/litologie.js';
-const V = JSON.parse(readFileSync(process.argv[2])), n = V.n, dx = V.dx, lato = n * dx, W = 960, Hh = 540;
+const V0 = JSON.parse(readFileSync(process.argv[2]));
+// COLONNE=f (dossier 21): ricampiona × f; dove la cella ha una parete (salto > tan 60° · dx verso un vicino) la quota è quella
+// della cella più vicina se è la cella ALTA del salto (colonna a pareti verticali e cima piatta, come l'arretramento parallelo la tratta: pareti.js §15),
+// altrove bilineare. La posizione di campionamento è spostata da un campo liscio (±0,35 cella) perché i bordi non seguano la griglia.
+function colonne(V, f) { const n0 = V.n, Z0 = V.Z, d0 = V.dx, n1 = n0 * f, Z1 = new Array(n1 * n1), at = (i, j) => Z0[Math.min(n0 - 1, Math.max(0, j)) * n0 + Math.min(n0 - 1, Math.max(0, i))];
+  const ripida = new Uint8Array(n0 * n0); for (let j = 0; j < n0; j++) for (let i = 0; i < n0; i++) { const z = at(i, j); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (z - at(i + a, j + b) > 1.73 * d0) ripida[j * n0 + i] = 1; } // solo la cella ALTA del salto
+  const hs = (i, j, s) => { let v = (Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(s, 83492791)) >>> 0; v ^= v >>> 13; v = Math.imul(v, 0x5bd1e995) >>> 0; v ^= v >>> 15; return (v / 4294967296) * 2 - 1; };
+  const liscio = (x, y, s) => { const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy); return (hs(i, j, s) * (1 - sx) + hs(i + 1, j, s) * sx) * (1 - sy) + (hs(i, j + 1, s) * (1 - sx) + hs(i + 1, j + 1, s) * sx) * sy; };
+  for (let J = 0; J < n1; J++) for (let I = 0; I < n1; I++) { const x = (I + 0.5) / f - 0.5, y = (J + 0.5) / f - 0.5;
+    const xs = x + 0.35 * (liscio(x * 1.3, y * 1.3, 1) + 0.5 * liscio(x * 3, y * 3, 2)), ys = y + 0.35 * (liscio(x * 1.3, y * 1.3, 3) + 0.5 * liscio(x * 3, y * 3, 4));
+    const ni = Math.round(xs), nj = Math.round(ys), i0 = Math.floor(x), j0 = Math.floor(y), fx = x - i0, fy = y - j0;
+    const bil = (at(i0, j0) * (1 - fx) + at(i0 + 1, j0) * fx) * (1 - fy) + (at(i0, j0 + 1) * (1 - fx) + at(i0 + 1, j0 + 1) * fx) * fy;
+    const kn = Math.min(n0 - 1, Math.max(0, nj)) * n0 + Math.min(n0 - 1, Math.max(0, ni));
+    Z1[J * n1 + I] = ripida[kn] ? Math.max(bil, at(ni, nj)) : bil; } // sotto la colonna resta il pendio interpolato (la falda)
+  return { n: n1, dx: d0 / f, Z: Z1 }; }
+const V = process.env.COLONNE ? colonne(V0, Number(process.env.COLONNE)) : V0, n = V.n, dx = V.dx, lato = n * dx, W = 960, Hh = 540;
 const q = (x, y) => V.Z[Math.min(n - 1, Math.max(0, Math.floor(y / dx))) * n + Math.min(n - 1, Math.max(0, Math.floor(x / dx)))];
-const off = Number(process.env.OFFSET || 3500), zg = process.env.GUARDA_Z ? Number(process.env.GUARDA_Z) : 2700, cx = lato / 2, cy = lato / 2, ox = cx - off, oy = cy - off, cam = { occhio: [ox, oy, q(ox, oy) + 300], guarda: [cx, cy, zg], fov: 0.8 };
+// CAMERA=auto: il bersaglio è il baricentro del 2 % più alto; l'occhio è il punto più basso del cerchio di raggio OFFSET
+// attorno ad esso (36 azimut), a terra + 300 m, così la vista non finisce dentro un dosso
+let cx = lato / 2, cy = lato / 2, ox, oy; const off = Number(process.env.OFFSET || 3500);
+if (process.env.CAMERA === 'auto') { const ord = [...V.Z].sort((a, b) => a - b), q98 = ord[Math.floor(0.98 * ord.length)]; let sx = 0, sy = 0, c = 0; V.Z.forEach((z, k) => { if (z >= q98) { sx += (k % n) * dx; sy += Math.floor(k / n) * dx; c++; } }); cx = sx / c; cy = sy / c;
+  let best = 1e9; for (let a = 0; a < 36; a++) { const x = cx + off * Math.cos((a * Math.PI) / 18), y = cy + off * Math.sin((a * Math.PI) / 18); if (x < 0 || y < 0 || x > lato || y > lato) continue; if (q(x, y) < best) { best = q(x, y); ox = x; oy = y; } } }
+else { ox = cx - off; oy = cy - off; }
+const zg = process.env.GUARDA_Z ? Number(process.env.GUARDA_Z) : 2700, cam = { occhio: [ox, oy, q(ox, oy) + 300], guarda: [cx, cy, zg], fov: 0.8 };
 const ax = cam.guarda[0] - cam.occhio[0], ay = cam.guarda[1] - cam.occhio[1], al = Math.hypot(ax, ay), ca = Math.cos(0.7), sa = Math.sin(0.7), sx0 = -ax / al, sy0 = -ay / al, sole = [sx0 * ca - sy0 * sa, sx0 * sa + sy0 * ca, Math.tan(0.5)];
 // patina degli affioramenti (licheni, ossidi, ombre dei pori): la riflettanza di laboratorio è della polvere fresca;
 // la parete esposta è più scura. Fattore 0,55 [a memoria, DEBOLE]: ~0,4 a 550 nm per la dolomia in parete
