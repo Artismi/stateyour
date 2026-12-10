@@ -12,4 +12,7 @@ for (const n of [1e-2, 1, 100, 1e4]) { const t = rendeTubo(b, c, n, Cf); assert(
 assert(Math.abs(assorbe(Math.sqrt(1.2 * 6.3) * 3600, 1e-6, 30) - 0.8) < 0.01); assert(pareggio(b, c, 1e-12, Cf) < pareggio(b, c, 1e-11, Cf));
 // 5. la strada nel corpo: simmetrica, e nulla o quasi dal sito a se stesso
 { const g = genomaSviluppo('cosmo 1/prova/3'), sv = sviluppa(g), s = sitiPelle(g, sv), A = strada(sv, s[0], s.at(-1)), B = strada(sv, s.at(-1), s[0]); assert(Math.abs(A.L - B.L) < 1e-12 && A.L > 0); const t = tuboCorpo(Float64Array.from({ length: NGEN_TUBO }, (_, i) => Math.sin(i * 7)), s, sv); assert(t.L >= t.dritto && t.r > 0); }
+// 6. raccolta: cieco e con cibo scarso = acqua filtrata; con gli occhi di più, ma mai oltre ciò che la bocca mastica
+{ const { raccolta } = await import('../src/vita/intestino.js'), s = [1e-3, 5e-3, 2.5e-2], B = { ...b, V: 1e-7 }, ci = raccolta(B, [0, 0, 0], s, 0.01, 2, Cf), ve = raccolta(B, [1e-2, 1e-2, 1e-2], s, 0.01, 2, Cf), bocca = ((2 * Math.PI) / 3) * 1e-9 * Cf * 2;
+  const ci1 = raccolta(B, [0], [1e-3], 0.01, 2, Cf); assert(Math.abs(ci1(1e-6) / (1e-6 * b.A) - 1) < 1e-3); for (const n of [1e-4, 1, 1e4]) { assert(ve(n) > ci(n)); assert(ve(n) <= bocca * 1.0001); } assert(ci(2) > ci(1)); }
 console.log('ok intestino');

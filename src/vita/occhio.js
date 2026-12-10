@@ -139,3 +139,8 @@ export function rendeVista(occhi, avanti, Ri, corpo, mezzo = {}) {
   for (const q of TAGLIE) A += max(PI * Ri * Ri, sezioneVista(occhi.map((o) => [o.n, { ...o.e, R: distanza(o.e, q * Ri, 0.5, mezzo) * sqrt(o.e.copre) }]), avanti, 0, 0, mezzo, lib, 12, 8)) / TAGLIE.length;
   return A / (PI * Ri * Ri);
 }
+/** Sezione esplorata con la vista (m²) per ogni taglia di oggetto (m). */
+export function sezioniViste(occhi, avanti, corpo, taglie, mezzo = {}) {
+  if (!occhi.length) return taglie.map(() => 0); const lib = (i, d) => !coperto(occhi[i].p, occhi[i].n, occhi[i].r, d, corpo);
+  return taglie.map((s) => { const R = occhi.map((o) => distanza(o.e, s, 0.5, mezzo) * sqrt(o.e.copre)); return max(...R) <= s ? 0 : sezioneVista(occhi.map((o, i) => [o.n, { ...o.e, R: R[i] }]), avanti, 0, 0, mezzo, lib, 12, 8); });
+}

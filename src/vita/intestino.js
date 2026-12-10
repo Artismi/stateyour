@@ -30,16 +30,16 @@ export const assorbe = (t, r, F) => 1 - exp(-t / (1 / DIGESTIONE.kIdrolisi + r /
  * Resa di un tubo digerente. b: { A: sezione di cattura (m²·m/s = m³/s filtrati), rm, ru: raggi di bocca e uscita, r, L, F, d: bocca − uscita }, c: { avanti, v, R }, n: carbonio nell'acqua (mol/m³), Cf: carbonio nel cibo (mol/m³).
  * → { preso, assorbito (mol C/s), phi, apertura, tau }
  */
-export function rendeTubo(b, c, n, Cf) {
+export function rendeTubo(b, c, n, Cf, presa = n * b.A) { // presa: carbonio che entra in bocca (mol/s); senza occhi è l'acqua filtrata
   const V = PI * b.r ** 2 * b.L, gm = b.rm ** 4, gu = b.ru ** 4, e = gu / (gm + gu); // gli scarti escono dalla via più larga (Poiseuille: portata ∝ r⁴)
   const D = max(DIGESTIONE.Dmin, DIGESTIONE.mescola * c.v * c.R), phi = (1 - e) * rientra(b.A, [0, 0, 0], c.avanti, 0, D, b.rm) + e * rientra(b.A, b.d, c.avanti, c.v, D, b.rm);
-  const Q = (n * b.A) / Cf, tf = V / max(Q, 1e-30); // tempo per riempirsi
+  const Q = presa / Cf, tf = V / max(Q, 1e-30); // tempo per riempirsi
   // il pasto resta td: conviene il td che rende di più al secondo
   let best = 0, tau = 0, preso = 0; for (let i = 0; i < 40; i++) { const td = 60 * 1.25 ** i * 2, T = max(tf, td) + (1 - e) * min(tf, td), a = (V * Cf * assorbe(td, b.r, b.F)) / T; if (a > best) { best = a; tau = td; preso = (V * Cf) / T; } }
   return { preso, assorbito: best * (1 - phi), phi, apertura: e, tau };
 }
 /** Il cibo più scarso con cui il corpo pareggia (mol C/m³): chi ne ha bisogno di meno vince (R* di Tilman). */
-export function pareggio(b, c, spesa, Cf) { let lo = 1e-9, hi = 1e6; if (rendeTubo(b, c, hi, Cf).assorbito < spesa) return Infinity; for (let i = 0; i < 36; i++) { const m = sqrt(lo * hi); if (rendeTubo(b, c, m, Cf).assorbito > spesa) hi = m; else lo = m; } return hi; }
+export function pareggio(b, c, spesa, Cf, presa = (n) => n * b.A) { let lo = 1e-9, hi = 1e6; if (rendeTubo(b, c, hi, Cf, presa(hi)).assorbito < spesa) return Infinity; for (let i = 0; i < 36; i++) { const m = sqrt(lo * hi); if (rendeTubo(b, c, m, Cf, presa(m)).assorbito > spesa) hi = m; else lo = m; } return hi; }
 
 // ---- DAL GENOMA: 12 pesi per il posto della bocca, 12 per quello dell'uscita, 5 di forma
 export const NGEN_TUBO = 29;
@@ -61,4 +61,13 @@ export function tuboCorpo(g, siti, sv) {
 export function cattura(m, rm, avanti, v, corpo) {
   const dot = (a) => m.n[0] * a[0] + m.n[1] * a[1] + m.n[2] * a[2], A = PI * rm * rm, su = [0, 0, 1];
   return A * (v * (dot(avanti) > 0 && !coperto(m.p, m.n, m.r, avanti, corpo) ? dot(avanti) : 0) + DIGESTIONE.vCaduta * (dot(su) > 0 && !coperto(m.p, m.n, m.r, su, corpo) ? dot(su) : 0));
+}
+/**
+ * QUANTO SI RACCOGLIE CON BOCCA E OCCHI INSIEME (mol C/s in funzione del cibo n, mol C/m³). Disco di Holling (1959 [R]) a più prede: ogni boccone costa il tempo
+ * di trovarlo, di raggiungerlo e di mangiarlo a morsi. b: tubo con A, rm, V; sezioni: [m²] esplorate con la vista per ogni taglia, taglie: [m]; v, f: nuoto e battito.
+ * Il tragitto è al più la distanza dal pezzo più vicino (0,554·N^(−1/3), punti a caso in tre dimensioni). Un morso per battito, grande come la bocca (semisfera); un oggetto più grande della pancia si lascia a metà. LIMITE: la virata e la mira non costano.
+ */
+export function raccolta(b, sezioni, taglie, v, f, Cf) {
+  const cieca = b.A / v, V = b.V ?? PI * b.r ** 2 * b.L, k = taglie.length, X = taglie.map((s, i) => { const c = (PI / 6) * s ** 3 * Cf, A = max(cieca, sezioni[i] ?? 0), preso = min(c, V * Cf); return { r: (A * v) / (k * c), preso, N: 1 / (k * c), d: A > cieca ? (2 / 3) * sqrt(A / PI) : 0, h: preso / (((2 * PI) / 3) * b.rm ** 3 * Cf * f) }; });
+  return (n) => { let su = 0, giu = 1; for (const x of X) { su += n * x.r * x.preso; giu += n * x.r * (x.h + min(x.d, 0.554 * (n * x.N) ** (-1 / 3)) / v); } return su / giu; };
 }
