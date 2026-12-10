@@ -241,3 +241,38 @@ export const PLASMA = Object.freeze([
   { nome: 'albumina', M: 66e3, sub: 1, quota: 0.6 }, { nome: 'immunoglobulina G', M: 150e3, sub: 4, quota: 0.2 },
   { nome: 'fibrinogeno', M: 340e3, sub: 2, quota: 0.05 }, { nome: 'altre', M: 50e3, sub: 1, quota: 0.15 },
 ]);
+
+// ── LA CELLULA VEGETALE: PARETE E CLOROPLASTO ────────────────────────────────────────────────────────────────────
+// Stroma: Rubisco ≈ metà delle proteine solubili della foglia, fino a ≈250 g/L nello stroma (Ellis 1979) [R].
+export const STROMA = Object.freeze([
+  { nome: 'Rubisco', M: 550e3, sub: 4, quota: 0.55 }, { nome: 'fosforibulochinasi', M: 88e3, sub: 2, quota: 0.1 },
+  { nome: 'gliceraldeide-3-fosfato deidrogenasi', M: 144e3, sub: 4, quota: 0.1 }, { nome: 'altre', M: 50e3, sub: 1, quota: 0.25 },
+]);
+// Proteine dei tilacoidi e dove stanno: segregazione laterale (Andersson e Anderson 1980) [R]: PSII e LHCII nei grana
+// impilati, PSI e ATP sintasi nelle lamelle dello stroma e ai margini (non entrano fra due membrane appressate:
+// sporgono nello stroma). quota in numero di complessi [R: ordini di grandezza]. dove: 'grana' | 'stroma' | 'ovunque'.
+// piede: raggio dell'impronta nel piano (nm, dall'area nelle strutture [R]); stromale: quanto sporge verso lo stroma (nm) [R:
+// PSII ≈1, LHCII ≈0,5, b6f ≈1,5, PSI ≈4 (PsaC/D/E), ATP sintasi ≈12 (testa CF1)]. Nessuna regola di posto: dove stanno lo
+// decide lo spazio fra due tilacoidi appressati (VEGETALE) confrontato con «stromale».
+export const TILACOIDE = Object.freeze([
+  { nome: 'fotosistema II (dimero)', M: 700e3, sub: 2, quota: 0.2, piede: 8, stromale: 1 }, { nome: 'LHCII (trimero)', M: 100e3, sub: 3, quota: 0.55, piede: 3.6, stromale: 0.5 },
+  { nome: 'citocromo b6f', M: 220e3, sub: 2, quota: 0.1, piede: 5, stromale: 1.5 }, { nome: 'fotosistema I', M: 600e3, sub: 4, quota: 0.1, piede: 8, stromale: 4 },
+  { nome: 'ATP sintasi del cloroplasto', M: 550e3, sub: 2, quota: 0.05, piede: 3.6, stromale: 12 },
+]);
+export const VEGETALE = Object.freeze({
+  stroma: 250, citosol: 150, // g/L [R; citosol vegetale LIBERO]
+  granaPasso: 16, // nm, ripetizione della pila (Kirchhoff 2011) [R]
+  membrana: 4, tilacoideLume: 4.5, granaRaggio: 220, granaDischi: 10, // nm [R: lume 4–10 nm (4,5 al buio, Kirchhoff 2011), grana Ø 300–600 nm, 10–20 dischi]
+  occupazioneMembrana: 0.55, // impronte a disco sul piano [LIBERO: l'area vera è ≈0,7 (Kirchhoff 2002) R, ma i dischi la sovrastimano e oltre ≈0,7 i dischi 2D congelano]
+  lamelleFrazione: 0.25, // membrana non impilata (lamelle dello stroma) sul totale [R: ≈20–25%, Albertsson 2001]
+  microfibrillaRaggio: 1.6, // nm (Ø ≈3 nm, 18–24 catene di glucano) [R]
+  microfibrillePasso: 20, // nm fra microfibrille in una lamella [R: 20–40 nm nella parete primaria]
+  strati: 12, stratoPasso: 14, stratoRotazione: 30, // strati della parete e rotazione fra uno e il successivo (gradi) [LIBERO: pareti elicoidali, R]
+  microtubuloRaggio: 12.5, microtubuliPasso: 60, // microtubuli corticali [R: 25 nm; distanza 50–100 nm]
+});
+// Citosol di una cellula del mesofillo [R: ordini di grandezza; niente filamenti intermedi nelle piante].
+export const CITOSOL_VEGETALE = Object.freeze([
+  { nome: 'actina G', M: 42e3, sub: 1, quota: 0.15 }, { nome: 'tubulina (dimeri)', M: 110e3, sub: 2, quota: 0.1 },
+  { nome: 'gliceraldeide-3-fosfato deidrogenasi', M: 144e3, sub: 4, quota: 0.1 }, { nome: 'saccarosio sintasi', M: 360e3, sub: 4, quota: 0.1 },
+  { nome: 'altre', M: 50e3, sub: 1, quota: 0.55 },
+]);

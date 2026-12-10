@@ -419,3 +419,28 @@ La membrana è parallela al taglio e la si guarda da dentro la cellula. Numeri i
 - **emoglobina** a 330 g/L (φ 0,241), tetrameri; mostrata solo a sinistra (spaccato dichiarato) perché è opaca.
 Il visore di questa vista legge fino a 96 voci per cella; la tessera dell'emoglobina è più piccola (600×400 nm), altrimenti
 la tessitura superava il limite del browser.
+
+### 10.9 La cellula vegetale: parete e cloroplasto (`strumenti/vegetale3d.mjs`, immagini 34–36)
+Una cellula di foglia tagliata. Da sinistra:
+- **parete**: 12 strati da 14 nm; in ogni strato le microfibrille di cellulosa (Ø 3,2 nm) sono un liquido di dischi nella
+  sezione, a passo medio 20 nm [R]; ogni strato è ruotato di 30° sul precedente (parete elicoidale [LIBERO, R]) → 392
+  microfibrille. Manca la matrice (pectine, emicellulose);
+- **membrana plasmatica** e **microtubuli corticali** (13 protofilamenti, passo 60 nm), paralleli alle microfibrille dello
+  strato più interno (imposto: nella cellula vera le cellulose sintasi corrono lungo i microtubuli [R]);
+- **citosol** a 150 g/L [LIBERO] (17 880 molecole);
+- **cloroplasto**: involucro doppio; stroma con Rubisco a 250 g/L (φ 0,182), mostrato solo in una fascia (spaccato);
+  un granum di 10 tilacoidi (passo 16 nm, membrana 4, lume 4,5 → **spazio fra due tilacoidi 3,5 nm**) aperto a gradini,
+  e tre lamelle dello stroma tali da fare il 25% della membrana [R].
+
+**La regola che sistema i fotosistemi.** In ogni membrana i complessi (PSII, LHCII, b6f, PSI, ATP sintasi, in proporzioni
+[R]) sono un liquido di dischi (impronta dall'area). Poi un complesso che sporge verso lo stroma più dello spazio fra due
+tilacoidi appressati non può stare lì: scambia il posto con uno della stessa impronta su una faccia libera (tetto e fondo
+della pila, lamelle). Risultato: nei grana appressati PSII 100%, LHCII 74%, b6f 68%, PSI 0%, ATP sintasi 0%; 40 PSI su
+≈2300 restano senza posto. È la segregazione laterale osservata (Andersson e Anderson 1980: PSII ≈85% nei grana, PSI e
+ATP sintasi nelle lamelle e ai margini, b6f ovunque), ma più netta: qui contano solo gli ingombri, mentre la pila vera la
+tengono insieme le cariche di LHCII e i margini curvi ospitano anche PSI. I 40 senza posto dicono che, con queste
+proporzioni, servirebbe più membrana libera del 25%.
+Il tetto del primo tilacoide (faccia libera) mostra le teste delle ATP sintasi e il PSI; i gradini più bassi (facce
+appressate, scoperte dallo spaccato) solo PSII, LHCII e b6f.
+
+Prossimo: un visore condiviso (oggi ogni modello è una copia), poi il fegato.
