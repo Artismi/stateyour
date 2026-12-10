@@ -156,8 +156,9 @@ float mappa(vec3 p){
   if(p.z>4.) return p.z-2.; if(p.z<-228.) return 1e3;
   float dm=max(lipidiM(p.x-XPM-onda(p),p),p.z); if(dm<d){d=dm;MAT=1.+.5*CODA;}
   float c1=p.x-XE0-.6*onda(p), c2=p.x-XE1-.6*onda(p.yzx); float de=max(abs(c1)<abs(c2)?lipidiM(c1,p):lipidiM(c2,p),p.z); if(de<d){d=de;MAT=2.+.5*CODA;}
-  if(p.x>XE1){ float dt=max(tilacoidi(p),p.z); if(dt<d){d=dt;MAT=3.;} }
-  if(p.x>0.&&p.x<1200.&&p.y>0.&&p.y<800.){ vec2 r=folla(p,0); if(r.x<d){d=r.x; MAT=r.y<-10.5?6.:(r.y<-9.5?5.:20.+r.y);} }
+  vec2 r=vec2(1e9,0.); if(p.x>0.&&p.x<1200.&&p.y>0.&&p.y<800.) r=folla(p,0);
+  if(p.x>XE1){ float dt=max(tilacoidi(p),p.z); if(r.y>0.) dt=max(dt,.5-r.x); /* il doppio strato si apre attorno alle proteine */ if(dt<d){d=dt;MAT=3.;} }
+  if(r.x<d){d=r.x; MAT=r.y<-10.5?6.:(r.y<-9.5?5.:20.+r.y);}
   return d*.75;
 }
 vec3 normale(vec3 p){ vec2 e=vec2(.08,-.08); return normalize(e.xyy*mappa(p+e.xyy)+e.yyx*mappa(p+e.yyx)+e.yxy*mappa(p+e.yxy)+e.xxx*mappa(p+e.xxx)); }

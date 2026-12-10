@@ -277,3 +277,21 @@ export const CITOSOL_VEGETALE = Object.freeze([
   { nome: 'gliceraldeide-3-fosfato deidrogenasi', M: 144e3, sub: 4, quota: 0.1 }, { nome: 'saccarosio sintasi', M: 360e3, sub: 4, quota: 0.1 },
   { nome: 'altre', M: 50e3, sub: 1, quota: 0.55 },
 ]);
+
+// ── IL FEGATO: EPATOCITA, SPAZIO DI DISSE, SINUSOIDE ────────────────────────────────────────────────────────────
+export const CITOSOL_EPATOCITA = Object.freeze([ // [R: ordini di grandezza]
+  { nome: 'actina G', M: 42e3, sub: 1, quota: 0.1 }, { nome: 'tubulina (dimeri)', M: 110e3, sub: 2, quota: 0.06 },
+  { nome: 'gliceraldeide-3-fosfato deidrogenasi', M: 144e3, sub: 4, quota: 0.1 }, { nome: 'glicogeno fosforilasi', M: 194e3, sub: 2, quota: 0.06 },
+  { nome: 'arginasi', M: 105e3, sub: 3, quota: 0.06 }, { nome: 'altre', M: 50e3, sub: 1, quota: 0.62 },
+]);
+export const FEGATO = Object.freeze({
+  citosol: 200, plasma: 70, // g/L [R; citosol LIBERO entro 150–300]
+  fenestraRaggio: 50, porosita: 0.07, // fenestre dell'endotelio sinusoidale: Ø ≈100 nm, ≈6–8% dell'area (Wisse 1970; Braet e Wisse 2002) [R]
+  endotelioSpessore: 60, // nm, la lamina a setaccio [R: 50–150]
+  disse: 220, // nm fra endotelio e membrana dell'epatocita [R: 0,2–0,5 µm]
+  microvilloRaggio: 45, microvilliPhi: 0.18, microvilloLunghezza: [110, 200], // [R: Ø ≈0,1 µm; densità e lunghezza LIBERO]
+  glucosiBeta: 55000, // glucosi in una particella β (Meléndez-Hevia 1993) [R]; il raggio esce dalla crescita (glicogeno.js)
+  betaPerAlfa: 24, // particelle β in una rosetta α [LIBERO: α 0,1–0,3 µm, R]
+  tubuloRE: 22, // raggio dei tubuli del reticolo liscio (nm) [R: Ø 30–60]
+  P450Passo: 14, // nm medi fra citocromi P450 (e reduttasi) sul tubulo [LIBERO]
+});
