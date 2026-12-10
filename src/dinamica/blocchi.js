@@ -41,7 +41,7 @@ export function bancoDi(z, x, strati, sol = 0, y = 0) {
 // stato = { Z (quota fine), d (ghiaione fine), sol (sollevamento cumulato per cella fine: riferimento della roccia),
 //          massi: [], danno: Map }
 export function passoBlocchi(stato, nf, dx, dt, strati, opz = {}) {
-  const { e, FSR, lambda, riposo, eTenera, minimo = 1 } = { ...BLOCCHI, ...opz }, { Z, d } = stato, N = nf * nf, th = strati.direzione || 0, ct = Math.cos(th), st = Math.sin(th);
+  const { e, FSR, lambda, riposo, eTenera, minimo = 1, frammenti = false } = { ...BLOCCHI, ...opz }, { Z, d } = stato, N = nf * nf, th = strati.direzione || 0, ct = Math.cos(th), st = Math.sin(th);
   if (!stato.danno) stato.danno = new Map();
   if (!stato.massi) stato.massi = [];
   // 1. a ogni cella il suo blocco (se la superficie è in roccia a blocchi e non è coperta di ghiaione)
@@ -59,13 +59,14 @@ export function passoBlocchi(stato, nf, dx, dt, strati, opz = {}) {
     for (const k of b.celle) {
       b.vol += Math.max(0, Z[k] - b.base) * dx * dx;
       const i = k % nf, j = (k - i) / nf;
-      for (let q = 0; q < 4; q++) { const [a, c] = VIC[q], ii = i + a, jj = j + c; if (ii < 0 || jj < 0 || ii >= nf || jj >= nf) continue; const w = jj * nf + ii; if (chiave[w] === key) continue; if (Z[w] >= b.base + 0.5 * b.tb) continue; const f = Z[k] - Math.max(Z[w], b.base); if (f > 0) b.area += f * dx; /* faccia libera: solo dove il vicino scende sotto metà blocco (un gradino vero), e solo per l altezza del blocco */ }
+      for (let q = 0; q < 4; q++) { const [a, c] = VIC[q], ii = i + a, jj = j + c; if (ii < 0 || jj < 0 || ii >= nf || jj >= nf) continue; const w = jj * nf + ii; if (chiave[w] === key) continue; if (Z[w] >= b.base + 0.5 * b.tb) { b.appoggio = true; continue; } const f = Z[k] - Math.max(Z[w], b.base); if (f > 0) b.area += f * dx; /* faccia libera: solo dove il vicino scende sotto metà blocco (un gradino vero), e solo per l altezza del blocco */ }
     }
   }
   // 3. danno e cadute
   const cadute = [];
   for (const [key, b] of info) {
     if (b.vol <= 0 || b.area <= 0) continue;
+    if (frammenti && !b.appoggio && b.celle.length * dx * dx < 0.5 * b.s * b.s) { cadute.push(b); continue; } // frammento: impronta sotto mezza maglia dei giunti e nessuna roccia più alta accanto (isolato: §14.3)
     const D = (stato.danno.get(key) || 0) + (e * dt * b.area) / b.vol; stato.danno.set(key, D);
     const soglia = -Math.log(1 - hash(key % 1e9, Math.floor(key / 1e9), 3) * 0.999999);
     if (D >= soglia) cadute.push(b);
@@ -99,8 +100,16 @@ export function passoBlocchi(stato, nf, dx, dt, strati, opz = {}) {
   }
   // 6. il ghiaione sta al riposo (50 passate per passo: converge nei passi successivi)
   rilassaFine(Z, d, nf, dx, riposo, 50);
+  // 7. guglie (§14.3, dopo il rilassamento, che scopre la roccia togliendo il ghiaione attorno): una colonna più stretta della maglia dei giunti non è roccia intatta. In roccia a blocchi, una cella
+  // che sporge più di mezzo banco sopra tutti gli 8 vicini crolla fino al più alto; il materiale va a ghiaione nel più basso.
+  if (frammenti) for (let j = 1; j < nf - 1; j++) for (let i = 1; i < nf - 1; i++) {
+    const k = j * nf + i; const b = info.get(chiave[k]); if (!b) continue; // le chiavi possono essere negative: si cerca nella mappa
+    let mx = -Infinity, mn = Infinity, kmn = -1;
+    for (const [a2, c2] of VIC) { const w = (j + c2) * nf + i + a2; if (Z[w] > mx) mx = Z[w]; if (Z[w] < mn) { mn = Z[w]; kmn = w; } }
+    if (Z[k] - mx > 0.5 * b.tb) { const v = Z[k] - mx; Z[k] = mx; if (!bordo(kmn, nf) && Z[kmn] > 0) { Z[kmn] += v; d[kmn] += v; } }
+  }
   stato.t = (stato.t || 0) + dt;
-  return { cadute: cadute.length, blocchi: info.size, massi: stato.massi.length };
+  return { cadute: cadute.length, blocchi: info.size, massi: stato.massi.length, ...(opz.debug ? { info, chiave } : {}) };
 }
 
 // un masso scende lungo la massima pendenza finché il pendio è meno ripido del riposo

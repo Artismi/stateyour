@@ -414,3 +414,16 @@ larghezza della roccia. La misura saturava (200,0 m, «0 %»), quindi i passi so
 - Ondulazioni sul tetto, dovute al rumore rosso iniziale ricampionato.
 - Un solo colore di roccia.
 - Instradamento multiplo dell'acqua.
+
+### 14.3 Guglie di una cella (segnalate dall'utente come «glitch»)
+- **Misura:** celle che sporgono più di 5 m sopra tutti gli 8 vicini. A t = 0 sono 0; a 40 000 anni 206, alte fino a 20–25 m. Sono tutte in roccia a blocchi, alte un banco intero.
+- **Causa:** l'insieme di celle di un blocco (banco × maglia dei giunti) sulla griglia di 3,1 m può essere spezzato in pezzi separati. Un pezzo da una cella resta in piedi perché un'altra parte del blocco tocca roccia, oppure perché il ghiaione attorno lo sostiene finché il rilassamento lo porta via.
+- **Correzione (opzione `frammenti`, accesa solo nella finestra):**
+  1. un blocco con impronta sotto mezza maglia, e senza roccia più alta accanto, cade subito;
+  2. a fine passo, dopo il rilassamento, una cella a blocchi che sporge più di mezzo banco sopra tutti gli 8 vicini crolla fino al vicino più alto, e il volume va a ghiaione nel vicino più basso.
+
+  Motivo: una colonna più stretta della spaziatura dei giunti non è roccia intatta.
+- **Prima prova scartata:** con il criterio sul volume (meno di metà blocco) K3b arretrava di 192,5 m, perché il banco superiore già eroso ha poco volume ma è un blocco intero; scartato.
+- **Errore corretto:** le chiavi dei blocchi possono essere negative, e un controllo `chiave < 0` le saltava.
+- **Risultato:** a 40 000 anni le guglie oltre 5 m passano da 206 a 18 (massimo da 20 a 10 m). K3 resta invariato: K3a PASSA, K3b 129,5 m FALLISCE (dichiarato).
+- **Resta:** le pareti a 3 m di cella sono pendii lisci a 70–85°, e il campo di quote le rende come strisce verticali con denti sul bordo. I banchi di 10 m (gradini e cenge) non si vedono, perché a 70° ogni banco è largo una cella. Serve rendere le pareti come gradini di banco (cengia orizzontale e parete verticale), oppure una cella più fine sulle pareti.
