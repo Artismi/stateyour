@@ -18,8 +18,11 @@ const locale = (f) => leggi(f).replace(/^import .*$/gm, '').replace(/^export /gm
 const motore = `${ordine.join('\n')}\nconst M={serie:m_eredita.serie,${Object.entries(SCELTE).flatMap(([f, n]) => n.map((k) => `${k}:m_${f}.${k}`)).join(',')}};\n${['spazio.js', 'veloce.js', 'animale.js', 'pelle.js'].map(locale).join('\n')}`;
 // capostipiti: il migliore di ogni isola evoluta (evolvi.mjs)
 const { M: Mn } = await import('./motore.mjs'), An = await import('./animale.js');
-const c = fs.readdirSync('.').filter((f) => /^evo_\d+\.json$/.test(f)).map((f) => JSON.parse(fs.readFileSync(f))).sort((a, b) => a.k - b.k).filter((x) => x.k < 99 && x.p.scatto < 2.5).slice(0, +(process.argv[2] ?? 14)); // fuori chi si muove ancora a scatti (soglia della vasca)
-for (const x of c) { x.gen = JSON.parse(fs.readFileSync(`occhi_evo_${x.k}.json`)).gen; const g = Float64Array.from(x.gen), sv = An.cresci(Mn, g); x.p.riposo = Mn.corpoSviluppo(g, sv).c.x.flat(); x.p.occhi = An.occhiDi(Mn, g, sv, x.p.riposo, x.p.est); x.p.spesa += x.p.occhi.reduce((s, o) => s + o.spesa, 0); }
+const c = fs.readdirSync('.').filter((f) => /^evo_\d+\.json$/.test(f)).map((f) => JSON.parse(fs.readFileSync(f))).sort((a, b) => a.k - b.k).filter((x) => x.k < 99 && x.p.scatto < 2.5 && fs.existsSync(`tubo_${x.k}.json`)).slice(0, +(process.argv[2] ?? 14)); // fuori chi si muove ancora a scatti (soglia della vasca)
+for (const x of c) { x.gen = JSON.parse(fs.readFileSync(`occhi_evo_${x.k}.json`)).gen; const g = Float64Array.from(x.gen), sv = An.cresci(Mn, g); x.p.riposo = Mn.corpoSviluppo(g, sv).c.x.flat(); x.p.occhi = An.occhiDi(Mn, g, sv, x.p.riposo, x.p.est); x.p.spesa += x.p.occhi.reduce((s, o) => s + o.spesa, 0);
+  x.gen = [...x.gen, ...JSON.parse(fs.readFileSync(`tubo_${x.k}.json`)).g]; const X = Array.from({ length: x.p.riposo.length / 3 }, (_, i) => x.p.riposo.slice(3 * i, 3 * i + 3)), t = An.tuboDi(Mn, Float64Array.from(x.gen), sv, [Math.cos(x.p.verso), Math.sin(x.p.verso), 0], x.p.v, x.p.R, x.p.spesa); if (!t?.dati.regge) { x.via = true; continue; }
+  x.p.tubo = t.dati; x.p.spesa += t.spesa; x.p.lumi.push(...An.ancora(t.fori, x.p.est, X)); }
+for (let i = c.length - 1; i >= 0; i--) if (c[i].via) { console.log('non si mantiene:', c[i].k); c.splice(i, 1); }
 console.log('capostipiti', c.map((x) => x.k).join(' '));
 for (const x of c) { const n = 3 * x.p.n, q = x.p.q.map((v) => Math.round(v * 5e4)); x.p.q = q.map((v, i) => (i >= n ? v - q[i - n] : v)); x.p.siti.forEach((s) => { s.strati = s.strati.map((y) => [y.t, y.A, y.mat, y.rho]); }); }
 const dati = JSON.stringify(c, (k, v) => (typeof v === 'number' && !Number.isInteger(v) ? +v.toPrecision(5) : v));

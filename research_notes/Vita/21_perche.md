@@ -154,9 +154,9 @@ Prova obbligatoria: partire dal tessuto piatto e senza forma, e vedere quali for
 | Organo | Perché potrebbe servire | Che cosa deve decidere il posto e la forma | Stato |
 |---|---|---|---|
 | Occhio | trovare cibo, evitare chi è più grosso | ottica e fotoni; il corpo che copre la vista | **fatto** (passo 4) |
-| Bocca | far entrare cibo | dove il cibo arriva prima nuotando; denti e muscolo vicini | la forma c'è (`predazione.js`), il posto non rende ancora: il cibo si prende con tutto il corpo |
-| Ano | svuotare senza fermare la digestione | tubo aperto a due capi: il cibo scorre, gli scarti non rientrano dalla bocca se l'uscita sta a valle della corrente | **manca** |
-| Intestino | assorbire | superficie e tempo di passaggio (diffusione) | **manca** |
+| Bocca | far entrare cibo | dove il cibo arriva prima nuotando; denti e muscolo vicini | **fatto** (passo 5): va in avanti in chi nuota |
+| Ano | svuotare senza fermare la digestione | tubo aperto a due capi: il cibo scorre, gli scarti non rientrano dalla bocca se l'uscita sta a valle della corrente | **fatto** (passo 5): la seconda apertura nasce quasi sempre; «dietro» non è obbligatorio |
+| Intestino | assorbire | superficie e tempo di passaggio (diffusione) | **fatto** (passo 5), un tubo solo, senza stomaco |
 | Polmoni, branchie | ossigeno quando la pelle non basta | superficie, spessore, ricambio del mezzo, distanza dai tessuti che consumano | superficie sì, ricambio e distanza **no** |
 | Cuore e vasi | portare ossigeno lontano | lunghezza e raggio dei vasi (Murray) | costo sì, posto **no** |
 | Gambe | spinta sul fondo, reggersi | attrito, leva, peso; il carico decide l'osso | la fisica c'è, l'evoluzione sul suolo **no** |
@@ -201,3 +201,26 @@ Il primo giro aveva dato rossi ape, Drosophila e uomo: il codice vietava una len
 ## Spasmi, compenetrazioni e pelle (10 dicembre, nella vasca; da portare in `corpi.js`)
 - Riflesso da stiramento, accorciamento al 10%, smorzamento proporzionale, massa d'acqua aggiunta, fondo cedevole, contatto fra segmenti. Indice di scatto (1 = liscio) nei 4 corpi di prova: 3,1→1,4; 10,3→2,6; 6,3→5,3; 11,2→7,4. La velocità **non** è ancora ripetibile: il terzo difetto resta aperto.
 - Crescita che rispetta lo spazio (inibizione laterale e da contatto): volume conteso fra parti 8,1% → 1,4% su 29 corpi.
+
+## Passo 5: bocca, intestino, uscita (`intestino.js`, prova `test_vita_intestino.mjs`)
+
+**Perché due aperture?** Un sacco cieco non può mangiare mentre digerisce, e gli scarti escono davanti alla bocca. La seconda apertura è continua: raggio nullo = sacco. Geni: 12 pesi per il posto della bocca, 12 per l'uscita, 5 di forma (raggi, lunghezza, pieghe).
+
+Leggi: reattore a pasto o a flusso (Penry e Jumars 1987 [Va]); idrolisi ricavata dal passaggio misurato in larve di rombo, 1,2–6,3 h [Va], con l'80% di assimilazione già in uso; assorbimento attraverso la parete; scarti nella scia (soluzione esatta di avvezione e diffusione, residuo < 1%); scelta dell'uscita ∝ r⁴; il tubo occupa al più metà del volume che attraversa.
+
+**Previsioni scritte prima, 14 corpi, tutti partono da un sacco cieco in un punto a caso:**
+
+| | nuota | fermo (controprova) | previsto |
+|---|---|---|---|
+| due aperture | 13 | 13 | – |
+| bocca rivolta in avanti | **12** | 9 | nuota ≥ 12: verde |
+| uscita a valle della bocca | **9** | 5 | nuota ≥ 12: **rosso**; fermo 3–11: verde |
+
+Chi nuota porta la bocca in avanti; chi sta fermo tende a girarla in alto, dove cade il cibo. L'uscita «dietro» non è imposta con forza: gli scarti che rientrano sono di solito pochi punti percentuali, e conta di più dove il tubo ha spazio. In natura l'ano non è sempre in coda (nei gasteropodi sta sopra il capo).
+
+**Detto con onestà**
+- La prima corsa (8 corpi riusciti su 14) e la seconda (bocca 11, uscita 8) non passavano. La terza, con le stesse soglie, viene dopo tre correzioni: gradiente sotto il pareggio, rimescolamento dell'acqua quieta (senza, il «fermo» aveva una scia e la controprova non valeva), 5 popolazioni per corpo.
+- La prova del reattore chiedeva ×1,2 con uscita larga come la bocca: usciva 1,199, perché metà degli scarti torna indietro. Ora confronta un'uscita aperta.
+- 4 corpi su 14 (0, 5, 7, 8) **non riescono a mantenersi** con nessun tubo trovato: muscoli troppo cari per la pancia che possono contenere. Esclusi dalla vasca. L'evoluzione del nuoto va rifatta con l'intestino dentro.
+- Parete (0,1 mm), permeabilità, caduta del detrito, mescolamento: [R]. Enzimi e peristalsi gratis; niente stomaco, denti interni, batteri.
+- Nella vasca: si mangia solo con la bocca, il pasto cede carbonio nel tempo, i resti escono. L'attenzione a un solo granello per volta è una regola della vasca, non un cervello. Il tubo è disegnato diritto anche quando è più lungo del corpo.

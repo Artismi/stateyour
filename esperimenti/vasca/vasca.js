@@ -25,9 +25,9 @@ function dico(t) { V.eventi.unshift(t); V.eventi.length = Math.min(5, V.eventi.l
 // ---- animali
 const chiave = (g, i) => g + ':' + i;
 const indice = (p) => { p.byId = new Map(p.est.map((g) => [g.id, g])); return p; };
-const vivo = (a) => a.p0.C + a.E - a.perso * cT; // carbonio che il corpo contiene adesso
+const pancia = (a) => a.pasti.reduce((s, m) => s + m.c, 0), vivo = (a) => a.p0.C + a.E - a.perso * cT + pancia(a); // carbonio che il corpo contiene adesso
 function crea(gen, p, o = {}) {
-  const g = gen.slice(G0), a = { id: ++V.n, gen, p, p0: p, x: 0, y: 0, yaw: rnd() * 6.28, fr: rnd() * p.mossa.length * 0.999, E: 0.3 * p.costo, perso: 0, ferite: new Map(), tagli: {}, via: new Set(), cd: p.lumi.map(() => 0),
+  const g = gen.slice(G0), a = { id: ++V.n, pasti: [], gen, p, p0: p, x: 0, y: 0, yaw: rnd() * 6.28, fr: rnd() * p.mossa.length * 0.999, E: 0.3 * p.costo, perso: 0, ferite: new Map(), tagli: {}, via: new Set(), cd: p.lumi.map(() => 0),
     hue: Math.atan2(g[4], g[3]) / 6.2832, ind: [g[0], g[1], g[2]], genN: 0, dati: 0, subiti: 0, figli: 0, X: new Float32Array(3 * p.n), vagare: 0, lampo: 0, ver: 0, ...o };
   if (o.x === undefined) { const r = Math.sqrt(rnd()) * (RV - 8), t = rnd() * 6.28; a.x = r * Math.cos(t); a.y = r * Math.sin(t); }
   if (a.veste) a.veste.usi++; V.animali.push(a); V.genMax = Math.max(V.genMax, a.genN); posa(a); a.S = segmenti(a); return a;
@@ -45,8 +45,9 @@ function muovi(a, dt) {
     a.x += (c * m[0] - s * m[1]) * d * CM; a.y += (s * m[0] + c * m[1]) * d * CM; a.yaw += m[2] * d; a.fr = d < r ? f + 1 : a.fr + d; if (a.fr >= N) a.fr -= N; r -= d; }
   // INDOLE (solo della vasca, tre geni ereditati e mutati): quanto gira verso il cibo, verso chi è più grosso, verso chi è più piccolo
   if (!(V.t - a.visto < 0.2)) guardati(a); // l'indole agisce solo su ciò che gli occhi vedono
-  let gx = 0, gy = 0; const tira = (x, y, k) => { const dx = x - a.x, dy = y - a.y, d = Math.hypot(dx, dy); if (d > 0.1) { gx += (k * dx) / d / (1 + d); gy += (k * dy) / d / (1 + d); } };
-  if (a.E < p.costo) for (const c of a.vedeCibo) if (c.c > 0) tira(c.x, c.y, a.ind[0]);
+  let gx = 0, gy = 0; const B = boccaDi(a), w0 = B && bocca(a, B), ox = w0 ? w0.c[0] : a.x, oy = w0 ? w0.c[1] : a.y, tira = (x, y, k) => { const dx = x - ox, dy = y - oy, d = Math.hypot(dx, dy); if (d > 0.1) { gx += (k * dx) / d / (1 + d); gy += (k * dy) / d / (1 + d); } };
+  // ATTENZIONE: un solo granello per volta, il più vicino fra quelli fuori dal cerchio di virata (dentro non ci si arriva mai)
+  if (a.E < 1.15 * p.costo && posto(a) > 0) { const gira = Math.min(1.2, (2 * p.v) / Math.max(0.01, p.R)), rg = (p.v * CM) / gira, dir = a.yaw + p.verso; let m = null, md = Infinity; for (const c of a.vedeCibo) { if (!(c.c > 0) || c.tipo === 2) continue; const dx = c.x - ox, dy = c.y - oy, d = Math.hypot(dx, dy), l = Math.abs(-Math.sin(dir) * dx + Math.cos(dir) * dy), f = Math.cos(dir) * dx + Math.sin(dir) * dy; if (Math.hypot(f, l - rg) < rg * 0.95) continue; const k = d * (f < 0 ? 2 : 1); if (k < md) { md = k; m = c; } } if (m) tira(m.x, m.y, 3 * a.ind[0]); }
   for (const b of a.vedeAltri) if (!b.morto) tira(b.x, b.y, b.p.massa > p.massa ? a.ind[1] : a.ind[2]);
   a.vagare = (a.vagare + (rnd() - 0.5) * Math.sqrt(dt) * 1.2) * Math.exp(-dt * 0.3);
   const tes = a.yaw + p.verso, verso = (x, y) => { const d = Math.atan2(y, x) - tes; return Math.cos(d) < 0 ? Math.sign(Math.sin(d)) || 1 : Math.sin(d); };
@@ -55,7 +56,7 @@ function muovi(a, dt) {
   a.yaw += Math.max(-1, Math.min(1, vol)) * Math.min(1.2, (2 * p.v) / Math.max(0.01, p.R)) * dt; // chi nuota piano gira piano
 }
 // ---- LA VISTA: solo ciò che sta nel campo di un occhio, abbastanza vicino da distinguersi e non coperto dal proprio corpo
-const LARGO = (c) => 2 * (c.tipo ? 0.42 : 0.2) * Math.cbrt(Math.max(0.05, c.c / (c.tipo ? c.c0 : V.grano))); // cm, come è disegnato
+const LARGO = (c) => 2 * [0.2, 0.42, 0.22][c.tipo] * Math.cbrt(Math.max(0.05, c.c / (c.tipo ? c.c0 : V.grano))); // cm, come è disegnato
 function occhiMondo(a) { const o = []; for (const e of a.p.occhi ?? []) { if (a.via.has(chiave(e.gid, e.seg))) continue; const g = a.p.byId.get(e.gid); if (!g || e.seg >= g.lato.length) continue; const R = rif(a.X, g, e.seg), f = (v, k) => [0, 1, 2].map((i) => k * (R.d[i] * v[0] + R.u[i] * v[1] + R.w[i] * v[2])), n = f(e.n, 1), q = f(e.o, CM); o.push({ ...e, p: q.map((v, i) => v + R.m[i]), n, cc: Math.cos(e.campo) }); } return o; }
 function guarda(a, o, d) { if (d[0] * o.n[0] + d[1] * o.n[1] + d[2] * o.n[2] < o.cc) return false; return !M.coperto(o.p, o.n, o.r * CM, d, a.corpo); }
 function guardati(a) {
@@ -69,8 +70,16 @@ function segmenti(a) {
 }
 function dSeg(x, y, z, q) { const dx = q.bx - q.ax, dy = q.by - q.ay, dz = q.bz - q.az, l = dx * dx + dy * dy + dz * dz, t = l ? Math.max(0, Math.min(1, ((x - q.ax) * dx + (y - q.ay) * dy + (z - q.az) * dz) / l)) : 0; return Math.hypot(x - q.ax - t * dx, y - q.ay - t * dy, z - q.az - t * dz); }
 function getta(c, x, y, z, tipo) { if (c > 0) V.cibo.push({ x, y, z, c, c0: c, tipo }); }
-function muore(a, perche) { const C = Math.max(0, vivo(a)), n = Math.min(10, Math.max(2, a.S.length)); for (let i = 0; i < n; i++) { const q = a.S[Math.floor((i * a.S.length) / n)] ?? { x: a.x, y: a.y, z: 1 }; getta(C / n, q.x, q.y, q.z, 1); }
+function muore(a, perche) { const C = Math.max(0, vivo(a)); a.pasti = []; const n = Math.min(10, Math.max(2, a.S.length)); for (let i = 0; i < n; i++) { const q = a.S[Math.floor((i * a.S.length) / n)] ?? { x: a.x, y: a.y, z: 1 }; getta(C / n, q.x, q.y, q.z, 1); }
   a.morto = perche; if (V.scelto === a) V.segui = false; }
+
+// ---- BOCCA, INTESTINO, USCITA: si mangia solo con la bocca; il pasto resta nel tubo, cede carbonio, e ciò che avanza esce
+const boccaDi = (a) => a.p.lumi.find((m) => m.bocca), uscitaDi = (a) => a.p.lumi.find((m) => m.uscita);
+/** Quanto può ancora ingoiare: il sacco cieco deve prima svuotarsi. */
+const posto = (a) => { const t = a.p.tubo; return !t || !boccaDi(a) || (t.e < 0.5 && a.pasti.some((m) => m.eta > t.tau * 0.25)) ? 0 : Math.max(0, t.posto - pancia(a)); };
+const ingoia = (a, c) => { if (!(c > 0)) return; const u = a.pasti.at(-1); if (u && u.eta < a.p.tubo.tau / 6) u.c += c; else a.pasti.push({ c, eta: 0 }); }; // bocconi vicini fanno un pasto solo
+function digerisce(a, T) { const t = a.p.tubo; if (!t) return; for (const m of a.pasti) { const d = m.c * (1 - Math.exp(-t.k * T)); m.c -= d; a.E += d; m.eta += T; }
+  if (a.pasti.length && a.pasti[0].eta > t.tau) { const m = a.pasti.shift(), f = t.e >= 0.5 ? uscitaDi(a) : boccaDi(a), w = f && bocca(a, f), q = w ? w.c : [a.x, a.y, 1]; getta(m.c, ...q, 2); } }
 
 // ---- il morso (predazione.morso) e le sue conseguenze sul corpo
 function recidi(a, s) {
@@ -80,7 +89,7 @@ function recidi(a, s) {
 }
 function mordi(a, b, m, q, w) {
   const k = chiave(q.s.gid, q.s.i), f = b.ferite.get(k), r = M.morso(m, q.s, f ? f.z : 0); if (!(r.mangiato > 0)) return false;
-  const cm = Math.min(r.mangiato * cT, Math.max(0, vivo(b))); V.cont.morsi++; a.dati++; b.subiti++; b.lampo = 1; a.E += ASS * cm; V.respirato += (1 - ASS) * cm; b.perso += cm / cT;
+  const cm = Math.min(r.mangiato * cT, Math.max(0, vivo(b))); V.cont.morsi++; a.dati++; b.subiti++; b.lampo = 1; { const e = Math.min(cm, posto(a)); ingoia(a, e); getta(cm - e, q.x, q.y, q.z, 1); } b.perso += cm / cT;
   if (r.morte) { V.cont.uccisi++; dico(`#${a.id} taglia il tronco di #${b.id}`); muore(b, 'ucciso'); return true; }
   if (r.caduto > 0 || (q.s.ultimo && r.fondo >= q.s.r * 0.999)) {
     const cc = Math.min(r.caduto * cT, Math.max(0, vivo(b))); b.perso += cc / cT; getta(cc, q.x, q.y, q.z, 1); V.cont.recisi++; recidi(b, q.s); dico(`#${a.id} stacca un'estremità a #${b.id}: ne mangia ${massa(r.mangiato)}${r.caduto > 0 ? `, ${massa(r.caduto)} cadono` : ''}`);
@@ -98,17 +107,17 @@ function passo(dt) {
   for (const c of V.cibo) { if (c.z > 0.2) c.z = Math.max(0.2, c.z - 4 * dt); const d = c.c * (1 - Math.exp(-T / 86400)); c.c -= d; V.respirato += d; } // decade in un giorno, come nell'evoluzione
   for (const a of A) {
     muovi(a, dt); posa(a); a.S = segmenti(a); a.lampo *= Math.exp(-dt * 3); for (let i = 0; i < a.cd.length; i++) a.cd[i] -= dt;
-    const sp = a.p.spesa * T; a.E -= sp; V.respirato += sp;
+    const sp = a.p.spesa * T; a.E -= sp; V.respirato += sp; digerisce(a, T);
     if (a.perso > 0 && a.E > 0) guarisce(a, dt);
-    const sazio = 1.15 * a.p0.costo; for (const c of V.cibo) { if (!(c.c > 0) || a.E >= sazio || Math.hypot(c.x - a.x, c.y - a.y) > a.p.R * CM * 1.3 + 2) continue;
-      for (const q of a.S) if (dSeg(c.x, c.y, c.z, q) < q.r + 0.3) { const m = Math.min(c.c, (sazio - a.E) / ASS, a.p0.C * 0.3); c.c -= m; a.E += ASS * m; V.respirato += (1 - ASS) * m; break; } }
+    const sazio = 1.15 * a.p0.costo, B = boccaDi(a), w = B && a.E < sazio && posto(a) > 0 ? bocca(a, B) : null;
+    if (w) for (const c of V.cibo) { if (!(c.c > 0) || Math.abs(c.z - w.c[2]) > a.p.R * CM || Math.hypot(c.x - w.c[0], c.y - w.c[1]) > B.r * CM + LARGO(c) / 2 + 0.2) continue; const m = Math.min(c.c, posto(a)); if (!(m > 0)) break; c.c -= m; ingoia(a, m); } // sul fondo l'animale si abbassa: conta la distanza in pianta
   }
   for (const a of A) for (const b of A) { if (a === b || a.morto || b.morto || Math.hypot(a.x - b.x, a.y - b.y) > (a.p.R + b.p.R) * CM * 1.4 + 1) continue; incontro(a, b); if (!b.morto && a.id < b.id) scosta(a, b, dt); }
   for (const a of A) { if (a.morto) continue;
     if (a.E < -FAME * a.p0.C || vivo(a) < 0.3 * a.p0.C) { const fame = a.E < -FAME * a.p0.C; V.cont[fame ? 'fame' : 'uccisi']++; dico(`#${a.id} muore ${fame ? 'di fame' : 'per le ferite'}`); muore(a, fame ? 'fame' : 'ucciso'); continue; }
     if (a.E >= a.p0.costo && a.perso === 0 && A.length + V.uova.length < TETTO) depone(a); }
   if (A.some((a) => a.morto)) A.forEach((a) => a.morto && spoglia(a)); if (A.some((a) => a.morto)) V.animali = A.filter((a) => !a.morto);
-  if (V.cibo.some((c) => c.c < V.grano * 0.01)) V.cibo = V.cibo.filter((c) => { if (c.c < V.grano * 0.01) { V.respirato += c.c; return false; } return true; });
+  if (V.cibo.some((c) => c.c < V.grano * 0.05)) V.cibo = V.cibo.filter((c) => { if (c.c < V.grano * 0.05) { V.respirato += c.c; return false; } return true; });
   V.uova = V.uova.filter((u) => !u.via);
 }
 function piove(x, y, raggio, z) { const r = Math.sqrt(rnd()) * raggio, t = rnd() * 6.28; getta(V.grano, x + r * Math.cos(t), y + r * Math.sin(t), z, 0); V.entrato += V.grano; }
@@ -118,10 +127,10 @@ function guarisce(a, dt) { // ricresce con la riserva, prima di fare figli; le f
   if (a.perso < a.p0.massa * 0.002) { a.E -= a.perso * cT; a.perso = 0; a.ferite.clear(); if (a.via.size) { a.via.clear(); a.tagli = {}; a.ver++; a.p = a.p0; a.fr = 0; a.cd = a.p.lumi.map(() => 1); a.X = new Float32Array(3 * a.p.n); posa(a); a.S = segmenti(a); } }
 }
 function incontro(a, b) {
-  for (let i = 0; i < a.p.lumi.length && !b.morto; i++) { const m = a.p.lumi[i]; if (a.cd[i] > 0) continue; const w = bocca(a, m); if (!w) continue;
+  for (let i = 0; i < a.p.lumi.length && !b.morto; i++) { const m = a.p.lumi[i]; if (!m.bocca || a.cd[i] > 0 || !(posto(a) > 0)) continue; const w = bocca(a, m); if (!w) continue;
     let q = null, bd = Infinity; for (const s of b.S) { const d = dSeg(...w.c, s) - s.r; if (d < bd && !b.via.has(chiave(s.s.gid, s.s.i))) { bd = d; q = s; } }
     if (!q || bd > m.gola * CM) continue; a.cd[i] = 1.5; // un morso per incontro
-    if (b.p.ingombro < m.gola && b.p.volume <= m.volume) { const c = Math.max(0, vivo(b)); a.E += ASS * c; V.respirato += (1 - ASS) * c; b.morto = 'ingoiato'; V.cont.uccisi++; a.dati++; dico(`#${a.id} ingoia intero #${b.id}`); if (V.scelto === b) V.segui = false; }
+    if (b.p.ingombro < m.gola && b.p.volume <= m.volume) { const c = Math.max(0, vivo(b)); if (posto(a) < c) return; ingoia(a, c); b.pasti = []; b.morto = 'ingoiato'; V.cont.uccisi++; a.dati++; dico(`#${a.id} ingoia intero #${b.id}`); if (V.scelto === b) V.segui = false; }
     else mordi(a, b, m, q, w.c); }
 }
 function scosta(a, b, dt) { let px = 0, py = 0; for (const s of a.S) for (const t of b.S) { const dx = s.x - t.x, dy = s.y - t.y, d = Math.hypot(dx, dy, s.z - t.z), e = s.r + t.r - d; if (e > 0 && d > 0) { px += (dx / d) * e; py += (dy / d) * e; } }

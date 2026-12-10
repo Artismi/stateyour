@@ -138,7 +138,10 @@ function disegnaOcchi(a) { // a grandezza vera: cupola di faccette o bulbo con l
 }
 function corpoMaglia(a) { // solo per «Vedi dentro»: pezzi duri interni e cavità
   if (!V.raggi) return; for (const g of a.p.est) { let fine = g.lato.length; for (let i = 0; i < g.lato.length; i++) if (a.via.has(chiave(g.id, i))) { fine = i; break; } if (fine && g.duro && !g.duro.fuori) tubo(dentro, a, g, fine, MAT[g.duro.mat], Math.max(0.12, g.duro.frac), null); }
-  for (const m of a.p.lumi) { const w = bocca(a, m); if (!w) continue; const r = Math.max(0.03, m.r * CM * 0.8); for (let i = 0; i <= 4; i++) palla(dentro, ...w.c.map((v, k) => v + ((w.f[k] - v) * i) / 4), r + ((Math.max(0.02, m.rf * CM * 0.8) - r) * i) / 4, [0.85, 0.35, 0.45], 4, 7); }
+  const T = a.p.tubo; if (T && boccaDi(a)) { // il tubo digerente: dal rosa al bruno, più pieno dove c'è cibo
+    const P = [bocca(a, boccaDi(a))?.c], f = uscitaDi(a) && bocca(a, uscitaDi(a)); for (const [g, k] of T.tratti) { const e = a.p.byId.get(g); if (e && k < e.lato.length) P.push(rif(a.X, e, k).m); } if (f) P.push(f.c); const Q = P.filter(Boolean), pieno = 0.6 + 0.4 * Math.min(1, pancia(a) / T.posto);
+    for (let i = 1; i < Q.length; i++) { const N = Math.max(2, Math.min(14, Math.ceil(Math.hypot(...Q[i].map((v, k) => v - Q[i - 1][k])) / (T.r * CM * 0.7)))); for (let j = 0; j < N; j++) { const t = j / N, s = (i - 1 + t) / (Q.length - 1); palla(dentro, ...Q[i].map((v, k) => Q[i - 1][k] + (v - Q[i - 1][k]) * t), T.r * CM * pieno, [0.95 - 0.5 * s, 0.6 - 0.32 * s, 0.45 - 0.3 * s], 4, 7); } } }
+  for (const m of a.p.lumi) { if (m.bocca || m.uscita) continue; const w = bocca(a, m); if (!w) continue; const r = Math.max(0.03, m.r * CM * 0.8); for (let i = 0; i <= 4; i++) palla(dentro, ...w.c.map((v, k) => v + ((w.f[k] - v) * i) / 4), r + ((Math.max(0.02, m.rf * CM * 0.8) - r) * i) / 4, [0.85, 0.35, 0.45], 4, 7); }
 }
 let MT = null;
 function matrice() {
@@ -151,7 +154,7 @@ function disegna() {
   const r = Math.min(2, devicePixelRatio || 1), w = Math.max(1, Math.round(cv.clientWidth * r)), h = Math.max(1, Math.round(cv.clientHeight * r)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   if (V.segui && V.scelto) { CAM.x += (V.scelto.x - CAM.x) * 0.08; CAM.y += (V.scelto.y - CAM.y) * 0.08; }
   pelle.zero(); dentro.zero(); for (const a of V.animali) { if (a.veste) scheletro(a); corpoMaglia(a); disegnaOcchi(a); }
-  const cose = V.raggi ? dentro : pelle; for (const c of V.cibo) palla(cose, c.x, c.y, c.z, (c.tipo ? 0.42 : 0.2) * Math.cbrt(Math.max(0.05, c.c / (c.tipo ? c.c0 : V.grano))), c.tipo ? [0.72, 0.2, 0.18] : [0.62, 0.78, 0.34], 3, 6);
+  const cose = V.raggi ? dentro : pelle; for (const c of V.cibo) palla(cose, c.x, c.y, c.z, [0.2, 0.42, 0.22][c.tipo] * Math.cbrt(Math.max(0.05, c.c / (c.tipo ? c.c0 : V.grano))), [[0.62, 0.78, 0.34], [0.72, 0.2, 0.18], [0.3, 0.22, 0.13]][c.tipo], 3, 6);
   for (const u of V.uova) palla(cose, u.x, u.y, u.r * 0.8, u.r * (1 + 0.03 * Math.sin(V.t * 4 + u.t)), hsl(u.hue, 0.35, 0.78), 7, 12);
   pelle.su(); dentro.su(); MT = matrice(); gl.viewport(0, 0, w, h); gl.depthMask(true); gl.clearColor(0.05, 0.16, 0.2, 1); gl.clearStencil(0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
   gl.uniformMatrix4fv(U.P, false, MT.m); gl.uniform3fv(U.occhio, MT.e); gl.uniform1f(U.t, (performance.now() / 1e3) % 1e4); gl.uniform1f(U.alfa, 1); gl.uniform1f(U.ombra, 0); gl.uniform1f(U.suolo, 1); fondo.disegna(); gl.uniform1f(U.suolo, 0);
