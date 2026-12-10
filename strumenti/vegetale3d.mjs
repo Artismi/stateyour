@@ -33,7 +33,8 @@ const nelLamella = (x, y, m) => x > XG && y > YL[0] + hs + m && y < YL[1] - hs -
 let XL = XG + 100; for (;;) { let n = 0; const N = 40000; for (let t = 0; t < N; t++) { const x = XG + (XL - XG) * I.hashU(7, t, 1), y = YL[0] + (YL[1] - YL[0]) * I.hashU(7, t, 2); if (nelLamella(x, y, 0)) n++; } if ((XL - XG) * (YL[1] - YL[0]) * n / N >= areaLam) break; XL += 10; }
 const voci = [], resoconto = [], NC = TL.map((x) => Math.round(x / CL)), NCEL = NC[0] * NC[1] * NC[2], liste = Array.from({ length: NCEL }, () => []);
 const w = (v, n) => ((v % n) + n) % n;
-const metti = (lo, hi, voce) => { for (let i = Math.floor(lo[0] / CL); i <= Math.floor(hi[0] / CL); i++) for (let j = Math.floor(lo[1] / CL); j <= Math.floor(hi[1] / CL); j++) for (let l = Math.floor(lo[2] / CL); l <= Math.floor(hi[2] / CL); l++) liste[w(i, NC[0]) + NC[0] * (w(j, NC[1]) + NC[1] * w(l, NC[2]))].push(voce); };
+const metti = (lo, hi, voce) => { const c = (v, n) => Math.max(0, Math.min(n - 1, v)); // niente avvolgimento: la scena non è periodica
+  for (let i = c(Math.floor(lo[0] / CL), NC[0]); i <= c(Math.floor(hi[0] / CL), NC[0]); i++) for (let j = c(Math.floor(lo[1] / CL), NC[1]); j <= c(Math.floor(hi[1] / CL), NC[1]); j++) for (let l = c(Math.floor(lo[2] / CL), NC[2]); l <= c(Math.floor(hi[2] / CL), NC[2]); l++) liste[i + NC[0] * (j + NC[1] * l)].push(voce); };
 const segmenti = (punti, tipo, r) => { for (let i = 1; i < punti.length; i++) { const a = punti[i - 1].map((x, c) => (c === 2 ? x + TL[2] : x)), b = a.map((x, c) => x + punti[i][c] - punti[i - 1][c]), e = r + 3;
   metti(a.map((x, c) => Math.min(x, b[c]) - e), a.map((x, c) => Math.max(x, b[c]) + e), [...a, tipo, ...b, r]); } };
 const molecola = (p, s, q, lato = 0, e = 2 * S[s][0] + 1) => { const a = [p[0], p[1], p[2] + TL[2]]; metti(a.map((x) => x - e), a.map((x) => x + e), [...a, s, ...q.map((x) => x - Math.floor(x)), lato]); };
