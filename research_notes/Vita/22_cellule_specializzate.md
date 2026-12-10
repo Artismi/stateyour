@@ -321,3 +321,8 @@ visore in due tessiture; il visore cerca le molecole in celle di 4 nm. Raggio d'
 (Erickson); i tetrameri disegnati come quattro lobi possono sporgere un poco oltre (scelta dichiarata). Limiti: la tessera
 si ripete ogni 200 nm; le molecole non conoscono ancora filamenti e membrane (la regione le taglia, come prima): il passo
 dopo è far nascere il liquido dentro la regione vera, con `dentro`.
+**Luce** (richiesta: «non c'è luce»): prima una luce diretta senza ombre e la profondità che finiva nel nero. Ora un sole
+caldo con ombre morbide (un raggio d'ombra per punto, nella scena stessa), cielo freddo diffuso con occlusione a due scale
+(fessure fra molecole, cavità fra grappoli), rimbalzo caldo, bordo, e una foschia luminosa in profondità al posto del nero;
+granelli di superficie ridotti (0,45 nm) perché si facevano ombra da soli. Tutto illustrativo: a questa scala la luce
+visibile non forma immagini (λ ≫ molecole).
