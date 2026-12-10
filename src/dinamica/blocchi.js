@@ -41,7 +41,7 @@ export function bancoDi(z, x, strati, sol = 0, y = 0) {
 // stato = { Z (quota fine), d (ghiaione fine), sol (sollevamento cumulato per cella fine: riferimento della roccia),
 //          massi: [], danno: Map }
 export function passoBlocchi(stato, nf, dx, dt, strati, opz = {}) {
-  const { e, FSR, lambda, riposo, eTenera, minimo = 1, frammenti = false } = { ...BLOCCHI, ...opz }, { Z, d } = stato, N = nf * nf, th = strati.direzione || 0, ct = Math.cos(th), st = Math.sin(th);
+  const { e, FSR, lambda, riposo, eTenera, minimo = 1, frammenti = false, ingombro = false } = { ...BLOCCHI, ...opz }, { Z, d } = stato, N = nf * nf, th = strati.direzione || 0, ct = Math.cos(th), st = Math.sin(th);
   if (!stato.danno) stato.danno = new Map();
   if (!stato.massi) stato.massi = [];
   // 1. a ogni cella il suo blocco (se la superficie è in roccia a blocchi e non è coperta di ghiaione)
@@ -75,7 +75,7 @@ export function passoBlocchi(stato, nf, dx, dt, strati, opz = {}) {
     let cx = 0, cy = 0, V = 0;
     for (const k of b.celle) { const h = Math.max(0, Z[k] - b.base); if (h <= 0) continue; const i = k % nf, j = (k - i) / nf; cx += (i + 0.5) * dx * h; cy += (j + 0.5) * dx * h; V += h * dx * dx; Z[k] = Math.min(Z[k], b.base); }
     if (V <= 0) continue; cx /= V / (dx * dx); cy /= V / (dx * dx);
-    const lato = Math.sqrt(V / b.tb); stato.massi.push(scendi({ x: cx, y: cy, a: lato, b: lato, c: b.tb, rot: th }, Z, nf, dx, riposo));
+    const lato = Math.sqrt(V / b.tb), mm = scendi({ x: cx, y: cy, a: lato, b: lato, c: b.tb, rot: th }, Z, nf, dx, riposo); if (ingombro) posa(mm, Z, d, nf, dx, 1); stato.massi.push(mm);
   }
   // 4. rocce tenere: consumo sopra il riposo, materiale a ghiaione nella cella a valle
   for (let j = 1; j < nf - 1; j++) for (let i = 1; i < nf - 1; i++) {
@@ -83,36 +83,51 @@ export function passoBlocchi(stato, nf, dx, dt, strati, opz = {}) {
     if (bancoDi(Z[k] - 1e-6, (i + 0.5) * dx, strati, stato.sol ? stato.sol[k] : 0, (j + 0.5) * dx).blocchi) continue;
     let sm = 0, best = -1; for (const [a, c] of VIC) { const q = (j + c) * nf + i + a, S = (Z[k] - Z[q]) / (Math.hypot(a, c) * dx); if (S > sm) { sm = S; best = q; } }
     if (sm <= riposo) continue;
-    const v = Math.min(eTenera * dt * Math.sqrt(1 + sm * sm), 0.5 * (Z[k] - Z[best])); Z[k] -= v; if (!bordo(best, nf) && Z[best] > 0) { Z[best] += v; d[best] += v; } // al bordo o in mare: perso
+    const v = Math.min(eTenera * dt * Math.sqrt(1 + sm * sm), 0.5 * (Z[k] - Z[best])); Z[k] -= v; if (!bordo(best, nf) && Z[best] > 0) { Z[best] += v; d[best] += v; } else stato.perso = (stato.perso || 0) + v; // al bordo o in mare: perso
   }
   // 5. rottura dei massi; i pezzi sotto la cella fine diventano ghiaione
   const p = 1 - Math.exp(-lambda * dt), nuovi = [];
   for (const m of stato.massi) {
     if (hash(Math.floor(m.x * 1000), Math.floor(m.y * 1000), Math.floor(stato.t || 0)) < p) {
+      if (ingombro) posa(m, Z, d, nf, dx, -1); // il masso intero lascia il suo posto ai pezzi
       const lungo = m.a >= m.b && m.a >= m.c ? 'a' : m.b >= m.c ? 'b' : 'c';
-      for (const sg of [-1, 1]) { const f = { ...m }; f[lungo] = m[lungo] / 2; if (lungo !== 'c') { const ang = m.rot + (lungo === 'b' ? Math.PI / 2 : 0); f.x += sg * Math.cos(ang) * m[lungo] / 4; f.y += sg * Math.sin(ang) * m[lungo] / 4; } nuovi.push(scendi(f, Z, nf, dx, riposo)); }
+      for (const sg of [-1, 1]) { const f = { ...m }; f[lungo] = m[lungo] / 2; if (lungo !== 'c') { const ang = m.rot + (lungo === 'b' ? Math.PI / 2 : 0); f.x += sg * Math.cos(ang) * m[lungo] / 4; f.y += sg * Math.sin(ang) * m[lungo] / 4; } const g = scendi(f, Z, nf, dx, riposo); g.nuovo = true; nuovi.push(g); }
     } else nuovi.push(m);
   }
   stato.massi = [];
   for (const m of nuovi) {
-    if (Math.max(m.a, m.b, m.c) < minimo * dx) { const i = Math.min(nf - 1, Math.max(0, Math.floor(m.x / dx))), j = Math.min(nf - 1, Math.max(0, Math.floor(m.y / dx))), k = j * nf + i, v = (m.a * m.b * m.c) / (dx * dx); if (Z[k] > 0 && !bordo(k, nf)) { Z[k] += v; d[k] += v; } }
-    else stato.massi.push(m);
+    if (Math.max(m.a, m.b, m.c) < minimo * dx) { const i = Math.min(nf - 1, Math.max(0, Math.floor(m.x / dx))), j = Math.min(nf - 1, Math.max(0, Math.floor(m.y / dx))), k = j * nf + i, v = (m.a * m.b * m.c) / (dx * dx); if (Z[k] > 0 && !bordo(k, nf)) { Z[k] += v; d[k] += v; } else stato.perso = (stato.perso || 0) + v; }
+    else { if (m.nuovo) { delete m.nuovo; if (ingombro) posa(m, Z, d, nf, dx, 1); } stato.massi.push(m); }
   }
   // 6. il ghiaione sta al riposo (50 passate per passo: converge nei passi successivi)
-  rilassaFine(Z, d, nf, dx, riposo, 50);
+  stato.perso = (stato.perso || 0) + rilassaFine(Z, d, nf, dx, riposo, 50);
   // 7. guglie (§14.3, dopo il rilassamento, che scopre la roccia togliendo il ghiaione attorno): una colonna più stretta della maglia dei giunti non è roccia intatta. In roccia a blocchi, una cella
   // che sporge più di mezzo banco sopra tutti gli 8 vicini crolla fino al più alto; il materiale va a ghiaione nel più basso.
   if (frammenti) for (let j = 1; j < nf - 1; j++) for (let i = 1; i < nf - 1; i++) {
     const k = j * nf + i; const b = info.get(chiave[k]); if (!b) continue; // le chiavi possono essere negative: si cerca nella mappa
     let mx = -Infinity, mn = Infinity, kmn = -1;
     for (const [a2, c2] of VIC) { const w = (j + c2) * nf + i + a2; if (Z[w] > mx) mx = Z[w]; if (Z[w] < mn) { mn = Z[w]; kmn = w; } }
-    if (Z[k] - mx > 0.5 * b.tb) { const v = Z[k] - mx; Z[k] = mx; if (!bordo(kmn, nf) && Z[kmn] > 0) { Z[kmn] += v; d[kmn] += v; } }
+    if (Z[k] - mx > 0.5 * b.tb) { const v = Z[k] - mx; Z[k] = mx; if (!bordo(kmn, nf) && Z[kmn] > 0) { Z[kmn] += v; d[kmn] += v; } else stato.perso = (stato.perso || 0) + v; }
   }
   stato.t = (stato.t || 0) + dt;
   return { cadute: cadute.length, blocchi: info.size, massi: stato.massi.length, ...(opz.debug ? { info, chiave } : {}) };
 }
 
 // un masso scende lungo la massima pendenza finché il pendio è meno ripido del riposo
+// INGOMBRO (§14.5): con ingombro il masso fermo occupa il suo volume nel terreno (Z e d, spalmato sull'impronta): i massi
+// successivi gli rotolano sopra e le conche si riempiono. Senza, i massi sono solo una lista e cadono tutti nella stessa
+// conca (767 in una cella a 40 000 anni nella finestra di §14).
+export function impronta(m, nf, dx) {
+  const R = Math.hypot(m.a, m.b) / 2, ca = Math.cos(m.rot), sa = Math.sin(m.rot), c = [];
+  const i0 = Math.max(0, Math.floor((m.x - R) / dx)), i1 = Math.min(nf - 1, Math.floor((m.x + R) / dx)), j0 = Math.max(0, Math.floor((m.y - R) / dx)), j1 = Math.min(nf - 1, Math.floor((m.y + R) / dx));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = (i + 0.5) * dx - m.x, y = (j + 0.5) * dx - m.y, u = (ca * x + sa * y) / (m.a / 2), v = (-sa * x + ca * y) / (m.b / 2); if (u ** 4 + v ** 4 < 1 && !bordo(j * nf + i, nf)) c.push(j * nf + i); } // il bordo è un pozzo: niente volume lì
+  if (!c.length) c.push(Math.min(nf - 2, Math.max(1, Math.floor(m.y / dx))) * nf + Math.min(nf - 2, Math.max(1, Math.floor(m.x / dx))));
+  return c;
+}
+export function posa(m, Z, d, nf, dx, segno) {
+  const c = impronta(m, nf, dx), h = (segno * m.a * m.b * m.c) / (c.length * dx * dx);
+  for (const k of c) { Z[k] += h; if (d) d[k] = Math.max(0, d[k] + h); }
+}
 function scendi(m, Z, nf, dx, riposo) {
   let i = Math.min(nf - 1, Math.max(0, Math.floor(m.x / dx))), j = Math.min(nf - 1, Math.max(0, Math.floor(m.y / dx)));
   for (let passi = 0; passi < 2000; passi++) {
@@ -124,18 +139,21 @@ function scendi(m, Z, nf, dx, riposo) {
 }
 
 function rilassaFine(Z, d, nf, dx, riposo, giri) {
+  let perso = 0; // volume uscito dal bordo o finito in mare (m, per cella): stato.perso
   for (let it = 0; it < giri; it++) {
     let mosso = 0;
     for (let j = 1; j < nf - 1; j++) for (let i = 1; i < nf - 1; i++) {
       const k = j * nf + i; if (d[k] <= 0) continue;
-      for (let q = 0; q < 8; q++) { const [a, c] = VIC[q], w = (j + c) * nf + i + a, ecc = Z[k] - Z[w] - riposo * Math.hypot(a, c) * dx; if (ecc > 0) { const m = Math.min(d[k], ecc / 2); d[k] -= m; Z[k] -= m; if (Z[w] > 0 && !bordo(w, nf)) { d[w] += m; Z[w] += m; } mosso = Math.max(mosso, m); } }
+      for (let q = 0; q < 8; q++) { const [a, c] = VIC[q], w = (j + c) * nf + i + a, ecc = Z[k] - Z[w] - riposo * Math.hypot(a, c) * dx; if (ecc > 0) { const m = Math.min(d[k], ecc / 2); d[k] -= m; Z[k] -= m; if (Z[w] > 0 && !bordo(w, nf)) { d[w] += m; Z[w] += m; } else perso += m; mosso = Math.max(mosso, m); } }
     }
     if (mosso < 1e-3) break;
   }
+  return perso;
 }
 
 // i massi come rilievo sulla griglia fine (per la resa): superellissoide di esponente 4 (spigoli smussati) sul terreno
-export function posaMassiBlocchi(Z, nf, dx, massi) {
+export function posaMassiBlocchi(Z, nf, dx, massi, ingombro = false) {
+  if (ingombro) for (const m of massi) posa(m, Z, null, nf, dx, -1); // il volume spalmato torna forma di masso
   for (const m of massi) {
     const R = Math.hypot(m.a, m.b) / 2, ca = Math.cos(m.rot), sa = Math.sin(m.rot);
     const i0 = Math.max(0, Math.floor((m.x - R) / dx)), i1 = Math.min(nf - 1, Math.floor((m.x + R) / dx)), j0 = Math.max(0, Math.floor((m.y - R) / dx)), j1 = Math.min(nf - 1, Math.floor((m.y + R) / dx));

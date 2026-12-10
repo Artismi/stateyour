@@ -38,7 +38,7 @@ const salva = (t) => {
 salva(0);
 for (let t = 0, p = 1; t < anni; t += dt, p++) {
   passoPaesaggio(Z, n, n, dx, dt, { K: 4e-5, m: 0.5, U: 0, versanti: VERS, Ac: 5e4, G: 1, strati: stratiP, ghiaione: { d, crolli: false }, fissi });
-  const rr = passoBlocchi(stato, n, dx, dt, strati, { e: BLOCCHI.e / 1.295, minimo: 2, frammenti: true });
+  const rr = passoBlocchi(stato, n, dx, dt, strati, { e: BLOCCHI.e / 1.295, minimo: 2, frammenti: true, ingombro: true });
   if (p % 5 === 0) console.error(`t ${t + dt} (${((Date.now() - T0) / 1000).toFixed(0)} s): cadute ${rr.cadute}, massi ${rr.massi}`);
   if (p % ogni === 0) salva(t + dt);
 }

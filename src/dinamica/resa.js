@@ -135,6 +135,9 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
       if (pend > P.sc) { alb = P.roccia; }                                    // roccia nuda oltre Sc (USGS: vedi Par.roccia)
       let gdv = campo(p.x, p.y);
       if (gdv.y > 0.0 && gdv.x <= 0.0) { alb = P.roccia; }                      // ghiaione: la stessa roccia, in blocchi
+      // banchi (gradini.js, §14.4): gd.x < 0 codifica −(1 + φ + 100·tb). Alla quota vera del punto la tinta del banco
+      // ± 10 % (resa, parametro DEBOLE; la riga scura del giunto, provata, faceva carta millimetrata: tolta)
+      if (gdv.x < -0.5 && pend > P.sc && gdv.y <= 0.5) { let c = -gdv.x - 1.0; let tb = floor(c / 100.0); let q = (p.z + c - tb * 100.0) / tb; let hb = fract(sin(floor(q) * 12.9898) * 43758.5453); alb = alb * (0.9 + 0.2 * hb); }
       if (gdv.x > 0.0) {                                                      // ghiaccio
         if (zt > P.ela) { alb = vec3<f32>(0.822, 0.832, 0.833); }            // neve che fonde (USGS mSnw01a), sopra l'ELA
         else {

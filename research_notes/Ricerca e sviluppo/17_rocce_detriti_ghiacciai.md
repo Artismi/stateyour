@@ -427,3 +427,18 @@ larghezza della roccia. La misura saturava (200,0 m, «0 %»), quindi i passi so
 - **Errore corretto:** le chiavi dei blocchi possono essere negative, e un controllo `chiave < 0` le saltava.
 - **Risultato:** a 40 000 anni le guglie oltre 5 m passano da 206 a 18 (massimo da 20 a 10 m). K3 resta invariato: K3a PASSA, K3b 129,5 m FALLISCE (dichiarato).
 - **Resta:** le pareti a 3 m di cella sono pendii lisci a 70–85°, e il campo di quote le rende come strisce verticali con denti sul bordo. I banchi di 10 m (gradini e cenge) non si vedono, perché a 70° ogni banco è largo una cella. Serve rendere le pareti come gradini di banco (cengia orizzontale e parete verticale), oppure una cella più fine sulle pareti.
+
+### 14.4 Pareti a banchi nella resa (gradini.js)
+- **Ricampionamento a gradini:** il campo si ricampiona di 3 (celle da 1,04 m). Dove la roccia è a blocchi, scoperta e ripida, la quota dentro ogni banco segue base + tb·f⁶, cioè una cengia e poi una parete, con le basi dei banchi di bancoDi (le stesse di blocchi.js).
+- **Misura:** delle celle ripide (S > 1,6), il 67 % sono roccia a blocchi, il 26 % ghiaione, il 7 % tenera.
+- **Limite:** a 80° e oltre un banco è largo 1–2 m in pianta, e un campo di quote non ha rientranze sulle pareti verticali. Le cenge restano invisibili.
+- **Stratificazione nello shader:** gd.x < 0 codifica la fase dei banchi. Lo shader trova il banco alla quota vera del punto colpito e gli dà una tinta ± 10 % (parametro di resa, DEBOLE).
+- **Prova scartata:** una riga scura di giunto (4 % del banco, albedo × 0,55) faceva carta millimetrata, perché i banchi hanno tutti 10 m esatti; tolta.
+- **Resta:** spessori di banco variabili (oggi fissi a 10 m), interstrati marnosi che arretrano e fanno le cenge vere.
+
+### 14.5 Ingombro dei massi
+- **Problema:** senza ingombro i massi sono solo una lista e finiscono tutti nella stessa conca (767 in una cella a 40 000 anni). Nel render si impilavano in una torre di 800 m, e la quota massima falsata (1927 m invece di circa 1150) sballava anche le camere.
+- **Correzione:** con `ingombro` il masso fermo spalma il suo volume sull'impronta (Z e d), esclusi i bordi. Quando si spacca, il volume si toglie e si rimette con i pezzi. Il render lo ritoglie e disegna la forma del masso.
+- **Massa:** il bordo è un pozzo (§13). Nel vecchio K3 non c'era ghiaione (λ = 0), quindi il pozzo non si vedeva; con l'ingombro sì (K3a falliva a 0,67). Il volume uscito ora si conta in `stato.perso`.
+- **K3c:** Σ quote + perso si conserva, 1,56e-14, PASSA. L'arretramento scende a 49,6 m (solo misura): la falda di massi al piede copre la base della parete (seppellimento, Fisher–Lehmann [a memoria]).
+- **Dopo:** al massimo 45–49 massi per cella, invece di 767.

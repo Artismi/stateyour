@@ -18,3 +18,16 @@ const arr = tolto / (120 * nf * dx), atteso = BLOCCHI.e * T, eM = Math.abs(dopo 
 // i blocchi rimasti espongono anche i fianchi. Dichiarato nel dossier 17 §13; (b) resta come misura, (a) ferma il file.
 console.log(`K3a massa ${eM.toExponential(2)} ${eM < 1e-9 ? 'PASSA' : 'FALLISCE'}; K3b massi ${stato.massi.length}, arretramento ${arr.toFixed(1)} m (atteso ${atteso.toFixed(0)}: scarto ${(eA * 100).toFixed(1)} %) ${eA < 0.25 ? 'PASSA' : 'FALLISCE (dichiarato)'}`);
 if (!(eM < 1e-9)) process.exit(1);
+// K3c (§14.5): stessa parete con frammenti e ingombro (i massi occupano il loro volume nel terreno). Soglia di K3a: Σ quote +
+// volume uscito dal bordo (stato.perso, il bordo è un pozzo) invariata entro 1e-9. L'arretramento qui è solo misura: la
+// falda di massi al piede copre la parete (seppellimento, Fisher–Lehmann [a memoria]); alla prima corsa 49,6 m.
+{
+  const Z2 = new Float64Array(N), d2 = new Float64Array(N);
+  for (let j = 0; j < nf; j++) for (let i = 0; i < nf; i++) Z2[j * nf + i] = i < 60 ? 100 : 220;
+  const st = { Z: Z2, d: d2, massi: [] }, som = () => Z2.reduce((a, x) => a + x, 0) + (st.perso || 0), p0 = som();
+  for (let s = 0; s < 100; s++) passoBlocchi(st, nf, dx, 1000, strati, { lambda: 0, frammenti: true, ingombro: true });
+  let t2 = 0; for (let j = 0; j < nf; j++) for (let i = 60; i < nf; i++) t2 += Math.max(0, 220 - Z2[j * nf + i]) * dx * dx;
+  const e2 = (Math.abs(som() - p0) * dx * dx) / Math.max(t2, 1e-300);
+  console.log(`K3c massa ${e2.toExponential(2)} ${e2 < 1e-9 ? 'PASSA' : 'FALLISCE'}; arretramento ${(t2 / (120 * nf * dx)).toFixed(1)} m (misura)`);
+  if (!(e2 < 1e-9)) process.exit(1);
+}
