@@ -126,3 +126,14 @@ La finestra fissa di 0,5 s copre circa un battito. Migliori del mondo 1, muscoli
 **Prove**: pezzo minore del segmento e fatto solo degli strati attraversati; lavoro = F entro 1e-9; senza muscolo, pressione o durezza non stacca niente; il guscio rotto non protegge più; carbonio conservato a 1e-12.
 **Limiti dichiarati**: un morso per incontro; ogni bocca usa tutto il muscolo della sua gemma; lavoro del morso non addebitato; niente emorragia, guarigione, digestione, fuga; l'arto perso non rallenta; la ferita è contata in media, non disegnata sul corpo.
 **Prova condizionale**: resta quella fissata sopra (bocca e ingombro duro). I nuovi contatori (denti, guscio, uccisi, pelle ferita) si riportano senza soglia.
+
+### Terzo difetto: la velocità è in parte rumore numerico (trovato il 10 dicembre, APERTO)
+
+Trovato costruendo la vasca. Spostando un solo punto di 10⁻¹² m, con dt = 5·10⁻⁵ s e 10 iterazioni (i valori usati dall'evoluzione), la velocità di uno stesso genoma cambia molto: genoma 58, 13,2–36,2 mm/s su 8 prove; genoma 1, 1,3–12,4. Due copie dello stesso corpo, a 10⁻¹⁵ m di distanza, dopo 30 passi distano 5 µm. La potenza varia molto meno (genoma 58: 0,19–0,21 W).
+
+- A muscoli spenti la divergenza sparisce. Con dt/4 e 3 iterazioni, stesso costo, il genoma 58 dà 4,8–7,3 mm/s; il genoma 1 resta a 6,4–10,5. Dimezzando ancora il passo i valori cambiano: **non è ancora convergente**.
+- Senza assestamento, a muscoli spenti, quei due corpi «vanno» a 5,5 e 5,3 mm/s: stanno cadendo e assestandosi. Con 1,5 s di posa: ≤ 0,2. A muscoli accesi, dopo la posa, 13–19 e 7–10: la spinta dei muscoli c'è.
+- **Conseguenza**: tutte le corse fatte finora scelgono in parte sul rumore. Le quattro corse del passo 3 sono state fermate per questo (senza predatori: generazioni 0–2; con il morso: nessuna generazione finita). La prova condizionale sulla predazione NON è stata fatta.
+- **Da fare prima di altre corse**: passo che converge, posa prima della misura, media su più battiti, prova di ripetibilità fra copie perturbate con soglia fissata prima.
+- Un passo riscritto con vettori piatti dà gli stessi valori entro il rumore (4,9·10⁻¹⁶ m al primo passo) e costa 7–8 volte meno (53,1 → 6,7 s; 132 → 22 s). Sta nella vasca, non ancora in `corpi.js`.
+
