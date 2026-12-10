@@ -264,7 +264,7 @@ export const VEGETALE = Object.freeze({
   stroma: 250, citosol: 150, // g/L [R; citosol vegetale LIBERO]
   granaPasso: 16, // nm, ripetizione della pila (Kirchhoff 2011) [R]
   membrana: 4, tilacoideLume: 4.5, granaRaggio: 220, granaDischi: 10, // nm [R: lume 4–10 nm (4,5 al buio, Kirchhoff 2011), grana Ø 300–600 nm, 10–20 dischi]
-  occupazioneMembrana: 0.62, // impronte a disco sul piano [LIBERO: l'area vera è ≈0,7 (Kirchhoff 2002) R, ma i dischi la sovrastimano e oltre ≈0,7 i dischi 2D congelano]
+  occupazioneMembrana: 0.58, // impronte a disco sul piano [LIBERO: l'area vera è ≈0,7 (Kirchhoff 2002) R, ma i dischi la sovrastimano e oltre ≈0,7 i dischi 2D congelano; a 0,62 il rilassamento non scioglie le sovrapposizioni contro gli orli ondulati]
   lamelleFrazione: 0.25, // membrana non impilata (lamelle dello stroma) sul totale [R: ≈20–25%, Albertsson 2001]
   microfibrillaRaggio: 1.6, // nm (Ø ≈3 nm, 18–24 catene di glucano) [R]
   microfibrillePasso: 20, // nm fra microfibrille in una lamella [R: 20–40 nm nella parete primaria]

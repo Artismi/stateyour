@@ -443,4 +443,11 @@ proporzioni, servirebbe più membrana libera del 25%.
 Il tetto del primo tilacoide (faccia libera) mostra le teste delle ATP sintasi e il PSI; i gradini più bassi (facce
 appressate, scoperte dallo spaccato) solo PSII, LHCII e b6f.
 
+Aggiornamento (aspetto meno geometrico): membrane come doppio strato di teste lipidiche a grani con le code sul taglio;
+complessi composti dalle loro subunità; microfibrille a catene; pectine (471 catene da 120 nm) nella parete; dischi di raggio,
+asse e orlo diversi, lamelle a nastro sinuoso; si aggiungono le «altre di membrana» (piccole, quota 0,6 [LIBERO]) e
+l'occupazione sale a 0,58. Nuovo risultato: PSII 99% nei grana appressati, LHCII 74%, b6f 66%, altre 68%, PSI e ATP sintasi
+0%, nessuno senza posto. Il liquido (citosol.js) ora toglie le poche molecole incastrate contro pareti concave (≤0,1%,
+contate fra le mancate) invece di fermarsi.
+
 Prossimo: un visore condiviso (oggi ogni modello è una copia), poi il fegato.

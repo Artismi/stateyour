@@ -56,6 +56,11 @@ export function liquido({ seme, scatola, specie, phi, dentro = () => true, passa
       if (!periodico && !dentro(p, M[i].R)) { // contro una parete: scivola lungo di essa (si tengono le componenti che restano dentro)
         for (const m of [[1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 0, 0], [0, 1, 0], [0, 0, 1]]) { const t = [0, 1, 2].map((c) => M[i].p[c] + m[c] * sp[i][c]); if (dentro(t, M[i].R)) { p = t; break; } } }
       if (!periodico && !dentro(p, M[i].R)) continue; togli(i); M[i].p = p; aggiungi(null, i); } }
+  if (sovr > 1e-4) { // incastri contro pareti concave: si tolgono le molecole ancora sovrapposte, se sono poche (≤0,1%; contate fra le mancate)
+    const via = new Set(); for (let i = 0; i < M.length; i++) for (let j = i + 1; j < M.length; j++) { if (via.has(i) || via.has(j)) continue;
+      let dx = M[j].p[0] - M[i].p[0], dy = M[j].p[1] - M[i].p[1], dz = M[j].p[2] - M[i].p[2]; if (periodico) { dx -= Lx * Math.round(dx / Lx); dy -= Ly * Math.round(dy / Ly); dz -= Lz * Math.round(dz / Lz); }
+      if (Math.abs(dx) < 2 * Rmax && Math.abs(dy) < 2 * Rmax && Math.abs(dz) < 2 * Rmax && Math.hypot(dx, dy, dz) < M[i].R + M[j].R - 1e-4) via.add(j); }
+    if (via.size <= Math.max(1, 1e-3 * M.length)) { const resta = M.filter((m, i) => !via.has(i)); M.length = 0; M.push(...resta); griglia.clear(); M.forEach((m, i) => aggiungi(null, i)); sovr = 0; } }
   if (sovr > 1e-4) throw new Error(`liquido: sovrapposizioni non sciolte (φ ${phi}, resta ${sovr.toFixed(4)} nm dopo ${giri} giri)`);
   const mancate = N - M.length, compressione = giri; // mancate: chi non ha trovato posto nella regione
   // 2. agitazione: spostamenti di Metropolis (accettati se nessun urto), passo ≈ metà del raggio
