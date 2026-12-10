@@ -377,3 +377,16 @@ visibili sotto la folla; niente microtubuli nel bottone; i canali del calcio son
   ribosomi sulla faccia citosolica, uno ogni ≈30×30 nm [R] (disposti su griglia con scarto: non ancora un liquido).
 Corretti nel liquido: le aree nel caso piano e la normalizzazione dei pesi delle specie. Le viste interattive del
 batterio, del neurone e del fibroblasto non sono più nel repository (24–50 MB): si rigenerano con il loro script.
+
+### 10.6 L'osteocita nel canalicolo (`strumenti/osteocita3d.mjs`, immagini 25–27)
+Numeri in `molecole.js` (`OSSO`, `FLUIDO_PERICELLULARE`, `CITOSOL_OSTEOCITA`). Il piano z = 0 taglia per il lungo un
+processo (Ø 120 nm) nel canalicolo (Ø 260 nm, spazio pericellulare ≈70 nm, You 2004).
+- **fascio d'actina** nell'asse del processo: dischi d'ingombro a passo 12 nm (fimbrina/fascina) [R] → 15 filamenti;
+- **fibre d'ancoraggio** (perlecano) dal processo alla parete: liquido di dischi sulla superficie srotolata, passo medio
+  30 nm [LIBERO: le stime vanno da 7 a 40 nm] → 304 fibre; filo con domini globulari;
+- **lamina limitante** sulla parete del canalicolo (strato organico, ≈9 nm) [R: ordine di grandezza];
+- **matrice ossea**: fibrille Ø 70–110 nm al 45% [R: 0,4–0,5], sezione = liquido di dischi fuori dal canalicolo (23);
+  **idrossiapatite**: piastrine 32×25×3 nm con l'asse c lungo la fibrilla (Weiner e Traub 1992), *solo nelle zone di vuoto*
+  delle bande (dove l'assemblaggio sfalsato lascia spazio): la periodicità del minerale viene da `bandeCollagene()`.
+Limiti: manca il minerale fra le fibrille (nell'osso è la parte maggiore); le fibrille sono tutte parallele (una lamella);
+10 piastrine per zona di vuoto [LIBERO].

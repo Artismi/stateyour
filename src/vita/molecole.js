@@ -174,3 +174,26 @@ export const CONNETTIVO = Object.freeze({
  *  disegnata a mano. */
 export const bandeCollagene = (L = CONNETTIVO.collageneLunghezza, D = CONNETTIVO.collagenePeriodo) => {
   const sovrapposizione = (L % D) / D; return { sovrapposizione, vuoto: 1 - sovrapposizione, molecolePerSezioneVuoto: Math.floor(L / D), molecolePerSezioneSovr: Math.floor(L / D) + 1 }; };
+
+// ── L'OSTEOCITA NEL SUO CANALICOLO E LA MATRICE OSSEA ─────────────────────────────────────────────────────────────
+export const OSSO = Object.freeze({
+  dendriteRaggio: 60, // nm (processi di Ø 100–200 nm) [R]
+  canalicoloRaggio: 130, // nm (Ø ≈ 260 nm; spazio pericellulare ≈ 70–80 nm, You et al. 2004) [R]
+  fasciRaggio: 45, // nm, fascio d'actina nell'asse del processo [R: ordine di grandezza]
+  fascioPasso: 12, // nm fra filamenti legati da fimbrina/fascina [R]
+  fascioFrazione: 0.55, // frazione d'area del fascio occupata dai dischi d'ingombro [LIBERO]
+  ancoraggiPasso: 30, // nm medi fra fibre d'ancoraggio (perlecano) [LIBERO: le stime vanno da 7 a 40 nm]
+  fibrilleFrazione: 0.45, // frazione di volume delle fibrille nell'osso lamellare [R: 0,4–0,5]
+  fibrillaRaggio: [35, 55], // nm [R: Ø 80–100 nm nell'osso]
+  piastrina: [32, 25, 3], // nm: lunghezza (lungo la fibrilla, asse c), larghezza, spessore dell'idrossiapatite (Weiner e Traub 1992) [R]
+  piastrinePerVuoto: 10, // piastrine attorno alla fibrilla in ogni zona di vuoto [LIBERO]
+  pericellulare: 30, // g/L di proteine nel fluido pericellulare [R: ordine di grandezza]
+  citosol: 200, // g/L
+});
+export const FLUIDO_PERICELLULARE = Object.freeze([
+  { nome: 'albumina', M: 66e3, sub: 1, quota: 0.6 }, { nome: 'osteopontina', M: 44e3, sub: 1, quota: 0.2 }, { nome: 'altre', M: 50e3, sub: 1, quota: 0.2 },
+]);
+export const CITOSOL_OSTEOCITA = Object.freeze([
+  { nome: 'actina G', M: 42e3, sub: 1, quota: 0.2 }, { nome: 'tubulina (dimeri)', M: 100e3, sub: 2, quota: 0.1 },
+  { nome: 'fimbrina', M: 68e3, sub: 1, quota: 0.1 }, { nome: 'altre', M: 50e3, sub: 1, quota: 0.6 },
+]);
