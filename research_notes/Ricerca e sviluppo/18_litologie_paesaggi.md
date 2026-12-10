@@ -19,3 +19,7 @@ pattern diversi, forme geologiche diverse dal Grand Canyon alle Ande, all'Himala
 - **2.1 Prima corsa, K = 2·10⁻⁶ (100 m):** l'altopiano si è consumato tutto a regime, cima a 807 m. I torrenti laterali rispondono in circa 1 Ma, quindi niente canyon.
 - **2.2 K = 2·10⁻⁷:** cima a 1505 m. Le fasce delle formazioni si vedono (Supai e Hermit rossi), ma i versanti sono lisci. A 100 m per cella uno strato di 90 m è una cella: niente pareti.
 - **Render:** resa.js ha la pila delle formazioni (binding 5) e lo scostamento per cella (binding 6). Il colore si calcola alla quota vera del punto colpito; il suolo arido eredita l'85 % del colore della roccia madre (DEBOLE).
+- **2.3 Corsa a 50 m (256², 12,8 km), stato a 4 Ma:**
+  - **Cosa compare:** un canyon principale lungo il fiume in ingresso e canyon laterali ad anfiteatro. Le formazioni dure fanno cenge pallide, le tenere pendii rossi, e restano lembi di altopiano agli angoli. Nessuna forma è imposta: escono dalla pila e dal fiume.
+  - **Tempi:** circa 10 minuti per Ma (gradiente coniugato dei versanti).
+  - **Resta:** i triangoli delle celle da 50 m si vedono nel render (serve dettaglio sotto la cella). I colori sono saturi e chiari (DEBOLI). L'altopiano non è piatto, perché il rumore iniziale è inciso.

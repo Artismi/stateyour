@@ -22,7 +22,7 @@ const ic = Math.floor(n / 2); let jr = 0; jr = 8; for (let j = 8; j < n - 8; j++
 const yr = (jr + 0.5) * dx, zr = F[jr * n + ic], q = (x, y) => F[Math.min(n - 1, Math.max(0, Math.floor(y / dx))) * n + Math.min(n - 1, Math.max(0, Math.floor(x / dx)))];
 const viste = {
   mappa: () => ({ occhio: [-lato * 0.15, -lato * 0.2, zmax + 6000], guarda: [lato * 0.55, lato * 0.55, 0], fov: 0.75 }),
-  bordo: () => { const sg = yr < lato / 2 ? 1 : -1, x = lato * 0.35, y = yr + sg * 4500; return { occhio: [x, y, q(x, y) + 80], guarda: [x + 3000, yr - sg * 1500, zr + 200], fov: 0.95 }; },
+  bordo: () => { const sg = yr < lato / 2 ? 1 : -1, x = lato * 0.35, y = yr + sg * 4500; return { occhio: [x, y, Math.max(q(x, y) + 80, zmax * 0.95)], guarda: [x + 3000, yr - sg * 1500, zr + 200], fov: 0.95 }; },
   fiume: () => { const x = lato * 0.3, y = yr; return { occhio: [x, y, zr + 120], guarda: [x + 3000, y, zr + 250], fov: 1.0 }; },
 };
 const cam = viste[vista]();
