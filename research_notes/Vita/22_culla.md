@@ -20,3 +20,8 @@ Misure: media degli ultimi 100 000 passi. «Taglia» = numero di cellule del cor
 3. È la predazione a spingerli: taglia maggiore che nello stesso mondo senza fagocitosi, in almeno 3 coppie su 4.
 4. Cellule diverse nello stesso corpo (differenza media ≥ 0,1 nei corpi da 8 in su) in almeno 2 mondi su 4.
 5. Animali (corpi che si muovono, sentono e mangiano con cellule specializzate): **non me li aspetto** in questa corsa.
+
+## Esito (corsa fermata a 60 000–130 000 passi)
+Nei 4 mondi liberi **tutte le cellule si sono estinte** (entro 70 000–120 000 passi): i predatori hanno finito le prede. I 4 senza fagocitosi erano vivi quando li ho fermati, con fotosistemi al 21–27% del proteoma. Previsioni 1–4: **rosse**. La 5 (niente animali) è giusta. Le controprove sono state fermate prima degli 800 000 passi, perché l'esito delle coppie era già deciso.
+
+L'utente ha poi chiarito che il corpo evoluto va **calcolato direttamente** (dossier 23). La culla resta uno strumento di controllo.
