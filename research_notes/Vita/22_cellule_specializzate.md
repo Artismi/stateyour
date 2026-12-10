@@ -451,3 +451,16 @@ l'occupazione sale a 0,58. Nuovo risultato: PSII 99% nei grana appressati, LHCII
 contate fra le mancate) invece di fermarsi.
 
 Prossimo: un visore condiviso (oggi ogni modello è una copia), poi il fegato.
+
+### 10.10 Il fegato: epatocita e spazio di Disse (`strumenti/fegato3d.mjs`, immagini 37–39)
+Il bordo di un epatocita tagliato. Da sinistra:
+- **plasma del sinusoide** a 70 g/L [R];
+- **endotelio a setaccio**, spesso 60 nm, con fenestre Ø 100 nm che occupano il 7% dell'area (Wisse 1970) [R]. Le fenestre sono un liquido di dischi; il plasma entra nello spazio di Disse attraverso di esse;
+- **spazio di Disse** di 220 nm [R], con i microvilli dell'epatocita (Ø 90 nm, liquido di dischi, φ 0,3 [LIBERO]) e un fascio di 12 filamenti d'actina in ciascuno. La membrana è una sola superficie: piano più microvilli, uniti;
+- **citoplasma** a 200 g/L, con i tubuli del reticolo liscio (Ø 44 nm, catene semiflessibili) coperti di citocromi P450 dal lato del citosol.
+
+**Glicogeno.** La particella β non è disegnata a mano: la fanno crescere gli enzimi (glicogeno.js) fino a 55 000 glucosi [R].
+- Il raggio di girazione viene 16,4 nm, cioè una sfera piena di raggio 21 nm (Ø 42).
+- Nel fegato le β misurano Ø 20–30 nm, quindi il nostro granulo è meno denso del vero. È lo stesso difetto noto della crescita (ramificazione bassa).
+- Le rosette α nascono per aggregazione balistica di 12 β [LIBERO]: raggio medio ≈ 124 nm, cioè Ø ≈ 250 nm, dentro la banda vera di 0,1–0,3 µm.
+- Le rosette sono inserite a caso senza sovrapporsi, fino a φ 0,3.
