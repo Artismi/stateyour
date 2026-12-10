@@ -79,7 +79,7 @@ const ROS = Array.from({ length: 12 }, (_, k) => rosetta(k)), Ra = ROS.map((B) =
 const ra = Ra.reduce((s, x) => s + x, 0) / Ra.length;
 // rosette: inserimento casuale in sequenza (niente sovrapposizioni con altre rosette e con i tubuli) fino a φ 0,22 o 4000 tentativi [LIBERO]
 const la = []; { let c = 0; const v = () => I.hashU(I.seme(ind, 'vita/fegato/rosette'), c++, 4); const Vreg = (1200 - XHM) * 800 * 222, Nmax = Math.round(0.3 * Vreg / ((4 / 3) * Math.PI * ra ** 3));
-  for (let t = 0; t < 4000 && la.length < Nmax; t++) { const p = [XHM + 8 + ra + v() * (1200 - XHM - 8 - 2 * ra), v() * 800, -222 + ra + v() * (222 - 0.5 * ra)]; // il centro può stare appena sotto il taglio: si vedono le β intere
+  for (let t = 0; t < 4000 && la.length < Nmax; t++) { const p = [XHM + 8 + ra + v() * (1200 - XHM - 8 - 2 * ra), v() * 800, -0.7 * ra * v()]; // centro appena sotto il taglio: il taglio apre la rosetta e scopre le β intere (spaccato; più in fondo il citosol le nasconde)
     if (la.some((m) => Math.hypot(...m.p.map((x, i) => x - p[i])) < 2 * ra) || dTubiEsatto(p) < ra + F.tubuloRE + 6) continue; la.push({ p, q: [v(), v(), v()] }); } }
 const betas = []; for (const [k, m] of la.entries()) for (const b of ROS[k % ROS.length]) { const q = b.map((x, i) => x + m.p[i]); if (q[2] + RB > 0 || q[0] - RB < XHM + 6 || q[0] + RB > 1200 || q[1] < RB || q[1] > 800 - RB || dTubi(q) < RB + F.tubuloRE + BI + 6) continue; betas.push(q); molecola(q, oB, m.q, RB + 1); }
 resoconto.push(`particella β: ${gb.glucosi} glucosi, raggio di girazione ${gb.raggioGirazione.toFixed(1)} nm → sfera di ${RB.toFixed(1)} nm (ingombro massimo Ø ${gb.diametro.toFixed(0)} nm); rosette ${la.length} (raggio medio ${ra.toFixed(0)} nm), β disegnate ${betas.length}`);
@@ -106,6 +106,7 @@ const dati = {
   K: STRUTTURE.map(([, c]) => h(c)), S, C, TS: [[...TL, CL]], NS: [[...NC, 0]], rib: [1, 1], seme: I.seme(ind, 'vita/fegato'),
   FE: Array.from({ length: 24 }, (_, i) => (fen[i] ? [fen[i][0], fen[i][1], 1, 0] : [0, 0, 0, 0])),
   MV: Array.from({ length: 16 }, (_, i) => (mv[i] ? [...asseMV(mv[i])[1], 1] : [0, 0, 0, 0])), MVB: Array.from({ length: 16 }, (_, i) => (mv[i] ? [mv[i][0], mv[i][1], 0, 0] : [0, 0, 0, 0])),
+  ros: la.length ? la.reduce((m, r) => (betas.filter((b) => Math.hypot(b[0] - r.p[0], b[1] - r.p[1]) < ra).length > betas.filter((b) => Math.hypot(b[0] - m.p[0], b[1] - m.p[1]) < ra).length ? r : m), la[0]).p : [820, 400, -60],
   testo: `Il bordo di un epatocita tagliato a 0 nm. A sinistra il plasma del sinusoide (${F.plasma} g/L) e l'endotelio a setaccio con le fenestre (Ø ${2 * F.fenestraRaggio} nm); poi lo spazio di Disse con i microvilli dell'epatocita (fascio d'actina dentro). Nel citoplasma i tubuli del reticolo liscio coperti di citocromi P450 e le rosette di glicogeno: ogni particella β è cresciuta dagli enzimi fino a ${F.glucosiBeta} glucosi (raggio ${RB.toFixed(0)} nm), le rosette nascono per aggregazione. Colori illustrativi.`,
   leg: [...tutte.filter((x) => x.nome !== 'altre').map((x) => [x.nome, hex(x.tinta)]), ...STRUTTURE],
   citosol: { testa: Array.from(testa), voci: voci.flat().map((x) => Math.round(x * 1000) / 1000) },

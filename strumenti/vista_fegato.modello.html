@@ -229,6 +229,7 @@ gl.uniform2fv(U('uRb'),D.rib); gl.uniform4fv(U('uTS'),new Float32Array(D.TS.flat
 const VISTE={ paesaggio:{ta:[600,400,-60],d:820,az:-1.5708,el:1.2,zoom:1.6},
   disse:{ta:[280,420,-50],d:300,az:-1.15,el:.95,zoom:1.6},
   glicogeno:{ta:[820,400,-60],d:330,az:-1.9,el:1.0,zoom:1.6} };
+VISTE.glicogeno.ta=[D.ros[0],D.ros[1],Math.min(D.ros[2],-20)]; VISTE.glicogeno.d=260; // sulla rosetta più scoperta
 let V=JSON.parse(JSON.stringify(VISTE[location.hash.slice(1)]||VISTE.paesaggio));
 let T0=performance.now(), tFermo=null, scala=1; const tempo=()=> tFermo ?? (performance.now()-T0)/1000;
 function disegna(){ const W=Math.round(innerWidth*devicePixelRatio*scala), H=Math.round(innerHeight*devicePixelRatio*scala); cv.width=W; cv.height=H; gl.viewport(0,0,W,H);
