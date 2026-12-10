@@ -18,6 +18,18 @@ const Ls = lato(M.SARCOPLASMA), Lm = lato(M.MATRICE);
 const fs = M.riempimento(M.SARCOPLASMA, M.CONCENTRAZIONE.sarcoplasma, Ls, 3), fm = M.riempimento(M.MATRICE, M.CONCENTRAZIONE.matrice, Lm, 3);
 // liquido interstiziale: ≈ metà delle proteine del plasma (≈70 g/L) [R]
 const fe = M.riempimento(M.SARCOPLASMA, 30, Ls, 3);
+// tavolozza in falso colore, per famiglie di funzione (come una pellicola infrarossa: rossi e magenta accesi su ombre
+// blu petrolio). Glicolisi: magenta → arancio; tamponi d'energia: rosso eme e acquamarina; matrice: viola e ultravioletto
+const h = (x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) / 255);
+const PALETTA = { 'mioglobina': '#ff2a3d', 'creatina chinasi': '#18e0d0', 'gliceraldeide-3-fosfato deidrogenasi': '#ff3d9a', 'aldolasi': '#ff6a3d',
+  'enolasi': '#ff9a2a', 'piruvato chinasi': '#e02aff', 'lattato deidrogenasi': '#ff4f6e', 'glicogeno fosforilasi': '#ffc62a', 'parvalbumina': '#6af5ff',
+  'altre': '#5f7d8a', 'citrato sintasi': '#a64dff', 'malato deidrogenasi': '#6a4dff', 'aconitasi': '#d27dff', 'piruvato deidrogenasi (frammenti)': '#4d6aff' };
+for (const x of [...fs.specie, ...fm.specie, ...fe.specie]) if (PALETTA[x.nome]) x.tinta = h(PALETTA[x.nome]);
+// strutture: [nome, colore]; l'ordine è il materiale 1..17 del visore
+const STRUTTURE = [['doppio strato lipidico', '#ffd9a8'], ['proteine di membrana', '#3d8bff'], ['lamina basale', '#2f7f7a'], ['caveolina', '#2ae0ff'],
+  ['miosina: fusto', '#a3164f'], ['miosina: teste', '#ff2f7a'], ['actina', '#fff0c0'], ['tropomiosina', '#2affa0'], ['troponina', '#ff8a1a'],
+  ['tubulina (microtubulo)', '#9fc3d6'], ['glicogeno', '#ffe27a'], ['ribosoma', '#8a5cff'], ['membrane del mitocondrio', '#ffb36b'], ['ATP sintasi', '#ff2a2a'],
+  ['reticolo sarcoplasmatico', '#5fe0b0'], ['pompa SERCA', '#1ad7ff'], ['calsequestrina', '#ffa02a']];
 const tutte = [...fs.specie, ...fm.specie];
 let cum = 0; const S = [], C = [];
 for (const [k, x] of tutte.entries()) { if (k === fs.specie.length) cum = 0; cum += x.n; S.push([x.r, x.sub, Math.min(1, cum + (k === fs.specie.length - 1 || k === tutte.length - 1 ? 1e-6 : 0)), 0]); C.push(x.tinta); }
@@ -27,13 +39,10 @@ const Lg = 70, rg = (M.NANO.glicogeno * nm) / 2, phiG = 0.015, pG = (phiG * Lg *
 const rib = [M.raggioProteina(2.8e6), M.raggioProteina(1.5e6)]; // subunità 60S e 40S, raggio minimo di Erickson
 const a = ((2 * M.NANO.d10) / Math.sqrt(3)) * nm;
 const dati = {
-  S, C, F: [Ls, fs.p, Lm, fm.p], E: fe.p, G: [Lg, pG, rg, 0.04], rib, a, seme: I.seme(ind, 'vita/molecole'),
+  K: STRUTTURE.map(([, c]) => h(c)), S, C, F: [Ls, fs.p, Lm, fm.p], E: fe.p, G: [Lg, pG, rg, 0.04], rib, a, seme: I.seme(ind, 'vita/molecole'),
   testo: `Una fetta di 200 nm sotto il sarcolemma. Proteine solubili: ${M.CONCENTRAZIONE.sarcoplasma} g/L → __PHI0__ del volume, quasi tutte enzimi della glicolisi e mioglobina; matrice del mitocondrio __PHI1__. Le posizioni non sono messe a mano: sono un liquido di sfere dure agitato finché urti e vuoti si equilibrano. Filamenti a passo ${a.toFixed(1).replace('.', ',')} nm. Raggi dalla massa (Erickson). Proteine solubili mostrate nei primi 20 nm della fetta (oltre, il citosol è opaco). Moto browniano rallentato; colori illustrativi.`,
   leg: [...fs.specie.map((x) => [x.nome, hex(x.tinta)]), ...fm.specie.map((x) => [x.nome + ' (matrice)', hex(x.tinta)]),
-    ['doppio strato lipidico', '#c7a86b'], ['proteine di membrana', '#5973f2'], ['caveolina', '#269eb3'], ['lamina basale', '#9e994d'],
-    ['miosina: fusto', '#8c2e52'], ['miosina: teste', '#db406b'], ['actina', '#d1c773'], ['tropomiosina', '#4db859'], ['troponina', '#f28026'],
-    ['tubulina (microtubulo)', '#6b7079'], ['glicogeno', '#f2b840'], ['ribosoma', '#734dd9'], ['membrane del mitocondrio', '#b39973'], ['ATP sintasi', '#f24d4d'],
-    ['reticolo sarcoplasmatico', '#99bf8c'], ['pompa SERCA', '#40cc8c'], ['calsequestrina', '#f28c33']],
+    ...STRUTTURE],
 };
 // proteine solubili come liquido: tessere periodiche (200×200×24 nm) di sfere dure agitate (src/vita/citosol.js);
 // raggio d'urto = raggio dell'oligomero intero (Erickson), φ dalla concentrazione. Il visore cerca in celle di 4 nm.

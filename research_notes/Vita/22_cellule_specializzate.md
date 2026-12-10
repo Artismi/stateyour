@@ -326,3 +326,7 @@ caldo con ombre morbide (un raggio d'ombra per punto, nella scena stessa), cielo
 (fessure fra molecole, cavità fra grappoli), rimbalzo caldo, bordo, e una foschia luminosa in profondità al posto del nero;
 granelli di superficie ridotti (0,45 nm) perché si facevano ombra da soli. Tutto illustrativo: a questa scala la luce
 visibile non forma immagini (λ ≫ molecole).
+**Tavolozza** (richiesta: «più catchy, infrarosso, leggibile, cinematografica»): falso colore per famiglie di funzione
+(glicolisi magenta → arancio, tamponi d'energia rosso eme e acquamarina, matrice viola/ultravioletto, membrane ambra,
+filamenti avorio/cremisi/verde elettrico); ombre e foschia blu petrolio, luci ambra, curva a S, vignettatura. Un'unica
+tavolozza in `molecole3d.mjs` alimenta visore e legenda (prima i colori delle strutture erano scritti due volte).
