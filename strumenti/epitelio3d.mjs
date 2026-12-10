@@ -45,18 +45,27 @@ for (const [k, sp] of elenco.entries()) {
         if (sg * punti[punti.length - 1][1] < 0) sovrapp++; segmenti(punti, -6, 1); n++; } }
     resoconto.push(`caderine: ${n}, ${Math.round((sovrapp / n) * 100)}% oltre la metà della fessura (la linea densa)`); }
   if (k === 3) { const V = TL[0] * TL[1] * TL[2], Ltot = (Z.cheratina * 1e-24 * V) / (Z.cheratinaMassaPerNm * 1.66054e-24); let fatta = 0, f = 0, anc = 0;
+    // fasci (tonofibrille): i filamenti si legano di lato (filaggrina, plectina) e corrono insieme [R]; il fascio è una catena
+    // più rigida (persistenza × membri [LIBERO]); i membri ne seguono l'asse a distanza di contatto, ruotando piano
+    const NF = 8, posti = [[0, 0]]; for (let a = 0; posti.length < NF; a++) { const r = (2 * Z.cheratinaRaggio + 1.5) * (a < 6 ? 1 : 2), an = (a % 6) * 1.047 + (a < 6 ? 0 : 0.52); posti.push([r * Math.cos(an), r * Math.sin(an)]); }
     while (fatta < Ltot) { const sm = I.seme(ind, `vita/epitelio/cheratina ${f++}`); let ini = null, dir = null;
-      if (f % 2 === 0) { const [cx, cz] = DS[f % 4 === 0 ? 0 : 1], a = (sm % 1000) / 1000 * 6.283, rr = Z.desmosomaRaggio * 0.8 * Math.sqrt(((sm >>> 10) % 1000) / 1000), sg = (sm >>> 20) % 2 ? 1 : -1;
-        const x = cx + rr * Math.cos(a), z = cz + rr * Math.sin(a); if (z < -Z.cheratinaRaggio - 2) { ini = [x, sg * (G2 + Z.placcaSpessa + 6), TL[2] + z]; dir = [0.3 * Math.cos(a), sg, 0.3 * Math.sin(a)]; anc++; } }
-      const { punti } = catena({ seme: sm, L: Z.cheratinaLunghezza, P: Z.cheratinaPersistenza, b: 8, scatola: [0, 0, 0, ...TL], inizio: ini, direzione: dir });
-      // nessun filamento attraversa le membrane: si tronca dove entrerebbe nella fessura
+      if (f % 2 === 0) { const [cx, cz] = DS[f % 4 === 0 ? 0 : 1], a = (sm % 1000) / 1000 * 6.283, rr = Z.desmosomaRaggio * 0.7 * Math.sqrt(((sm >>> 10) % 1000) / 1000), sg = (sm >>> 20) % 2 ? 1 : -1;
+        const x = cx + rr * Math.cos(a), z = cz + rr * Math.sin(a); if (z < -Z.cheratinaRaggio * 4 - 2) { ini = [x, sg * (G2 + Z.placcaSpessa + 6), TL[2] + z]; dir = [0.3 * Math.cos(a), sg, 0.3 * Math.sin(a)]; anc++; } }
+      const { punti } = catena({ seme: sm, L: Z.cheratinaLunghezza, P: Z.cheratinaPersistenza * NF, b: 8, scatola: [0, 0, 0, ...TL], inizio: ini, direzione: dir });
       const k0 = ini ? punti.findIndex((q) => Math.abs(w(q[1] + 500, 1000) - 500) < G2 + Z.placcaSpessa + 2 && punti.indexOf(q) > 2) : punti.findIndex((q) => Math.abs(w(q[1] + 500, 1000) - 500) < G2 + Z.placcaSpessa + 6);
-      const tenuti = k0 < 0 ? punti : punti.slice(0, k0); if (tenuti.length > 2) segmenti(tenuti, -7, Z.cheratinaRaggio); fatta += Z.cheratinaLunghezza; }
-    resoconto.push(`cheratina: ${f} filamenti (${anc} ancorati alle placche), ${Ltot.toFixed(0)} nm`); }
+      const asse = k0 < 0 ? punti : punti.slice(0, k0);
+      if (asse.length > 2) { let e1 = null; const quadri = asse.map((q, i) => { const t = asse[Math.min(i + 1, asse.length - 1)].map((x, c) => x - asse[Math.max(i - 1, 0)][c]), n = Math.hypot(...t), tt = t.map((x) => x / n);
+          if (!e1) e1 = Math.abs(tt[2]) < 0.9 ? [tt[1], -tt[0], 0] : [0, tt[2], -tt[1]]; const pe = e1.reduce((s, x, c) => s + x * tt[c], 0); e1 = e1.map((x, c) => x - pe * tt[c]); const ne = Math.hypot(...e1); e1 = e1.map((x) => x / ne);
+          return [e1, [tt[1] * e1[2] - tt[2] * e1[1], tt[2] * e1[0] - tt[0] * e1[2], tt[0] * e1[1] - tt[1] * e1[0]]]; }); // trasporto parallelo: nessuna torsione spuria
+        for (const [m, [ox, oz]] of posti.entries()) { const tw = 0.004 * (m + 1), j = I.hashU(sm, m, 77) * 1.5; // torsione lenta del fascio, piccolo disordine
+          segmenti(asse.map((q, i) => { const c = Math.cos(tw * i * 8), s2 = Math.sin(tw * i * 8), x = ox * c - oz * s2 + j * Math.sin(i * 0.3 + m), y = ox * s2 + oz * c;
+            return q.map((v, k) => v + x * quadri[i][0][k] + y * quadri[i][1][k]); }), -7, Z.cheratinaRaggio); } }
+      fatta += Z.cheratinaLunghezza * NF; }
+    resoconto.push(`cheratina: ${f} fasci da ${NF} filamenti (${anc} ancorati alle placche), ${Ltot.toFixed(0)} nm`); }
   const t = new Float32Array(NCEL * 4); liste.forEach((l, c) => { t[c * 4] = voci.length; t[c * 4 + 1] = l.length; for (const v of l) voci.push(v); }); testa = testa.concat(Array.from(t));
 }
 let piuPiena = 0; for (let c = 0; c < testa.length / 4; c++) piuPiena = Math.max(piuPiena, testa[c * 4 + 1]);
-if (piuPiena > 64) throw new Error(`cella con ${piuPiena} voci: il visore ne legge 64`);
+if (piuPiena > 96) throw new Error(`cella con ${piuPiena} voci: il visore ne legge 96`);
 const dati = {
   K: STRUTTURE.map(([, c]) => h(c)), S, C, TS, NS, rib: [1, 1], seme: I.seme(ind, 'vita/epitelio'),
   testo: `Due cheratinociti dell'epitelio della bocca uniti da desmosomi (Ø ${2 * Z.desmosomaRaggio} nm). Nella fessura di ${Z.fessuraDesmosoma} nm le caderine di ciascuna cellula (liquido sulla membrana) si incontrano a metà: la linea densa nasce dalla sovrapposizione delle punte. Sotto le membrane la placca densa; dalla placca partono i filamenti di cheratina (persistenza ${Z.cheratinaPersistenza} nm). Colori illustrativi.`,

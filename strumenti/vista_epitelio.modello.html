@@ -67,7 +67,7 @@ vec2 folla(vec3 p, int set){
   vec3 q=mod(p,TL); ivec3 c=min(ivec3(q/CL),NC-1); vec3 lo=q-(vec3(c)+.5)*CL, bb=CL*.5-abs(lo); float b=ESATTO?1e9:min(min(bb.x,bb.y),bb.z)+.3;
   int h=uNS[set].w+c.x+NC.x*(c.y+NC.y*c.z); vec4 H=texelFetch(uCel,ivec2(h%256,h/256),0); int e0=int(H.x), ne=int(H.y);
   vec2 r=vec2(b,0.);
-  for(int t=0;t<64;t++){ if(t>=ne) break; int e=2*(e0+t); vec4 A=texelFetch(uMol,ivec2(e%1024,e/1024),0), B=texelFetch(uMol,ivec2((e+1)%1024,(e+1)/1024),0);
+  for(int t=0;t<96;t++){ if(t>=ne) break; int e=2*(e0+t); vec4 A=texelFetch(uMol,ivec2(e%1024,e/1024),0), B=texelFetch(uMol,ivec2((e+1)%1024,(e+1)/1024),0);
     if(A.w<-.5){ vec3 u=q-A.xyz; u-=TL*round(u/TL); vec3 dv=B.xyz-A.xyz; float hh=clamp(dot(u,dv)/dot(dv,dv),0.,1.); vec3 w=u-dv*hh;
       float dd, idm=0.; if(A.w<-6.5){ float sl=dot(u,normalize(dv)); dd=length(w)-B.w+.6*sin(atan(w.y,w.x+1e-4)*4.+sl*.14)+.4*(vn(u*.6)-.5); } /* cheratina: corda di protofibrille */
       else if(A.w<-5.5){ float sl=dot(u,normalize(dv))+40.*hh; dd=smin(length(w)-1., length(vec3(length(w),mod(sl,4.5)-2.25,0.))-1.9,.8); } /* caderina: 5 domini EC */
