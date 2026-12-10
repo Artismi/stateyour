@@ -9,7 +9,7 @@ canvas{width:100%;height:100%;display:block;cursor:grab}
 <canvas id="c"></canvas>
 <div id="tit"><h1>Dentro il batterio: le molecole</h1><p id="num"></p></div>
 <div id="leg"></div><div id="scala"></div>
-<div id="viste"><button data-v="paesaggio">Il paesaggio</button><button data-v="involucro">L'involucro</button><button data-v="nucleoide">Il nucleoide</button><button id="pausa">Pausa</button></div>
+<div id="viste"><button data-v="paesaggio">Il paesaggio</button><button data-v="involucro">L'involucro</button><button data-v="nucleoide">Il nucleoide</button><button data-v="flagello">Il flagello</button><button id="pausa">Pausa</button></div>
 <script id="fs" type="x-shader/x-fragment">#version 300 es
 precision highp float; precision highp int;
 out vec4 col;
@@ -87,13 +87,30 @@ float MAT; // materiali: 1 membrana esterna 2 porine 3 lipopolisaccaride 4 pepti
 const float PS=21.; // periplasma, nm fra le membrane (Matias 2003) [R]
 float yo(vec3 p){ return 150.+6.*sin(p.x/80.+p.z/60.)+2.*sin(p.x/27.-p.z/33.+1.); } // membrana esterna, ondulata
 float yi(vec3 p){ return yo(p)-PS-5.+1.5*sin(p.x/41.+p.z/37.); } // membrana interna
+// IL FLAGELLO [R: Thomas, DeRosier; Chen 2011 (crio-ET)]: anello C nel citoplasma (Ø ≈45 nm), anello MS nella membrana
+// interna, statori (MotA/B) attorno, bastoncello che attraversa il periplasma, anello P nel peptidoglicano e L nella membrana
+// esterna, uncino (≈55 nm, curvo) e filamento (Ø 20 nm, 11 protofilamenti di flagellina). Tagliato per il lungo dal piano.
+const vec2 FLA=vec2(-150.,-2.);
+float flagello(vec3 p){ vec3 c0=vec3(FLA.x,0.,FLA.y); float y0=yi(c0), y1=yo(c0), yp=y1-8.5; vec2 q=p.xz-FLA; float r=length(q), y=p.y, d=1e9;
+  if(r>70.&&y<y1+20.) return r-60.;
+  d=min(d, max(abs(r-19.)-3.5-.6*sin(atan(q.y,q.x)*17.), abs(y-(y0-21.))-9.)); // anello C (FliG/M/N), 34 subunità
+  d=min(d, max(abs(r-11.)-3., abs(y-y0+1.)-3.5)); // anello MS (FliF)
+  float a=atan(q.y,q.x), sec=6.2832/11., aa=mod(a+sec*.5,sec)-sec*.5; vec2 qs=r*vec2(cos(aa),sin(aa)); d=min(d, sdEll(vec3(qs.x-27.,y-y0+2.,qs.y),vec3(3.,6.5,3.))); // 11 statori
+  d=min(d, max(r-3.6, max(y0-p.y-6., p.y-y1-3.))); // bastoncello
+  d=min(d, max(abs(r-9.)-2.6, abs(y-yp)-2.4)); d=min(d, max(abs(r-9.5)-2.8, abs(y-y1)-3.)); // anelli P e L
+  vec3 h0=vec3(FLA.x,y1+3.,FLA.y), h1=h0+vec3(0.,22.,0.), h2=h1+vec3(26.,26.,0.), f1=h2+vec3(380.,460.,0.);
+  float dh=min(length(p-h0-vec3(0.,clamp(y-h0.y,0.,22.),0.)), length(p-h1-normalize(h2-h1)*clamp(dot(p-h1,normalize(h2-h1)),0.,length(h2-h1))))-8.5+.8*sin(y*.9); d=min(d,dh); // uncino (FlgE)
+  vec3 fd=normalize(f1-h2), u=p-h2; float t=clamp(dot(u,fd),0.,length(f1-h2)); vec3 w=u-fd*t; vec3 e1=normalize(cross(fd,vec3(0,0,1))), e2=cross(fd,e1);
+  float an=atan(dot(w,e2),dot(w,e1)); d=min(d, length(w)-10.+.9*abs(sin(an*5.5+t*.03))+.3*sin(t*1.1)); // filamento (FliC): 11 protofilamenti
+  return d; }
+float fori(vec3 p, float rr){ return rr-length(p.xz-FLA); } // la membrana si apre attorno al motore
 float yn(vec3 p){ return -20.+40.*(vn(vec3(p.x,0.,p.z)*.008)-.5)+14.*(vn(p*.025)-.5); } // bordo del nucleoide: irregolare, senza membrana
 float mappa(vec3 p){
   float clip=max(p.z,-HD-p.z); float d=1e9; MAT=0.;
   if(p.z>30.) return p.z-28.; if(-HD-p.z>2.) return -HD-p.z;
   float Yo=yo(p), Yi=yi(p), co=p.y-Yo, ci=p.y-Yi;
   // membrana esterna (asimmetrica: lipidi dentro, lipopolisaccaride fuori)
-  float dm=max(abs(co)-2.6-.25*(vn(p*1.3)-.5),clip); if(dm<d){d=dm;MAT=1.;}
+  float dm=max(max(abs(co)-2.6-.25*(vn(p*1.3)-.5),clip),fori(p,12.5)); if(dm<d){d=dm;MAT=1.;}
   // porine: trimeri di barili β, fitte (la membrana esterna è metà proteina) [R]
   if(abs(co)<8.){ vec2 q=p.xz/9., c=floor(q), lo=(q-c-.5)*9.; int i=int(c.x),k=int(c.y); float b=ESATTO?1e9:4.5-max(abs(lo.x),abs(lo.y))+.3, dt=b;
     if(hU(i,k,501)<.65){ vec3 h=hU3(i,k,502); vec3 cp=vec3((c.x+.5)*9.+(h.x-.5)*1.4,0.,(c.y+.5)*9.+(h.y-.5)*1.4); cp.y=yo(cp);
@@ -118,9 +135,10 @@ float mappa(vec3 p){
         vec3 a0=vec3(xc, yl+.4*sin(xc/17.+jb), jb*5.-of+.7*sin(xc/23.+jb*1.7)), a1=vec3(xc, yl+.4*sin(xc/17.+jb+1.), (jb+1.)*5.-of+.7*sin(xc/23.+(jb+1.)*1.7));
         vec3 dv=a1-a0, u=p-a0; float hh=clamp(dot(u,dv)/dot(dv,dv),0.,1.); dpg=min(dpg, length(u-dv*hh)-.42); }
       if(!ESATTO) dpg=min(dpg, 2.15-abs(p.x-(xi+.5)*4.3)+.3); }
-    dpg=max(dpg,clip); if(dpg<d){d=dpg;MAT=4.;} } }
+    dpg=max(max(dpg,clip),fori(p,12.)); if(dpg<d){d=dpg;MAT=4.;} } }
   // membrana interna
-  float dmi=max(abs(ci)-2.3-.25*(vn(p*1.3+7.)-.5),clip); if(dmi<d){d=dmi;MAT=5.;}
+  float dmi=max(max(abs(ci)-2.3-.25*(vn(p*1.3+7.)-.5),clip),fori(p,14.));
+  float dfl=flagello(p); { float df=max(dfl,clip); if(df<d){d=df;MAT=9.;} } if(dmi<d){d=dmi;MAT=5.;}
   // proteine della membrana interna: trasportatori; ATP sintasi con la testa F1 nel citoplasma
   if(ci>-24. && ci<7.){ vec2 q=p.xz/15., c=floor(q), lo=(q-c-.5)*15.; int i=int(c.x),k=int(c.y); float b=ESATTO?1e9:7.5-max(abs(lo.x),abs(lo.y))+.3, dt=b, mt=6.;
     float hh=hU(i,k,531); vec3 h=hU3(i,k,532); vec3 cp=vec3((c.x+.5)*15.+(h.x-.5)*2.,0.,(c.y+.5)*15.+(h.y-.5)*2.); cp.y=yi(cp);
@@ -131,7 +149,7 @@ float mappa(vec3 p){
     dt=max(dt,clip); if(dt<d){d=dt;MAT=mt;} }
   // liquidi: periplasma (2), citoplasma (0), nucleoide con il DNA (1)
   float Yn=yn(p), rp=max(co+3.2, 3.-ci), rc=max(ci+3., Yn-p.y), rn=p.y-Yn;
-  int set=rp<0.?2:(rc<0.?0:1); float reg=set==2?rp:(set==0?rc:max(rn,ci+3.)); reg=max(reg,-STRATO-p.z);
+  int set=rp<0.?2:(rc<0.?0:1); float reg=set==2?rp:(set==0?rc:max(rn,ci+3.)); reg=max(reg,-STRATO-p.z); reg=max(reg,3.-dfl); /* il motore occupa il suo posto nei liquidi */
   if(reg<4.){ vec2 f=reg>0.?vec2(reg,0.):folla(p,set); f.x=max(f.x,reg); if(f.x<d){d=f.x;MAT=f.y<0.?8.:20.+f.y;} }
   else d=min(d,reg-2.);
   return max(d*.75,-HD-p.z);
@@ -205,7 +223,7 @@ gl.uniform1ui(U('uSeed'),D.seme>>>0);
 function tessitura(u,larg,dati,unita){ const alt=Math.ceil(dati.length/4/larg), a=new Float32Array(larg*alt*4); a.set(dati); const t=gl.createTexture(); gl.activeTexture(gl.TEXTURE0+unita); gl.bindTexture(gl.TEXTURE_2D,t);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,larg,alt,0,gl.RGBA,gl.FLOAT,a); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST); gl.uniform1i(U(u),unita); }
 tessitura('uCel',256,D.citosol.testa,0); tessitura('uMol',1024,D.citosol.voci,1);
-const VISTE={ paesaggio:{ta:[0,40,-30],d:560,az:-1.5708,el:1.2,zoom:1.6},
+const VISTE={ flagello:{ta:[-120,140,-10],d:330,az:-1.5708,el:1.15,zoom:1.6}, paesaggio:{ta:[0,40,-30],d:560,az:-1.5708,el:1.2,zoom:1.6},
   involucro:{ta:[-60,140,-10],d:200,az:-1.25,el:.95,zoom:1.6},
   nucleoide:{ta:[60,-90,-10],d:240,az:-1.8,el:1.05,zoom:1.6} };
 let V=JSON.parse(JSON.stringify(VISTE[location.hash.slice(1)]||VISTE.paesaggio));

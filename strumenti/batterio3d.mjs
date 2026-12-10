@@ -17,7 +17,7 @@ const PALETTA = { 'ribosoma 70S': '#e02aff', 'fattore di allungamento EF-Tu': '#
   'gliceraldeide-3-fosfato deidrogenasi': '#ff3d9a', 'enolasi': '#ff9a2a', 'altre': '#5f7d8a', 'proteine del nucleoide (HU, Fis)': '#6af5ff',
   'proteine leganti (MalE, OppA)': '#a64dff', 'DegP / Skp': '#6a4dff' };
 const STRUTTURE = [['membrana esterna', '#ffd9a8'], ['porine', '#3d8bff'], ['lipopolisaccaride', '#2ae0ff'], ['peptidoglicano', '#9fe05f'],
-  ['membrana interna', '#ffb36b'], ['trasportatori', '#1ad7ff'], ['ATP sintasi', '#ff2a2a'], ['DNA', '#ffc62a']];
+  ['membrana interna', '#ffb36b'], ['trasportatori', '#1ad7ff'], ['ATP sintasi', '#ff2a2a'], ['DNA', '#ffc62a'], ['flagello (motore, uncino, filamento)', '#ff3df0']];
 const prepara = (lista) => { const tot = lista.reduce((s, x) => s + x.quota / x.M, 0);
   return lista.map((x) => ({ ...x, n: x.quota / x.M / tot, r: M.raggioProteina(x.M / x.sub), R: M.raggioProteina(x.M), tinta: h(PALETTA[x.nome]) })); };
 const cit = prepara(M.CITOPLASMA_BATTERIO), nuc = prepara(M.NUCLEOIDE_BATTERIO), per = prepara(M.PERIPLASMA_BATTERIO);
@@ -61,7 +61,7 @@ if (!process.argv.includes('--niente-immagini')) {
   const require = createRequire(import.meta.url), { chromium } = require('playwright');
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const sole = process.argv.find((x) => x.startsWith('--vista='))?.slice(8);
-  for (const [vista, nome] of [['paesaggio', '15_batterio_paesaggio.png'], ['involucro', '16_batterio_involucro.png'], ['nucleoide', '17_batterio_nucleoide.png']]) {
+  for (const [vista, nome] of [['paesaggio', '15_batterio_paesaggio.png'], ['involucro', '16_batterio_involucro.png'], ['nucleoide', '17_batterio_nucleoide.png'], ['flagello', '40_batterio_flagello.png']]) {
     if (sole && sole !== vista) continue;
     const pg = await b.newPage({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2 });
     pg.on('console', (m) => { if (!m.text().includes('GL Driver')) console.log('pagina:', m.text()); });
