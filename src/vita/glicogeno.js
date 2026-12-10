@@ -22,10 +22,15 @@ export const R_RAMIFICANTE = raggioProteina(80e3); // enzima ramificante ≈ 80 
 export const R_GLICOGENINA = raggioProteina(2 * 37e3); // dimero di glicogenina [R]
 export const RIGIDITA = 0.18; // deviazione della direzione per residuo (rad): eliche abbastanza rigide [LIBERO]
 export const ACCESSO = 0.5; // frazione massima di volume occupata da altre catene perché un enzima lavori [LIBERO, fissato prima di girare]
+export const LIMITE_FOSFORILASI = 4; // la fosforilasi si ferma a 4 residui da un ramo (destrina limite) [R]
 export const P_RAMO = 0.5; // probabilità che l'enzima ramificante agisca quando può, per passo della sintasi [LIBERO: rapporto delle attività]
 
 /** Cresce un granulo. seme: intero (dalla serie con nome del chiamante). → { punti (Float32Array x,y,z), catene, statistiche } */
-export function cresci({ seme, massimo = 120000, accesso = ACCESSO }) {
+/** fosforilasi: probabilità, per passo della sintasi, che la GLICOGENO FOSFORILASI tolga un glucosio da un'estremità non
+ *  riducente presa a caso, se restano più di 4 residui oltre l'ultimo ramo; una catena esterna ridotta a 4 residui viene
+ *  smontata dall'ENZIMA DERAMIFICANTE (transferasi + α-1,6-glucosidasi) e la sua catena madre torna libera di crescere.
+ *  Il granulo allora si rimodella invece di crescere soltanto [R: Roach 2012]. 0 = solo sintesi. */
+export function cresci({ seme, massimo = 120000, accesso = ACCESSO, fosforilasi = 0, passiMax = Infinity }) {
   let cnt = 0; const u = () => hashU(seme, cnt++, 7, 3);
   const P = [], vivo = [], catenaDi = [], C = [], H = new Map(), L = 1.5; // griglia spaziale di lato L nm
   const key = (x, y, z) => `${Math.floor(x / L)},${Math.floor(y / L)},${Math.floor(z / L)}`;
@@ -48,7 +53,14 @@ export function cresci({ seme, massimo = 120000, accesso = ACCESSO }) {
   for (let k = 0; k < 8; k++) metti([(R_GLICOGENINA + RAGGIO_ELICA + k * PASSO), 0, 0], 0), C[0].punti.push(P.length - 1);
   let attive = [0], passi = 0, rami = 0;
   let nVivi = 8, nSpazio = 0, nAccesso = 0, nRamoFallito = 0;
-  while (attive.length && nVivi < massimo) {
+  let nFos = 0, nDeram = 0;
+  const fosforila = () => { const c = 1 + Math.floor(u() * (C.length - 1)), ch = C[c]; if (!ch || ch.morta || ch.figli > 0) return; // solo catene esterne (A)
+    if (ch.punti.length > LIMITE_FOSFORILASI) { const i = ch.punti.pop(); vivo[i] = false; nVivi--; nFos++; if (!ch.attiva) { ch.attiva = true; attive.push(c); } return; }
+    // deramificante: la catena A ridotta a 4 residui si smonta; la madre perde un figlio e torna a crescere
+    for (const i of ch.punti) { vivo[i] = false; nVivi--; } ch.punti = []; ch.morta = true; ch.attiva = false; const ia = attive.indexOf(c); if (ia >= 0) attive.splice(ia, 1); nDeram++;
+    const m = C[ch.padre]; if (m) { m.figli--; if (!m.attiva) { m.attiva = true; attive.push(ch.padre); } } };
+  while (attive.length && nVivi < massimo && passi < passiMax) {
+    if (fosforilasi > 0 && u() < fosforilasi) fosforila();
     passi++; const ia = Math.floor(u() * attive.length), c = attive[ia], ch = C[c], e = P[ch.punti[ch.punti.length - 1]];
     // 2. sintasi: un residuo in più, nella direzione della catena con la sua deviazione; fino a 6 tentativi
     let ok = false;
@@ -78,11 +90,11 @@ export function cresci({ seme, massimo = 120000, accesso = ACCESSO }) {
   // statistiche
   const punti = []; for (let i = 0; i < P.length; i++) if (vivo[i]) punti.push(...P[i]);
   const n = punti.length / 3; let rg = 0, rmax = 0; for (let i = 0; i < n; i++) { const r2 = punti[3 * i] ** 2 + punti[3 * i + 1] ** 2 + punti[3 * i + 2] ** 2; rg += r2; rmax = Math.max(rmax, Math.sqrt(r2)); }
-  const lungh = C.map((c) => c.punti.length), B = C.filter((c) => c.figli > 0);
+  const Cv = C.filter((c) => !c.morta), lungh = Cv.map((c) => c.punti.length), B = Cv.filter((c) => c.figli > 0);
   return {
-    punti: Float32Array.from(punti), catene: C.map((c) => ({ n: c.punti.length, strato: c.strato, figli: c.figli })),
-    statistiche: { glucosi: n, catene: C.length, strati: Math.max(...C.map((c) => c.strato)), lunghezzaMedia: n / C.length,
+    punti: Float32Array.from(punti), catene: Cv.map((c) => ({ n: c.punti.length, strato: c.strato, figli: c.figli })),
+    statistiche: { glucosi: n, catene: Cv.length, strati: Math.max(...Cv.map((c) => c.strato)), lunghezzaMedia: n / Cv.length,
       gradoRamificazione: B.length ? B.reduce((t, c) => t + c.figli, 0) / B.length : 0, raggioGirazione: Math.sqrt(rg / n), diametro: 2 * (rmax + RAGGIO_ELICA),
-      quotaA: C.filter((c) => c.figli === 0).length / C.length, terminato: attive.length === 0, attive: attive.length, nSpazio, nAccesso, nRamoFallito, passi, rami, lunghezze: lungh },
+      quotaA: Cv.filter((c) => c.figli === 0).length / Cv.length, nFos, nDeram, terminato: attive.length === 0, attive: attive.length, nSpazio, nAccesso, nRamoFallito, passi, rami, lunghezze: lungh },
   };
 }
