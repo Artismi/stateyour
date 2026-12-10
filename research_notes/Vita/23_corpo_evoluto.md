@@ -45,3 +45,21 @@ I 24 corpi della prima corsa (griglia 24) non erano ottimi: R* scendeva a 4–8 
 
 ## Prossimo passo
 Ingombro del cibo; poi una terza proteina che contrae e una che irrigidisce, con le leggi della meccanica nello stesso calcolo: il corpo deve pagarsi la corrente che oggi riceve gratis.
+
+# Passo 2: contrarsi, irrigidirsi, nuotare
+
+Aggiunti nello stesso calcolo: ingombro del cibo; cellule che si contraggono (asse e fase per punto, battito comune) e che irrigidiscono; elasticità; nuoto con la spinta di Lighthill 1971 [R]. **La corrente non è più regalata:** è la velocità con cui il corpo nuota (più 1 µm/s di acqua mai ferma). Derivate contro differenze finite: 3–4 cifre, meccanica compresa.
+
+**La valle.** Un muscolo che non muove ancora niente costa soltanto. Due partenze: ferma, e mobile (muscoli quasi gratis e premio alla velocità, che spariscono nel primo terzo del calcolo). Il merito finale è lo stesso, R*: vince il più basso. È una scelta di ricerca, non una legge.
+
+**Limiti.** Lighthill vale per corpi snelli e Reynolds alti; qui Re è 10–100. Niente risonanza, niente onda che viaggia (una sola fase e la sua opposta), niente affondamento, niente sprint, niente predatori. Il battito comune è imposto: non ci sono nervi. I muscoli non devono ricevere cibo dall'intestino.
+
+## Previsioni, scritte PRIMA della corsa (griglia 14, 200 giri)
+Già visto prima di scriverle: stirpe 0 a 3 mm, griglia 12: mobile 5,0, ferma 31; a 1 mm la corsa mobile incompleta era a 49.
+1. A 3 mm chi nuota vive con meno cibo di chi sta fermo: 4 mobili su 4 sotto la migliore delle ferme.
+2. A 1 mm vince chi sta fermo (l'acqua è più viscosa): almeno 3 mobili su 4 sopra la migliore ferma.
+3. A 3 mm l'ampiezza è maggiore dietro che davanti (una coda) in almeno 3 su 4.
+4. Muscoli opposti ai due lati: correlazione fra fase e lato ≥ 0,3 in almeno 3 su 4.
+5. Il sostegno serve: ne usa ≥ 5% almeno 3 su 4, e senza (stessa stirpe) R* è peggiore in almeno 3 su 4.
+6. L'apertura principale sta davanti in almeno 3 su 4.
+7. Il cibo non supera 10 000 mol C/m³ in nessun corpo.
