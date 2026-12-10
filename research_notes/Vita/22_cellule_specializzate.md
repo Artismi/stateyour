@@ -406,3 +406,16 @@ Il visore legge fino a 64 voci per cella (le caderine sono fitte). Limiti: fuori
 osteocita (25–27), epitelio (28–30). Tutti con lo stesso motore: liquidi agitati, catene semiflessibili, bande in forma
 chiusa, la stessa luce. Prossimo: un visore condiviso (oggi ogni modello è una copia del precedente), i difetti
 segnati sopra, poi le altre cellule del corpo (sangue: globulo rosso ed emoglobina; fegato; cellula vegetale).
+
+### 10.8 Il globulo rosso: la rete di spettrina (`strumenti/eritrocita3d.mjs`, immagini 31–33)
+La membrana è parallela al taglio e la si guarda da dentro la cellula. Numeri in `molecole.js` (`GLOBULO_ROSSO`, `ERITROCITA`).
+- **nodi** (complessi giunzionali con un filamento d'actina di 37 nm): liquido di dischi nel piano con la densità di un
+  reticolo triangolare di passo 75 nm (Liu, Derick e Palek 1987); ingombro 0,42·a [LIBERO];
+- **legami**: due nodi più vicini di 1,35·a si legano con un tetramero di spettrina (contorno 200 nm, persistenza 15 nm
+  [R]); la catena è una passeggiata semiflessibile corretta perché finisca sul nodo vicino (ponte), quindi a riposo
+  resta raggomitolata. **Emerge** la topologia: vicini per nodo {3:2, 4:11, 5:60, 6:89, 7:34, 8:1}, media 5,74, cioè
+  per lo più esagoni con difetti a 5 e 7, come nelle immagini al microscopio elettronico della rete distesa (Liu 1987);
+- **banda 3**: liquido di dischi nella membrana, passo medio 25 nm [R] → 1536;
+- **emoglobina** a 330 g/L (φ 0,241), tetrameri; mostrata solo a sinistra (spaccato dichiarato) perché è opaca.
+Il visore di questa vista legge fino a 96 voci per cella; la tessera dell'emoglobina è più piccola (600×400 nm), altrimenti
+la tessitura superava il limite del browser.

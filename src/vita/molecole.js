@@ -220,3 +220,24 @@ export const EPITELIO = Object.freeze({
   cheratina: 15, // g/L [LIBERO: nei cheratinociti basali la cheratina arriva al 30% delle proteine; ridotta per leggibilità]
   cheratinaLunghezza: 1000, // nm per filamento [LIBERO]
 });
+
+// ── IL GLOBULO ROSSO ─────────────────────────────────────────────────────────────────────────────────────────────
+// Emoglobina ≈330 g/L (MCHC 32–36 g/dL) [R]; sotto la membrana la rete di spettrina: tetrameri lunghi ≈200 nm a riposo
+// (contorno), distanza fra i nodi ≈75 nm (Liu, Derick e Palek 1987), nodi = complessi giunzionali con un corto filamento
+// d'actina (≈37 nm, 13 subunità) [R]; ancorata alla membrana dal complesso banda 3–anchirina [R].
+export const ERITROCITA = Object.freeze([
+  { nome: 'emoglobina', M: 64.5e3, sub: 4, quota: 0.97 }, { nome: 'anidrasi carbonica', M: 29e3, sub: 1, quota: 0.02 }, { nome: 'altre', M: 50e3, sub: 1, quota: 0.01 },
+]);
+export const GLOBULO_ROSSO = Object.freeze({
+  emoglobina: 330, // g/L [R]
+  nodiDistanza: 75, // nm fra complessi giunzionali vicini [R]
+  spettrinaContorno: 200, // nm, lunghezza di contorno del tetramero (a riposo è raggomitolato: distanza fra i capi ≈75 nm) [R]
+  spettrinaPersistenza: 15, // nm [R: 10–20 nm]
+  actinaCorta: 37, // nm, filamento d'actina del nodo [R]
+  banda3Passo: 25, // nm medi fra dimeri/tetrameri di banda 3 nella membrana [R: ≈1,2·10⁶ copie su 140 µm²]
+  plasma: 70, // g/L di proteine nel plasma (fuori) [R]
+});
+export const PLASMA = Object.freeze([
+  { nome: 'albumina', M: 66e3, sub: 1, quota: 0.6 }, { nome: 'immunoglobulina G', M: 150e3, sub: 4, quota: 0.2 },
+  { nome: 'fibrinogeno', M: 340e3, sub: 2, quota: 0.05 }, { nome: 'altre', M: 50e3, sub: 1, quota: 0.15 },
+]);
