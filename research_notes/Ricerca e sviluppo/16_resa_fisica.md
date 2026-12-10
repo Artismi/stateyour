@@ -73,3 +73,25 @@ campo «copertura» in ingresso con la riflettanza della chioma (USGS); finché 
   - pareti a strisce verticali (limite del campo di quote);
   - niente vegetazione;
   - colori delle rocce DEBOLI, non letti dalla libreria spettrale.
+
+## 9. Microrilievo sotto la cella (resa.js, per pixel)
+- **Metodo:** la normale nel punto colpito è perturbata dal gradiente tangente di un campo 3D, quindi funziona anche sulle pareti verticali. Solo la normale: sagome e ombre restano quelle della griglia fine (limite dichiarato).
+- **Spettro:**
+  - l'ampiezza dell'ottava sotto la cella fine continua quella misurata sul campo fine (lunghezze d'onda 2dx–4dx, potenzaRadiale; Dolomiti σ = 1,12 m);
+  - poi ×2^((2−β)/2) per ottava, con β = 4,5 sul suolo [letto, Perron 2008] e 3,5 sulla roccia [a memoria, Brown e Scholz 1985, superfici di frattura: DEBOLE];
+  - rumore normalizzato con la sua deviazione standard misurata (0,4004 su 2·10⁶ punti).
+- **Giunti verticali:**
+  - due serie ortogonali all'azimut degli strati, a passo pari allo spessore del banco (Narr e Suppe 1991 [a memoria]);
+  - confinati nel banco e sfalsati da un banco all'altro; posizione ±35 % e profondità 30–100 % (DEBOLI);
+  - apertura 0,06·tb e profondità 0,1·tb (DEBOLI).
+- **Superfici di strato:** solchi alla quota vera della roccia.
+- **Detriti:** clasti a cupola su Voronoi 3D, diametro 0,25·tb, minimo 0,3 m (DEBOLE).
+- **Livello di dettaglio:** ogni scala svanisce sotto l'impronta del pixel, e i solchi sotto il pixel si mediano. Niente sfarfallio.
+- **Nuova vista "parete"** in resa_canyon: la parete più ripida con banchi e spazio aperto davanti, a 600 m.
+- **Esito** (dolom_1000000_parete.png): texture su suolo e roccia, banchi e giunti leggibili.
+  - La rete regolare faceva carta millimetrata; con giunti confinati e irregolari diventa a "muratura".
+  - È ancora troppo ordinata: in natura dominano le fratture maggiori, i camini e le cenge con detrito.
+- **Limiti:**
+  - la forma a guglie è il campo di quote, non il microrilievo;
+  - niente ombre del microrilievo (solo bump);
+  - MICRO=0 spegne tutto per il confronto.

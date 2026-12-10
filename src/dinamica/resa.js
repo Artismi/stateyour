@@ -29,6 +29,7 @@ struct Par {
   W: f32, H: f32, Lo: f32, Mo: f32,  // riquadro delle onde: lato (m) e modi per lato (0 = mare piatto)
   hs: f32, ela: f32, hstella: f32, campi: f32, // onde (m); linea di equilibrio (m); h* dei detriti (m); 1 = ghiaccio e detriti presenti
   npila: f32, periodo: f32, suolo: f32, r2: f32, // pila delle formazioni (dossier 18): unità, periodo (m), suolo = frazione del colore della roccia madre
+  mA: f32, bR: f32, bS: f32, dirG: f32, // microrilievo (dossier 16 §9): ampiezza (m) dell'ottava sotto la cella fine, β roccia, β suolo, azimut dei giunti
 };
 @group(0) @binding(0) var<uniform> P: Par;
 @group(0) @binding(1) var<storage, read> Z: array<f32>;
@@ -60,6 +61,7 @@ const RT = 6360000.0; const RA = 6420000.0;
 const BR = vec3<f32>(5.8e-6, 13.5e-6, 33.1e-6); const HR = 8000.0;
 const BM = 20e-6; const HM = 1200.0; const GM = 0.76;
 const PI = 3.14159265;
+const RUM_STD = 0.4004; // deviazione standard del rumore di valore 3D qui sotto (misurata in JS su 2·10⁶ punti: dossier 16 §9)
 
 fn quota(x: f32, y: f32) -> f32 {
   let n = i32(P.n); let d = P.lato / P.n;
@@ -120,6 +122,55 @@ fn aces(x: vec3<f32>) -> vec3<f32> { return clamp((x * (2.51 * x + 0.03)) / (x *
 
 fn sole_su_terreno(z: f32) -> vec3<f32> { let t = ottico(z, P.sole); if (t.x >= 1e9) { return vec3<f32>(0.0); } return 20.0 * trasm(t); }
 
+// MICRORILIEVO SOTTO LA CELLA (dossier 16 §9): perturbazione della normale da un campo 3D per materiale, con lo spettro
+// che continua quello del terreno (ampiezza P.mA all'ottava sotto la cella fine, poi ×2^((2−β)/2) per ottava). Ogni
+// scala svanisce sotto il pixel (fp = impronta del pixel). Deterministico (hash intero).
+fn hu(x: u32) -> u32 { var v = x; v ^= v >> 16u; v *= 0x7feb352du; v ^= v >> 15u; v *= 0x846ca68bu; v ^= v >> 16u; return v; }
+fn h3(i: vec3<i32>) -> f32 { return f32(hu(bitcast<u32>(i.x) ^ hu(bitcast<u32>(i.y) ^ hu(bitcast<u32>(i.z) + 0x9e3779b9u)))) / 4294967295.0 * 2.0 - 1.0; }
+fn rum(p: vec3<f32>) -> f32 {
+  let i = vec3<i32>(floor(p)); let f = fract(p); let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  let a = mix(mix(h3(i), h3(i + vec3<i32>(1, 0, 0)), u.x), mix(h3(i + vec3<i32>(0, 1, 0)), h3(i + vec3<i32>(1, 1, 0)), u.x), u.y);
+  let b = mix(mix(h3(i + vec3<i32>(0, 0, 1)), h3(i + vec3<i32>(1, 0, 1)), u.x), mix(h3(i + vec3<i32>(0, 1, 1)), h3(i + vec3<i32>(1, 1, 1)), u.x), u.y);
+  return mix(a, b, u.z) / RUM_STD;
+}
+fn frattale(p: vec3<f32>, beta: f32, fp: f32) -> f32 {
+  let g = pow(2.0, (2.0 - beta) / 2.0); var s = 0.0; var a = P.mA * g; var l = P.lato / P.n;
+  for (var o = 0; o < 10; o++) { if (l < 2.0 * fp) { break; } s += a * smoothstep(2.0 * fp, 4.0 * fp, l) * rum(p / l + vec3<f32>(f32(o) * 17.3)); a *= g; l *= 0.5; }
+  return s;
+}
+// solco: profilo di un giunto aperto di larghezza w e profondità h a distanza dd dal piano; sotto il pixel si media
+fn solco(dd: f32, w: f32, h: f32, fp: f32) -> f32 { return -h * min(1.0, w / fp) * (1.0 - smoothstep(0.0, max(w, fp), dd)); }
+fn distPiano(x: f32, s: f32) -> f32 { return abs(fract(x / s + 0.5) - 0.5) * s; }
+fn giunto(u: f32, s: f32, kb: i32, serie: i32, w: f32, hd: f32, fp: f32) -> f32 {
+  let x = u / s + 0.5 * (h3(vec3<i32>(kb, serie, 3)) + 1.0); let j = i32(floor(x)); var m = 0.0;
+  for (var a = -1; a <= 1; a++) { let jj = j + a; let c = f32(jj) + 0.5 + 0.35 * h3(vec3<i32>(jj, kb, serie)); let pr = 0.65 + 0.35 * h3(vec3<i32>(jj, kb, serie + 1));
+    m = min(m, solco(abs(x - c) * s, w, hd * pr, fp)); }
+  return m;
+}
+// clasti: cupole sui semi di una tassellatura di Voronoi 3D (diametro medio r)
+fn clasti(p: vec3<f32>, r: f32, fp: f32) -> f32 {
+  if (r < fp) { return 0.0; }
+  let q = p / r; let i = vec3<i32>(floor(q)); var m = 9.0;
+  for (var a = -1; a <= 1; a++) { for (var b = -1; b <= 1; b++) { for (var c = -1; c <= 1; c++) {
+    let j = i + vec3<i32>(a, b, c); let s = vec3<f32>(j) + 0.5 + 0.4 * vec3<f32>(h3(j), h3(j + vec3<i32>(7, 0, 0)), h3(j + vec3<i32>(0, 7, 0)));
+    m = min(m, length(q - s)); } } }
+  return r * 0.5 * sqrt(max(0.0, 1.0 - m * m)) * min(1.0, r / (4.0 * fp));
+}
+// mat: 0 suolo, 1 roccia, 2 detrito; tb spessore del banco (0 = nessuno), fase alla quota vera della roccia
+fn micro(p: vec3<f32>, mat: i32, tb: f32, fase: f32, fp: f32) -> f32 {
+  if (mat == 0) { return frattale(p, P.bS, fp); }
+  var h = frattale(p, P.bR, fp);
+  if (mat == 1 && tb > 0.0) {
+    let c = cos(P.dirG); let sn = sin(P.dirG); let u = c * p.x + sn * p.y; let v = -sn * p.x + c * p.y;
+    let w = 0.06 * tb; let hd = 0.1 * tb;                       // apertura e profondità del giunto alterato (DEBOLI)
+    // giunti confinati nel banco (Narr e Suppe 1991 [a memoria]): ogni banco ha la sua serie, sfalsata da quella vicina;
+    // posizione di ogni giunto ±35 % del passo e profondità 30–100 % (DEBOLI)
+    let kb = i32(floor((p.z + fase) / tb));
+    h += min(min(giunto(u, tb, kb, 11, w, hd, fp), giunto(v, tb, kb, 23, w, hd, fp)), solco(distPiano(p.z + fase, tb), w, hd, fp));
+  }
+  if (mat == 2) { h += clasti(p, max(0.3, 0.25 * max(tb, 2.0)), fp); }
+  return h;
+}
 fn raggio(d: vec3<f32>) -> vec3<f32> {
   var col = vec3<f32>(0.0);
   // marcia del raggio verso terreno o mare (quota 0)
@@ -141,7 +192,7 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
   if (colpo > 0) {
     let zt = alt(p); let Ls = sole_su_terreno(max(p.z, 0.0)); let cielo = diffusa(max(p.z, 0.0), vec3<f32>(0.0, 0.0, 1.0), -1.0) * PI;
     if (zt > 0.0 && colpo == 1) {
-      let nn = normale(p.x, p.y); let pend = pendenzaVersante(p.x, p.y);
+      var nn = normale(p.x, p.y); let pend = pendenzaVersante(p.x, p.y);
       var alb = vec3<f32>(0.128, 0.097, 0.063);                               // suolo (USGS)
       if (pend > P.sc) { alb = P.roccia; }                                    // roccia nuda oltre Sc (USGS: vedi Par.roccia)
       let gdv = campo(p.x, p.y);
@@ -162,7 +213,16 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
       }
       if (zt < P.hs && pend < P.sc) { alb = vec3<f32>(0.271, 0.244, 0.181); } // battigia (sabbia secca, USGS)
       if (zt < 0.5 * P.hs && pend < P.sc) { alb = vec3<f32>(0.142, 0.123, 0.073); } // sabbia bagnata (USGS)
-      let diretta = Ls * max(dot(nn, P.sole), 0.0) * ombra(p + nn * (1.5 * P.lato / P.n));
+      // microrilievo: materiale dal punto (ghiaccio e neve lisci), normale perturbata dal gradiente 3D tangente
+      if (P.mA > 0.0 && gdv.x <= 0.0) {
+        var mat = 0; if (pend > P.sc) { mat = 1; } if (gdv.y > 0.5 && pend <= P.sc) { mat = 2; }
+        var tb = 0.0; var fase = 0.0; if (gdv.x < -0.5) { let c = -gdv.x - 1.0; tb = floor(c / 100.0); fase = c - tb * 100.0; }
+        let fp = t * 2.0 * tan(P.fov * 0.5) / P.H; let e = max(0.5 * fp, 0.02);
+        let h0 = micro(p, mat, tb, fase, fp);
+        let gr = vec3<f32>(micro(p + vec3<f32>(e, 0.0, 0.0), mat, tb, fase, fp) - h0, micro(p + vec3<f32>(0.0, e, 0.0), mat, tb, fase, fp) - h0, micro(p + vec3<f32>(0.0, 0.0, e), mat, tb, fase, fp) - h0) / e;
+        nn = normalize(nn - (gr - dot(gr, nn) * nn));
+      }
+      let diretta = Ls * max(dot(nn, P.sole), 0.0) * ombra(p + normale(p.x, p.y) * (1.5 * P.lato / P.n));
       col = alb / PI * (diretta + cielo * cieloVisto(p + nn * (1.5 * P.lato / P.n), nn));
     } else { // acqua
       let sl = pendenzaMare(p.x, p.y); let nn = normalize(vec3<f32>(-sl.x, -sl.y, 1.0)); let c = max(dot(-d, nn), 0.0); let F = 0.02 + 0.98 * pow(1.0 - c, 5.0);
@@ -200,11 +260,11 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 }`;
 
 // crea e lancia una resa; ritorna i pixel RGBA (Uint8Array) — da chiamare dove c'è un GPUDevice
-export async function rendi(device, { Z, n, lato, occhio, guarda, sole, fov = 0.9, W = 960, H = 540, esposizione = 1, sc = 1.25, onde = null, Lo = 1, Mo = 0, hs = 0, roccia = [0.145, 0.129, 0.103], scalaMat = 0, gd = null, ela = 1e9, hstella = 0.066, pila = null, periodo = 1, scost = null, suolo = 0.85, suoli = null, rocce = null }) {
+export async function rendi(device, { Z, n, lato, occhio, guarda, sole, fov = 0.9, W = 960, H = 540, esposizione = 1, sc = 1.25, onde = null, Lo = 1, Mo = 0, hs = 0, roccia = [0.145, 0.129, 0.103], scalaMat = 0, gd = null, ela = 1e9, hstella = 0.066, pila = null, periodo = 1, scost = null, suolo = 0.85, suoli = null, rocce = null, micro = null }) {
   const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
   const croce = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const av = norm(guarda.map((g, i) => g - occhio[i])), de = norm(croce(av, [0, 0, 1])), su = croce(de, av), so = norm(sole);
-  const par = new Float32Array([...occhio, lato, ...av, n, ...de, fov, ...su, esposizione, ...so, sc, ...roccia, scalaMat, W, H, Lo, onde ? Mo : 0, hs, ela, hstella, gd ? 1 : 0, pila ? pila.length / 4 : 0, periodo, suolo, suoli ? 1 : 0]);
+  const par = new Float32Array([...occhio, lato, ...av, n, ...de, fov, ...su, esposizione, ...so, sc, ...roccia, scalaMat, W, H, Lo, onde ? Mo : 0, hs, ela, hstella, gd ? 1 : 0, pila ? pila.length / 4 : 0, periodo, suolo, suoli ? 1 : 0, ...(micro ? [micro.A, micro.betaR, micro.betaS, micro.dir] : [0, 3.5, 4.5, 0])]);
   const ub = device.createBuffer({ size: par.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(ub, 0, par);
   const zb = device.createBuffer({ size: Z.length * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });

@@ -5,7 +5,7 @@ import { deflateSync } from 'node:zlib';
 import { conGPU } from './gpu_banco.mjs';
 import { ROERING } from '../src/dinamica/versanti.js';
 import { classifica, TIPI } from '../src/dinamica/suoli.js';
-import { dettaglia } from '../src/dinamica/dettaglio.js';
+import { dettaglia, potenzaRadiale } from '../src/dinamica/dettaglio.js';
 import { LITOLOGIE } from '../src/dinamica/litologie.js';
 const t = process.argv[2], vista = process.argv[3] || 'bordo', W = Number(process.argv[4] || 960), Hh = Number(process.argv[5] || 540), pref = process.env.CANYON_OUT || 'canyon';
 const V = JSON.parse(readFileSync(new URL(`misure/${pref}_${t}.json`, import.meta.url))), nc = V.nx, dxc = V.dx, r = 4, n = nc * r, dx = dxc / r, lato = n * dx;
@@ -45,6 +45,12 @@ if (V.u && S.banco && process.env.BANCHI !== '0') for (let k = 0; k < n * n; k++
   if (tb > 0) { const fase = ((scost[k] % tb) + tb) % tb; gd[2 * k] = -(1 + fase + 100 * tb); } }
 let rocce = null;
 if (V.faciesUsata && V.u) { rocce = new Float32Array(4 * n * n); for (let k = 0; k < n * n; k++) { const i = k % n, j = (k - i) / n; for (let c = 0; c < 3; c++) rocce[4 * k + c] = bil((q) => (V.u[q] < 0 ? 0 : S.colori[V.u[q]][c]), i, j); rocce[4 * k + 3] = 1; } }
+// microrilievo (dossier 16 §9): ampiezza dell'ultima ottava risolta dal campo fine (lunghezze d'onda 2dx–4dx), misurata
+// su un riquadro potenza di 2; nello shader lo spettro continua sotto la cella con β roccia 3,5 [a memoria, DEBOLE] e β
+// suolo 4,5 [letto, Perron 2008]. MICRO=0 lo spegne.
+let micro = null;
+if (process.env.MICRO !== '0') { let m = 1; while (m * 2 <= n) m *= 2; const Zc = new Float64Array(m * m); for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) Zc[j * m + i] = F[j * n + i];
+  const kN = Math.PI / dx, o = potenzaRadiale(Zc, m, dx, kN / 2, kN); micro = { A: Math.sqrt(o.P * o.n), betaR: 3.5, betaS: 4.5, dir: S.direzione ?? 0.35 }; console.error(`microrilievo: ottava 2dx–4dx σ = ${micro.A.toFixed(2)} m`); }
 let kz = 0; for (let k = 0; k < n * n; k++) if (F[k] > F[kz]) kz = k; const zmax = F[kz];
 // il fiume a metà dominio: la quota minima sulla colonna centrale
 const ic = Math.floor(n / 2); let jr = 0; jr = 8; for (let j = 8; j < n - 8; j++) if (F[j * n + ic] < F[jr * n + ic]) jr = j; // lontano dal bordo
@@ -52,6 +58,11 @@ const yr = (jr + 0.5) * dx, zr = F[jr * n + ic], q = (x, y) => F[Math.min(n - 1,
 const viste = {
   mappa: () => ({ occhio: [-lato * 0.15, -lato * 0.2, zmax + 6000], guarda: [lato * 0.55, lato * 0.55, 0], fov: 0.75 }),
   bordo: () => { const sg = yr < lato / 2 ? 1 : -1, x = lato * 0.35, y = yr + sg * 4500; return { occhio: [x, y, Math.max(q(x, y) + 80, zmax * 0.95)], guarda: [x + 3000, yr - sg * 1500, zr + 200], fov: 0.95 }; },
+  // parete: la cella fine più ripida con banchi (roccia a blocchi) lontano dal bordo; con spazio aperto davanti (terreno 150 m più basso a 600 m); camera lì, all'altezza della cella
+  parete: () => { let best = -1, bs = 0; for (let j = n / 8; j < (7 * n) / 8; j++) for (let i = n / 8; i < (7 * n) / 8; i++) { const k = j * n + i; if (!(gd[2 * k] < -0.5)) continue; const sx = (F[k + 1] - F[k - 1]) / (2 * dx), sy = (F[k + n] - F[k - n]) / (2 * dx), sm = Math.hypot(sx, sy); if (sm <= bs) continue;
+      const cx = (i + 0.5) * dx - (sx / sm) * 600, cy = (j + 0.5) * dx - (sy / sm) * 600; if (cx < 0 || cy < 0 || cx > lato || cy > lato || q(cx, cy) > F[k] - 150) continue; bs = sm; best = k; }
+    const i = best % n, j = (best - i) / n, sx = F[best + 1] - F[best - 1], sy = F[best + n] - F[best - n], l = Math.hypot(sx, sy), ux = -sx / l, uy = -sy / l, x = (i + 0.5) * dx + ux * 600, y = (j + 0.5) * dx + uy * 600, zc = F[best];
+    return { occhio: [x, y, Math.max(q(x, y) + 30, zc)], guarda: [(i + 0.5) * dx, (j + 0.5) * dx, zc], fov: 0.9 }; },
   fiume: () => { const x = lato * 0.3, y = yr; return { occhio: [x, y, zr + 120], guarda: [x + 3000, y, zr + 250], fov: 1.0 }; },
 };
 const cam = viste[vista]();
@@ -60,7 +71,7 @@ console.error(`zmax ${zmax.toFixed(0)} fiume ${zr.toFixed(0)} m a y ${yr.toFixed
 const px = await conGPU(async (a) => { const { rendi } = await import('/src/dinamica/resa.js'); return Array.from(await rendi(window.gpu, a)); }, {
   Z: Array.from(F, (v) => Math.round(v * 100) / 100), n, lato, ...cam, sole, W, H: Hh, esposizione: Number(process.env.ESPOSIZIONE || 0.2), sc: ROERING.Sc,
   roccia: [0.214, 0.191, 0.158], scalaMat: dxc, gd: Array.from(gd, (v) => Math.round(v * 1000) / 1000), hstella: 0.066,
-  pila, periodo: cum, scost: Array.from(scost), suolo: 0.85, ...(suoli ? { suoli: Array.from(suoli, (v) => Math.round(v * 1000) / 1000) } : {}), ...(rocce ? { rocce: Array.from(rocce, (v) => Math.round(v * 1000) / 1000) } : {}), ela: V.ELA ?? 1e9,
+  pila, periodo: cum, scost: Array.from(scost), suolo: 0.85, ...(suoli ? { suoli: Array.from(suoli, (v) => Math.round(v * 1000) / 1000) } : {}), ...(rocce ? { rocce: Array.from(rocce, (v) => Math.round(v * 1000) / 1000) } : {}), ela: V.ELA ?? 1e9, ...(micro ? { micro } : {}),
 });
 const crc = (bb) => { let c, tt = []; for (let p = 0; p < 256; p++) { c = p; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; tt[p] = c >>> 0; } c = 0xffffffff; for (const x of bb) c = tt[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
 const blocco = (tipo, dati) => { const l = Buffer.alloc(4); l.writeUInt32BE(dati.length); const td = Buffer.concat([Buffer.from(tipo), dati]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
