@@ -27,7 +27,7 @@ for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
   F[k] = (1 - w) * Bd[k] + w * bil(b, x, y) + hf + df; gd[2 * k] = hf; gd[2 * k + 1] = df;
 }
 // massi sul ghiaione (detrito fuori dal ghiaccio)
-const dR = dc.map((v, k) => (Hc[k] > 0 ? 0 : v)), mas = posaMassi(F, nc, r, dxF, dR, zc, { seme: 3 });
+const dR = dc.map((v, k) => (Hc[k] > 0 ? 0 : v)), mas = !process.env.MASSI ? { posati: 0, volume: 0 } : posaMassi(F, nc, r, dxF, dR, zc, { seme: 3 });
 console.error(`massi ${mas.posati}, ${(mas.volume / 1e6).toFixed(3)} milioni di m³`);
 // dove guardare: il fronte del ghiacciaio (la cella di ghiaccio più bassa) e la cima
 let kf = -1, kc = 0; for (let k = 0; k < nc * nc; k++) { if (Hc[k] > 1 && (kf < 0 || zc[k] < zc[kf])) kf = k; if (zc[k] > zc[kc]) kc = k; }

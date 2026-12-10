@@ -220,6 +220,14 @@ Prova K1 [misurato], soglie fissate prima:
 - (b) su 20 000 estrazioni l'esponente stimato per massima verosimiglianza è 0,5007. La soglia è 0,5 ± 3/√n·b =
   ± 0,0106: PASSA.
 
+**Errore concettuale, dichiarato (seconda versione).** La legge di Dussauge dà la distribuzione dei volumi delle frane,
+non la taglia dei blocchi in cui una frana si rompe: una frana da 10⁴ m³ diventa migliaia di blocchi più piccoli. Usata
+come taglia dei blocchi, trasformava tutto il ghiaione in blocchi da decine di metri: il «porcospino» delle foto
+dell'altopiano. La taglia dei blocchi dipende dalla spaziatura dei giunti e dallo spessore degli strati (frammentazione,
+da leggere), e qui quasi tutti i blocchi sono sotto la risoluzione di 3 m. I massi restano spenti (MASSI=1 per
+accenderli) finché non c'è una fonte sulla frammentazione. K1 resta valida come prova del codice: conservazione ed
+estrazione dalla legge.
+
 Non ancora: lo smistamento per taglia, con i blocchi grandi più in basso nel cono (Statham [a memoria]; Wegner e altri
 2021, visto in 3 coni su 4 [letto]).
 
@@ -299,6 +307,24 @@ Cosa non va ancora:
   spettro isotropo non porta.
 - I massi non si distinguono alla distanza delle viste.
 - Nessuna brillantezza speculare del ghiaccio.
+
+### 11.3 L'altopiano a strati (alt256g, seconda versione) [misurato]
+- 1 Ma su 256² celle da 25 m, quota massima 1321 m, 1204 s.
+- Pendenze: moda a 30–40° (26 504 celle), oltre 50° 2473 celle, cioè il 4 % della terra. Nella versione senza ghiaioni
+  la moda era a 50–60°.
+- Picchi di una sola cella: 222 su 62 797, con sporgenza mediana 1,8 m.
+
+Immagini strumenti/misure/alt256g_{valle,alto,mappa}.png. Si vedono, senza che nessuno le abbia disegnate:
+- versanti di ghiaione;
+- canaloni;
+- bande di parete dove affiora il calcare;
+- la sommità ancora piatta;
+- conoidi e una piana alluvionale chiara attorno al piede.
+
+Difetti visibili:
+- **Solchi diritti e paralleli allineati alla griglia.** Il D8 manda l'acqua solo in 8 direzioni. Rimedio:
+  instradamento a flussi multipli (Freeman 1991; Quinn e altri 1991 [a memoria]), che sistema anche P2.
+- **Un solo colore di roccia.** Il colore per strato deve ancora entrare nella resa.
 
 ## 12. Che cosa resta
 - Passo implicito per i versanti di Roering vicino a Sc (§1.1).
