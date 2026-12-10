@@ -57,3 +57,11 @@ pattern diversi, forme geologiche diverse dal Grand Canyon alle Ande, all'Himala
 - **Seconda prova:** 128² celle da 100 m, 200 anni di ghiaccio per ciclo (erano 1000; DEBOLE, tempo di risposta ~H/b ≈ 100 anni [a memoria]).
   - Con ELA al 55 % della quota massima, il ghiaccio copriva l'87 % del dominio: una calotta, non circhi. Il rilievo fluviale a 1 Ma è un altopiano a ~1000 m.
   - ELA portata al 75 % (DEBOLE), così si glacia solo la parte alta.
+- **Terza prova:** il rilievo è portato quasi all'equilibrio prima del ghiaccio (fiumi per 4 Ma). Le quote passano da 1007 m a 2569 m, con mediana ~980 m.
+  - Poi 5·10⁴ anni di ghiaccio con ELA 1927 m.
+  - Il ghiaccio copre 21–26 km² (circa il 16 % del dominio): ghiacciai di circo e di valle.
+  - Sotto il ghiaccio il letto si abbassa in media di 52 m, fino a 648 m.
+- **Esito:** emerge una catena alpina con creste innevate e valli glaciali. Un corno isolato come il Cervino **non** emerge (dichiarato).
+  - Con 5 cicli l'erosione dei circhi è ancora agli inizi. Il Cervino richiede circhi su 3–4 lati dello stesso picco per milioni di anni di cicli [a memoria].
+  - Le valli parallele sono l'artefatto D8 già noto.
+  - La vista "bordo" finisce dentro la neve: la camera è da correggere (è nei sospesi con "fiume").
