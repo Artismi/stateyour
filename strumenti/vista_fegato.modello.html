@@ -149,7 +149,7 @@ float mappa(vec3 p){
   float d=1e9; MAT=0.;
   if(p.z>4.) return p.z-2.; if(p.z<-228.) return 1e3;
   if(p.x>XHM-260.){ float sc=XHM+onda(p)-p.x; /* l'epatocita con i microvilli: membrana continua */
-    for(int i=0;i<16;i++){ if(uMV[i].w<.5) break; vec3 a=vec3(XHM+40.,uMVB[i].xy), t=uMV[i].xyz; float dv=segD(p,a,t)-RM-2.*sin(dot(p,vec3(.05,.07,.06))); sc=-smin(-sc,dv,14.); } /* unione: la cellula più i microvilli */
+    for(int i=0;i<16;i++){ if(uMV[i].w<.5) break; vec3 a=vec3(XHM+40.,uMVB[i].xy), t=uMV[i].xyz; float dv=segD(p,a,t)-RM-2.*sin(dot(p,vec3(.05,.07,.06))); sc=smin(sc,dv,14.); } /* unione: la cellula (negativa dentro) più i microvilli */
     float dm=max(sc>-4.&&sc<4.?lipidiM(sc,p):abs(sc)-2.4,p.z); if(dm<d){d=dm;MAT=1.+.5*CODA;} }
   if(p.x<XE1+20.&&p.x>XE0-20.){ float se=abs(p.x-.5*(XE0+XE1))-.5*(XE1-XE0); /* endotelio: lamina a setaccio */
     for(int i=0;i<24;i++){ if(uFE[i].z<.5) break; float ho=RF-length(p.yz-uFE[i].xy); se=-smin(-se,-ho,10.); }
