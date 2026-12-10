@@ -25,7 +25,7 @@ struct Par {
   destra: vec3<f32>, fov: f32,
   su: vec3<f32>, esposizione: f32,
   sole: vec3<f32>, sc: f32,           // direzione verso il sole, pendenza critica
-  roccia: vec3<f32>, _r: f32,         // riflettanza della roccia (650/550/450 nm)
+  roccia: vec3<f32>, scalaMat: f32,   // riflettanza della roccia (650/550/450 nm); scala (m) della pendenza che decide suolo/roccia
   W: f32, H: f32, Lo: f32, Mo: f32,  // riquadro delle onde: lato (m) e modi per lato (0 = mare piatto)
   hs: f32, ela: f32, hstella: f32, campi: f32, // onde (m); linea di equilibrio (m); h* dei detriti (m); 1 = ghiaccio e detriti presenti
 };
@@ -85,8 +85,10 @@ fn diffusa(z0: f32, d: vec3<f32>, Lmax: f32) -> vec3<f32> {
 }
 
 fn normale(x: f32, y: f32) -> vec3<f32> { let e = P.lato / P.n; return normalize(vec3<f32>(quota(x - e, y) - quota(x + e, y), quota(x, y - e) - quota(x, y + e), 2.0 * e)); }
+// pendenza alla scala del versante: il suolo sta o non sta su un versante (Roering), non su un granello del dettaglio
+fn pendenzaVersante(x: f32, y: f32) -> f32 { let e = max(P.scalaMat, P.lato / P.n); let gx = (quota(x + e, y) - quota(x - e, y)) / (2.0 * e); let gy = (quota(x, y + e) - quota(x, y - e)) / (2.0 * e); return sqrt(gx * gx + gy * gy); }
 fn ombra(p: vec3<f32>) -> f32 {
-  var t = P.lato / P.n; for (var k = 0; k < 200; k++) { let q = p + P.sole * t; if (!dentro(q) || q.z > 3000.0) { return 1.0; } let dz = q.z - quota(q.x, q.y); if (dz < 0.0) { return 0.0; } t += max(dz * 0.5, P.lato / P.n * 0.5); }
+  var t = P.lato / P.n; for (var k = 0; k < 400; k++) { let q = p + P.sole * t; if (!dentro(q) || q.z > 3000.0) { return 1.0; } let dz = q.z - quota(q.x, q.y); if (dz < 0.0) { return 0.0; } t += max(dz * 0.5, P.lato / P.n * 0.5); }
   return 1.0;
 }
 // visibilità del cielo (occlusione): frazione di 8 raggi distribuiti come cos θ sull'emisfero della normale che non
@@ -110,13 +112,16 @@ fn sole_su_terreno(z: f32) -> vec3<f32> { let t = ottico(z, P.sole); if (t.x >= 
 fn raggio(d: vec3<f32>) -> vec3<f32> {
   var col = vec3<f32>(0.0);
   // marcia del raggio verso terreno o mare (quota 0)
-  var t = 0.0; var colpo = 0; var p = P.occhio;
-  for (var k = 0; k < 1500; k++) {
+  var t = 0.0; var colpo = 0; var p = P.occhio; var t0 = 0.0;
+  for (var k = 0; k < 2000; k++) {
     p = P.occhio + d * t; let h = max(alt(p), 0.0); let dz = p.z - h;
     if (dz < 0.05) { colpo = 1; break; }
     if (t > 60000.0) { break; }
-    t += max(dz * 0.4, P.lato / P.n * 0.25);
+    t0 = t; t += max(dz * 0.3, P.lato / P.n * 0.25);
   }
+  // sulle pareti ripide il passo in quota scavalca il punto d'impatto e il raggio finisce dentro la roccia (ombre nere a
+  // strisce): bisezione fra l'ultimo punto sopra e il primo sotto
+  if (colpo == 1) { var a = t0; var b = t; for (var q = 0; q < 16; q++) { let m = 0.5 * (a + b); let pm = P.occhio + d * m; if (pm.z - max(alt(pm), 0.0) < 0.05) { b = m; } else { a = m; } } t = b; p = P.occhio + d * t; }
   if (colpo == 0) {
     if (d.z > 0.0) { col = diffusa(P.occhio.z, d, -1.0); let s = dot(d, P.sole); if (s > 0.99996) { col += sole_su_terreno(P.occhio.z) * 50.0; } }
     else { // oltre il bordo: mare aperto
@@ -125,7 +130,7 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
   if (colpo > 0) {
     let zt = alt(p); let Ls = sole_su_terreno(max(p.z, 0.0)); let cielo = diffusa(max(p.z, 0.0), vec3<f32>(0.0, 0.0, 1.0), -1.0) * PI;
     if (zt > 0.0 && colpo == 1) {
-      let nn = normale(p.x, p.y); let pend = sqrt(1.0 - nn.z * nn.z) / max(nn.z, 1e-3);
+      let nn = normale(p.x, p.y); let pend = pendenzaVersante(p.x, p.y);
       var alb = vec3<f32>(0.128, 0.097, 0.063);                               // suolo (USGS)
       if (pend > P.sc) { alb = P.roccia; }                                    // roccia nuda oltre Sc (USGS: vedi Par.roccia)
       let gdv = campo(p.x, p.y);
@@ -139,8 +144,8 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
       }
       if (zt < P.hs && pend < P.sc) { alb = vec3<f32>(0.271, 0.244, 0.181); } // battigia (sabbia secca, USGS)
       if (zt < 0.5 * P.hs && pend < P.sc) { alb = vec3<f32>(0.142, 0.123, 0.073); } // sabbia bagnata (USGS)
-      let diretta = Ls * max(dot(nn, P.sole), 0.0) * ombra(p + nn * 0.5);
-      col = alb / PI * (diretta + cielo * cieloVisto(p + nn * 0.5, nn));
+      let diretta = Ls * max(dot(nn, P.sole), 0.0) * ombra(p + nn * (1.5 * P.lato / P.n));
+      col = alb / PI * (diretta + cielo * cieloVisto(p + nn * (1.5 * P.lato / P.n), nn));
     } else { // acqua
       let sl = pendenzaMare(p.x, p.y); let nn = normalize(vec3<f32>(-sl.x, -sl.y, 1.0)); let c = max(dot(-d, nn), 0.0); let F = 0.02 + 0.98 * pow(1.0 - c, 5.0);
       var rd = reflect(d, nn); rd.z = abs(rd.z); let rifl = diffusa(0.0, rd, -1.0);
@@ -177,11 +182,11 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 }`;
 
 // crea e lancia una resa; ritorna i pixel RGBA (Uint8Array) — da chiamare dove c'è un GPUDevice
-export async function rendi(device, { Z, n, lato, occhio, guarda, sole, fov = 0.9, W = 960, H = 540, esposizione = 1, sc = 1.25, onde = null, Lo = 1, Mo = 0, hs = 0, roccia = [0.145, 0.129, 0.103], gd = null, ela = 1e9, hstella = 0.066 }) {
+export async function rendi(device, { Z, n, lato, occhio, guarda, sole, fov = 0.9, W = 960, H = 540, esposizione = 1, sc = 1.25, onde = null, Lo = 1, Mo = 0, hs = 0, roccia = [0.145, 0.129, 0.103], scalaMat = 0, gd = null, ela = 1e9, hstella = 0.066 }) {
   const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
   const croce = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const av = norm(guarda.map((g, i) => g - occhio[i])), de = norm(croce(av, [0, 0, 1])), su = croce(de, av), so = norm(sole);
-  const par = new Float32Array([...occhio, lato, ...av, n, ...de, fov, ...su, esposizione, ...so, sc, ...roccia, 0, W, H, Lo, onde ? Mo : 0, hs, ela, hstella, gd ? 1 : 0]);
+  const par = new Float32Array([...occhio, lato, ...av, n, ...de, fov, ...su, esposizione, ...so, sc, ...roccia, scalaMat, W, H, Lo, onde ? Mo : 0, hs, ela, hstella, gd ? 1 : 0]);
   const ub = device.createBuffer({ size: par.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(ub, 0, par);
   const zb = device.createBuffer({ size: Z.length * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });

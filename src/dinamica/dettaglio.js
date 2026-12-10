@@ -32,14 +32,25 @@ export function potenzaRadiale(z, n, dx, k0, k1) {
 
 // Z: griglia grossa nc·nc (m), dx: suo passo (m), r: fattore di raffinamento (potenza di 2), beta: esponente 2D dello
 // spettro, seme. Ritorna la griglia fine (nc·r)², passo dx/r. nc potenza di 2.
+function interpola(Z, nc, r, F) {
+  const n = nc * r, at = (i, j) => Z[Math.min(nc - 1, Math.max(0, j)) * nc + Math.min(nc - 1, Math.max(0, i))];
+  const w = (t) => [((-t + 2) * t - 1) * t / 2, ((3 * t - 5) * t * t + 2) / 2, ((-3 * t + 4) * t + 1) * t / 2, ((t - 1) * t * t) / 2];
+  for (let J = 0; J < n; J++) {
+    const y = (J + 0.5) / r - 0.5, j = Math.floor(y), wy = w(y - j);
+    for (let I = 0; I < n; I++) {
+      const x = (I + 0.5) / r - 0.5, i = Math.floor(x), wx = w(x - i); let v = 0;
+      for (let b = 0; b < 4; b++) { const rj = j - 1 + b; v += wy[b] * (wx[0] * at(i - 1, rj) + wx[1] * at(i, rj) + wx[2] * at(i + 1, rj) + wx[3] * at(i + 2, rj)); }
+      F[J * n + I] = v;
+    }
+  }
+  return F;
+}
+
 export function dettaglia(Z, nc, dx, r, beta, seme = 1) {
   const n = nc * r, h = dx / r, F = new Float64Array(n * n);
-  // 1. bilineare (centri di cella; ai bordi si tiene il valore del bordo)
-  const at = (i, j) => Z[Math.min(nc - 1, Math.max(0, j)) * nc + Math.min(nc - 1, Math.max(0, i))];
-  for (let J = 0; J < n; J++) for (let I = 0; I < n; I++) {
-    const x = (I + 0.5) / r - 0.5, y = (J + 0.5) / r - 0.5, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
-    F[J * n + I] = (1 - fy) * ((1 - fx) * at(i, j) + fx * at(i + 1, j)) + fy * ((1 - fx) * at(i, j + 1) + fx * at(i + 1, j + 1));
-  }
+  // 1. Catmull–Rom bicubica (centri di cella; ai bordi si tiene il valore del bordo): C¹, niente spigoli lungo le righe
+  // della griglia grossa (la bilineare li lasciava: la luce li mostrava come sfaccettature, dossier 17 §10.1)
+  interpola(Z, nc, r, F);
   // 2. ampiezza: P(k) della griglia grossa nell'ottava [kN/2, kN) → C = P·k^β, poi rumore sopra kN
   const kN = Math.PI / dx, ott = potenzaRadiale(Z, nc, dx, kN / 2, kN);
   if (ott && r > 1) {
@@ -59,11 +70,23 @@ export function dettaglia(Z, nc, dx, r, beta, seme = 1) {
     for (let j = 0; j < n; j++) fft(re, im, n, j * n, 1, true);
     for (let q = 0; q < N; q++) F[q] += re[q] / N;
   }
-  // 3. medie dei blocchi esatte
-  for (let j = 0; j < nc; j++) for (let i = 0; i < nc; i++) {
-    let m = 0; for (let b = 0; b < r; b++) for (let a = 0; a < r; a++) m += F[(j * r + b) * n + i * r + a];
-    const d = Z[j * nc + i] - m / (r * r);
-    for (let b = 0; b < r; b++) for (let a = 0; a < r; a++) F[(j * r + b) * n + i * r + a] += d;
+  // 3. medie dei blocchi esatte, con una correzione liscia: il residuo di ogni blocco si interpola (Catmull–Rom) e si
+  // aggiunge, finché il residuo massimo è sotto 1e-12 della scala (al più 200 giri). Prima la correzione era una costante
+  // per blocco: gradini di un lato di cella grossa, visibili in resa (correzione dichiarata nel dossier 17 §10.1).
+  const R = new Float64Array(nc * nc), G = new Float64Array(n * n);
+  let scala = 0; for (const v of Z) scala = Math.max(scala, Math.abs(v)); scala = Math.max(scala, 1e-300);
+  for (let giro = 0; giro < 200; giro++) {
+    let mx = 0;
+    for (let j = 0; j < nc; j++) for (let i = 0; i < nc; i++) {
+      let m = 0; for (let b = 0; b < r; b++) for (let a = 0; a < r; a++) m += F[(j * r + b) * n + i * r + a];
+      R[j * nc + i] = Z[j * nc + i] - m / (r * r); mx = Math.max(mx, Math.abs(R[j * nc + i]));
+    }
+    if (mx < 1e-12 * scala) break;
+    if (giro > 150) { // non converge (modi a scacchiera lenti): chiude con la costante per blocco, esatta
+      for (let j = 0; j < nc; j++) for (let i = 0; i < nc; i++) for (let b = 0; b < r; b++) for (let a = 0; a < r; a++) F[(j * r + b) * n + i * r + a] += R[j * nc + i];
+      break;
+    }
+    interpola(R, nc, r, G); for (let q = 0; q < n * n; q++) F[q] += G[q];
   }
   return F;
 }

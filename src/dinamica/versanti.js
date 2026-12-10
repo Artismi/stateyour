@@ -22,11 +22,11 @@ export function passoStabile(h, nx, ny, dx, { K, Sc }) {
   return (dx * dx * u * u) / (2 * (ny > 1 ? 2 : 1) * K * (1 + r * r));
 }
 
-function frane(h, nx, ny, dx, Sc, fisso) {
+function frane(h, nx, ny, dx, Sc, fisso, diagonali = false) {
   // una passata: ogni faccia sopra Sc torna a Sc spostando metà dell'eccesso per parte (o tutto, se una delle due è fissa)
   let mosse = 0;
-  const faccia = (a, b) => {
-    const d = h[a] - h[b], lim = Sc * dx;
+  const faccia = (a, b, l = 1) => {
+    const d = h[a] - h[b], lim = (typeof Sc === 'number' ? Sc : Sc[d > 0 ? a : b]) * dx * l; // Sc per cella: quella della roccia più alta (è lei che cede)
     if (Math.abs(d) <= lim) return;
     const ecc = Math.abs(d) - lim, s = Math.sign(d), [alto, basso] = s > 0 ? [a, b] : [b, a];
     if (fisso && fisso[alto]) { h[basso] += ecc; } else if (fisso && fisso[basso]) { h[alto] -= ecc; } else { h[alto] -= ecc / 2; h[basso] += ecc / 2; }
@@ -36,6 +36,8 @@ function frane(h, nx, ny, dx, Sc, fisso) {
     const c = j * nx + i;
     if (i + 1 < nx) faccia(c, c + 1);
     if (j + 1 < ny) faccia(c, c + nx);
+    if (diagonali && i + 1 < nx && j + 1 < ny) faccia(c, c + nx + 1, Math.SQRT2);
+    if (diagonali && i > 0 && j + 1 < ny) faccia(c, c + nx - 1, Math.SQRT2);
   }
   return mosse;
 }
@@ -65,3 +67,56 @@ export function pendenzaStazionaria(x, U, K, Sc) {
 // COSTANTI LETTE (Roering, Kirchner e Dietrich 1999, eq. 8 e tab. 1, Oregon Coast Range): migliore stima del bacino MR1
 // K = 0,0032 ± 0,0009 m²/anno, Sc = 1,25 ± 0,10; media dei cinque bacini K = 0,0036 ± 0,0016, Sc = 1,27 ± 0,16.
 export const ROERING = { K: 0.0032, Sc: 1.25 };
+
+// PASSO IMPLICITO (dossier 17 §1.2). Vicino a Sc la diffusività diverge e il passo esplicito va a zero. Qui il flusso di
+// faccia F(g) = K·g/(1 − (g/Sc)²), g = Δh/dx, si linearizza alla Newton attorno allo stato del passo:
+// F ≈ F'(g₀)·g + [F(g₀) − F'(g₀)·g₀], F' = K(1 + r²)/(1 − r²)², e si fa un passo di Eulero implicito:
+// (I − dt·A)hⁿ⁺¹ = hⁿ + dt·f, f = U + divergenza dei resti. La matrice è simmetrica definita positiva (coefficienti F' > 0):
+// gradiente coniugato con precondizionatore diagonale, fino a residuo 1e-10 relativo. Stabile per ogni dt e con lo stato
+// stazionario esatto dell'operatore non lineare (prova V2).
+// Correzioni dichiarate prima della prova definitiva: (1) congelare D = F/g (Picard) con dt grandi non convergeva;
+// (2) Douglas–Rachford (ADI) esplodeva in 2D con coefficienti così variabili; (3) oltre r = 0,999 la retta di Newton passa
+// per il punto tagliato g* = ±0,999·Sc (sopra, coefficienti ~10¹²): la parte oltre la riportano a Sc le frane.
+// Sc può essere un numero o un array per cella (strati: dossier 17 §1.3); su una faccia vale quello della cella più alta.
+// diagonali = true: frane anche sulle diagonali (√2·dx), la soglia non dipende dalla direzione della griglia.
+export function passoVersantiImplicito(h, nx, ny, dx, dt, { K, Sc, U = 0, fisso = null, diagonali = false }) {
+  const N = nx * ny, Cx = new Float64Array(N), Cy = new Float64Array(N), Ex = new Float64Array(N), Ey = new Float64Array(N), uu = (k) => (typeof U === 'number' ? U : U[k]);
+  const faccia = (a, b, C, E, k) => { const g0 = (h[b] - h[a]) / dx, S = typeof Sc === 'number' ? Sc : Sc[g0 > 0 ? b : a], r = Math.min(Math.abs(g0) / S, 0.999), g = Math.sign(g0) * r * S, u = 1 - r * r, F = (K * g) / u, Fp = (K * (1 + r * r)) / (u * u); C[k] = (Fp * dt) / (dx * dx); E[k] = F - Fp * g; };
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (i + 1 < nx) faccia(k, k + 1, Cx, Ex, k); if (j + 1 < ny) faccia(k, k + nx, Cy, Ey, k); }
+  const libero = (k) => !(fisso && fisso[k]);
+  // M·x = x − dt·A·x sulle celle libere (le fisse restano: identità, e i loro valori vanno a destra)
+  const Mx = (x, y) => {
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i; if (!libero(k)) { y[k] = x[k]; continue; }
+      let v = x[k];
+      if (i + 1 < nx) v += Cx[k] * (x[k] - (libero(k + 1) ? x[k + 1] : 0));
+      if (i > 0) v += Cx[k - 1] * (x[k] - (libero(k - 1) ? x[k - 1] : 0));
+      if (j + 1 < ny) v += Cy[k] * (x[k] - (libero(k + nx) ? x[k + nx] : 0));
+      if (j > 0) v += Cy[k - nx] * (x[k] - (libero(k - nx) ? x[k - nx] : 0));
+      y[k] = v;
+    }
+  };
+  const rhs = new Float64Array(N), dg = new Float64Array(N);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i; if (!libero(k)) { rhs[k] = h[k]; dg[k] = 1; continue; }
+    let v = h[k] + dt * (uu(k) + ((i + 1 < nx ? Ex[k] : 0) - (i > 0 ? Ex[k - 1] : 0) + (j + 1 < ny ? Ey[k] : 0) - (j > 0 ? Ey[k - nx] : 0)) / dx), d = 1;
+    if (i + 1 < nx) { d += Cx[k]; if (!libero(k + 1)) v += Cx[k] * h[k + 1]; }
+    if (i > 0) { d += Cx[k - 1]; if (!libero(k - 1)) v += Cx[k - 1] * h[k - 1]; }
+    if (j + 1 < ny) { d += Cy[k]; if (!libero(k + nx)) v += Cy[k] * h[k + nx]; }
+    if (j > 0) { d += Cy[k - nx]; if (!libero(k - nx)) v += Cy[k - nx] * h[k - nx]; }
+    rhs[k] = v; dg[k] = d;
+  }
+  // gradiente coniugato precondizionato (Jacobi), partenza da hⁿ
+  const x = Float64Array.from(h), r = new Float64Array(N), z = new Float64Array(N), p = new Float64Array(N), q = new Float64Array(N);
+  Mx(x, q); let nb = 0; for (let k = 0; k < N; k++) { r[k] = rhs[k] - q[k]; z[k] = r[k] / dg[k]; p[k] = z[k]; nb += rhs[k] * rhs[k]; }
+  nb = Math.sqrt(nb) || 1; let rz = 0; for (let k = 0; k < N; k++) rz += r[k] * z[k];
+  for (let it = 0; it < 20000; it++) {
+    Mx(p, q); let pq = 0; for (let k = 0; k < N; k++) pq += p[k] * q[k];
+    const al = rz / pq; let rr = 0; for (let k = 0; k < N; k++) { x[k] += al * p[k]; r[k] -= al * q[k]; rr += r[k] * r[k]; }
+    if (Math.sqrt(rr) < 1e-10 * nb) break;
+    let rz2 = 0; for (let k = 0; k < N; k++) { z[k] = r[k] / dg[k]; rz2 += r[k] * z[k]; }
+    const be = rz2 / rz; rz = rz2; for (let k = 0; k < N; k++) p[k] = z[k] + be * p[k];
+  }
+  h.set(x);
+  return frane(h, nx, ny, dx, Sc, fisso, diagonali);
+}

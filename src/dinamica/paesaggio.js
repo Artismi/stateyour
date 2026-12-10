@@ -4,7 +4,8 @@
 // vale ovunque. I laghi: la quota riempita (idrologia.riempi, con ε: Barnes 2014) dà i ricevitori D8; una cella in
 // una conca non scava sotto il suo ricevitore.
 import { riempi } from './idrologia.js';
-import { passoVersanti, passoStabile } from './versanti.js';
+import { crolli } from './pareti.js';
+import { passoVersanti, passoStabile, passoVersantiImplicito } from './versanti.js';
 
 const VIC = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
@@ -51,19 +52,69 @@ function costa(h, nx, ny, dx, dt, { Kc, Sc, Hs, dirVento, rho = 1025, g = 9.81 }
 
 // un passo dt (anni). par: { K (anno⁻¹·m^(1−2m)), m, U (m/anno, numero o array), versanti: { K, Sc } o null,
 // coste: { Kc (m/anno), Sc (Pa), Hs (m), dirVento } o null }
-export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti = null, coste = null }) {
+// Ac (m²): area della testata di canale. Sopra Ac il fiume incide; sotto c'è solo versante (Montgomery e Dietrich 1988,
+// Nature 336; 1992, Science 255 [a memoria]: 10³–10⁵ m², minore dove il pendio è ripido). Ac = 0: ogni cella è fiume
+// (com'era). versanti.implicito: passo di Douglas–Rachford linearizzato (versanti.js, prova V2) in un colpo solo.
+// STRATI (dossier 17 §1.3): la roccia è a strati fissi nella roccia (si alzano con lei). strati = { spessori: [m],
+// K: [moltiplicatori di K], Sc: [pendenze critiche], immersione: rad (pendenza degli strati verso +x) }. Lo strato di una
+// cella si legge alla sua quota nel riferimento della roccia, h − sollevamento cumulato (tenuto qui, per h).
+// DEPOSITO (Yuan, Braun, Guerit e altri 2019, JGR Earth Surface 124 [a memoria]): ∂h/∂t = U − K·A^m·S + (G/A)·Q_s, con
+// Q_s il volume eroso a monte per anno; si risolve col loro schema implicito (Braun–Willett) iterato alla Gauss–Seidel,
+// finché la quota cambia meno di 1e-9 m (al più 500 giri). G adimensionale; G = 0 è il modello di sola erosione (prova P1).
+const SOLLEVATO = new WeakMap();
+export function stratoDi(h, k, nx, dx, strati) {
+  const sol = SOLLEVATO.get(h), zr = h[k] - (sol ? sol[k] : 0) + Math.tan(strati.immersione || 0) * (k % nx) * dx;
+  const P = strati.spessori.reduce((a, b) => a + b, 0); let t = ((zr % P) + P) % P, i = 0;
+  while (t >= strati.spessori[i]) { t -= strati.spessori[i]; i++; }
+  return i;
+}
+// GHIAIONE (pareti.js, dossier 17 §1.6): ghiaione = { d: Float64Array (spessore, stato del chiamante), e, riposo, nudo }.
+// Le pareti nude arretrano e il ghiaione si posa a 32°; dove il ghiaione copre la roccia (d > nudo) valgono le sue
+// proprietà: K dello strato più tenero e Sc = riposo. Fiumi e versanti tolgono o posano ghiaione (prima il ghiaione, poi la
+// roccia: d = max(0, d + Δh)).
+export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti = null, coste = null, Ac = 0, G = 0, strati = null, ghiaione = null }) {
   const N = nx * ny, uu = (k) => (typeof U === 'number' ? U : U[k]);
   for (let k = 0; k < N; k++) h[k] += uu(k) * dt; // il sollevamento alza anche il fondale: le terre emergono
+  let Kc = null, ScC = null;
+  if (strati) {
+    if (!SOLLEVATO.has(h)) SOLLEVATO.set(h, new Float64Array(N));
+    const sol = SOLLEVATO.get(h); for (let k = 0; k < N; k++) sol[k] += uu(k) * dt;
+    Kc = new Float64Array(N); ScC = new Float64Array(N);
+    for (let k = 0; k < N; k++) { const i = stratoDi(h, k, nx, dx, strati); Kc[k] = K * strati.K[i]; ScC[k] = strati.Sc[i]; }
+  }
+  const hPrima = ghiaione ? Float64Array.from(h) : null;
+  if (ghiaione) {
+    const nudo = ghiaione.nudo ?? 0.5, rip = ghiaione.riposo ?? Math.tan((32 * Math.PI) / 180), Kt = strati ? Math.max(...strati.K) : 1;
+    if (!Kc) { Kc = new Float64Array(N).fill(K); ScC = new Float64Array(N).fill(versanti ? versanti.Sc : 1.25); }
+    for (let k = 0; k < N; k++) if (ghiaione.d[k] > nudo) { Kc[k] = K * Kt; ScC[k] = Math.min(ScC[k], rip); }
+  }
   const { ric, dist, ordine, A } = drenaggio(h, nx, ny, dx);
-  for (const k of ordine) {
-    const r = ric[k]; if (r < 0 || h[k] < 0) continue;
-    const F = (K * dt * Math.pow(A[k], m)) / dist[k], hr = Math.max(h[r], 0), nuovo = (h[k] + F * hr) / (1 + F);
-    if (h[k] > hr) h[k] = Math.max(nuovo, hr);
+  const Fk = new Float64Array(N);
+  for (let k = 0; k < N; k++) if (ric[k] >= 0 && A[k] >= Ac) Fk[k] = ((Kc ? Kc[k] : K) * dt * Math.pow(A[k], m)) / dist[k];
+  const h0 = Float64Array.from(h), Qin = new Float64Array(N);
+  for (let it = 0; it < (G > 0 ? 500 : 1); it++) {
+    if (G > 0) { // flusso di sedimento in ingresso (m³/anno) dal volume eroso a monte, dall'alto verso il basso
+      Qin.fill(0);
+      for (let t = ordine.length - 1; t >= 0; t--) { const k = ordine[t], r = ric[k]; if (r >= 0 && h0[k] >= 0) Qin[r] += Math.max(0, Qin[k] + ((h0[k] - h[k]) * dx * dx) / dt); }
+    }
+    let cambio = 0;
+    for (const k of ordine) {
+      const r = ric[k]; if (r < 0 || h0[k] < 0 || Fk[k] === 0) continue;
+      const hr = Math.max(h[r], 0), dep = G > 0 ? (G * dt * Qin[k]) / A[k] : 0, nuovo = (h0[k] + Fk[k] * hr + dep) / (1 + Fk[k]);
+      const v = h0[k] + dep > hr ? Math.max(nuovo, hr) : h0[k] + dep; cambio = Math.max(cambio, Math.abs(v - h[k])); h[k] = v;
+    }
+    if (cambio < 1e-9 && it > 0) break;
   }
   if (coste) costa(h, nx, ny, dx, dt, coste);
   if (versanti) {
     const fisso = new Uint8Array(N); for (let k = 0; k < N; k++) if (h[k] < 0) fisso[k] = 1;
-    let t = 0; while (t < dt) { const d = Math.min(dt - t, passoStabile(h, nx, ny, dx, versanti)); passoVersanti(h, nx, ny, dx, d, { ...versanti, fisso }); t += d; }
+    if (versanti.implicito) passoVersantiImplicito(h, nx, ny, dx, dt, { ...versanti, ...(ScC ? { Sc: ScC } : {}), fisso });
+    else { let t = 0; while (t < dt) { const d = Math.min(dt - t, passoStabile(h, nx, ny, dx, versanti)); passoVersanti(h, nx, ny, dx, d, { ...versanti, fisso }); t += d; } }
+  }
+  if (ghiaione) {
+    const dd = ghiaione.d; for (let k = 0; k < N; k++) dd[k] = h[k] < 0 ? 0 : Math.max(0, dd[k] + h[k] - hPrima[k]);
+    const fisso = new Uint8Array(N); for (let k = 0; k < N; k++) if (h[k] < 0) fisso[k] = 1;
+    crolli(h, dd, nx, ny, dx, dt, { ...ghiaione, fisso });
   }
   return h;
 }

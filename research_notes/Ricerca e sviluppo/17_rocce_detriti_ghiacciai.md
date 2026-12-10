@@ -36,6 +36,78 @@ frane (Burbank e altri 1996, Nature 379; Montgomery e Brandon 2002, EPSL 201 [a 
 versanti con K = 0 e Sc = 1,25 (le frane di versanti.js riportano a Sc ogni faccia più ripida). Un passo implicito per
 Roering resta da fare (Perron 2011 [a memoria]).
 
+### 1.2 Seconda versione: la forma era «a pixel» (osservazione dell'utente sulle prime foto)
+Le prime immagini avevano forme geometriche, a punta, tutte uguali. Le cause, in ordine:
+1. **Ogni cella era un fiume.** La legge di incisione valeva anche sulle creste, quindi le valli scendevano fino alla
+   cella. Ora c'è la testata di canale A_c: sotto A_c c'è solo versante (Montgomery e Dietrich 1988, Nature 336;
+   1992, Science 255 [a memoria]: 10³–10⁵ m²). Scelta: A_c = 5·10⁴ m².
+2. **Versanti a sola soglia (K = 0).** Davano facce piane a 51°. Ora i versanti sono quelli di Roering col passo
+   implicito (§1.2.1).
+3. **Frane solo sui 4 lati.** Davano piramidi allineate alla griglia. Ora le frane agiscono anche sulle diagonali,
+   con distanza √2·dx.
+4. **La resa ingrandiva a scalini.** L'interpolazione bilineare e la correzione costante per blocco lasciavano gradini
+   larghi una cella grossa (§10.1).
+
+#### 1.2.1 Passo implicito di Roering (versanti.js, prova V2)
+- Il flusso di faccia si linearizza alla Newton, F(g) ≈ F'(g₀)·g + [F(g₀) − F'(g₀)·g₀].
+- Il passo è di Eulero implicito. La matrice è simmetrica definita positiva e si risolve col gradiente coniugato con
+  precondizionatore diagonale, fino a residuo 1e-10.
+- È stabile per ogni dt, e lo stato stazionario è quello dell'operatore non lineare.
+
+V2 [misurato], stessa soglia di V1 fissata prima: con dt = 1000 volte il passo esplicito, 22 passi contro 87 570.
+Rilievo 31,217989 contro 31,215867 chiuso; errore 6,8e-5 sotto la soglia di 4e-4: PASSA.
+
+Correzioni dichiarate prima della prova definitiva:
+- (a) congelare D = F/g (Picard) con dt grandi non convergeva: 1e6 passi senza arrivare allo stato;
+- (b) Douglas–Rachford (ADI) esplodeva in 2D (quota 10⁸⁵ m);
+- (c) con r tagliato a 1 − 10⁻⁶ i coefficienti arrivavano a ~10¹². Ora la retta di Newton passa per il punto tagliato
+  a r = 0,999 (scelta numerica), e oltre agiscono le frane.
+
+### 1.3 Strati (paesaggio.js, opzione strati)
+- La roccia è a strati fissi nella roccia: si sollevano con lei. Lo strato di una cella si legge a h − sollevamento
+  cumulato, più l'immersione.
+- Ogni strato ha un moltiplicatore di K e la sua pendenza critica Sc. Su una faccia vale lo Sc della cella più alta:
+  è quella che cede.
+- Scenario: calcare 100 m (K × 0,2, Sc = 2,75 ≈ 70°) e marna 60 m (K × 3, Sc = 0,6 ≈ 31°), immersione 2°.
+- Fonti dei valori [a memoria]: Selby 1980 per pendii di equilibrio fra 35° e 90° secondo la resistenza
+  dell'ammasso; Stock e Montgomery 1999 per un K che varia di tre ordini di grandezza.
+
+### 1.4 Deposito dei fiumi (paesaggio.js, opzione G)
+- Legge: ∂h/∂t = U − K·A^m·S + (G/A)·Q_s (Yuan, Braun, Guerit e altri 2019, JGR Earth Surface 124 [a memoria]).
+- Schema: Braun–Willett iterato alla Gauss–Seidel, fino a un cambio di 1e-9 m.
+
+Prove, con soglie fissate prima:
+- **P2 (2D, G = 1): FALLISCE**, residuo 4,2e-2. Lo schema non arriva allo stazionario: un gruppo di celle oscilla di
+  0,8 m a ogni passo [misurato]. È un ciclo del D8 col deposito: il ricevitore si alza e il flusso passa al vicino.
+  Resta come misura dichiarata. Il rimedio è l'instradamento a flussi multipli, ancora da fare.
+- **P2′ (1D, ricevitore unico): PASSA**, residuo 9,8e-10 sotto 1e-6. Lo schema col deposito è giusto; il difetto è
+  dell'instradamento.
+
+### 1.5 Altopiano (strumenti/altopiano.mjs)
+- Un vecchio piano sollevato a blocco, 1,5 mm/anno per 1 Ma, su 6,4 km di lato.
+- Griglia 256² da 25 m. A 128² da 50 m ogni forma nasceva alla scala della cella.
+- Rugosità iniziale rossa: 24 onde piane da 3 km a 200 m, con ampiezza proporzionale alla lunghezza d'onda. Il rumore
+  bianco per cella dava punte ripetitive.
+- K = 4·10⁻⁵, tarato a vista: con 1e-5 l'erosione regressiva non entrava nell'altopiano.
+
+[misurato]: quota massima 1511 m in 357 s.
+
+Ripartizione delle pendenze: metà del rilievo stava fra 50° e 70°, mentre nei versanti veri la moda è 30–35°
+[a memoria]. Mancava il sistema parete–ghiaione (§1.6).
+
+### 1.6 Pareti e ghiaioni nel paesaggio (pareti.js, prova K2)
+- Stesse leggi della glaciazione, §5–6. La roccia nuda più ripida del riposo arretra di 1 mm/anno lungo la normale,
+  ma non oltre metà del salto verso il vicino in un passo. Il materiale scende fino a un pendio sotto i 32° e lì diventa
+  ghiaione.
+- Il ghiaione ha il K dello strato più tenero e Sc = tan 32°. Fiumi e versanti tolgono prima il ghiaione, poi la roccia.
+
+K2 [misurato], soglie fissate prima. Gradino di 200 m a 70°, 20 passi da 10⁴ anni, 4,26·10⁶ m³ caduti:
+
+| grandezza | misura | soglia | esito |
+|---|---|---|---|
+| variazione di volume | 2,6e-14 | 1e-9 | PASSA |
+| eccesso sul riposo | 3,8e-4 m | 1e-3 m | PASSA |
+
 ---
 
 ## 2. Il bilancio di massa del ghiacciaio
@@ -173,6 +245,15 @@ Il dettaglio sotto griglia (strumenti/resa_valle.mjs):
   una scelta di resa, non una legge;
 - ghiaccio e detrito sono interpolati bilineari;
 - i massi si aggiungono sul ghiaione con massi.js.
+
+### 10.1 Correzioni della resa (seconda versione)
+- **Ingrandimento.** Ora è Catmull–Rom (C¹); la correzione delle medie dei blocchi interpola il residuo e lo aggiunge,
+  finché il residuo è sotto 1e-12 della scala. D1 6,3e-13 PASSA, D2 −0,064 PASSA, D3 PASSA.
+- **Suolo e roccia.** Si decidono con la pendenza alla scala del versante (una cella grossa), non con quella del
+  dettaglio fine, che dava macchie a mimetica.
+- **Raggio primario.** Sulle pareti ripide scavalcava il punto d'impatto e finiva dentro la roccia, con macchie nere a
+  strisce. Ora c'è una bisezione finale di 16 passi.
+- **Ombre.** Il punto di partenza si scosta di 1,5 celle fini, e la marcia arriva a 400 passi.
 
 ## 11. Risultati e immagini [misurato]
 

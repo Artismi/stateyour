@@ -15,8 +15,9 @@
 //    il detrito oltre quell'angolo scivola a valle (come le frane di versanti.js, con Sc = tan 32°).
 // 6. IL DETRITO SUL GHIACCIO viaggia con la superficie (velocità u = −(D/H)·∇s, sopravvento) e dove il ghiaccio finisce si
 //    posa: le morene nascono da sé, al fronte e ai lati.
-// Approssimazione dichiarata: il ghiaccio si evolve a passi di 1 anno, l'erosione e le pareti si aggiornano ogni ciclo con
-// le velocità di fine ciclo (quasi stazionario).
+// Approssimazione dichiarata: il ghiaccio si evolve a passi di 1 anno per anniGhiaccio anni (quanto basta per tornare in
+// equilibrio col letto nuovo, ~H/ḃ ≈ 10² anni), poi erosione, pareti e detriti avanzano di un ciclo intero con le velocità
+// di fine tratto (quasi stazionario; anniGhiaccio = ciclo è il caso senza accelerazione).
 import { passoGhiaccioAdattivo, fattoreGlen, SCIVOLA, erosioneGlaciale } from './ghiaccio.js';
 import { ROERING } from './versanti.js';
 
@@ -26,14 +27,14 @@ export const PARETI = { e: 1e-3, riposo: Math.tan((32 * Math.PI) / 180) };
 const VIC = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 // stato: { b (letto roccioso), H (ghiaccio), d (detrito: ghiaione su roccia o detrito sopra il ghiaccio, m) }
-export function glaciazione(stato, nx, ny, dx, { ELA, anni, ciclo = 1000, dt = 1, Tghiaccio = -5, Cw = SCIVOLA.Cw, bilancio = BILANCIO, pareti = PARETI, log = null }) {
+export function glaciazione(stato, nx, ny, dx, { ELA, anni, ciclo = 1000, anniGhiaccio = ciclo, dt = 1, Tghiaccio = -5, Cw = SCIVOLA.Cw, bilancio = BILANCIO, pareti = PARETI, log = null }) {
   const { b, H, d } = stato, N = nx * ny, A = fattoreGlen(Tghiaccio) * 3.15576e7, rho = 910, g = 9.81;
   const M = new Float64Array(N), fisso = new Uint8Array(N);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (i === 0 || j === 0 || i === nx - 1 || j === ny - 1) fisso[j * nx + i] = 1;
   const z = (k) => b[k] + H[k] + d[k];
   for (let t = 0; t < anni; t += ciclo) {
     // ghiaccio per un ciclo
-    for (let s = 0; s < ciclo; s += dt) {
+    for (let s = 0; s < anniGhiaccio; s += dt) {
       for (let k = 0; k < N; k++) { const bz = Math.min(bilancio.gamma * (b[k] + H[k] - ELA), bilancio.bmax); M[k] = H[k] > 0 && d[k] > 0 && bz < 0 ? (bz * bilancio.hStella) / (bilancio.hStella + d[k]) : bz; }
       passoGhiaccioAdattivo(H, b, nx, ny, dx, dt, { A, M, Cw, fisso });
     }

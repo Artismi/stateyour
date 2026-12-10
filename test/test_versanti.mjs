@@ -23,3 +23,14 @@ R += pendenzaStazionaria(L, U, K, Sc) * (dx / 2);
 const e = Math.abs(h[0] - R) / R, s = (dx / L) ** 2;
 console.log(`V1 passi ${passi} rilievo ${h[0].toFixed(6)} chiuso ${R.toFixed(6)} errore ${e.toExponential(3)} soglia ${s.toExponential(3)} ${e < s ? 'PASSA' : 'FALLISCE'}`);
 if (!(e < s)) process.exit(1);
+
+// V2 (dossier 17 §1.2, soglia fissata prima): lo stesso versante di V1 col passo implicito e dt = 1000 volte il passo
+// esplicito stabile iniziale; lo stato stazionario deve stare entro la stessa soglia (dx/L)² dal rilievo chiuso.
+import { passoVersantiImplicito } from '../src/dinamica/versanti.js';
+{
+  const h2 = new Float64Array(nx); const dt = 1000 * passoStabile(h2, nx, 1, dx, { K, Sc }); let p2 = 0;
+  while (p2 < 1e6) { const prima = h2[0]; passoVersantiImplicito(h2, nx, 1, dx, dt, { K, Sc, U, fisso }); p2++; if (Math.abs(h2[0] - prima) / dt <= 1e-9 * U) break; }
+  const e2 = Math.abs(h2[0] - R) / R;
+  console.log(`V2 implicito passi ${p2} rilievo ${h2[0].toFixed(6)} errore ${e2.toExponential(3)} soglia ${s.toExponential(3)} ${e2 < s ? 'PASSA' : 'FALLISCE'}`);
+  if (!(e2 < s)) process.exit(1);
+}
