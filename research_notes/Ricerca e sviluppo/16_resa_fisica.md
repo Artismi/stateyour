@@ -64,3 +64,12 @@ Luce del cielo sul terreno: tolta l'approssimazione a mano (0,5 + 0,5·n_z); ora
 ## 7. Vegetazione: solo l'aggancio
 La copertura vegetale deve venire dai campi (acqua, suolo, clima): modello del coordinatore e di Vita. La resa avrà un
 campo «copertura» in ingresso con la riflettanza della chioma (USGS); finché nessuno lo dà, l'isola resta nuda.
+
+## 8. Ripresa verso il fotorealismo (resa_canyon.mjs)
+- **Dettaglio sotto la cella:** con lato potenza di 2 si usa `dettaglia`, β = 4,5 [letto, Perron 2008]. Le medie delle celle si conservano. Prima c'era solo Catmull–Rom, cioè superfici lisce. DETTAGLIO=0 lo spegne.
+- **Banchi sulle pareti:** spessore del banco dell'unità in superficie (litologie.js), fase alla quota vera della roccia (z + scost). Si riusa la tinta ±10 % di gradini.js (DEBOLE). Si spegne con BANCHI=0.
+- **Esito sulle Dolomiti** (dolom_1000000_bordo.png): rilievo fine sui versanti, righe orizzontali sulle pareti.
+- **Restano:**
+  - pareti a strisce verticali (limite del campo di quote);
+  - niente vegetazione;
+  - colori delle rocce DEBOLI, non letti dalla libreria spettrale.
