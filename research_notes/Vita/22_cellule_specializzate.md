@@ -328,5 +328,9 @@ granelli di superficie ridotti (0,45 nm) perché si facevano ombra da soli. Tutt
 visibile non forma immagini (λ ≫ molecole).
 **Tavolozza** (richiesta: «più catchy, infrarosso, leggibile, cinematografica»): falso colore per famiglie di funzione
 (glicolisi magenta → arancio, tamponi d'energia rosso eme e acquamarina, matrice viola/ultravioletto, membrane ambra,
-filamenti avorio/cremisi/verde elettrico); ombre e foschia blu petrolio chiaro, luci ambra, curva a S leggera, vignettatura lieve; ombre mai nere (≥30% di luce, «troppo scuro»). Un'unica
+filamenti avorio/cremisi/verde elettrico); ombre e foschia blu petrolio chiaro, luci ambra, curva a S leggera, vignettatura lieve; ombre mai nere (≥30% di luce, «troppo scuro»).
+Poi «troppo luminoso… più traslucido, la luce che lo attraversa con un suo volume», «troppo saturo»: esposizione
+intermedia; traslucenza (le parti sottili, stimate sondando la distanza dentro la superficie, lasciano passare il sole tinto);
+luce in volume lungo il raggio dentro la fetta (12 campioni, ciascuno con il suo raggio d'ombra); separazione in
+inchiostri ciano/magenta/giallo/nero con inchiostri smorzati (0,85) per non saturare; grana delle superfici dimezzata. Un'unica
 tavolozza in `molecole3d.mjs` alimenta visore e legenda (prima i colori delle strutture erano scritti due volte).
