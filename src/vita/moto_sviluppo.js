@@ -90,13 +90,18 @@ export function corpoSviluppo(gen, sv) {
 }
 
 /** Vive per T secondi (stesso ciclo di locomozione.vivi). → { v, frames, n, f, lavoro, finito, ... } */
-export function viviSviluppo(gen, sv, { T = 3, dt = 5e-5, iter = 10, fluido = 'acqua', ogniFrame = 1 / 30, muscoli = true } = {}) {
-  const K = corpoSviluppo(gen, sv), A = ambiente({ fluido }), B = corpo(K.c); B.schermoMedio = true; B.ogniIdro = Math.round(0.5 / dt);
+export function viviSviluppo(gen, sv, { T = 3, dt = 5e-5, iter = 10, fluido = 'acqua', ogniFrame = 1 / 30, muscoli = true, cicli = 0 } = {}) {
+  const K = corpoSviluppo(gen, sv);
+  // CICLI INTERI (cicli = c): un battito di avviamento più c battiti misurati; v = spostamento netto del baricentro sui soli c
+  // battiti. Con una finestra fissa di 0,5 s (poco più di un battito) si misurava la bracciata avanti e indietro, non il
+  // nuoto: 14–28 mm/s contro 3–4 su 2 s.
+  if (cicli) { T = (1 + cicli) / K.f; ogniFrame = 1 / (20 * K.f); }
+  const A = ambiente({ fluido }), B = corpo(K.c); B.schermoMedio = true; B.ogniIdro = Math.round(0.5 / dt);
   let zmin = Infinity; for (let i = 0; i < B.n; i++) zmin = Math.min(zmin, B.x[3 * i + 2] - B.s[i]);
   for (let i = 0; i < B.n; i++) B.x[3 * i + 2] += -zmin + 1e-4;
   const frames = [], cs = [], passi = Math.round(T / dt), ogni = Math.max(1, Math.round(ogniFrame / dt));
-  const fine = (finito, extra = {}) => { const i0 = Math.floor(cs.length / 4), c0 = cs[i0], c1 = cs.at(-1), tt = (cs.length - 1 - i0) * ogni * dt;
-    return { v: finito ? Math.hypot(c1[0] - c0[0], c1[1] - c0[1]) / tt : NaN, frames, cs, n: B.n, f: K.f, x0: K.c.x, muscoli: K.muscoli.length, segmenti: K.segmenti, lavoro: B.lavoro, finito, ...extra }; };
+  const fine = (finito, extra = {}) => { const i0 = cicli ? Math.max(0, cs.length - 1 - 20 * cicli) : Math.floor(cs.length / 4), c0 = cs[i0], c1 = cs.at(-1), tt = (cs.length - 1 - i0) * ogni * dt;
+    return { v: finito ? Math.hypot(c1[0] - c0[0], c1[1] - c0[1]) / tt : NaN, frames, cs, n: B.n, f: K.f, x0: K.c.x, muscoli: K.muscoli.length, segmenti: K.segmenti, T, dtFrame: ogni * dt, lavoro: B.lavoro, finito, ...extra }; };
   for (let k = 0; k <= passi; k++) {
     const t = k * dt;
     for (const m of K.muscoli) B.legami[m.legame].att = !muscoli ? 0 : m.amp * Math.max(0, Math.sin(2 * Math.PI * K.f * t + m.fase));

@@ -18,6 +18,7 @@ import { FRAZ_C } from './evoluzione.js';
 import { anatomia, primitive } from './anatomia.js';
 import { vivi, NGEN_MOTO } from './locomozione.js';
 import { sviluppa, primitiveSviluppo, MATERIALI } from './sviluppo.js';
+import { bocche, ingombro, incontri, bilancioPrede } from './predazione.js';
 import { viviSviluppo, NGEN_MOTO_SV } from './moto_sviluppo.js';
 import { LEGGI } from './corpi.js';
 import { D_O2 } from './profili.js';
@@ -127,16 +128,16 @@ export function prestazioneAnatomica(gen, { finestra = 1, dt = 5e-5, corpo = 'an
 
 /** Finestra fisica di un corpo di sviluppo.js (21). Stesse guardie di prestazioneAnatomica. */
 export function prestazioneSviluppo(gen, { finestra = 1, dt = 5e-5 } = {}) {
-  const sv = sviluppa(gen), r = viviSviluppo(gen, sv, { T: finestra, dt, ogniFrame: finestra / 20 });
+  const sv = sviluppa(gen), r = viviSviluppo(gen, sv, { dt, cicli: 2 }); finestra = r.T; // battiti interi, non secondi fissi
   if (!r.finito || !Number.isFinite(r.v)) return null;
   const F = r.frames.at(-1), n = r.n; let cx = 0, cy = 0; for (let i = 0; i < n; i++) { cx += F[3 * i] / n; cy += F[3 * i + 1] / n; }
   let R = 0; for (let i = 0; i < n; i++) R = Math.max(R, Math.hypot(F[3 * i] - cx, F[3 * i + 1] - cy));
-  let vmaxEl = 0; for (let f = 1; f < r.frames.length; f++) for (let i = 0; i < n; i++) vmaxEl = Math.max(vmaxEl, Math.hypot(r.frames[f][3 * i] - r.frames[f - 1][3 * i], r.frames[f][3 * i + 1] - r.frames[f - 1][3 * i + 1], r.frames[f][3 * i + 2] - r.frames[f - 1][3 * i + 2]) / (finestra / 20));
+  let vmaxEl = 0; for (let f = 1; f < r.frames.length; f++) for (let i = 0; i < n; i++) vmaxEl = Math.max(vmaxEl, Math.hypot(r.frames[f][3 * i] - r.frames[f - 1][3 * i], r.frames[f][3 * i + 1] - r.frames[f - 1][3 * i + 1], r.frames[f][3 * i + 2] - r.frames[f - 1][3 * i + 2]) / r.dtFrame);
   const P = r.lavoro / finestra; if (vmaxEl > 10 || (P * LEGGI.rendimentoMuscolo) / sv.massa > 500) return null;
   const Ri = Math.sqrt(improntaDa(primitiveSviluppo(sv).filter((p) => p[8] !== 3)) / Math.PI), S = superficiSviluppo(sv), ps = sv.perStrato;
   const duro = Object.keys(MATERIALI).reduce((s, k) => s + ps[k], 0), L = Math.hypot(...[0, 1, 2].map((k) => sv.gemme[0].st.at(-1).c[k] - sv.gemme[0].st[0].c[k]));
   return { v: r.v, P, R, Ri, pelle: S.pelle, lumi: S.lumi, sez: S.sez, massa: sv.massa, N: sv.gemme.length, arti: sv.gemme.filter((g) => g.verso > 0 && !g.interna).length - 1, dentro: sv.gemme.filter((g) => g.verso < 0).length,
-    osso: duro / sv.massa, muscolo: ps.muscolo / sv.massa, L, f: r.f, segmenti: r.segmenti };
+    osso: duro / sv.massa, muscolo: ps.muscolo / sv.massa, L, f: r.f, segmenti: r.segmenti, bocche: bocche(sv), ingombro: ingombro(sv), volume: sv.volume };
 }
 
 /** Evoluzione. o: { indirizzo, flussoArea, areaHabitat?, kDecadimento?, T?, sigma?, selezione? }. → storia per generazione. */
@@ -176,7 +177,10 @@ export async function evolviAnatomia(o, { generazioni = 10, popolazione0 = 12, T
       // i 24 che il calcolo regge
       const cibo = (W) => ({ n: Math.max(0, (apporto - W * cad) / (W * tas + kdec * A)), scala: W * cad > apporto ? apporto / (W * cad) : 1 });
       const guadW = (p, c) => assimilazione * (c.n * tasso(p) + caduta(p)) * c.scala - mant(p) - p.P / 478e3;
-      const lamW = (W) => { const c = cibo(W); return vivi_.map((x) => Math.max(0, guadW(x.p, c) * Tgen) / costoCorpo(x.p)); };
+      // PREDAZIONE (o.predazione, predazione.js): il carbonio delle prede si assimila come il cibo; chi è mangiato prima di fine
+      // generazione non lascia figli: λ × exp(−rischio·Tgen)
+      const K = o.predazione ? incontri(vivi_.map((x) => x.p)) : null, Cp = vivi_.map((x) => C(x.p));
+      const lamW = (W) => { const c = cibo(W), b = K ? bilancioPrede(K, Cp, W, A) : null; return vivi_.map((x, i) => (Math.max(0, (guadW(x.p, c) + (b ? assimilazione * b.preso[i] : 0)) * Tgen) / costoCorpo(x.p)) * (b ? Math.exp(-b.rischio[i] * Tgen) : 1)); };
       const med = (v) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
       // ECOLOGIA ALL'EQUILIBRIO (o.equilibrio, dossier 21): la popolazione cresce finché il cibo che resta dà in media un figlio a
       // testa (λ medio = 1, la regola R* di Tilman 1982): W dalla bisezione, λ medio cala con W. Chi rende più della media
@@ -193,7 +197,8 @@ export async function evolviAnatomia(o, { generazioni = 10, popolazione0 = 12, T
       const media = (f) => (vivi_.length ? vivi_.reduce((s, x) => s + f(x), 0) / vivi_.length : 0);
       vivi_.forEach((x, i) => { x.lam = lams[i]; }); // il migliore si sceglie sul λ vero anche nella deriva
       const migliore = vivi_.reduce((a, x) => (x.lam > (a?.lam ?? -1) ? x : a), null);
-      const riga = { W, lams, generazione: gnr, popolazione: pop.length, vitali: vivi_.length, figli: figli.length, v: media((x) => x.p.v), vMax: Math.max(0, ...vivi_.map((x) => x.p.v)),
+      const bp = K ? bilancioPrede(K, Cp, W, A) : null;
+      const riga = { W, lams, conBocca: media((x) => (x.p.bocche?.length ? 1 : 0)), predatori: K ? K.filter((r) => r.some((k) => k > 0)).length : 0, mangiati: bp ? med([...bp.rischio].map((r) => 1 - Math.exp(-r * Tgen))) : 0, dietaPrede: bp ? med(vivi_.map((x, i) => bp.preso[i] / (bp.preso[i] + (n * tasso(x.p) + caduta(x.p)) * scala || 1))) : 0, duroEsposto: media((x) => (x.p.ingombro ?? 0) / Math.cbrt(x.p.massa)), generazione: gnr, generazione: gnr, popolazione: pop.length, vitali: vivi_.length, figli: figli.length, v: media((x) => x.p.v), vMax: Math.max(0, ...vivi_.map((x) => x.p.v)),
         massa: media((x) => x.p.massa), segmenti: media((x) => x.p.N), arti: media((x) => x.p.arti), osso: media((x) => x.p.osso), muscolo: media((x) => x.p.muscolo), lam: media((x) => x.lam), n, cibo: media((x) => assimilazione * (n * tasso(x.p) + caduta(x.p)) * scala), mant: media((x) => mant(x.p)), moto: media((x) => x.p.P / 478e3), organo: media((x) => (x.p.Ao ?? 0) / (x.p.pelle || 1)), dentro: media((x) => x.p.dentro ?? 0), core: media((x) => x.p.fa ?? 0), irrorato: media((x) => x.p.c ?? 0), anossia: media((x) => { const d = deficit(x.p); return d ? d / (mant0(x.p) + x.p.P / 478e3) : 0; }), positivi: lams.filter((l) => l > 0).length, area: A,
         migliore: migliore ? { gen: Array.from(migliore.g), p: migliore.p, lam: migliore.lam } : null };
       storia.push(riga); cb?.(riga);

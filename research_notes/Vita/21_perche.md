@@ -98,3 +98,14 @@ Le conclusioni tratte da quelle corse («conviene essere piccoli», «la selezio
 **Corpo simulato = corpo sviluppato**: al più 40 segmenti esterni; in ogni livello crescono prima le gemme con la presenza più forte e le coppie speculari entrano insieme o per niente. Le pieghe dentro un lume contano come superficie di scambio, non come pelle né come impronta.
 
 **Ancora aperto**: acqua sempre rinnovata nei lumi (ventilazione gratis); le pieghe di un lume possono superarne il volume; la velocità non è confrontata con i muscoli spenti nel bilancio (parte del moto è assestamento); muscoli e nervi sono ancora scritti.
+
+### Secondo difetto: la velocità misurava lo scatto (corretto il 10 dicembre)
+
+La finestra fissa di 0,5 s copre circa un battito. Migliori del mondo 1, muscoli accesi: 14–28 mm/s su 0,5 s, ma 2,8–4,4 su 2 s; a muscoli spenti ≤ 0,35. Ora la velocità è lo spostamento netto su 2 battiti interi, dopo uno di avviamento (`cicli`). Vale anche per i corpi di 20c–20e: le loro velocità a 0,5 s sono sovrastimate nello stesso modo.
+
+## Passo 3: predazione (`predazione.js`, prova `test_vita_predazione.mjs`)
+
+**Perché**: nel mondo con solo cibo che cade, i migliori sono una gemma sola, senza arti né cavità (mondo 1, 7 generazioni, corsa interrotta; con la velocità ancora misurata male).
+**Legge**: si ingoia una preda se passa dalla bocca (l'apertura di una cavità aperta sull'esterno) e se il suo volume sta nella cavità. I pezzi duri che sporgono contano dove sono, quelli molli si piegano. Incontri casuali davanti alla bocca, √(v₁²+v₂²). λ × exp(−rischio·Tgen). Il carbonio ingerito è uguale a quello perso dalle prede (1e-12).
+**Limiti dichiarati**: niente morsi, quindi denti, artigli e gusci che resistono allo schiacciamento non servono ancora; niente digestione né fuga.
+**Prova condizionale fissata prima**: stessi fondatori, mondi 1 e 2, con e senza predazione. Se la predazione conta, con essa la frazione di corpi con bocca e l'ingombro duro relativo alla taglia devono essere più alti che senza, in entrambi i mondi. Altrimenti è rosso.
