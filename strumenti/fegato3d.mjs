@@ -4,6 +4,7 @@
 // glicogeno. La particella β non è disegnata a mano: la sua dimensione viene dalla crescita con gli enzimi
 // (src/vita/glicogeno.js, 55 000 glucosi); le rosette α nascono per aggregazione balistica di particelle β [LIBERO].
 // Fenestre e microvilli sono liquidi di dischi nel loro piano; plasma e citosol liquidi agitati (citosol.js).
+import { assembla } from './visore_comune.mjs';
 import { writeFileSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import * as I from '../src/vita/istologia.js';
@@ -112,7 +113,7 @@ const dati = {
   citosol: { testa: Array.from(testa), voci: voci.flat().map((x) => Math.round(x * 1000) / 1000) },
 };
 const geo = { XE0, XE1, XHM, RF: F.fenestraRaggio, RM: F.microvilloRaggio, RB, D: 67, V: 0.5, NP: 1, PL: 1, PW: 1, PS: 1 };
-let html = readFileSync(new URL('./vista_fegato.modello.html', import.meta.url), 'utf8').replace('__DATI__', JSON.stringify(dati));
+let html = assembla(readFileSync(new URL('./vista_fegato.modello.html', import.meta.url), 'utf8')).replace('__DATI__', JSON.stringify(dati));
 html = html.replaceAll('__SB__', String(oB)); for (const [k, v] of Object.entries(geo)) html = html.replaceAll(`__${k}__`, Number(v).toFixed(2));
 writeFileSync(new URL('./vista_fegato.html', import.meta.url), html);
 console.log(resoconto.join(' | '), `| voci ${voci.length}, cella più piena ${piuPiena}`);

@@ -2,6 +2,7 @@
 // strumenti/vista_fibroblasto.html (non versionata: pesante) e tre immagini. Sopra la cellula (citosol, una cisterna del
 // reticolo ruvido con i ribosomi), sotto la matrice: fibrille di collagene parallele (sezione = liquido di dischi;
 // bande dall'assemblaggio sfalsato, bandeCollagene()), acido ialuronico (catena molto flessibile), proteine filtrate.
+import { assembla } from './visore_comune.mjs';
 import { writeFileSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import * as I from '../src/vita/istologia.js';
@@ -61,7 +62,7 @@ const dati = {
   leg: [...tutte.filter((x, i, a) => a.findIndex((y) => y.nome === x.nome) === i).map((x) => [x.nome, hex(x.tinta)]), ...STRUTTURE.filter(([n]) => n)],
   citosol: { testa, voci: voci.flat().map((x) => Math.round(x * 1000) / 1000) },
 };
-writeFileSync(new URL('./vista_fibroblasto.html', import.meta.url), readFileSync(new URL('./vista_fibroblasto.modello.html', import.meta.url), 'utf8').replace('__DATI__', JSON.stringify(dati))
+writeFileSync(new URL('./vista_fibroblasto.html', import.meta.url), assembla(readFileSync(new URL('./vista_fibroblasto.modello.html', import.meta.url), 'utf8')).replace('__DATI__', JSON.stringify(dati))
   .replaceAll('__D__', Z.collagenePeriodo.toFixed(1)).replaceAll('__V__', bande.vuoto.toFixed(4)).replace('__LR__', (Z.reLume / 2).toFixed(1)));
 console.log(resoconto.join(' | '), `| voci ${voci.length}, cella più piena ${piuPiena}`);
 if (!process.argv.includes('--niente-immagini')) {

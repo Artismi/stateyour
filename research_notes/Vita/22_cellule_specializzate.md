@@ -478,3 +478,14 @@ Il bordo di un epatocita tagliato. Da sinistra:
   - i recettori AMPA sono tetrameri (transmembrana, quattro domini del ligando, due coppie di domini N a Y) [R Sobolevsky 2009];
   - restano di fronte alla densità postsinaptica, dove PSD-95 li ancora; fuori ne resta il 15% [quota LIBERO].
 - **Citosol** (`liquido`): se dopo il rilassamento restano incastrate meno dello 0,1% delle molecole, sono tolte e contate; oltre quella soglia l'errore resta.
+- **Visore comune**: le parti identiche dei 9 visori molecolari sono ora in `strumenti/visore_comune.mjs`, cioè 142 righe:
+  - intestazione;
+  - funzioni GLSL di hash, rumore, smin e rotazione;
+  - lettura delle tessere;
+  - luce, camera e interfaccia.
+
+  I modelli le richiamano con `@@comune:nome@@` e i generatori le rimettono con `assembla()`. Il risultato è identico byte per byte ai visori di prima. Fanno eccezione fegato e vegetale, dove tre righe hanno solo cambiato posto. Correggere una volta la camera o la luce vale ora per tutte le cellule.
+- **Sinapsi**:
+  - il visore leggeva la fessura con la tessera spostata di 20 nm: recettori e coppie di adesione cadevano fuori dalla fessura e non si vedevano. Corretto;
+  - il recettore ha misure in nm (≈ 14 nm sopra la membrana), non più legate al raggio della subunità.
+- **Osso**: le lamelle extrafibrillari si posano sulla fibrilla o si impilano su una lamella già posata [R Schwarcz 2014: pile di lamelle]. Raggiungono il tetto del 18%.

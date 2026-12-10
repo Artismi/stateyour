@@ -5,6 +5,7 @@
 // concentrazioni (src/vita/molecole.js). Posizioni dalle serie con nome (seme dell'indirizzo); i colori sono
 // illustrativi, come in tutte le tavole molecolari: alla scala del nm non c'è colore.
 // Uso: node strumenti/molecole3d.mjs [--niente-immagini]
+import { assembla } from './visore_comune.mjs';
 import { writeFileSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import * as I from '../src/vita/istologia.js';
@@ -63,7 +64,7 @@ for (const [k, [sp, s0, phi]] of insiemi.entries()) {
 const piuPiena = Math.max(...Array.from({ length: NCEL * 3 }, (_, c) => testa[c * 4 + 1]));
 if (piuPiena > 48) throw new Error(`cella con ${piuPiena} voci: il visore ne legge 48`);
 dati.citosol = { TL, CL, NC, testa: Array.from(testa), voci: voci.flat().map((x) => Math.round(x * 1000) / 1000) };
-const html = readFileSync(new URL('./vista_molecole.modello.html', import.meta.url), 'utf8').replace('__DATI__', JSON.stringify(dati)).replace('__TL__', TL.map((x) => x.toFixed(1)).join(',')).replace('__CL__', CL.toFixed(1)).replace('__NC__', NC.join(','));
+const html = assembla(readFileSync(new URL('./vista_molecole.modello.html', import.meta.url), 'utf8')).replace('__DATI__', JSON.stringify(dati)).replace('__TL__', TL.map((x) => x.toFixed(1)).join(',')).replace('__CL__', CL.toFixed(1)).replace('__NC__', NC.join(','));
 writeFileSync(new URL('./vista_molecole.html', import.meta.url), html);
 console.log(resoconto.join(' | '), `| voci ${voci.length}, cella più piena ${piuPiena}`);
 console.log(`L ${Ls.toFixed(1)}/${Lm.toFixed(1)} nm, p ${fs.p.toFixed(2)}/${fm.p.toFixed(2)}, φ ${fs.realizzata.toFixed(3)}/${fs.phi.toFixed(3)} e ${fm.realizzata.toFixed(3)}/${fm.phi.toFixed(3)}, glicogeno p ${pG.toFixed(2)}, a ${a.toFixed(1)} nm`);

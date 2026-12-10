@@ -3,6 +3,7 @@
 // agganciano alla membrana), proiezioni dense e canali del calcio; fessura di 20 nm con recettori e coppie di adesione
 // (liquido nella fessura); spina con la densità postsinaptica e i filamenti di actina (catene rigide). Numeri in
 // src/vita/molecole.js (CITOSOL_PRE, CITOSOL_POST, PSD, FESSURA, SINAPSI); colori illustrativi.
+import { assembla } from './visore_comune.mjs';
 import { writeFileSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import * as I from '../src/vita/istologia.js';
@@ -81,7 +82,7 @@ const dati = {
   leg: [...tutte.filter((x, i, a) => a.findIndex((y) => y.nome === x.nome) === i).map((x) => [x.nome, hex(x.tinta)]), ...STRUTTURE.filter(([n]) => n && n !== 'DNA')],
   citosol: { testa, voci: voci.flat().map((x) => Math.round(x * 1000) / 1000) },
 };
-writeFileSync(new URL('./vista_neurone.html', import.meta.url), readFileSync(new URL('./vista_neurone.modello.html', import.meta.url), 'utf8').replace('__DATI__', JSON.stringify(dati)));
+writeFileSync(new URL('./vista_neurone.html', import.meta.url), assembla(readFileSync(new URL('./vista_neurone.modello.html', import.meta.url), 'utf8')).replace('__DATI__', JSON.stringify(dati)));
 console.log(resoconto.join(' | '), `| voci ${voci.length}, cella più piena ${piuPiena}`);
 if (!process.argv.includes('--niente-immagini')) {
   const require = createRequire(import.meta.url), { chromium } = require('playwright');

@@ -5,6 +5,7 @@
 // una sola regola: un complesso non sta fra due tilacoidi appressati se sporge verso lo stroma più dello spazio che c'è
 // (spazio = passo della pila − 2 membrane − lume). Fotosistema I e ATP sintasi scambiano il posto con complessi della
 // stessa impronta dove lo spazio c'è. Numeri in molecole.js (VEGETALE, TILACOIDE, STROMA, CITOSOL_VEGETALE).
+import { assembla } from './visore_comune.mjs';
 import { writeFileSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import * as I from '../src/vita/istologia.js';
@@ -108,7 +109,7 @@ const dati = {
   citosol: { testa: Array.from(testa), voci: voci.flat().map((x) => Math.round(x * 1000) / 1000) },
 };
 const geo = { XPM, XE0: XE[0], XE1: XE[1], XG, YG, ZT, RG, HS: hs, PASSO: V.granaPasso, ND, YL0: YL[0], YL1: YL[1] };
-let html = readFileSync(new URL('./vista_vegetale.modello.html', import.meta.url), 'utf8').replace('__DATI__', JSON.stringify(dati));
+let html = assembla(readFileSync(new URL('./vista_vegetale.modello.html', import.meta.url), 'utf8')).replace('__DATI__', JSON.stringify(dati));
 Object.assign(geo, { D: 67, V: 0.5, NP: 1, PL: 1, PW: 1, PS: 1 }); for (const [k, v] of Object.entries(geo)) html = html.replaceAll(`__${k}__`, Number(v).toFixed(2));
 writeFileSync(new URL('./vista_vegetale.html', import.meta.url), html);
 console.log(resoconto.join(' | '), `| voci ${voci.length}, cella più piena ${piuPiena}`);

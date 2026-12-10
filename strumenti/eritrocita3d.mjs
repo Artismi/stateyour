@@ -4,6 +4,7 @@
 // si legano con un tetramero di spettrina, catena semiflessibile lunga 200 nm tesa fra due nodi a ≈75 nm (ponte di una
 // passeggiata vincolata). Banda 3 come liquido nella membrana; emoglobina a 330 g/L (a sinistra; a destra è tolta per
 // scoprire la rete: spaccato dichiarato). Numeri in molecole.js (GLOBULO_ROSSO, ERITROCITA).
+import { assembla } from './visore_comune.mjs';
 import { writeFileSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import * as I from '../src/vita/istologia.js';
@@ -61,7 +62,7 @@ const dati = {
   leg: [...hb.map((x) => [x.nome, hex(x.tinta)]), ...STRUTTURE],
   citosol: { testa, voci: voci.flat().map((x) => Math.round(x * 1000) / 1000) },
 };
-writeFileSync(new URL('./vista_eritrocita.html', import.meta.url), readFileSync(new URL('./vista_eritrocita.modello.html', import.meta.url), 'utf8').replace('__DATI__', JSON.stringify(dati))
+writeFileSync(new URL('./vista_eritrocita.html', import.meta.url), assembla(readFileSync(new URL('./vista_eritrocita.modello.html', import.meta.url), 'utf8')).replace('__DATI__', JSON.stringify(dati))
   .replaceAll('__XH__', XH.toFixed(1)).replaceAll('__D__', '67.0').replaceAll('__V__', '0.5').replaceAll('__NP__', '1.0').replaceAll('__PL__', '1.0').replaceAll('__PW__', '1.0').replaceAll('__PS__', '1.0'));
 console.log(resoconto.join(' | '), `| voci ${voci.length}, cella più piena ${piuPiena}`);
 if (!process.argv.includes('--niente-immagini')) {

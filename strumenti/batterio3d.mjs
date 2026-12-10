@@ -4,6 +4,7 @@
 // nucleoide con il DNA. Le proteine solubili sono un liquido di sfere dure agitato (src/vita/citosol.js); il DNA è una
 // catena semiflessibile con la sua persistenza (catena()). Numeri in src/vita/molecole.js; colori illustrativi.
 // Uso: node strumenti/batterio3d.mjs [--niente-immagini] [--vista=…] [--uscita=…]
+import { assembla } from './visore_comune.mjs';
 import { writeFileSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import * as I from '../src/vita/istologia.js';
@@ -53,7 +54,7 @@ const dati = {
   leg: [...tutte.filter((x, i, a) => a.findIndex((y) => y.nome === x.nome) === i).map((x) => [x.nome, hex(x.tinta)]), ...STRUTTURE],
   citosol: { testa: Array.from(testa), voci: voci.flat().map((x) => Math.round(x * 1000) / 1000) },
 };
-const html = readFileSync(new URL('./vista_batterio.modello.html', import.meta.url), 'utf8').replace('__DATI__', JSON.stringify(dati))
+const html = assembla(readFileSync(new URL('./vista_batterio.modello.html', import.meta.url), 'utf8')).replace('__DATI__', JSON.stringify(dati))
   .replace('__TL__', TL.map((x) => x.toFixed(1)).join(',')).replace('__CL__', CL.toFixed(1)).replace('__NC__', NC.join(','));
 writeFileSync(new URL('./vista_batterio.html', import.meta.url), html);
 console.log(resoconto.join(' | '), `| voci ${voci.length}, cella più piena ${piuPiena}`);

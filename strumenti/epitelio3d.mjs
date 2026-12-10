@@ -2,6 +2,7 @@
 // Scrive strumenti/vista_epitelio.html (non versionata) e tre immagini. Caderine: liquido di dischi su ciascuna membrana,
 // dentro il disco del desmosoma; la linea densa a metà fessura nasce dove le punte delle due cellule si sovrappongono.
 // Placca: proteine fitte sotto la membrana. Cheratina: catene semiflessibili ancorate alle placche, più una rete libera.
+import { assembla } from './visore_comune.mjs';
 import { writeFileSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import * as I from '../src/vita/istologia.js';
@@ -72,7 +73,7 @@ const dati = {
   leg: [...tutte.filter((x, i, a) => a.findIndex((y) => y.nome === x.nome) === i).map((x) => [x.nome, hex(x.tinta)]), ...STRUTTURE.filter(([n]) => n)],
   citosol: { testa, voci: voci.flat().map((x) => Math.round(x * 1000) / 1000) },
 };
-writeFileSync(new URL('./vista_epitelio.html', import.meta.url), readFileSync(new URL('./vista_epitelio.modello.html', import.meta.url), 'utf8').replace('__DATI__', JSON.stringify(dati))
+writeFileSync(new URL('./vista_epitelio.html', import.meta.url), assembla(readFileSync(new URL('./vista_epitelio.modello.html', import.meta.url), 'utf8')).replace('__DATI__', JSON.stringify(dati))
   .replaceAll('__RDS__', Z.desmosomaRaggio.toFixed(1)).replaceAll('__G2__', G2.toFixed(1)).replaceAll('__GF__', GF.toFixed(1)).replaceAll('__PS__', (Z.placcaSpessa + 2.5).toFixed(1))
   .replaceAll('__D__', '67.0').replaceAll('__V__', '0.5').replaceAll('__NP__', '1.0').replaceAll('__PL__', '1.0').replaceAll('__PW__', '1.0').replaceAll('__PS__', '1.0'));
 console.log(resoconto.join(' | '), `| voci ${voci.length}, cella più piena ${piuPiena}`);
