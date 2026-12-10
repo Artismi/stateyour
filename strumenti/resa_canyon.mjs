@@ -47,10 +47,11 @@ let rocce = null;
 if (V.faciesUsata && V.u) { rocce = new Float32Array(4 * n * n); for (let k = 0; k < n * n; k++) { const i = k % n, j = (k - i) / n; for (let c = 0; c < 3; c++) rocce[4 * k + c] = bil((q) => (V.u[q] < 0 ? 0 : S.colori[V.u[q]][c]), i, j); rocce[4 * k + 3] = 1; } }
 // microrilievo (dossier 16 §9): ampiezza dell'ultima ottava risolta dal campo fine (lunghezze d'onda 2dx–4dx), misurata
 // su un riquadro potenza di 2; nello shader lo spettro continua sotto la cella con β roccia 3,5 [a memoria, DEBOLE] e β
-// suolo 4,5 [letto, Perron 2008]. MICRO=0 lo spegne.
+// suolo 4,5 [letto, Perron 2008]. Blocchi delle rocce senza banchi: lato 2 m (spaziatura tipica dei giunti 1–3 m [a memoria, DEBOLE]).
+// dMax: spostamento massimo (0,3 del blocco più grande + 3σ della rugosità). MICRO=0 lo spegne.
 let micro = null;
 if (process.env.MICRO !== '0') { let m = 1; while (m * 2 <= n) m *= 2; const Zc = new Float64Array(m * m); for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) Zc[j * m + i] = F[j * n + i];
-  const kN = Math.PI / dx, o = potenzaRadiale(Zc, m, dx, kN / 2, kN); micro = { A: Math.sqrt(o.P * o.n), betaR: 3.5, betaS: 4.5, dir: S.direzione ?? 0.35 }; console.error(`microrilievo: ottava 2dx–4dx σ = ${micro.A.toFixed(2)} m`); }
+  const kN = Math.PI / dx, o = potenzaRadiale(Zc, m, dx, kN / 2, kN); const A = Math.sqrt(o.P * o.n), sOmog = 2, tbM = Math.max(sOmog, ...(S.banco || [0])); micro = { A, betaR: 3.5, betaS: 4.5, dir: S.direzione ?? 0.35, dMax: 0.3 * tbM + 3 * A, sOmog }; console.error(`microrilievo: ottava 2dx–4dx σ = ${micro.A.toFixed(2)} m`); }
 let kz = 0; for (let k = 0; k < n * n; k++) if (F[k] > F[kz]) kz = k; const zmax = F[kz];
 // il fiume a metà dominio: la quota minima sulla colonna centrale
 const ic = Math.floor(n / 2); let jr = 0; jr = 8; for (let j = 8; j < n - 8; j++) if (F[j * n + ic] < F[jr * n + ic]) jr = j; // lontano dal bordo

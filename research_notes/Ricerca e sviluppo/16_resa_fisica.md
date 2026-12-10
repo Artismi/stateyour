@@ -95,3 +95,26 @@ campo «copertura» in ingresso con la riflettanza della chioma (USGS); finché 
   - la forma a guglie è il campo di quote, non il microrilievo;
   - niente ombre del microrilievo (solo bump);
   - MICRO=0 spegne tutto per il confronto.
+
+## 10. Superficie spostata e blocchi di frattura (rifatto il §9 dopo il confronto con i riferimenti)
+- **Critica dell'utente:** "pare un muro in mattoni, si vede poco". Nei riferimenti (shader procedurali di scogliera e isola) il realismo viene da:
+  - spostamento vero, con sagome e cavità;
+  - fratturazione poligonale irregolare a più scale;
+  - fessure in ombra;
+  - massi alla base.
+- **Ora:**
+  - **Spostamento vero lungo la normale**, dentro la marcia del raggio. Distanza con segno approssimata: (z − h)/√(1 + |∇h|²) − D. Vicino alla superficie il passo segue l'impronta del pixel.
+  - **Roccia:** Voronoi 3D a ottave, a partire dal lato del banco (rocce senza banchi: 2 m, DEBOLE).
+    - A ogni ottava si spezza solo la frazione 2^(−0,5) dei blocchi: frammentazione frattale D = 2,5 (Turcotte 1986 [a memoria]).
+    - Ogni blocco è una faccia piana con scarto e inclinazione propri; fessure larghe il 4 % del lato e profonde il 15 %; tinta ±15 % per blocco (tutti DEBOLI).
+  - **Detrito:** clasti a cupola. **Suolo:** solo la rugosità frattale.
+  - **Ombre:** ombra vicina (i blocchi si ombreggiano tra loro, marcia sulla superficie spostata) e fessure scure nella luce diretta e del cielo.
+  - **Normale:** quella liscia meno la parte tangente del gradiente dello spostamento. Con la normale dalla distanza, il suolo mostrava le faccette bilineari delle celle.
+- **Tecnica:** il compilatore WGSL su GPU software esauriva la memoria (la funzione di superficie copiata in ogni chiamata). Le quattro valutazioni della normale ora stanno in un ciclo.
+- **Rese senza microrilievo:** il passo e la soglia d'impatto cambiano di poco (soglia 0,3·impronta + 1 cm invece di 5 cm).
+- **Esito:** le pareti sembrano roccia fratturata, con sagome frastagliate e ombre proprie; il suolo è ondulato.
+- **Restano:**
+  - le guglie del campo di quote;
+  - niente vegetazione (sul suolo sarebbe prato);
+  - le tinte per blocco da lontano fanno macchie;
+  - mare, schiuma e acque basse del riferimento non provati qui.
