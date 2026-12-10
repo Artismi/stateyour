@@ -52,7 +52,7 @@ const fuoriMV = (p, m) => mv.every((v) => { const [a, b] = asseMV(v); return dSe
 const inFenestra = (p, m) => fen.some(([y, z]) => Math.hypot(p[1] - y, p[2] - z) < F.fenestraRaggio - BI - m);
 resoconto.push(`fenestre ${fen.length}, microvilli ${mv.length}`);
 // 3. reticolo liscio: tubuli semiflessibili nel citoplasma
-const tubi = []; for (let i = 0; i < 10; i++) { const { punti } = catena({ seme: I.seme(ind, `vita/fegato/RE ${i}`), L: 1400, P: 350, b: 20, scatola: [XHM + 80, 0, -200, 1180, 800, -40] });
+const tubi = []; for (let i = 0; i < 10; i++) { const { punti } = catena({ seme: I.seme(ind, `vita/fegato/RE ${i}`), L: 1400, P: 350, b: 20, scatola: [XHM + 80, 0, -90, 1180, 800, -30] }); // vicino al taglio: sotto i 100 nm il citosol li nasconde
   const dentro = punti.filter((q) => q[0] > XHM + 60 && q[0] < 1190 && q[1] > 10 && q[1] < 790 && q[2] < -1 && q[2] > -215); if (dentro.length < 10) continue;
   const tr = []; let cur = []; for (const q of punti) { if (q[0] > XHM + 60 && q[0] < 1190 && q[1] > 10 && q[1] < 790 && q[2] < 20 && q[2] > -215) cur.push(q); else { if (cur.length > 1) tr.push(cur); cur = []; } } if (cur.length > 1) tr.push(cur);
   for (const t of tr) tubi.push(t); }
@@ -78,8 +78,8 @@ const rosetta = (k) => { const B = [[0, 0, 0]]; let c = 0; const v = () => I.has
 const ROS = Array.from({ length: 12 }, (_, k) => rosetta(k)), Ra = ROS.map((B) => Math.max(...B.map((b) => Math.hypot(...b))) + RB);
 const ra = Ra.reduce((s, x) => s + x, 0) / Ra.length;
 // rosette: inserimento casuale in sequenza (niente sovrapposizioni con altre rosette e con i tubuli) fino a φ 0,22 o 4000 tentativi [LIBERO]
-const la = []; { let c = 0; const v = () => I.hashU(I.seme(ind, 'vita/fegato/rosette'), c++, 4); const Vreg = (1200 - XHM) * 800 * 222, Nmax = Math.round(0.22 * Vreg / ((4 / 3) * Math.PI * ra ** 3));
-  for (let t = 0; t < 4000 && la.length < Nmax; t++) { const p = [XHM + 8 + ra + v() * (1200 - XHM - 8 - 2 * ra), v() * 800, -222 + ra + v() * (222 - ra)];
+const la = []; { let c = 0; const v = () => I.hashU(I.seme(ind, 'vita/fegato/rosette'), c++, 4); const Vreg = (1200 - XHM) * 800 * 222, Nmax = Math.round(0.3 * Vreg / ((4 / 3) * Math.PI * ra ** 3));
+  for (let t = 0; t < 4000 && la.length < Nmax; t++) { const p = [XHM + 8 + ra + v() * (1200 - XHM - 8 - 2 * ra), v() * 800, -222 + ra + v() * (222 - 0.5 * ra)]; // il centro può stare appena sotto il taglio: si vedono le β intere
     if (la.some((m) => Math.hypot(...m.p.map((x, i) => x - p[i])) < 2 * ra) || dTubiEsatto(p) < ra + F.tubuloRE + 6) continue; la.push({ p, q: [v(), v(), v()] }); } }
 const betas = []; for (const [k, m] of la.entries()) for (const b of ROS[k % ROS.length]) { const q = b.map((x, i) => x + m.p[i]); if (q[2] + RB > 0 || q[0] - RB < XHM + 6 || q[0] + RB > 1200 || q[1] < RB || q[1] > 800 - RB || dTubi(q) < RB + F.tubuloRE + BI + 6) continue; betas.push(q); molecola(q, oB, m.q, RB + 1); }
 resoconto.push(`particella β: ${gb.glucosi} glucosi, raggio di girazione ${gb.raggioGirazione.toFixed(1)} nm → sfera di ${RB.toFixed(1)} nm (ingombro massimo Ø ${gb.diametro.toFixed(0)} nm); rosette ${la.length} (raggio medio ${ra.toFixed(0)} nm), β disegnate ${betas.length}`);
@@ -91,6 +91,9 @@ const fuoriP450 = (p, R) => dTubi(p) > F.tubuloRE + BI + 2 * p450.R + 0.6 + R;
 const lc = liquido({ seme: I.seme(ind, 'vita/fegato/citosol'), scatola: [XHM, 0, -110, 1200, 800, 0], specie: cit.map((x) => ({ n: x.n, R: x.R })), phi: M.frazioneVolume(F.citosol), passate: 20,
   dentro: (p, R) => p[0] - R > XHM + onda(p[1], p[2]) + BI + 2 && p[0] + R < 1200 && p[1] - R > 0 && p[1] + R < 800 && p[2] + R < 0 && p[2] - R > -110 && fuoriBeta(p, R) && fuoriP450(p, R) });
 for (const m of lc.molecole) molecola(m.p, oC + m.s, m.q);
+const le = liquido({ seme: I.seme(ind, 'vita/fegato/endotelio'), scatola: [XE0, 0, -110, XE1, 800, 0], specie: cit.map((x) => ({ n: x.n, R: x.R })), phi: M.frazioneVolume(F.citosol), passate: 20,
+  dentro: (p, R) => p[0] - R > XE0 + BI + 1 && p[0] + R < XE1 - BI - 1 && p[1] - R > 0 && p[1] + R < 800 && p[2] + R < 0 && p[2] - R > -110 && fen.every(([y, z]) => Math.hypot(p[1] - y, p[2] - z) > F.fenestraRaggio + BI + 12 + R) });
+for (const m of le.molecole) molecola(m.p, oC + m.s, m.q);
 const solidiEndo = (p, R) => (p[0] + R < XE0 - BI || p[0] - R > XE1 + BI || inFenestra(p, R));
 const lp = liquido({ seme: I.seme(ind, 'vita/fegato/plasma'), scatola: [0, 0, -110, XHM, 800, 0], specie: pla.map((x) => ({ n: x.n, R: x.R })), phi: M.frazioneVolume(F.plasma), passate: 20,
   dentro: (p, R) => p[0] - R > 0 && p[0] + R < XHM + onda(p[1], p[2]) - BI - 1 && p[1] - R > 0 && p[1] + R < 800 && p[2] + R < 0 && p[2] - R > -110 && solidiEndo(p, R) && fuoriMV(p, R) });
