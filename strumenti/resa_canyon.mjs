@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { conGPU } from './gpu_banco.mjs';
 import { ROERING } from '../src/dinamica/versanti.js';
+import { classifica, TIPI } from '../src/dinamica/suoli.js';
 const t = process.argv[2], vista = process.argv[3] || 'bordo', W = Number(process.argv[4] || 960), Hh = Number(process.argv[5] || 540), pref = process.env.CANYON_OUT || 'canyon';
 const V = JSON.parse(readFileSync(new URL(`misure/${pref}_${t}.json`, import.meta.url))), nc = V.nx, dxc = V.dx, r = 4, n = nc * r, dx = dxc / r, lato = n * dx;
 // ricampionamento Catmull–Rom limitato tra i 4 valori vicini (dettaglia vuole lati potenza di 2: qui 160)
@@ -16,6 +17,18 @@ const F = new Float64Array(n * n), gd = new Float32Array(2 * n * n), scost = new
 const S = V.strati, sol = V.U * V.t; let cum = 0; const pila = [];
 for (let q = 0; q < S.spessori.length; q++) { cum += S.spessori[q]; pila.push(cum, ...S.colori[q]); }
 for (let k = 0; k < n * n; k++) { const i = k % n, j = (k - i) / n, kc = Math.floor(j / r) * nc + Math.floor(i / r); F[k] = Math.max(0, Bd[k]); gd[2 * k + 1] = V.d[kc]; scost[k] = S.scarto - (i / r < nc - 1 ? sol : 0); }
+// suoli (dossier 18 §3): tipo per cella grossa da spessore, deposito, roccia madre, pendenza e clima; copertura 1 − exp(−s/0,25)
+let suoli = null; const conta = {};
+if (V.s) { suoli = new Float32Array(4 * n * n); const tipoC = [];
+  for (let k = 0; k < nc * nc; k++) { const i = k % nc, j = (k - i) / nc, z = (a, b) => V.b[Math.min(nc - 1, Math.max(0, b)) * nc + Math.min(nc - 1, Math.max(0, a))], pend = Math.hypot(z(i + 1, j) - z(i - 1, j), z(i, j + 1) - z(i, j - 1)) / (2 * dxc);
+    const t = V.u[k] < 0 ? null : classifica(V.s[k], V.dep[k], S.famiglia[V.u[k]], pend, V.arido); tipoC.push(t); if (t) conta[t] = (conta[t] || 0) + 1; }
+  // bilineare tra i centri delle celle grosse (colore pesato con la copertura): la cella più vicina dava una scacchiera da 100 m
+  const cw = (kc) => { const t = tipoC[kc], c = t && TIPI[t]; return c ? [c[0], c[1], c[2], 1 - Math.exp(-V.s[kc] / 0.25)] : [0, 0, 0, 0]; }, CW = Array.from({ length: nc * nc }, (_, kc) => cw(kc));
+  for (let k = 0; k < n * n; k++) { const i = k % n, j = (k - i) / n, u = Math.min(nc - 1.001, Math.max(0, (i + 0.5) / r - 0.5)), v = Math.min(nc - 1.001, Math.max(0, (j + 0.5) / r - 0.5)), i0 = Math.floor(u), j0 = Math.floor(v), fx = u - i0, fy = v - j0;
+    let R = 0, G = 0, B = 0, Wt = 0, wsum = 0;
+    for (const [a, b, w] of [[0, 0, (1 - fx) * (1 - fy)], [1, 0, fx * (1 - fy)], [0, 1, (1 - fx) * fy], [1, 1, fx * fy]]) { const c = CW[(j0 + b) * nc + i0 + a]; R += w * c[3] * c[0]; G += w * c[3] * c[1]; B += w * c[3] * c[2]; Wt += w * c[3]; wsum += w; }
+    if (Wt > 0) { suoli[4 * k] = R / Wt; suoli[4 * k + 1] = G / Wt; suoli[4 * k + 2] = B / Wt; suoli[4 * k + 3] = Wt / wsum; } }
+  console.error('suoli (celle):', JSON.stringify(conta)); }
 let kz = 0; for (let k = 0; k < n * n; k++) if (F[k] > F[kz]) kz = k; const zmax = F[kz];
 // il fiume a metà dominio: la quota minima sulla colonna centrale
 const ic = Math.floor(n / 2); let jr = 0; jr = 8; for (let j = 8; j < n - 8; j++) if (F[j * n + ic] < F[jr * n + ic]) jr = j; // lontano dal bordo
@@ -31,7 +44,7 @@ console.error(`zmax ${zmax.toFixed(0)} fiume ${zr.toFixed(0)} m a y ${yr.toFixed
 const px = await conGPU(async (a) => { const { rendi } = await import('/src/dinamica/resa.js'); return Array.from(await rendi(window.gpu, a)); }, {
   Z: Array.from(F, (v) => Math.round(v * 100) / 100), n, lato, ...cam, sole, W, H: Hh, esposizione: Number(process.env.ESPOSIZIONE || 0.2), sc: ROERING.Sc,
   roccia: [0.214, 0.191, 0.158], scalaMat: dxc, gd: Array.from(gd, (v) => Math.round(v * 1000) / 1000), ela: 1e9, hstella: 0.066,
-  pila, periodo: cum, scost: Array.from(scost), suolo: 0.85,
+  pila, periodo: cum, scost: Array.from(scost), suolo: 0.85, ...(suoli ? { suoli: Array.from(suoli, (v) => Math.round(v * 1000) / 1000) } : {}),
 });
 const crc = (bb) => { let c, tt = []; for (let p = 0; p < 256; p++) { c = p; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; tt[p] = c >>> 0; } c = 0xffffffff; for (const x of bb) c = tt[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
 const blocco = (tipo, dati) => { const l = Buffer.alloc(4); l.writeUInt32BE(dati.length); const td = Buffer.concat([Buffer.from(tipo), dati]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };

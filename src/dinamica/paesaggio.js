@@ -4,6 +4,7 @@
 // vale ovunque. I laghi: la quota riempita (idrologia.riempi, con ε: Barnes 2014) dà i ricevitori D8; una cella in
 // una conca non scava sotto il suo ricevitore.
 import { scostamento } from './blocchi.js';
+import { produci, SUOLI } from './suoli.js';
 import { riempi } from './idrologia.js';
 import { crolli } from './pareti.js';
 import { passoVersanti, passoStabile, passoVersantiImplicito } from './versanti.js';
@@ -76,7 +77,8 @@ export function stratoDi(h, k, nx, dx, strati) {
 // Le pareti nude arretrano e il ghiaione si posa a 32°; dove il ghiaione copre la roccia (d > nudo) valgono le sue
 // proprietà: K dello strato più tenero e Sc = riposo. Fiumi e versanti tolgono o posano ghiaione (prima il ghiaione, poi la
 // roccia: d = max(0, d + Δh)).
-export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti = null, coste = null, Ac = 0, G = 0, strati = null, ghiaione = null, fissi = null, uscite = null, apporto = null }) {
+export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti = null, coste = null, Ac = 0, G = 0, strati = null, ghiaione = null, fissi = null, uscite = null, apporto = null, suolo = null }) {
+  // suolo = { s: spessore (m), dep: deposito cumulato (m), clima: moltiplicatore della produzione } (suoli.js, dossier 18 §3)
   // fissi: celle a quota imposta (bordo di una finestra ritagliata da un paesaggio più grande: §14)
   const N = nx * ny, uu = (k) => (typeof U === 'number' ? U : U[k]);
   for (let k = 0; k < N; k++) if (!(fissi && fissi[k])) h[k] += uu(k) * dt; // il sollevamento alza anche il fondale: le terre emergono
@@ -87,7 +89,8 @@ export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti 
     Kc = new Float64Array(N); ScC = new Float64Array(N);
     for (let k = 0; k < N; k++) { const i = stratoDi(h, k, nx, dx, strati); Kc[k] = K * strati.K[i]; ScC[k] = strati.Sc[i]; }
   }
-  const hPrima = ghiaione ? Float64Array.from(h) : null;
+  if (suolo && strati && strati.P0) for (let k = 0; k < N; k++) { if (h[k] < 0 || (fissi && fissi[k])) continue; const u = stratoDi(h, k, nx, dx, strati); produci(h, suolo.s, k, strati.P0[u], strati.fres[u], suolo.clima ?? 1, dt); }
+  const hPrima = ghiaione ? Float64Array.from(h) : null, hPrimaS = suolo ? Float64Array.from(h) : null;
   if (ghiaione) {
     const nudo = ghiaione.nudo ?? 0.5, rip = ghiaione.riposo ?? Math.tan((32 * Math.PI) / 180), Kt = strati ? Math.max(...strati.K) : 1;
     if (!Kc) { Kc = new Float64Array(N).fill(K); ScC = new Float64Array(N).fill(versanti ? versanti.Sc : 1.25); }
@@ -114,10 +117,11 @@ export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti 
   if (versanti) {
     const fisso = new Uint8Array(N); for (let k = 0; k < N; k++) if (h[k] < 0 || (fissi && fissi[k])) fisso[k] = 1;
     let Kv = null;
-    if (strati && strati.tipo) { Kv = new Float64Array(N).fill(1); for (let k = 0; k < N; k++) if (strati.tipo[stratoDi(h, k, nx, dx, strati)] === 'blocchi' && !(ghiaione && ghiaione.d[k] > (ghiaione.nudo ?? 0.5))) Kv[k] = 0; }
+    if (strati && strati.tipo) { Kv = new Float64Array(N).fill(1); for (let k = 0; k < N; k++) if (strati.tipo[stratoDi(h, k, nx, dx, strati)] === 'blocchi' && !(ghiaione && ghiaione.d[k] > (ghiaione.nudo ?? 0.5))) Kv[k] = suolo ? 1 - Math.exp(-suolo.s[k] / SUOLI.h0) : 0; } // suolo: il creep muove il suolo sulla roccia dura
     if (versanti.implicito) passoVersantiImplicito(h, nx, ny, dx, dt, { ...versanti, ...(ScC ? { Sc: ScC } : {}), fisso, Kv });
     else { let t = 0; while (t < dt) { const d = Math.min(dt - t, passoStabile(h, nx, ny, dx, versanti)); passoVersanti(h, nx, ny, dx, d, { ...versanti, fisso }); t += d; } }
   }
+  if (suolo) for (let k = 0; k < N; k++) { const dh = h[k] - hPrimaS[k]; if (h[k] < 0) { suolo.s[k] = 0; continue; } suolo.s[k] = Math.max(0, suolo.s[k] + dh); if (dh > 0) suolo.dep[k] += dh; }
   if (ghiaione) {
     const dd = ghiaione.d; for (let k = 0; k < N; k++) dd[k] = h[k] < 0 ? 0 : Math.max(0, dd[k] + h[k] - hPrima[k]);
     const fisso = new Uint8Array(N); for (let k = 0; k < N; k++) if (h[k] < 0) fisso[k] = 1;

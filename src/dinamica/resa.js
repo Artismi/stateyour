@@ -37,6 +37,7 @@ struct Par {
 @group(0) @binding(4) var<storage, read> gd: array<vec2<f32>>; // per cella fine: (spessore del ghiaccio, detrito) in m
 @group(0) @binding(5) var<storage, read> pila: array<vec4<f32>>; // (tetto dell'unità nel periodo, r, g, b)
 @group(0) @binding(6) var<storage, read> scost: array<f32>; // per cella: z_roccia − z
+@group(0) @binding(7) var<storage, read> suoli: array<vec4<f32>>; // per cella: colore del suolo (rgb) e copertura (suoli.js)
 fn colorePila(x: f32, y: f32, z: f32) -> vec3<f32> {
   let n = i32(P.n); let d = P.lato / P.n; let i = clamp(i32(x / d), 0, n - 1); let j = clamp(i32(y / d), 0, n - 1);
   let zr = z + scost[j * n + i]; let t = zr - floor(zr / P.periodo) * P.periodo;
@@ -146,7 +147,8 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
       if (gdv.y > 0.0 && gdv.x <= 0.0) { alb = P.roccia; }                      // ghiaione: la stessa roccia, in blocchi
       // formazioni (dossier 18): roccia e ghiaione col colore dell'unità alla quota del punto; il suolo arido eredita il colore
       // della roccia madre (frazione P.suolo, DEBOLE)
-      if (P.npila > 0.0) { let cp = colorePila(p.x, p.y, p.z); if (pend > P.sc || gdv.y > 0.0) { alb = cp; } else { alb = cp * P.suolo; } }
+      if (P.npila > 0.0) { let cp = colorePila(p.x, p.y, p.z); if (pend > P.sc || gdv.y > 0.0) { alb = cp; } else { alb = cp * P.suolo; }
+        if (P.r2 > 0.0) { let n2 = i32(P.n); let d2 = P.lato / P.n; let sv = suoli[clamp(i32(p.y / d2), 0, n2 - 1) * n2 + clamp(i32(p.x / d2), 0, n2 - 1)]; if (gdv.y <= 0.5) { alb = mix(cp, sv.xyz, sv.w); } } }
       // banchi (gradini.js, §14.4): gd.x < 0 codifica −(1 + φ + 100·tb). Alla quota vera del punto la tinta del banco
       // ± 10 % (resa, parametro DEBOLE; la riga scura del giunto, provata, faceva carta millimetrata: tolta)
       if (gdv.x < -0.5 && pend > P.sc && gdv.y <= 0.5) { let c = -gdv.x - 1.0; let tb = floor(c / 100.0); let q = (p.z + c - tb * 100.0) / tb; let hb = fract(sin(floor(q) * 12.9898) * 43758.5453); alb = alb * (0.9 + 0.2 * hb); }
@@ -197,11 +199,11 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 }`;
 
 // crea e lancia una resa; ritorna i pixel RGBA (Uint8Array) — da chiamare dove c'è un GPUDevice
-export async function rendi(device, { Z, n, lato, occhio, guarda, sole, fov = 0.9, W = 960, H = 540, esposizione = 1, sc = 1.25, onde = null, Lo = 1, Mo = 0, hs = 0, roccia = [0.145, 0.129, 0.103], scalaMat = 0, gd = null, ela = 1e9, hstella = 0.066, pila = null, periodo = 1, scost = null, suolo = 0.85 }) {
+export async function rendi(device, { Z, n, lato, occhio, guarda, sole, fov = 0.9, W = 960, H = 540, esposizione = 1, sc = 1.25, onde = null, Lo = 1, Mo = 0, hs = 0, roccia = [0.145, 0.129, 0.103], scalaMat = 0, gd = null, ela = 1e9, hstella = 0.066, pila = null, periodo = 1, scost = null, suolo = 0.85, suoli = null }) {
   const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
   const croce = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const av = norm(guarda.map((g, i) => g - occhio[i])), de = norm(croce(av, [0, 0, 1])), su = croce(de, av), so = norm(sole);
-  const par = new Float32Array([...occhio, lato, ...av, n, ...de, fov, ...su, esposizione, ...so, sc, ...roccia, scalaMat, W, H, Lo, onde ? Mo : 0, hs, ela, hstella, gd ? 1 : 0, pila ? pila.length / 4 : 0, periodo, suolo, 0]);
+  const par = new Float32Array([...occhio, lato, ...av, n, ...de, fov, ...su, esposizione, ...so, sc, ...roccia, scalaMat, W, H, Lo, onde ? Mo : 0, hs, ela, hstella, gd ? 1 : 0, pila ? pila.length / 4 : 0, periodo, suolo, suoli ? 1 : 0]);
   const ub = device.createBuffer({ size: par.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(ub, 0, par);
   const zb = device.createBuffer({ size: Z.length * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
@@ -212,10 +214,11 @@ export async function rendi(device, { Z, n, lato, occhio, guarda, sole, fov = 0.
   if (gd) device.queue.writeBuffer(gb, 0, Float32Array.from(gd));
   const pb = device.createBuffer({ size: Math.max(16, (pila ? pila.length : 4) * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); if (pila) device.queue.writeBuffer(pb, 0, Float32Array.from(pila));
   const sb = device.createBuffer({ size: Math.max(16, (scost ? scost.length : 4) * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); if (scost) device.queue.writeBuffer(sb, 0, Float32Array.from(scost));
+  const sub = device.createBuffer({ size: Math.max(16, (suoli ? suoli.length : 4) * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); if (suoli) device.queue.writeBuffer(sub, 0, Float32Array.from(suoli));
   const ib = device.createBuffer({ size: W * H * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
   const lb = device.createBuffer({ size: W * H * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
   const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: WGSL }), entryPoint: 'main' } });
-  const bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ub } }, { binding: 1, resource: { buffer: zb } }, { binding: 2, resource: { buffer: ib } }, { binding: 3, resource: { buffer: ob } }, { binding: 4, resource: { buffer: gb } }, { binding: 5, resource: { buffer: pb } }, { binding: 6, resource: { buffer: sb } }] });
+  const bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ub } }, { binding: 1, resource: { buffer: zb } }, { binding: 2, resource: { buffer: ib } }, { binding: 3, resource: { buffer: ob } }, { binding: 4, resource: { buffer: gb } }, { binding: 5, resource: { buffer: pb } }, { binding: 6, resource: { buffer: sb } }, { binding: 7, resource: { buffer: sub } }] });
   const enc = device.createCommandEncoder(), pass = enc.beginComputePass();
   pass.setPipeline(pipe); pass.setBindGroup(0, bg); pass.dispatchWorkgroups(Math.ceil(W / 8), Math.ceil(H / 8)); pass.end();
   enc.copyBufferToBuffer(ib, 0, lb, 0, W * H * 4); device.queue.submit([enc.finish()]);
