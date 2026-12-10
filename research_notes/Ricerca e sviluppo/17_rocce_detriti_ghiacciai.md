@@ -174,8 +174,50 @@ Il dettaglio sotto griglia (strumenti/resa_valle.mjs):
 - ghiaccio e detrito sono interpolati bilineari;
 - i massi si aggiungono sul ghiaione con massi.js.
 
-## 11. Risultati e immagini
-(sotto, §11.1, quando la corsa è finita)
+## 11. Risultati e immagini [misurato]
+
+### 11.1 La corsa (valle.mjs 2e6 3000, circa 15 minuti)
+
+| t | ghiaccio | area | detrito massimo in una cella |
+|---|---|---|---|
+| 1000 anni | 0,037 km³ | 4,1 km² | 120 m |
+| 2000 anni | 0,045 km³ | 4,3 km² | 150 m |
+| 3000 anni | 0,048 km³ | 4,4 km² | 172 m |
+
+- Il ghiaccio è quasi in equilibrio: +7 % nell'ultimo ciclo.
+- Detrito totale 1,24·10⁸ m³ su 1758 celle. Le pile maggiori sono coni di ghiaione su roccia (H = 0), già all'angolo di
+  riposo dopo il §6.1.
+- Perché tanto detrito: con i versanti a soglia (§1.1) quasi ogni cella nuda è una parete per il criterio del §5. Il
+  criterio usa la pendenza massima sugli 8 vicini, e sulle diagonali una faccia a Sc in x e in y dà √2·Sc. Quindi tutto
+  il massiccio arretra di 1 mm/anno e la roccia si raccoglie nei fondovalle. Ordine di grandezza: circa 41 km² × 3 m ≈
+  1,2·10⁸ m³, coerente. I coni alti 100 m e più esistono in natura nelle valli postglaciali, ma in 10⁴ anni, non in 3000
+  [a memoria]. Qui il tasso di 1 mm/anno vale per tutte le celle ripide, non solo per le pareti vere. Resta da fare:
+  pareti definite dal gradiente (non dalle diagonali) e con l'esposizione al gelo (Hales e Roering 2007 [a memoria]).
+- Il fronte più basso è a 110 m di quota con 65 m di ghiaccio, 1760 m sotto l'ELA. È una lingua alimentata da un bacino
+  che sale fino a 1250 m sopra l'ELA, e coperta di detrito sul tratto finale (6–16 m: fusione quasi spenta, §2). Il caso
+  noto è quello dei ghiacciai marittimi della Nuova Zelanda: il Franz Josef arriva a circa 300 m con l'ELA intorno a
+  1800 m [a memoria].
+- 16 431 massi, 1,1·10⁸ m³ in blocchi: quasi tutto il ghiaione esce come blocchi da più di 30 m³, perché V_min è la cella
+  fine da 3,1 m.
+
+### 11.2 Le immagini
+strumenti/misure/valle_{alto,valle,circo,morena}.png, 960×540, dettaglio r = 16 (celle fini da 3,1 m), esposizione 0,2,
+sole alle spalle della camera, alto 25°. Le prime prove con esposizione 0,42 erano sovraesposte: il calcare sembrava
+sabbia.
+
+Cosa si vede:
+- la neve sopra l'ELA;
+- le lingue grigie di ghiaccio nudo nei canaloni;
+- le pareti calcaree;
+- macchie di suolo dove la pendenza scende sotto Sc.
+
+Cosa non va ancora:
+- La vista della morena ha l'acne delle ombre: strisce nere da autointersezione del raggio d'ombra sui coni ripidi
+  lisci. Da correggere con uno scostamento proporzionale al passo fine.
+- La roccia è troppo liscia: lo spettro β = 4,5 a 3 m dà superfici morbide. La roccia vera ha giunti e strati, che uno
+  spettro isotropo non porta.
+- I massi non si distinguono alla distanza delle viste.
+- Nessuna brillantezza speculare del ghiaccio.
 
 ## 12. Che cosa resta
 - Passo implicito per i versanti di Roering vicino a Sc (§1.1).

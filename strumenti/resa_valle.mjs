@@ -3,7 +3,7 @@
 // bilineare (il ghiaccio liscia il letto: sotto il ghiaccio il dettaglio si spegne con lo spessore); massi: massi.js
 // (Dussauge e altri 2003) sul ghiaione. Materiali in resa.js: roccia calcarea (USGS CU02-11A), neve (mSnw01a), ghiaccio
 // pulito e sporco (Paterson 1994), detrito (la roccia stessa).
-// Uso: node strumenti/resa_valle.mjs [vista=valle|alto|circo|morena] [W=960] [H=540] [r=8]
+// Uso: node strumenti/resa_valle.mjs [vista=valle|alto|circo|morena] [W=960] [H=540] [r=16]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { conGPU } from './gpu_banco.mjs';
@@ -11,7 +11,7 @@ import { dettaglia } from '../src/dinamica/dettaglio.js';
 import { posaMassi } from '../src/dinamica/massi.js';
 import { ROERING } from '../src/dinamica/versanti.js';
 
-const vista = process.argv[2] || 'valle', W = Number(process.argv[3] || 960), Hh = Number(process.argv[4] || 540), r = Number(process.argv[5] || 8);
+const vista = process.argv[2] || 'valle', W = Number(process.argv[3] || 960), Hh = Number(process.argv[4] || 540), r = Number(process.argv[5] || 16);
 const V = JSON.parse(readFileSync(new URL('misure/valle.json', import.meta.url)));
 const nc = V.n, dx = V.dx, n = nc * r, dxF = dx / r, lato = nc * dx;
 const b = Float64Array.from(V.b), Hc = Float64Array.from(V.H), dc = Float64Array.from(V.d), zc = b.map((v, k) => v + Hc[k] + dc[k]);
@@ -38,15 +38,18 @@ const viste = {
   // dentro la valle, a valle del fronte, guardando la cima
   valle: () => { const x = xf + dirx * 900, y = yf + diry * 900; return { occhio: [x, y, suolo(x, y) + 40], guarda: [xc, yc, zc[kc] * 0.85], fov: 0.9 }; },
   // dall'alto, di sbieco
-  alto: () => ({ occhio: [lato * 0.5 + dirx * lato * 0.75, lato * 0.5 + diry * lato * 0.75, zc[kc] + 2500], guarda: [lato * 0.5, lato * 0.5, V.ELA * 0.8], fov: 0.85 }),
+  alto: () => ({ occhio: [xf + dirx * 600, yf + diry * 600, zc[kc] * 0.9], guarda: [xc, yc, zc[kc] * 0.45], fov: 0.95 }),
   // il circo: vicino alla cima, sopra il ghiaccio
   circo: () => { const x = xc + dirx * 1800, y = yc + diry * 1800; return { occhio: [x, y, suolo(x, y) + 120], guarda: [xc, yc, zc[kc] * 0.92], fov: 0.8 }; },
   // la morena e il fronte da vicino
-  morena: () => { const x = xf + dirx * 350 + diry * 200, y = yf + diry * 350 - dirx * 200; return { occhio: [x, y, suolo(x, y) + 15], guarda: [xf - dirx * 400, yf - diry * 400, zc[kf] + 40], fov: 0.95 }; },
+  morena: () => { const x = xf + dirx * 500, y = yf + diry * 500; return { occhio: [x, y, suolo(x, y) + 90], guarda: [xf - dirx * 1500, yf - diry * 1500, zc[kf] + 150], fov: 0.9 }; },
 };
 const cam = viste[vista]();
+// sole: alle spalle della camera, 40° a sinistra, alto 25° (scelta di inquadratura); 'controluce' come sesto argomento lo mette davanti
+const ax = cam.guarda[0] - cam.occhio[0], ay = cam.guarda[1] - cam.occhio[1], al = Math.hypot(ax, ay), seg = process.argv[6] === 'controluce' ? 1 : -1;
+const ca = Math.cos(0.7), sa = Math.sin(0.7), sx0 = seg * ax / al, sy0 = seg * ay / al, sole = [sx0 * ca - sy0 * sa, sx0 * sa + sy0 * ca, Math.tan(0.44)];
 const px = await conGPU(async (a) => { const { rendi } = await import('/src/dinamica/resa.js'); return Array.from(await rendi(window.gpu, a)); }, {
-  Z: Array.from(F, (v) => Math.round(v * 100) / 100), n, lato, ...cam, sole: [-0.55, -0.45, 0.42], W, H: Hh, esposizione: 0.42, sc: ROERING.Sc,
+  Z: Array.from(F, (v) => Math.round(v * 100) / 100), n, lato, ...cam, sole, W, H: Hh, esposizione: Number(process.env.ESPOSIZIONE || 0.2), sc: ROERING.Sc,
   roccia: [0.214, 0.191, 0.158], gd: Array.from(gd, (v) => Math.round(v * 1000) / 1000), ela: V.ELA, hstella: 0.066,
 });
 const crc = (bb) => { let c, t = []; for (let q = 0; q < 256; q++) { c = q; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[q] = c >>> 0; } c = 0xffffffff; for (const x of bb) c = t[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
