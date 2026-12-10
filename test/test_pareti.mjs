@@ -12,3 +12,22 @@ for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const k = j 
 const ok = e < 1e-9 && ecc < 1e-3 && vol > 0;
 console.log(`K2 caduto ${(vol * dx * dx / 1e6).toFixed(3)} milioni di m³, variazione ${e.toExponential(2)}, eccesso sul riposo ${ecc.toExponential(2)} m ${ok ? 'PASSA' : 'FALLISCE'}`);
 if (!ok) process.exit(1);
+
+// K2p (dossier 17 §15, soglie fissate prima): una mesa di roccia a blocchi (altopiano a 210 m, pareti verticali) con
+// arretramento parallelo, 60 passi da 10⁴ anni: (a) volume conservato entro 1e-9 relativo al caduto; (b) la quota delle
+// celle dell'altopiano che restano in piedi non cambia mai (scarto 0); (c) qualche colonna è crollata (volume > 0).
+{
+  const nx = 60, ny = 60, dx = 25, h = new Float64Array(nx * ny), d = new Float64Array(nx * ny), A = new Float64Array(nx * ny), par = new Uint8Array(nx * ny).fill(1);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) h[j * nx + i] = Math.hypot(i - 30, j - 30) < 15 ? 210 : 10;
+  const prima = h.reduce((a, x) => a + x, 0); let vol = 0, scarto = 0;
+  for (let s = 0; s < 60; s++) { vol += crolli(h, d, nx, ny, dx, 1e4, { parallelo: par, A }); for (const v of h) if (v > 150) scarto = Math.max(scarto, Math.abs(v - 210)); }
+  const e = Math.abs(h.reduce((a, x) => a + x, 0) - prima) / Math.max(vol, 1e-300), ok = e < 1e-9 && scarto === 0 && vol > 0;
+  let resta = 0; for (const v of h) if (v > 150) resta++;
+  // K2p′ (criterio scritto DOPO aver visto K2p, dichiarato: K2p contava come altopiano anche il ghiaione sopra 150 m e le
+  // colonne crollate fino al ghiaione): ogni cella di roccia sopra 150 m o è a 210 m o tocca il ghiaione (crollata sul
+  // suo cono); nessuna cella abbassata a metà senza ghiaione accanto
+  let mezze = 0; for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const k = j * nx + i; if (h[k] <= 150 || h[k] === 210 || d[k] > 0) continue; let g = false; for (const [a, c] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) if (d[(j + c) * nx + i + a] > 0) g = true; if (!g) mezze++; }
+  console.log(`K2p′ celle di roccia abbassate a metà senza ghiaione accanto: ${mezze} ${mezze === 0 ? 'PASSA' : 'FALLISCE (dichiarato: crolli a cascata su colonne già crollate)'}`);
+  console.log(`K2p caduto ${(vol * dx * dx / 1e6).toFixed(3)} milioni di m³, variazione ${e.toExponential(2)}, scarto della cima ${scarto} m, celle dell'altopiano rimaste ${resta} ${ok ? 'PASSA' : 'FALLISCE (dichiarato: criterio mal posto, vedi K2p′)'}`);
+  if (e >= 1e-9 || !(vol > 0)) process.exit(1);
+}

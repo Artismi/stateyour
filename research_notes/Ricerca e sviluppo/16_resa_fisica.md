@@ -128,3 +128,13 @@ campo «copertura» in ingresso con la riflettanza della chioma (USGS); finché 
   - albedo del rimbalzo semplificata: neve, colore della formazione o della facies, senza suolo.
 - **Esito** (strumenti/misure/dolom_parete_rimbalzo_confronto.png, sopra prima e sotto dopo): le pareti in ombra si riempiono della luce calda della roccia al sole.
 - **Effetto collaterale:** ora si vede bene che il Voronoi 3D fa un selciato a "pelle di serpente". Le fratture vere sono famiglie di piani che tagliano la roccia per lunghi tratti, non celle chiuse: è da rifare insieme alla forma delle pareti (§12, da concordare).
+
+## 12. Le punte erano della resa, non della simulazione
+- **Misura:** nei dati la cima della piattaforma (dolp) è piatta, con mediana 986 m e 90 % sotto 998 m.
+- **Prova a stadi spenti** (scratchpad, vista piattaforma):
+  - senza dettaglia: altopiani a gradoni, pareti e cenge;
+  - con dettaglia: coni su tutta la cima.
+- **Causa:** lo spettro β = 4,5 (Perron) è misurato su versanti coperti di suolo. Il rumore gaussiano isotropo sul tavolato di roccia dura fa coni, e in più eredita l'energia dei gradini delle pareti.
+- **Ora:** dettaglia vale solo dove la roccia non è a blocchi (peso bilineare dell'indicatore, quindi passaggio continuo). La roccia a blocchi tiene la forma simulata più il microrilievo a fratture.
+- **Nuova vista "piattaforma"** in resa_canyon.
+- **Resta:** il selciato del Voronoi sulle cenge; i gradoni sono alti quanto una cella da 50 m.

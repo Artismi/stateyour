@@ -8,14 +8,25 @@
 const VIC = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 export const PARETI = { e: 1e-3, riposo: Math.tan((32 * Math.PI) / 180), nudo: 0.5 };
 
-export function crolli(h, d, nx, ny, dx, dt, { e = PARETI.e, riposo = PARETI.riposo, nudo = PARETI.nudo, fisso = null } = {}) {
+// ARRETRAMENTO PARALLELO (dossier 17 §15): nella roccia a blocchi (parallelo[k] = 1) la parete arretra lungo i giunti
+// verticali e la cima resta al tetto del banco: la cella NON si abbassa dall'alto (così faceva coni: due versanti che si
+// incontrano), ma accumula l'arretramento della faccia A[k] += e·dt per ogni faccia esposta (lati cardinali più bassi
+// oltre il riposo); quando A ≥ dx la colonna crolla fino al piede e il volume va al ghiaione. Stessa regola delle coste
+// (Sunamura, sopra in paesaggio.js). In media il volume è lo stesso: e·dt·H·dx per faccia. A: stato del chiamante.
+export function crolli(h, d, nx, ny, dx, dt, { e = PARETI.e, riposo = PARETI.riposo, nudo = PARETI.nudo, fisso = null, parallelo = null, A = null } = {}) {
   const N = nx * ny, caduto = new Float64Array(N);
   let volume = 0;
   for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
     const k = j * nx + i; if (d[k] > nudo || (fisso && fisso[k]) || h[k] <= 0) continue;
     let sm = 0, best = -1;
     for (const [a, c] of VIC) { const q = (j + c) * nx + i + a, S = (h[k] - h[q]) / (Math.hypot(a, c) * dx); if (S > sm) { sm = S; best = q; } }
-    if (sm <= riposo || best < 0) continue;
+    if (sm <= riposo || best < 0) { if (A) A[k] = 0; continue; }
+    if (parallelo && parallelo[k] && A) {
+      let facce = 0; for (const [a, c] of VIC.slice(0, 4)) { const q = (j + c) * nx + i + a; if ((h[k] - h[q]) / dx > riposo) facce++; }
+      A[k] += e * dt * facce;
+      if (A[k] >= dx) { const v = h[k] - h[best] - riposo * Math.hypot((best % nx) - i, Math.floor(best / nx) - j) * dx; if (v > 0) { h[k] -= v; caduto[best] += v; volume += v; } A[k] = 0; }
+      continue;
+    }
     // arretramento e·dt lungo la normale: volume ≈ e·dt·dx²·√(1+S²) (area inclinata della cella), non più di metà del
     // salto verso il vicino (la parete non scava sotto il suo piede in un passo)
     const v = Math.min(e * dt * Math.sqrt(1 + sm * sm), 0.5 * (h[k] - h[best]));

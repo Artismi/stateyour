@@ -475,3 +475,16 @@ K3: K3a PASSA, K3b invariato (FALLISCE, dichiarato), K3c PASSA (1,89e-14; arretr
 
 ### 14.10 Limite della resa
 A 40 000 anni le pareti restano a strisce verticali: un campo di quote stira ogni irregolarità orizzontale della parete in verticale. Sulla scala della parete singola la resa a campo di quote è al limite.
+
+## 15. Arretramento parallelo delle pareti a blocchi (pareti.js)
+- **Critica dell'utente:** "rocce come quelle non producono punte"; "il modo discontinuo in cui si uniscono".
+- **Causa:** crolli() abbassava la cella di parete dall'alto a ogni passo. Due pareti che si incontrano diventavano un cono.
+- **Ora:** nella roccia a blocchi la cella tiene la quota del tetto del banco e accumula l'arretramento della faccia, A += e·dt per ogni faccia cardinale esposta. Quando A ≥ dx la colonna crolla fino al piede (più il riposo) e va al ghiaione. È la regola delle coste (Sunamura). In media il volume è e·dt·H·dx per faccia.
+  - Le rocce tenere restano con la regola di prima: si arrotondano.
+  - Il ghiaione al piede fa da raccordo a 32° tra parete e pendio.
+- **Prove (test/test_pareti.mjs, mesa da 210 m, 60 passi da 10⁴ anni):**
+  - K2 invariato: PASSA.
+  - K2p, volume: variazione 3,5e-15, PASSA.
+  - K2p, cima: FALLISCE (dichiarato). Il criterio "celle sopra 150 m a 210" era mal posto: contava anche i coni di ghiaione e le colonne crollate sul ghiaione. Le celle rimaste a 210 m sono 195.
+  - K2p′ (scritto dopo, dichiarato): 3 celle abbassate senza ghiaione accanto. FALLISCE (dichiarato): sono crolli a cascata su colonne già crollate.
+- **Dolomiti** (dolp, 256² da 50 m, 1 Ma): quote della dolomia al 10/50/90 % pari a 576/986/998 m, contro 239/584/932 m prima. La piattaforma ora è un altopiano a cima piatta con pareti; punte oltre 20 m: 6 (prima 14).

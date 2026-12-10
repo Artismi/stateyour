@@ -17,7 +17,13 @@ for (let J = 0; J < n; J++) for (let I = 0; I < n; I++) { const u = (I + 0.5) / 
   const lo = Math.min(qc(i, j), qc(i + 1, j), qc(i, j + 1), qc(i + 1, j + 1)), hi = Math.max(qc(i, j), qc(i + 1, j), qc(i, j + 1), qc(i + 1, j + 1)); Bd[J * n + I] = Math.min(hi, Math.max(lo, cr(rr[0], rr[1], rr[2], rr[3], fy))); }
 // lato potenza di 2: dettaglio sotto la griglia con lo spettro misurato (dettaglio.js, β = 4,5 [letto: Perron e altri 2008],
 // medie delle celle conservate); DETTAGLIO=0 lo spegne per il confronto
-if ((nc & (nc - 1)) === 0 && process.env.DETTAGLIO !== '0') Bd.set(dettaglia(Float64Array.from(V.b, (v) => Math.max(0, v)), nc, dxc, r, 4.5, 7));
+// SOLO dove la roccia non è a blocchi: lo spettro di Perron è misurato su versanti con suolo; sul tavolato di roccia dura il
+// rumore isotropo faceva coni (dossier 16 §12, misurato: cima piatta nei dati, punte solo nella resa). Peso bilineare
+// dell'indicatore «non a blocchi» delle celle grosse, così il passaggio è continuo.
+if ((nc & (nc - 1)) === 0 && process.env.DETTAGLIO !== '0') { const Dt = dettaglia(Float64Array.from(V.b, (v) => Math.max(0, v)), nc, dxc, r, 4.5, 7), S0 = V.strati;
+  const mol = (kc) => (V.u && S0.tipo && V.u[kc] >= 0 && S0.tipo[V.u[kc]] === 'blocchi' ? 0 : 1);
+  for (let k = 0; k < n * n; k++) { const I = k % n, J = (k - I) / n, u = Math.min(nc - 1.001, Math.max(0, (I + 0.5) / r - 0.5)), v = Math.min(nc - 1.001, Math.max(0, (J + 0.5) / r - 0.5)), i0 = Math.floor(u), j0 = Math.floor(v), fx = u - i0, fy = v - j0;
+    const w = (mol(j0 * nc + i0) * (1 - fx) + mol(j0 * nc + i0 + 1) * fx) * (1 - fy) + (mol((j0 + 1) * nc + i0) * (1 - fx) + mol((j0 + 1) * nc + i0 + 1) * fx) * fy; Bd[k] += w * (Dt[k] - Bd[k]); } }
 const F = new Float64Array(n * n), gd = new Float32Array(2 * n * n), scost = new Float32Array(n * n);
 // i colori si ricalcolano dai minerali (dossier 19) per nome della roccia: gli stati salvati portano i colori di allora
 const S = V.strati; if (S.nomi) S.colori = S.nomi.map((nm, q) => LITOLOGIE[nm]?.colore ?? S.colori[q]);
@@ -64,6 +70,11 @@ const viste = {
       const cx = (i + 0.5) * dx - (sx / sm) * 600, cy = (j + 0.5) * dx - (sy / sm) * 600; if (cx < 0 || cy < 0 || cx > lato || cy > lato || q(cx, cy) > F[k] - 150) continue; bs = sm; best = k; }
     const i = best % n, j = (best - i) / n, sx = F[best + 1] - F[best - 1], sy = F[best + n] - F[best - n], l = Math.hypot(sx, sy), ux = -sx / l, uy = -sy / l, x = (i + 0.5) * dx + ux * 600, y = (j + 0.5) * dx + uy * 600, zc = F[best];
     return { occhio: [x, y, Math.max(q(x, y) + 30, zc)], guarda: [(i + 0.5) * dx, (j + 0.5) * dx, zc], fov: 0.9 }; },
+  // piattaforma: baricentro delle celle di roccia a blocchi in superficie (facies), camera a 2,5 km verso sud-ovest, 250 m
+  // sopra il terreno, che guarda la parete a metà altezza
+  piattaforma: () => { let sx = 0, sy = 0, c = 0, zt = 0; for (let k = 0; k < n * n; k++) if (gd[2 * k] < -0.5) { sx += k % n; sy += Math.floor(k / n); c++; zt = Math.max(zt, F[k]); }
+    const cx = (sx / c + 0.5) * dx, cy = (sy / c + 0.5) * dx, x = cx - 1800, y = cy - 1800, zg = q(x, y);
+    return { occhio: [x, y, zg + 250], guarda: [cx, cy, 0.5 * (zt + zg)], fov: 0.8 }; },
   fiume: () => { const x = lato * 0.3, y = yr; return { occhio: [x, y, zr + 120], guarda: [x + 3000, y, zr + 250], fov: 1.0 }; },
 };
 const cam = viste[vista]();
