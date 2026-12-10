@@ -197,7 +197,7 @@ void main(){
   float m=0.; vec3 p; bool hit=false;
   for(int i=0;i<500;i++){ p=uEye+rd*t; float h=mappa(p); if(h<.02*(1.+t*.002)){ hit=true; break; } t+=max(h,.45); /* passo minimo: al più 0,45 nm dentro una molecola (raggi ≥1,5 nm) */ if(p.z<-HD-5. || t>8000.) break; }
   vec3 c=bg;
-  if(hit){ m=MAT; ESATTO=true; vec3 n=normale(p); vec3 base=tinta(m,p); float lb=dot(base,vec3(.299,.587,.114)); base=max(mix(vec3(lb),base,1.),0.); // tinte sature
+  if(hit){ m=MAT; ESATTO=true; vec3 n=normale(p); vec3 base=tinta(m,p); float lb=dot(base,vec3(.299,.587,.114)); base=max(mix(vec3(lb),base,1.2),0.); // tinte sature
     // luce: un sole caldo con ombre morbide (raggio d'ombra nella scena), cielo freddo diffuso con occlusione a due scale
     // (fessure fra molecole e cavità fra grappoli), luce di rimbalzo dal basso, bordo; foschia luminosa in profondità
     float o=ao(p,n); vec3 L1=normalize(vec3(-.45,.5,.75)), L2=normalize(vec3(.6,-.4,.5));
@@ -219,16 +219,16 @@ void main(){
     for(int i=0;i<12;i++){ float tt=z0+(float(i)+n0)*dl; if(tt>z1) break; vec3 q=uEye+rd*tt; float vis=1., ts=1.;
       for(int k=0;k<14;k++){ float h=mappa(q+Ls*ts); vis=min(vis,3.*h/ts); ts+=clamp(h,1.5,10.); if(vis<.02||ts>120.) break; }
       vis=clamp(vis,0.,1.); acc+=T*vis*dl; T*=exp(-dl/320.); }
-    c=c*exp(-(z1-z0)/900.) + vec3(1.,.86,.66)*acc/320.*.8; }
+    c=c*exp(-(z1-z0)/900.) + vec3(1.,.86,.66)*acc/320.*.45; } /* velatura leggera: i fasci si vedono senza sbiadire i neri */
   c*=1.3; /* esposizione */
   { float L=dot(c,vec3(.299,.587,.114)); c*= (1.+L/2.2)/(1.+L); } // compressione che conserva la tinta (niente grigio)
   c=pow(max(c,0.),vec3(1./2.2));
   // grading da cinema: ombre verso il blu petrolio, luci verso l'ambra, curva a S, vignettatura
   float lg=dot(c,vec3(.299,.587,.114)); c=mix(c+vec3(-.03,.02,.05)*(1.-lg), c+vec3(.05,.01,-.04)*lg, lg);
   // «hyper CMYK»: separa ciano, magenta e giallo (inchiostri più puri) e approfondisce il nero nelle fessure
-  { vec3 cmy=1.-c; float K=min(min(cmy.x,cmy.y),cmy.z); vec3 ink=(cmy-K)/max(1.-K,1e-3); ink*=.85; /* inchiostri meno carichi: «troppo saturo» */
-    K=mix(K, K*K*(3.-2.*K), .6); c=(1.-ink)*(1.-K); }
-  c=mix(c, c*c*(3.-2.*c), .2);
+  { vec3 cmy=1.-c; float K=min(min(cmy.x,cmy.y),cmy.z); vec3 ink=(cmy-K)/max(1.-K,1e-3); ink*=.95; /* inchiostri un poco smorzati: né «troppo saturo» né «anemico» */
+    K=mix(K, K*K*(3.-2.*K), .8); c=(1.-ink)*(1.-K); }
+  c=mix(c, c*c*(3.-2.*c), .35);
   vec2 v=gl_FragCoord.xy/uRes-.5; c*=1.-.3*dot(v,v)*1.6;
   col=vec4(clamp(c,0.,1.),1.);
 }

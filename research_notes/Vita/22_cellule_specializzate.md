@@ -332,5 +332,5 @@ filamenti avorio/cremisi/verde elettrico); ombre e foschia blu petrolio chiaro, 
 Poi «troppo luminoso… più traslucido, la luce che lo attraversa con un suo volume», «troppo saturo»: esposizione
 intermedia; traslucenza (le parti sottili, stimate sondando la distanza dentro la superficie, lasciano passare il sole tinto);
 luce in volume lungo il raggio dentro la fetta (12 campioni, ciascuno con il suo raggio d'ombra); separazione in
-inchiostri ciano/magenta/giallo/nero con inchiostri smorzati (0,85) per non saturare; grana delle superfici dimezzata. Un'unica
+inchiostri ciano/magenta/giallo/nero con inchiostri smorzati (0,85) per non saturare; grana delle superfici dimezzata. Poi «anemico, sbiadito»: la velatura della luce in volume schiariva i neri → dimezzata; inchiostri 0,95, saturazione della base 1,2, nero e curva a S più decisi. Un'unica
 tavolozza in `molecole3d.mjs` alimenta visore e legenda (prima i colori delle strutture erano scritti due volte).
