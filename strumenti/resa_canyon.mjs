@@ -29,6 +29,11 @@ if (V.s) { suoli = new Float32Array(4 * n * n); const tipoC = [];
     for (const [a, b, w] of [[0, 0, (1 - fx) * (1 - fy)], [1, 0, fx * (1 - fy)], [0, 1, (1 - fx) * fy], [1, 1, fx * fy]]) { const c = CW[(j0 + b) * nc + i0 + a]; R += w * c[3] * c[0]; G += w * c[3] * c[1]; B += w * c[3] * c[2]; Wt += w * c[3]; wsum += w; }
     if (Wt > 0) { suoli[4 * k] = R / Wt; suoli[4 * k + 1] = G / Wt; suoli[4 * k + 2] = B / Wt; suoli[4 * k + 3] = Wt / wsum; } }
   console.error('suoli (celle):', JSON.stringify(conta)); }
+// ghiaccio (glaciazione: H) e facies (colore della roccia in superficie per cella, bilineare): dossier 18 §5–6
+const bil = (A, i, j) => { const u = Math.min(nc - 1.001, Math.max(0, (i + 0.5) / r - 0.5)), v = Math.min(nc - 1.001, Math.max(0, (j + 0.5) / r - 0.5)), i0 = Math.floor(u), j0 = Math.floor(v), fx = u - i0, fy = v - j0; return (A(j0 * nc + i0) * (1 - fx) + A(j0 * nc + i0 + 1) * fx) * (1 - fy) + (A((j0 + 1) * nc + i0) * (1 - fx) + A((j0 + 1) * nc + i0 + 1) * fx) * fy; };
+if (V.H) for (let k = 0; k < n * n; k++) { const i = k % n, j = (k - i) / n, hh = bil((q) => V.H[q], i, j); gd[2 * k] = hh > 0.5 ? hh : 0; F[k] += gd[2 * k]; }
+let rocce = null;
+if (V.faciesUsata && V.u) { rocce = new Float32Array(4 * n * n); for (let k = 0; k < n * n; k++) { const i = k % n, j = (k - i) / n; for (let c = 0; c < 3; c++) rocce[4 * k + c] = bil((q) => (V.u[q] < 0 ? 0 : S.colori[V.u[q]][c]), i, j); rocce[4 * k + 3] = 1; } }
 let kz = 0; for (let k = 0; k < n * n; k++) if (F[k] > F[kz]) kz = k; const zmax = F[kz];
 // il fiume a metà dominio: la quota minima sulla colonna centrale
 const ic = Math.floor(n / 2); let jr = 0; jr = 8; for (let j = 8; j < n - 8; j++) if (F[j * n + ic] < F[jr * n + ic]) jr = j; // lontano dal bordo
@@ -43,8 +48,8 @@ const ax = cam.guarda[0] - cam.occhio[0], ay = cam.guarda[1] - cam.occhio[1], al
 console.error(`zmax ${zmax.toFixed(0)} fiume ${zr.toFixed(0)} m a y ${yr.toFixed(0)}`);
 const px = await conGPU(async (a) => { const { rendi } = await import('/src/dinamica/resa.js'); return Array.from(await rendi(window.gpu, a)); }, {
   Z: Array.from(F, (v) => Math.round(v * 100) / 100), n, lato, ...cam, sole, W, H: Hh, esposizione: Number(process.env.ESPOSIZIONE || 0.2), sc: ROERING.Sc,
-  roccia: [0.214, 0.191, 0.158], scalaMat: dxc, gd: Array.from(gd, (v) => Math.round(v * 1000) / 1000), ela: 1e9, hstella: 0.066,
-  pila, periodo: cum, scost: Array.from(scost), suolo: 0.85, ...(suoli ? { suoli: Array.from(suoli, (v) => Math.round(v * 1000) / 1000) } : {}),
+  roccia: [0.214, 0.191, 0.158], scalaMat: dxc, gd: Array.from(gd, (v) => Math.round(v * 1000) / 1000), hstella: 0.066,
+  pila, periodo: cum, scost: Array.from(scost), suolo: 0.85, ...(suoli ? { suoli: Array.from(suoli, (v) => Math.round(v * 1000) / 1000) } : {}), ...(rocce ? { rocce: Array.from(rocce, (v) => Math.round(v * 1000) / 1000) } : {}), ela: V.ELA ?? 1e9,
 });
 const crc = (bb) => { let c, tt = []; for (let p = 0; p < 256; p++) { c = p; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; tt[p] = c >>> 0; } c = 0xffffffff; for (const x of bb) c = tt[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
 const blocco = (tipo, dati) => { const l = Buffer.alloc(4); l.writeUInt32BE(dati.length); const td = Buffer.concat([Buffer.from(tipo), dati]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };

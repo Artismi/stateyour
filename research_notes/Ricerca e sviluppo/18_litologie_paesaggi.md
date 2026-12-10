@@ -40,3 +40,20 @@ pattern diversi, forme geologiche diverse dal Grand Canyon alle Ande, all'Himala
 - In Toscana il rilievo (colline fino a 330 m) è inciso da una rete D8 troppo fitta, con direzioni della griglia visibili. Serve l'instradamento multiplo (già nei sospesi).
 - La vegetazione non c'è: i colori sono suolo nudo.
 - Clima come solo moltiplicatore della produzione (DEBOLE).
+
+## 5. Dolomiti a scala di paesaggio (canyon.mjs PAES=dolomiti)
+- **Ingressi:** argillite 300 m, dolomia 1000 m, marna 300 m; facies di stratiDolomiti (piattaforma di dolomia al centro, bacino attorno). 256² celle da 50 m, 1 Ma, sollevamento 1 mm/anno, K 5e-6 (DEBOLE), arretramento del ghiaione 1e-4 (DEBOLE).
+- **Correzioni dichiarate:**
+  - Il bacino in marna era pallido come la dolomia; ora è argillite (più scura e tenera).
+  - La bandiera "arido" era vera per tutti gli scenari; ora vale solo per il canyon.
+- **Risultato:** la piattaforma resta in rilievo con pareti verticali sopra dossi arrotondati di argillite. Quote 8–999 m. Il dislivello piattaforma–bacino è circa 220 m, contro ~1000 m del Sella. È un limite dichiarato: un milione di anni e il sollevamento uniforme non bastano.
+- **Suoli:** Leptosol 58196 celle, Regosol 6046, Cambisol 192, terra rossa 84, Vertisol 19.
+
+## 6. Cervino (PAES=cervino): prima prova
+- **Ingressi:** scisto 3000 m sotto gneiss 2000 m; 1 Ma di fiumi, poi glaciazione (glaciazione.js).
+- **Prima prova a 50 m:** il ghiaccio richiedeva circa 2 s per anno simulato: troppo lento.
+  - Il detrito sul ghiaccio si ammucchiava fino a 4484 m al bordo, che non lo scaricava.
+  - **Correzione:** nuova opzione `pozzo` in glaciazione.js: il bordo è un'uscita e il detrito che lo raggiunge esce. Il default resta false, quindi le prove precedenti non cambiano.
+- **Seconda prova:** 128² celle da 100 m, 200 anni di ghiaccio per ciclo (erano 1000; DEBOLE, tempo di risposta ~H/b ≈ 100 anni [a memoria]).
+  - Con ELA al 55 % della quota massima, il ghiaccio copriva l'87 % del dominio: una calotta, non circhi. Il rilievo fluviale a 1 Ma è un altopiano a ~1000 m.
+  - ELA portata al 75 % (DEBOLE), così si glacia solo la parte alta.

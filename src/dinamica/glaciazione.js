@@ -27,7 +27,7 @@ export const PARETI = { e: 1e-3, riposo: Math.tan((32 * Math.PI) / 180) };
 const VIC = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 // stato: { b (letto roccioso), H (ghiaccio), d (detrito: ghiaione su roccia o detrito sopra il ghiaccio, m) }
-export function glaciazione(stato, nx, ny, dx, { ELA, anni, ciclo = 1000, anniGhiaccio = ciclo, dt = 1, Tghiaccio = -5, Cw = SCIVOLA.Cw, bilancio = BILANCIO, pareti = PARETI, log = null }) {
+export function glaciazione(stato, nx, ny, dx, { ELA, anni, ciclo = 1000, anniGhiaccio = ciclo, dt = 1, Tghiaccio = -5, Cw = SCIVOLA.Cw, bilancio = BILANCIO, pareti = PARETI, log = null, pozzo = false }) {
   const { b, H, d } = stato, N = nx * ny, A = fattoreGlen(Tghiaccio) * 3.15576e7, rho = 910, g = 9.81;
   const M = new Float64Array(N), fisso = new Uint8Array(N);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (i === 0 || j === 0 || i === nx - 1 || j === ny - 1) fisso[j * nx + i] = 1;
@@ -80,6 +80,8 @@ export function glaciazione(stato, nx, ny, dx, { ELA, anni, ciclo = 1000, anniGh
       }
       d.set(nd);
     }
+    // pozzo = true: il bordo (fisso) è uscita, il detrito che lo raggiunge esce dal dominio invece di accumularsi
+    if (pozzo) for (let k = 0; k < N; k++) if (fisso[k]) d[k] = 0;
     // il ghiaione oltre l'angolo di riposo scivola (solo sulla roccia; sul ghiaccio il detrito è sottile e fermo)
     // fino a convergenza: si ferma quando nessuna faccia supera l'angolo di riposo di più di 1 mm (o dopo 10⁴ passate)
     for (let it = 0, mosso = 1; mosso > 1e-3 && it < 1e4; it++) {
@@ -89,6 +91,7 @@ export function glaciazione(stato, nx, ny, dx, { ELA, anni, ciclo = 1000, anniGh
         for (const [a, c] of VIC) { const q = (j + c) * nx + i + a, l = Math.hypot(a, c) * dx, ecc = z(k) - z(q) - pareti.riposo * l; if (ecc > 0) { const m = Math.min(d[k], ecc / 2); d[k] -= m; d[q] += m; mosso = Math.max(mosso, m); } }
       }
     }
+    if (pozzo) for (let k = 0; k < N; k++) if (fisso[k]) d[k] = 0;
     if (log) { let vi = 0, area = 0, dm = 0; for (let k = 0; k < N; k++) { vi += H[k]; if (H[k] > 1) area++; dm = Math.max(dm, d[k]); } log(`t ${t + ciclo} anni: ghiaccio ${(vi * dx * dx / 1e9).toFixed(3)} km³ su ${(area * dx * dx / 1e6).toFixed(1)} km², detrito max ${dm.toFixed(2)} m`); }
   }
   return stato;

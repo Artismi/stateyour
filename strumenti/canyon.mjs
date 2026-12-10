@@ -16,25 +16,42 @@ import { passoPaesaggio } from '../src/dinamica/paesaggio.js';
 import { ROERING } from '../src/dinamica/versanti.js';
 import { strati as pilaStrati } from '../src/dinamica/litologie.js';
 import { stratoDi } from '../src/dinamica/paesaggio.js';
+import { glaciazione } from '../src/dinamica/glaciazione.js';
+import { stratiDolomiti } from './scenari.mjs';
 const anni = Number(process.argv[2] || 5e6), ogni = Number(process.argv[3] || 50), dx = Number(process.env.CANYON_DX || 100), nx = Number(process.env.CANYON_N || 160), ny = nx, N = nx * ny, out = process.env.CANYON_OUT || 'canyon';
 const supai = []; for (let q = 0; q < 4; q++) supai.push(['arenariaRossa', 45], ['siltiteRossa', 30]);
-const TOSC = process.env.PAES === 'toscana';
+const PAES = process.env.PAES || 'canyon', TOSC = PAES === 'toscana', DOL = PAES === 'dolomiti', CER = PAES === 'cervino';
+// PAES=dolomiti (dossier 18 §5): argillite (Werfen) 300, dolomia a banchi 1000, marna (Raibl) 300; fuori dall'impronta della
+// piattaforma (ellisse irregolare 2500 × 1700 m al centro) la dolomia è argillite di bacino (Wengen, San Cassiano: argilliti
+// e vulcanoclastiti scure [a memoria]) alla stessa quota (eteropia, Bosellini
+// 1984 [a memoria]); sollevamento 1 mm/anno per 1 Ma; arretramento delle pareti 0,1 mm/anno (§14.1, DEBOLE); clima × 1.
+// PAES=cervino (dossier 18 §6): scisto 3000 sotto gneiss 2000 (falda della Dent Blanche [a memoria]); sollevamento 1 mm/anno
+// per 1 Ma di fiumi, poi glaciazione (glaciazione.js) con ELA al 55 % della quota massima per GLAC anni (default 1e5).
 // PAES=toscana (dossier 18 §4): argille plioceniche 500 m (le crete) su calcare 150 m e flysch; sollevamento 0,3 mm/anno per
 // 2 Ma [a memoria]; clima mediterraneo (produzione di suolo × 1); sbocco: tutto il bordo ovest (il mare); niente fiume da fuori.
 // canyon: clima arido, produzione × 0,2 [DEBOLE].
-const pila = TOSC ? [['flysch', 1500], ['calcareMassiccio', 150], ['argilla', 500]] : [['scisto', 3000], ['arenariaRossa', 60], ['argillite', 100], ['calcareSottile', 100], ['calcareMassiccio', 150], ...supai, ['siltiteRossa', 90], ['arenariaEolica', 100], ['marna', 75], ['calcareMassiccio', 90]];
-const tot = pila.reduce((a, [, s]) => a + s, 0), ST = pilaStrati(pila, { scarto: tot - 5, immersione: 0 });
+const pila = DOL ? [['argillite', 300], ['dolomia', 1000], ['marna', 300], ['argillite', 0]] : CER ? [['scisto', 3000], ['gneiss', 2000]] : TOSC ? [['flysch', 1500], ['calcareMassiccio', 150], ['argilla', 500]] : [['scisto', 3000], ['arenariaRossa', 60], ['argillite', 100], ['calcareSottile', 100], ['calcareMassiccio', 150], ...supai, ['siltiteRossa', 90], ['arenariaEolica', 100], ['marna', 75], ['calcareMassiccio', 90]];
+const tot = pila.reduce((a, [, s]) => a + s, 0), lato = nx * dx, fac = DOL ? stratiDolomiti(lato / 2, lato / 2, 2500, 1700).facies : undefined;
+const ST = pilaStrati(pila, { scarto: DOL ? 1280 : CER ? 4800 : tot - 5, immersione: 0, ...(fac ? { facies: fac } : {}) });
 const h = new Float64Array(N), U = new Float64Array(N), usc = new Uint8Array(N), app = new Float64Array(N), dG = new Float64Array(N);
 let s = 91; const caso = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
-for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (TOSC ? i === 0 : i === nx - 1) { usc[k] = 1; h[k] = -1; } else { h[k] = 5; U[k] = 3e-4; } }
+for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; const bordo = i === 0 || j === 0 || i === nx - 1 || j === ny - 1; if (DOL || CER ? bordo : TOSC ? i === 0 : i === nx - 1) { usc[k] = 1; h[k] = -1; } else { h[k] = 5; U[k] = DOL || CER ? 1e-3 : 3e-4; } }
 for (let q = 0; q < 24; q++) { const L = 6000 * Math.pow(300 / 6000, q / 23), th = 2 * Math.PI * caso(), ph = 2 * Math.PI * caso(), a = (2 * L) / 6000 / 4; for (let j = 0; j < ny; j++) for (let i = 0; i < nx - 1; i++) h[j * nx + i] += a * Math.sin((2 * Math.PI * (Math.cos(th) * i + Math.sin(th) * j) * dx) / L + ph); }
-if (!TOSC) app[Math.round(ny / 2) * nx + 1] = 3.6e11;
-const SU = { s: new Float64Array(N).fill(0.3), dep: new Float64Array(N), clima: TOSC ? 1 : 0.2 };
+if (!TOSC && !DOL && !CER) app[Math.round(ny / 2) * nx + 1] = 3.6e11;
+const SU = { s: new Float64Array(N).fill(0.3), dep: new Float64Array(N), clima: TOSC || DOL || CER ? 1 : 0.2 };
 const VERS = { ...ROERING, implicito: true, diagonali: true }, dt = 2e4, T0 = Date.now();
-const salva = (t) => { writeFileSync(new URL(`misure/${out}_${t}.json`, import.meta.url), JSON.stringify({ nx, ny, dx, t, strati: ST, U: 3e-4, arido: !TOSC, s: Array.from(SU.s, (v) => +v.toFixed(3)), dep: Array.from(SU.dep, (v) => +v.toFixed(2)), u: Array.from({ length: N }, (_, k) => (h[k] < 0 ? -1 : stratoDi(h, k, nx, dx, ST))), b: Array.from(h, (v) => +v.toFixed(2)), d: Array.from(dG, (v) => +v.toFixed(2)) })); };
+const Hg = new Float64Array(N); let ELAg = 1e9;
+const salva = (t) => { writeFileSync(new URL(`misure/${out}_${t}.json`, import.meta.url), JSON.stringify({ nx, ny, dx, t, strati: { ...ST, facies: undefined }, faciesUsata: !!fac, ELA: ELAg, U: DOL || CER ? 1e-3 : 3e-4, H: Array.from(Hg, (v) => +v.toFixed(1)), arido: PAES === 'canyon', s: Array.from(SU.s, (v) => +v.toFixed(3)), dep: Array.from(SU.dep, (v) => +v.toFixed(2)), u: Array.from({ length: N }, (_, k) => (h[k] < 0 ? -1 : stratoDi(h, k, nx, dx, ST))), b: Array.from(h, (v) => +v.toFixed(2)), d: Array.from(dG, (v) => +v.toFixed(2)) })); };
 for (let t = 0, p = 1; t < anni; t += dt, p++) {
-  passoPaesaggio(h, nx, ny, dx, dt, { K: Number(process.env.CANYON_K || 2e-7), m: 0.5, U, versanti: VERS, Ac: 5e4, G: Number(process.env.CANYON_G || 0), strati: ST, ghiaione: { d: dG, e: 5e-4 }, uscite: usc, apporto: app, suolo: SU });
+  passoPaesaggio(h, nx, ny, dx, dt, { K: Number(process.env.CANYON_K || (DOL || CER ? 5e-6 : 2e-7)), m: 0.5, U, versanti: VERS, Ac: 5e4, G: Number(process.env.CANYON_G || 0), strati: ST, ghiaione: { d: dG, e: DOL ? 1e-4 : 5e-4 }, uscite: usc, apporto: app, suolo: SU });
   if (p % 10 === 0) { let zm = -1e9, zn = 1e9; for (let k = 0; k < N; k++) if (!usc[k]) { zm = Math.max(zm, h[k]); zn = Math.min(zn, h[k]); } console.error(`t ${(t + dt) / 1e6} Ma (${((Date.now() - T0) / 1000).toFixed(0)} s): quote ${zn.toFixed(0)}–${zm.toFixed(0)} m`); }
   if (p % ogni === 0) salva(t + dt);
 }
-salva(anni); console.error('fatto');
+salva(anni);
+if (CER) { // fase glaciale: il letto è la quota (il mare ai bordi a 0), il ghiaione resta come detrito
+  const b = Float64Array.from(h, (v) => Math.max(v, 0)); let zm = 0; for (const v of b) zm = Math.max(zm, v);
+  ELAg = Number(process.env.GLAC_ELA || 0.55) * zm;
+  glaciazione({ b, H: Hg, d: dG }, nx, ny, dx, { ELA: ELAg, anni: Number(process.env.GLAC || 1e5), ciclo: 1e4, anniGhiaccio: Number(process.env.GLAC_AG || 1000), dt: 1, pozzo: true, log: (m) => console.error(m) });
+  for (let k = 0; k < N; k++) if (h[k] >= 0) h[k] = b[k]; salva(anni + Number(process.env.GLAC || 1e5));
+}
+console.error('fatto');
