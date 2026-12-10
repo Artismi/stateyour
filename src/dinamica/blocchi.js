@@ -9,7 +9,8 @@
 // DISTACCO. Le facce libere di un blocco si alterano: il danno cresce di e·A_libera/V per anno (e = 1 mm/anno, Anderson e
 // Anderson 2016 [letto]: così un blocco con una faccia libera di lato s vive in media s/e, e la parete arretra di e). Il
 // blocco cade quando il danno supera una soglia estratta per blocco da un'esponenziale di media 1 (vite casuali senza
-// memoria: [scelta], da leggere). Più facce libere (uno spigolo, una torre) → vita più breve; una parete scalzata (la
+// memoria: [scelta], da leggere). Una faccia è libera solo dove il vicino sta sotto metà del blocco: su un pianoro i
+// dislivelli piccoli (rugosità) non staccano blocchi (correzione dichiarata, §13.4). Più facce libere (uno spigolo, una torre) → vita più breve; una parete scalzata (la
 // roccia sotto arretrata) ha più faccia libera: la vita si accorcia da sé. [Non ancora: la faccia libera è contata solo per
 // l'altezza del blocco, quindi lo scalzamento non accorcia la vita: §13.]
 // CADUTA. Il blocco caduto scende lungo la massima pendenza finché il pendio è meno ripido del riposo (32°, Wegner e altri
@@ -54,7 +55,7 @@ export function passoBlocchi(stato, nf, dx, dt, strati, opz = {}) {
     for (const k of b.celle) {
       b.vol += Math.max(0, Z[k] - b.base) * dx * dx;
       const i = k % nf, j = (k - i) / nf;
-      for (let q = 0; q < 4; q++) { const [a, c] = VIC[q], ii = i + a, jj = j + c; if (ii < 0 || jj < 0 || ii >= nf || jj >= nf) continue; const w = jj * nf + ii; if (chiave[w] === key) continue; const f = Math.min(Z[k] - Z[w], Z[k] - b.base); if (f > 0) b.area += f * dx; /* faccia libera: solo l altezza del blocco */ }
+      for (let q = 0; q < 4; q++) { const [a, c] = VIC[q], ii = i + a, jj = j + c; if (ii < 0 || jj < 0 || ii >= nf || jj >= nf) continue; const w = jj * nf + ii; if (chiave[w] === key) continue; if (Z[w] >= b.base + 0.5 * b.tb) continue; const f = Z[k] - Math.max(Z[w], b.base); if (f > 0) b.area += f * dx; /* faccia libera: solo dove il vicino scende sotto metà blocco (un gradino vero), e solo per l altezza del blocco */ }
     }
   }
   // 3. danno e cadute
