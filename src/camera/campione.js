@@ -11,7 +11,8 @@
 //   - IL PRATO DI TERRA (contestoPrato): il luogo descritto a mano in microbioma.js (SUOLO_PRATO), con la vita.
 // Il campione ha la taglia dei suoi granelli: il lato è tre volte il d84 dei granelli (fra 0,2 e 3 mm), così che si vedano.
 import { padreSuolo, saturazione, SUOLO, registraVitaSuolo } from './suolo.js';
-import { ramiDel, gradinoVita } from '../vita/vita_mare.js';
+import { ramiDel, gradinoVita, vitaDelMare, luceMedia } from '../vita/vita_mare.js';
+import { luogo as luogoMare } from './mare.js';
 import { GILDE } from '../vita/microbioma.js';
 import { microbioma, microbiomaLuogo, SUOLO_PRATO } from '../vita/microbioma.js';
 import { reteDelMare } from '../vita/rete.js';
@@ -240,3 +241,18 @@ function vitaDellaFinestra(S, lon, lat, tessera) {
 }
 vitaDellaFinestra.chiave = () => `vita ${gradinoVita()}`;
 registraVitaSuolo(vitaDellaFinestra);
+
+// IL MARE DI UN PUNTO DEL PIANETA (per la scena 3D a scala batterica, micro3d.js): l'acqua di mare.js lì (temperatura, risalita,
+// ghiaccio, fondo) e la vita della rete (vita_mare.js) coi rami aperti fino al gradino: i batteri liberi, i virus, le alghe e i
+// pellet come oggetti nel loro numero per mL. Lato 200 µm come contestoLuogo('mare').
+const OGGETTO_VIVO = { cocco: { k: 11 }, cellula: { k: 2 }, diatomea: { k: 1, forma: 1 }, pellet: { k: 3 } };
+export function contestoMareDelPianeta(stato, lon, lat, { P = null, pianeta = 'pianeta', gradino = gradinoVita(), fondoM = null } = {}) {
+  const q = luogoMare(stato, lon, lat, { profondita: 0, acqua: true, fondoM }); if (q.asciutto) return null;
+  const vv = vitaDelMare({ T: q.T, w: q.w ?? 0, ghiaccio: q.ghiaccio ?? 0, fondoM: q.fondoM, termoclino: stato.termoclino ?? 50, I: luceMedia(P, lat), pianeta, gradino, pO2aria: ((stato.aria?.O2 ?? 0) * (stato.pressioneAria ?? 1e5)) / 1e5 });
+  const acqua = { stato: q.ghiaccio > 0.9 ? 'ghiaccio' : 'liquida', rCap: Infinity, theta: 1 }, m = vv?.rete.microbioma ?? null;
+  const M = m ? { luogo: { frazioneRadici: 0 }, gilde: m.gilde.map((g) => ({ ...g, perGrammo: g.perUnita })), dormienza: { attivi: 0.3 }, eucarioti: { funghi: { X: 0, ifeMetriPerGrammo: 0 }, protisti: [], protistiPerGrammo: 0, nematodi: { perGrammo: 0 } }, virus: { perGrammo: m.virus }, specieLuogo: 'mare', luogoNome: 'mare' } : null;
+  const oggetti = (vv?.classi ?? []).filter((c) => OGGETTO_VIVO[c.forma] && c.dMax <= 3e-4).map((c) => ({ ...OGGETTO_VIVO[c.forma], perGrammo: c.perM3 / 1e6, d: [c.dMin, c.dMax], dove: 'acqua', nome: c.nome }));
+  return { indirizzo: `${pianeta}/mare ${lon.toFixed(4)},${lat.toFixed(4)}/campione`, nome: 'acqua di mare', tipo: 'mare', T: q.T, porosita: 1, densita: 1, argilla: { quota: 0, nome: '—', colore: '#ffffff' }, classi: [], minerali: [], acqua,
+    aria: { nome: 'acqua di mare', pressione: 1e5 }, vita: { mb: M, radice: false, aggregati: false, liberi: 1 }, lato: 200e-6, oggetti, virus: m ? { perGrammo: m.virus, coda: 0.3 } : null,
+    descrizione: vv ? `L'acqua di mare in questo punto (${(q.T - 273.15).toFixed(0)} °C, produzione ${vv.NPP.toFixed(0)} g C m⁻² l'anno; ${m.cellule.toExponential(1)} batteri e ${m.virus.toExponential(1)} virus per mL)` : `L'acqua di mare in questo punto (${(q.T - 273.15).toFixed(0)} °C): nessuna vita, i rami sono chiusi` };
+}

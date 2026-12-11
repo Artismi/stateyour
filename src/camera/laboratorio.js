@@ -16,6 +16,9 @@ import { sistema as sistemaDi, galassia as galassiaDi } from './cosmo.js';
 import { Z5_ROCCIA, Z4_ROCCIA, disegnaMappa, mappaDopo, colpisciMappa, camSuRegione, volaVerso, percorso, rocciaDi, superficieDi, preparaSuperficie, quandoSuperficiePronta, quandoFinestraPronta, preparaVolo, cercaFinestra, scenaAtomi, finestraDelPunto, campoDelPunto, popolazioneDelPunto, finestreDelPunto, disegnaFinestre } from './mappa.js';
 import { PASSO, creaRotella, creaContatore, creaCatena } from './navigazione.js';
 import { cambiaGradino } from './mappa.js';
+import { creaVistaMicro } from '../tre/vista_micro.js';
+import { luogoDelModello } from '../molecole_pdb/bagno_luogo.js';
+import { campioneAcqua } from './mare.js';
 import { GRADINI, gradinoVita } from '../vita/vita_mare.js';
 import { creaVistaPieno } from '../molecole_pdb/vista_pieno.js';
 import { creaNucleo } from '../tre/nucleo.js';
@@ -101,6 +104,7 @@ function misura() {
     {
       if (vistaQuanti) { const g = grandezzaQuanti(); if (g > 0) { ultimaQuanti = g; return g / H; } if (ultimaQuanti > 0) return ultimaQuanti / H; } // (al fondo la camera tocca l'atomo, distanza 0: resta l'ultima grandezza, non quella degli atomi di sopra)
       if (vistaAtomi) { const c = vistaAtomi.camera; return (2 * c.dist * Math.tan((c.fov || 0.6) / 2) * 1e-9) / H; } // (la camera degli atomi conta in nanometri)
+      if (vistaMicro && telaMicroBox?.style.visibility === 'visible') return vistaMicro.mpp();
       if (mondoVivo() && universo3d) { const g = universo3d.bolla().grandezza; return g > 0 ? g / H : null; }
       if (camMappa?.livello === 5) { if (camMappa.suAcqua) return ((camMappa.latoAcqua ?? 1) / camMappa.z) * dpr; const r = rocciaDi(camMappa); return r ? (r.larghezzaM / camMappa.z) * dpr : null; } // (l'acqua: il lato del campione, senza ridisegnarlo)
       if (camMappa) return (metriPerUnita(camMappa.livello, camMappa.via) / camMappa.z) * dpr;
@@ -158,7 +162,7 @@ let telaAtomi = null, vistaAtomi = null, chiaveAtomi = null, bottoneAtomi = null
 function smontaAtomi() {
   smontaQuanti(); quando.sgancia(fonteAtomi); fonteAtomi = null; // (l'istante del bagno torna al mondo)
   if (vistaAtomi) { try { vistaAtomi.libera(); } catch { /* già perso */ } }
-  telaAtomi?.remove(); bottoneAtomi?.remove(); telaAtomi = null; vistaAtomi = null; bottoneAtomi = null; chiaveAtomi = null; coloreAtomoVisto = null; mppAtomi0 = 0;
+  bagnoDaMicro = false; telaAtomi?.remove(); bottoneAtomi?.remove(); telaAtomi = null; vistaAtomi = null; bottoneAtomi = null; chiaveAtomi = null; coloreAtomoVisto = null; mppAtomi0 = 0;
 }
 // i metri per pixel (della pagina) della mappa del livello 5 a uno zoom: quelli di misura()
 function mppMappa(c) { const dpr = devicePixelRatio || 1; if (c.suAcqua) return ((c.latoAcqua ?? 1) / c.z) * dpr; const r = rocciaDi(c); return r ? (r.larghezzaM / c.z) * dpr : null; }
@@ -176,6 +180,7 @@ let mppAtomi0 = 0;
 function fondiAtomi() {
   if (!telaAtomi || !(mppAtomi0 > 0)) return; const mpp = misura(); if (!(mpp > 0)) return;
   const a = Math.max(0, Math.min(1, Math.log(mppAtomi0 / mpp) / Math.log(3))); telaAtomi.style.opacity = String(a);
+  if (a < 1 && bagnoDaMicro && vistaMicro) { vistaMicro.camera.d = vistaMicro.dDaMpp(mpp); return; }
   if (a < 1 && camMappa) { const r = rocciaDi(camMappa), dpr = devicePixelRatio || 1; if (r) { camMappa.z = ((camMappa.suAcqua ? camMappa.latoAcqua ?? 1 : r.larghezzaM) * dpr) / mpp; disegna(); } }
 }
 function montaAtomi() {
@@ -202,6 +207,44 @@ function montaBagno(luogo, chiave, mppPrima, opz = {}, mppSoglia = 0) {
     mppAtomi0 = mppSoglia > 0 ? mppSoglia : mppPrima > 0 ? mppPrima : 0; telaAtomi.style.opacity = mppAtomi0 > 0 ? '0' : '1'; fondiAtomi();
     precaricaQuanti(); // (i moduli della scala quantistica: così il passaggio, quando viene, è immediato)
   } catch (err) { console.warn('il bagno molecolare non si è potuto montare: resta l\'immagine piatta', err); smontaAtomi(); senzaAtomi3D = true; }
+}
+// ---------- LA SCENA 3D A SCALA BATTERICA (micro3d.js, vista_micro.js): fra l'immagine piatta della materia e gli atomi.
+// Avvicinandosi a un punto (livello 5) la scena di quel punto si prepara in un filo (micro3d.worker.js: il suolo, o l'acqua di
+// mare con la vita della rete); quando il campione (200–300 µm) è largo quanto lo schermo si entra in lei, alla stessa
+// grandezza; si esce alla stessa soglia. Più giù, a 200 nm di schermo, l'acqua (o il grano) diventa il bagno molecolare.
+let telaMicroBox = null, vistaMicro = null, chiaveMicro = null, infoMicro = null, filoMicro = null, baseMicro = null, bagnoDaMicro = false;
+const sceneMicro = new Map(), chiesteMicro = new Set();
+const MICRO_ATOMI = 2e-7; // m: l'altezza dello schermo sotto cui si scende nel bagno molecolare [L]
+// (il punto si arrotonda a celle di 1e-5 del giro, ~400 m su un pianeta come la Terra: la scena è un campione del luogo, e
+// avvicinandosi verso il cursore il punto scivola; senza arrotondare ogni passo chiederebbe una scena nuova) [L]
+const Q_MICRO = 1e5;
+function puntoMicro(c) { const S = superficieDi(c.via); if (!S || !c.roccia) return null; const u = (Math.floor((((c.roccia.cx % 1) + 1) % 1) * Q_MICRO) + 0.5) / Q_MICRO, v = (Math.floor(Math.max(0, Math.min(0.9999, c.roccia.cy * 2)) * Q_MICRO) + 0.5) / Q_MICRO;
+  return { S, lon: u * 360 - 180, lat: 90 - v * 180, acqua: c.suAcqua ? 1 : 0, chiave: `${S.k}|${u.toFixed(6)}|${v.toFixed(6)}|g${gradinoVita()}` }; }
+function chiediMicro(c) {
+  const p = puntoMicro(c); if (!p || sceneMicro.has(p.chiave) || chiesteMicro.has(p.chiave)) return;
+  try {
+    if (!filoMicro) { filoMicro = new Worker(new URL('../vita/micro3d.worker.js', import.meta.url), { type: 'module' });
+      filoMicro.onmessage = (e) => { const d = e.data; chiesteMicro.delete(d.id); if (d.errore) { console.warn('micro3d:', d.errore); sceneMicro.set(d.id, null); return; } sceneMicro.set(d.id, d); if (sceneMicro.size > 6) sceneMicro.delete(sceneMicro.keys().next().value); }; }
+    if (baseMicro !== p.S.k) { filoMicro.postMessage({ tipo: 'base', k: p.S.k, v: JSON.parse(p.S.k), mare: p.S.mare, se: p.S.se, cl: p.S.cl, seme: p.S.seme }); baseMicro = p.S.k; }
+    chiesteMicro.add(p.chiave); filoMicro.postMessage({ tipo: 'scena', id: p.chiave, lon: p.lon, lat: p.lat, acqua: p.acqua, gradino: gradinoVita() });
+  } catch (err) { console.warn('la scena 3D non si prepara:', err); }
+}
+const microPronta = (c) => { const p = puntoMicro(c); return p ? sceneMicro.get(p.chiave) || null : null; };
+function smontaMicro() { if (vistaMicro) vistaMicro.libera(); telaMicroBox?.remove(); telaMicroBox = null; vistaMicro = null; chiaveMicro = null; infoMicro = null; bagnoDaMicro = false; }
+// monta (in modo sincrono serve la vista già creata: la si crea appena i dati arrivano, nascosta) e mette la camera a mpp
+async function preparaMicro(m) {
+  if (chiaveMicro === m.id && vistaMicro) return; smontaMicro(); chiaveMicro = m.id; infoMicro = m;
+  telaMicroBox = document.createElement('div'); telaMicroBox.style.cssText = 'position:absolute;inset:0;visibility:hidden'; tela.parentNode.insertBefore(telaMicroBox, tela.nextSibling);
+  try { const v = await creaVistaMicro(telaMicroBox, m.dati, { mU: 1e-6 / m.U }); if (chiaveMicro !== m.id) { v.libera(); return; } vistaMicro = v; v.sospendi(true); }
+  catch (err) { console.warn('la scena 3D non si monta:', err); smontaMicro(); }
+}
+function mostraMicro(mpp) { if (!vistaMicro) return false; vistaMicro.camera.d = vistaMicro.dDaMpp(mpp); vistaMicro.camera.ta = [vistaMicro.box[0] / 2, vistaMicro.box[1] / 2, -vistaMicro.box[2] * 0.15]; telaMicroBox.style.visibility = 'visible'; vistaMicro.sospendi(false); return true; }
+function nascondiMicro() { if (telaMicroBox) telaMicroBox.style.visibility = 'hidden'; vistaMicro?.sospendi(true); }
+function luogoMicro() { // il luogo del bagno sotto la scena: l'acqua del mare di quel punto, o un grano del suolo coi suoi pori pieni
+  const c = camMappa, p = c && puntoMicro(c); if (!p) return null; const ind = `${p.S.k}/micro/${p.lon.toFixed(5)},${p.lat.toFixed(5)}`;
+  if (infoMicro?.acqua && p.S.mare?.esiste) return luogoDelModello({ indirizzo: ind, lato: 0, mezzo: 'acqua', pianeta: p.S.P, campione: campioneAcqua(p.S.mare, { lon: p.lon, lat: p.lat, latoM: 1e-8, acqua: true }) });
+  const mins = (infoMicro?.minerali?.length ? infoMicro.minerali : ['quarzo']).map((nome) => ({ nome, frazione: 1 }));
+  return luogoDelModello({ indirizzo: ind, lato: 0, mezzo: 'roccia', pianeta: p.S.P, minerali: mins, porosita: Math.max(0.05, Math.min(0.45, infoMicro?.porosita ?? 0.3)), saturazione: 1 });
 }
 // ---------- SOTTO GLI ATOMI: LA SCALA QUANTISTICA (src/tre/quanti.js, creaQuanti(N, { atomo, luogo, scala }): un altro
 // modulo). Si monta sopra gli atomi, alla grandezza a cui si è arrivati (scala: l'altezza dello schermo, in metri), con
@@ -574,9 +617,13 @@ const VISTE = {
   },
   mappa: {
     inizio(x, y) { if (!camMappa) return null; const r = tela.getBoundingClientRect(), dpr = devicePixelRatio || 1; return { c0: structuredClone({ ...camMappa, nebbiaGrani: undefined }), fx: (x - r.left) * dpr, fy: (y - r.top) * dpr }; },
-    applica(g, s) { attiva = 'mappa'; const L = camMappa?.livello; camMappa = mappaDopo(g.c0, g.fx, g.fy, s, tela.width, tela.height); volo = null; sopraMappa = null; disegna(); dove(); if (camMappa.livello !== L) mostraPannello(); if (!animazione) animazione = requestAnimationFrame(anima); },
+    applica(g, s) { attiva = 'mappa'; const L = camMappa?.livello; camMappa = mappaDopo(g.c0, g.fx, g.fy, s, tela.width, tela.height); volo = null; sopraMappa = null; disegna(); dove(); if (camMappa.livello !== L) mostraPannello(); if (!animazione) animazione = requestAnimationFrame(anima);
+      // (vicino al punto la scena 3D si prepara: chiesta al filo, poi montata nascosta)
+      if (camMappa.livello === 5) { const mpp = mppMappa(camMappa); if (mpp > 0 && mpp * tela.clientWidth < 0.3) { chiediMicro(camMappa); const m = microPronta(camMappa); if (m) preparaMicro(m); } } },
     passa(g, s, verso) {
       const c = mappaDopo(g.c0, g.fx, g.fy, s, tela.width, tela.height), m = Math.min(tela.width, tela.height);
+      // giù: il campione 3D di quel punto è largo quanto lo schermo → la scena a scala batterica, alla stessa grandezza
+      if (verso < 0 && c.livello === 5) { const mm = microPronta(c), mpp = mppMappa(c); if (mm && vistaMicro && chiaveMicro === mm.id && mpp > 0 && mpp * tela.clientWidth <= mm.lato) { camMappa = c; if (mostraMicro(mpp)) return VISTE.micro; } }
       // giù: il campione dei nanometri riempie lo schermo → gli atomi, alla soglia
       if (verso < 0 && c.livello === 5 && !senzaAtomi3D) { let sc = null; try { sc = scenaAtomi(c, m); } catch { sc = null; } if (!sc) return null;
         camMappa = c; montaBagno(sc.luogo(), sc.chiave, mppMappa(c), {}, mppMappa({ ...c, z: sc.zSoglia })); return vistaAtomi ? VISTE.bagno : null; }
@@ -597,13 +644,27 @@ const VISTE = {
     // (tornando giù dal mondo nello stesso gesto: il mondo è sospeso, la dissolvenza verso di lui si toglie)
     riprendi() { if (mondoSospeso) fermaPassaggio(); attiva = 'mappa'; },
   },
+  micro: {
+    inizio(x, y) { return vistaMicro && telaMicroBox?.style.visibility === 'visible' ? vistaMicro.zoomInizio(x, y) : null; },
+    applica(g, s) { attiva = 'micro'; vistaMicro.zoomApplica(g, s); $('dove').textContent = `${infoMicro?.nome ?? 'il campione'} a scala batterica: ${(infoMicro?.res ?? []).slice(0, 3).join(' · ')}. Trascina per girare, rotella per avvicinarti; allontanati per tornare all'immagine piatta, avvicinati fino alle molecole.`; barraDiScala?.(vistaMicro.mpp()); },
+    passa(g, s, verso) {
+      vistaMicro.zoomApplica(g, s); const mpp = vistaMicro.mpp();
+      // su: il campione più stretto dello schermo → l'immagine piatta del punto, alla stessa grandezza
+      if (verso > 0) { if (!(vistaMicro.larghezza() > infoMicro.lato)) return null; const r = rocciaDi(camMappa), dpr = devicePixelRatio || 1; if (r) camMappa.z = ((camMappa.suAcqua ? camMappa.latoAcqua ?? 1 : r.larghezzaM) * dpr) / mpp; nascondiMicro(); disegna(); dove(); return VISTE.mappa; }
+      // giù: lo schermo più basso di MICRO_ATOMI → il bagno molecolare di quel punto
+      if (mpp * tela.clientHeight > MICRO_ATOMI || senzaAtomi3D) return null; const L = luogoMicro(); if (!L) return null;
+      montaBagno(L, `micro|${chiaveMicro}`, mpp, {}, mpp); if (!vistaAtomi) return null; bagnoDaMicro = true; return VISTE.bagno;
+    },
+    lascia(altra, indietro) { if (altra === VISTE.bagno) return; nascondiMicro(); },
+    riprendi() { attiva = 'micro'; if (telaMicroBox) telaMicroBox.style.visibility = 'visible'; vistaMicro?.sospendi(false); },
+  },
   bagno: {
     inizio(x, y) { return vistaAtomi ? vistaAtomi.zoomInizio(x, y) : null; },
     applica(g, s) { attiva = 'bagno'; const r = vistaAtomi.zoomApplica(g, s); fondiAtomi(); requestAnimationFrame(guardaAtomo); return r; },
     passa(g, s, verso) {
       vistaAtomi.zoomApplica(g, s);
       // su: oltre la soglia l'immagine piatta, alla stessa grandezza
-      if (verso > 0) { const mpp = misura(); if (!(mppAtomi0 > 0 && mpp > mppAtomi0)) return null; esciDagliAtomi(); return VISTE.mappa; }
+      if (verso > 0) { const mpp = misura(); if (!(mppAtomi0 > 0 && mpp > mppAtomi0)) return null; if (bagnoDaMicro && vistaMicro) { if (telaAtomi) telaAtomi.style.opacity = '0'; vistaMicro.camera.d = vistaMicro.dDaMpp(mpp); return VISTE.micro; } esciDagliAtomi(); return VISTE.mappa; }
       // giù: lo schermo più basso della soglia della scala quantistica → i quanti, sull'atomo verso cui si scende
       if (2 * vistaAtomi.camera.dist * 1e-9 * tanAtomi() > altezzaQuanti()) return null;
       return montaQuanti(g.A) ? VISTE.quanti : null;
@@ -630,12 +691,14 @@ const VISTE = {
     riprendi() { nucleoQuanti?.sospendi(false); if (telaQuanti) telaQuanti.style.pointerEvents = ''; attiva = 'quanti'; },
   },
 };
-function vistaOra() { if (attiva) return VISTE[attiva]; if (telaQuanti) return VISTE.quanti; if (vistaAtomi) return VISTE.bagno; if (mondoVivo()) return VISTE.mondo; return camMappa ? VISTE.mappa : null; }
+function vistaOra() { if (attiva) return VISTE[attiva]; if (telaQuanti) return VISTE.quanti; if (vistaAtomi) return VISTE.bagno; if (vistaMicro && telaMicroBox?.style.visibility === 'visible') return VISTE.micro; if (mondoVivo()) return VISTE.mondo; return camMappa ? VISTE.mappa : null; }
 // alla fine di un gesto (o al primo scatto del gesto dopo): le viste lasciate e non più raggiungibili si smontano
 function pulisci() {
   const v = vistaOra(); attiva = null; if (!v) return;
   if (v !== VISTE.quanti && telaQuanti) smontaQuanti();
   if (v !== VISTE.bagno && v !== VISTE.quanti && vistaAtomi) smontaAtomi();
+  if (v !== VISTE.micro && v !== VISTE.bagno && v !== VISTE.quanti) nascondiMicro(); // (la scena resta montata, nascosta: ci si torna avvicinandosi)
+  if (v === VISTE.bagno || v === VISTE.quanti) vistaMicro?.sospendi(true);
   if (v !== VISTE.mondo && mondoSospeso && camMappa?.livello !== 5) smontaMondo(); // (sospeso serve solo per risalire dalla materia)
   if (v === VISTE.quanti) vistaAtomi?.sospendi(true);
   if (v === VISTE.bagno && telaAtomi) { vistaAtomi.sospendi(false); telaAtomi.style.pointerEvents = ''; }
