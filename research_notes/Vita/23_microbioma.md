@@ -139,6 +139,28 @@ Una gilda non è più una cellula ripetuta.
 
 **Non torna:** le specie grandi danno cellule dormienti fino a 0,76 µm, contro la banda di 0,3–0,6 µm fissata prima [R: Bakken e Olsen 1987]. La regola di rimpicciolimento (diametro × 0,55–0,7) non basta per le cellule grandi. Le cellule ultramicroscopiche (Morita) fanno pensare a un minimo vitale più che a un fattore. Il test fallisce e la banda resta.
 
+## 9. Il campione in ogni contesto (`src/camera/campione.js`)
+
+Il visore del campione (`strumenti/suolo3d.mjs --luogo=prato|pianeta`) non sa più niente di prati: legge un contesto.
+
+- **Prato.** Il luogo di microbioma.js, con la vita.
+- **Pianeta.** Il punto di terra di un pianeta qualunque, dal padre del suolo di suolo.js.
+  - La roccia di quel pianeta, con i minerali della sua crosta.
+  - La granulometria dopo l'alterazione, cioè i cristalli che resistono e la caolinite che lasciano i feldspati.
+  - La porosità dell'impacchettamento.
+  - La parte dei pori piena d'acqua θ. Il raggio capillare viene dall'inversione di `saturazione`.
+  - La temperatura (sotto 0 °C i pori sono di ghiaccio) e l'aria del pianeta, o il vuoto.
+  - Il campione ha la taglia dei suoi granelli: lato = 3·d84, fra 0,2 e 3 mm. La scatola è sempre larga 2000 unità del visore, così le grane del disegno restano giuste.
+  - I minerali hanno il loro abito: granulo, lamina, prisma, cubo o romboedro, ottaedro.
+  - I microaggregati ci sono solo con la vita, perché li tengono insieme ife, radici e mucillagini [R: Six et al. 2004].
+  - La vita c'è solo se il ramo dell'abiogenesi del pianeta è deciso (vita.js); finché è ignoto il campione non ha cellule e lo dice.
+- **Primo pianeta col mare del catalogo** (cosmo 1, galassia 0, stella 1, pianeta 2; punto −34,22°, 27,76°): suolo su granito spesso 1,5 m, 11 °C, 1961 mm di pioggia. Granelli di quarzo, plagioclasio, pirosseno, ematite e feldspato potassico di ≈ 3 mm, con 67 µm di caolinite attorno; i pori sono saturi. Immagini 44 e 45.
+- **Manca ancora.**
+  - La roccia nuda: dove il suolo è più sottile di 1 mm il contesto la descrive, ma il visore non la disegna ancora (cristalli intrecciati e crepe).
+  - Il mare e i laghi, dove `padreSuolo` dà null.
+  - Le salamoie, i sali, i gas sciolti, i ghiacci d'altri volatili.
+  - Nel campione del pianeta il solido è 64% contro l'84%: con 8 granelli da 3 mm in una scatola di 3 mm l'inserimento casuale non impacca, e l'argilla del rivestimento non si conta nel solido.
+
 ## 7. Prossimo
 
 - Dentro i grumi: impaccamento denso del limo e acqua al 30%.

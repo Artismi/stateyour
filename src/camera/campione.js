@@ -1,0 +1,66 @@
+// campione.js — IL CONTESTO DI UN CAMPIONE MICROSCOPICO A UN INDIRIZZO. Dossier: research_notes/Vita/23_microbioma.md § 9.
+//
+// Il visore del campione (strumenti/suolo3d.mjs) non sa niente di prati: legge un contesto. Il contesto viene dalle leggi
+// che stateyour ha già per quel punto, e solo da quelle:
+//   - SUL PIANETA (contestoDelPianeta): il padre del suolo di suolo.js (la roccia di quel pianeta coi suoi minerali, il clima,
+//     la granulometria dopo l'alterazione, la porosità dell'impacchettamento, la parte dei pori piena d'acqua θ sopra la
+//     falda, lo spessore del suolo). Dove il suolo è più sottile del campione si guarda la roccia: cristalli intrecciati
+//     della taglia della roccia, con le crepe di raffreddamento (φ₀ di Athy). L'acqua dei pori è liquida, ghiaccio o non c'è,
+//     dalla temperatura del punto e dalla ricarica; l'aria è quella del pianeta, o il vuoto. La vita c'è solo se il ramo
+//     dell'abiogenesi di quel pianeta è stato deciso e vale 1 (vita.js): finché è ignoto, il campione è senza cellule e lo dice.
+//   - IL PRATO DI TERRA (contestoPrato): il luogo descritto a mano in microbioma.js (SUOLO_PRATO), con la vita.
+// Il campione ha la taglia dei suoi granelli: il lato è tre volte il d84 dei granelli (fra 0,2 e 3 mm), così che si vedano.
+import { padreSuolo, saturazione, SUOLO } from './suolo.js';
+import { microbioma, SUOLO_PRATO } from '../vita/microbioma.js';
+
+// aspetto dei minerali: colore (illustrativo, vicino a quello in sezione sottile a luce riflessa) e abito cristallino
+// [R: Deer, Howie e Zussman 2013]. abito: 0 granulo irregolare, 1 lamina, 2 prisma, 3 cubo o romboedro, 4 ottaedro
+export const ASPETTO = {
+  quarzo: ['#d9d3c4', 0], plagioclasio: ['#e6e2d8', 2], 'feldspato potassico': ['#e8b9a3', 2], feldspato: ['#e8b9a3', 2], albite: ['#ece8de', 2], anortite: ['#dcd8ce', 2], ortoclasio: ['#e8b9a3', 2],
+  pirosseno: ['#5e5a48', 2], orneblenda: ['#3e4a3c', 2], olivina: ['#9aa84a', 0], biotite: ['#3a2a1a', 1], mica: ['#b9c9c2', 1], muscovite: ['#c9d2cc', 1],
+  calcite: ['#efe9dc', 3], dolomite: ['#e6dccb', 3], ematite: ['#7a2e22', 1], magnetite: ['#2a2a2e', 4], goethite: ['#8a4a1e', 0], 'ferro metallico': ['#9a9aa0', 0],
+  periclasio: ['#e0e0d8', 3], salgemma: ['#f2efe8', 3], gesso: ['#f4f1ea', 1], "ghiaccio d'acqua": ['#dfeefa', 2], caolinite: ['#e8e0ce', 1], illite: ['#cdbf9e', 1], smectite: ['#b9a37e', 1],
+};
+const hex = (c) => '#' + c.map((x) => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, '0')).join('');
+const aspetto = (nome, colore255) => ({ colore: ASPETTO[nome]?.[0] ?? (colore255 ? hex(colore255) : '#b4aa96'), abito: ASPETTO[nome]?.[1] ?? 0 });
+const limita = (x, a, b) => Math.max(a, Math.min(b, x));
+
+/** Il prato di Terra di microbioma.js, con la vita. */
+export function contestoPrato(indirizzo = 'cosmo 1/terra/prato temperato/campione 1') {
+  const mb = microbioma(), L = mb.luogo, rc = (2 * 0.072) / Math.abs(L.potenzialeMatrico); // m
+  const MIN = [['quarzo', 0.55], ['feldspato', 0.22], ['mica', 0.13], ['orneblenda', 0.05], ['goethite', 0.05]]; // [R: limo e sabbia dei suoli temperati; Allen e Hajek 1989]
+  const tot = L.tessitura.sabbia + L.tessitura.limo;
+  const classi = [{ nome: 'sabbia', quota: L.tessitura.sabbia / tot, dMin: 50e-6, dMax: 2000e-6, minerali: MIN }, { nome: 'limo', quota: L.tessitura.limo / tot, dMin: 2e-6, dMax: 50e-6, minerali: MIN }];
+  return { indirizzo, nome: 'prato temperato di Terra', tipo: 'suolo', T: L.T, porosita: L.porosita, argilla: { quota: L.tessitura.argilla, nome: 'argilla (illite e smectite) e ossidi di ferro', colore: '#b9773e' },
+    densita: L.densitaApparente, classi, minerali: MIN.map(([n]) => ({ nome: n, ...aspetto(n) })), acqua: { stato: 'liquida', rCap: rc, theta: L.acqua / L.porosita }, aria: { nome: "aria del suolo (N₂, O₂, CO₂)", pressione: 1e5 },
+    vita: { mb, radice: true, aggregati: true }, lato: 200e-6,
+    descrizione: `Un campione di suolo di prato (franco, ${Math.round(L.T - 273.15)} °C di media)` };
+}
+
+/** Il campione in un punto di terra di un pianeta: S = { k, P, se, cl, seme }, lon e lat in gradi. → contesto, o null se è mare. */
+export function contestoDelPianeta(S, lon, lat, { tessera = null, indirizzo = null, vita = null } = {}) {
+  const p = padreSuolo(S, lon, lat, tessera ? { tessera } : {}); if (!p) return null;
+  const P = S.P, T = p.Ts, pres = P.clima?.pressione ?? 0, gas = P.atmosfera?.gas ?? {}, su = p.suolo;
+  const ind = indirizzo ?? `${S.k}/terra ${lon.toFixed(5)},${lat.toFixed(5)}/campione`;
+  const aria = pres > 1 ? { nome: `aria del pianeta (${Object.entries(gas).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, x]) => `${k} ${(x * 100).toFixed(x > 0.01 ? 0 : 2)}%`).join(', ')}; ${(pres / 1e5).toFixed(2)} bar)`, pressione: pres } : { nome: 'vuoto', pressione: 0 };
+  // l'acqua: liquida sopra il punto di fusione se piove o c'è la falda, ghiaccio sotto; senza ricarica né falda, niente
+  const theta = su ? su.theta : 0, statoAcqua = !(pres > 611) && T > 273.15 ? 'nessuna' : p.ricarica > 0 || theta > 0.01 ? (T > 273.15 ? 'liquida' : 'ghiaccio') : 'nessuna';
+  // il raggio capillare che lascia pieni θ dei pori (inversione di saturazione, suolo.js)
+  let rCap = null; if (su && statoAcqua !== 'nessuna') { if (theta >= 0.999) rCap = Infinity; else { let a = 1e-9, b = 1e-1; for (let i = 0; i < 60; i++) { const m = Math.sqrt(a * b); if (saturazione(su.gsd, m) < theta) a = m; else b = m; } rCap = Math.sqrt(a * b); } }
+  const vitaQui = vita ?? null; // il ramo dell'abiogenesi: se non è deciso, niente cellule (dichiarato)
+  if (su && su.h > 1e-3) {
+    const grosse = su.gsd.classi.filter((c) => !c.argilla), fini = su.gsd.classi.filter((c) => c.argilla), mTot = grosse.reduce((a, c) => a + c.massa / c.rho, 0), fTot = fini.reduce((a, c) => a + c.massa / c.rho, 0);
+    const classi = grosse.map((c) => ({ nome: c.nome, quota: c.massa / c.rho / mTot, d50: c.d50, sigma: c.sigma * Math.LN2, minerali: [[c.minerale, 1]] }));
+    const d84 = Math.max(...grosse.map((c) => c.d50 * Math.exp(c.sigma * Math.LN2)));
+    return { indirizzo: ind, nome: `suolo su ${p.tipo}`, tipo: 'suolo', T, porosita: su.phi, densita: (su.rhoSolido * (1 - su.phi)) / 1000,
+      argilla: { quota: fTot / (fTot + mTot), nome: fini.map((c) => c.nome).join(', ') || 'argilla', colore: fini[0] ? (ASPETTO[fini[0].nome]?.[0] ?? hex(fini[0].colore)) : '#b9773e' },
+      classi, minerali: grosse.map((c) => ({ nome: c.minerale, ...aspetto(c.minerale, c.colore) })), acqua: { stato: statoAcqua, rCap, theta }, aria, vita: vitaQui, lato: limita(3 * d84, 200e-6, 3e-3),
+      padre: p, descrizione: `Un campione di suolo su ${p.tipo} (spessore ${su.h.toFixed(2)} m, ${Math.round(T - 273.15)} °C, ${Math.round(p.pioggia * 1000)} mm di pioggia l'anno)` };
+  }
+  // roccia nuda: cristalli della taglia della roccia, crepe di raffreddamento
+  const R = p.roccia;
+  return { indirizzo: ind, nome: `${p.tipo} nudo`, tipo: 'roccia', T, porosita: R.phi0, densita: R.rho / 1000, grano: R.grano, minerali: R.minerali.map((m) => ({ nome: m.nome, quota: m.v, ...aspetto(m.nome, m.colore) })),
+    acqua: { stato: statoAcqua, rCap: null, theta: 1 }, aria, vita: vitaQui, lato: limita(R.grano * 1.5, 200e-6, 3e-3), padre: p,
+    descrizione: `Un campione di ${p.tipo} nudo (cristalli di ${(R.grano * 1e3).toFixed(1)} mm, crepe di raffreddamento ${(R.phi0 * 100).toFixed(1)}% del volume, ${Math.round(T - 273.15)} °C)` };
+}
+export { SUOLO };
