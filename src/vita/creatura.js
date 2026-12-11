@@ -149,7 +149,7 @@ export function mondo({ nx, ny, nz, h, V, R0, T = 298.15, O2 = 1 }) {
     g.c = gf; g.A[0].fill(0); g.A[1].fill(0); { const gU = (-1 - 2 * aiuto) / Uv; const q = derivate(gU, nu.st); for (let i = 0; i < N; i++) { gr[i] += q.r[i]; g.M[i] += q.M[i]; g.S[i] += q.S[i]; } g.A[0].set(q.A[0]); g.A[1].set(q.A[1]); gf += q.f; g.c += q.c; }
     g.ff = 0; if (fu) { const q = derivate((-Pd * scampo) / V.Up / tot - (2 * (1 - presa) + 2 * aiuto) / Us, fu.st); for (let i = 0; i < N; i++) { gr[i] += q.r[i]; g.M[i] += q.M[i]; g.S[i] += q.S[i]; for (let z = 0; z < 2; z++) g.A[z][i] += q.A[z][i]; } g.ff = q.f; }
     for (let i = 0; i < N; i++) { g.T[i] += gr[i]; g.Z[i] += gr[i]; g.M[i] += gr[i]; g.S[i] += gr[i]; g.B[i] += gr[i]; } g.f = gf; return out; }
-  return { N, nx, ny, nz, h, ix, X, Y, Z, filtro, superficie, nuoto, derivate, valuta, campi: C, conta, guscio, f64, sposta: (c) => { for (const k of Object.keys(C)) if (c[k]) C[k].set(c[k]); } };
+  return { N, nx, ny, nz, h, ix, X, Y, Z, filtro, superficie, nuoto, matrice, derivate, valuta, campi: C, conta, guscio, f64, sposta: (c) => { for (const k of Object.keys(C)) if (c[k]) C[k].set(c[k]); } };
 }
 
 /**

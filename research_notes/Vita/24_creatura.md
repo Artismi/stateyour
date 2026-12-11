@@ -169,3 +169,44 @@ Corretto lungo la strada:
 La regola è stata cambiata dopo aver visto i primi risultati (divieto d'osso → prezzo; rigidità ∝ densità³ → ∝ quota): le previsioni non erano fissate prima.
 
 **Limiti.** Non provato su una griglia più fine. Rigidità ∝ quota è il limite superiore. Le lamine stanno sotto la maglia (0,27 mm) e sono disegnate più spesse. I muscoli non si spostano per sfruttare le ossa, e il nuoto non è ricalcolato con ossa e grasso. La pelle è solo superficie. Le immagini delle cellule sono riferimenti terrestri (dossier 22); mancano condrocita ed enterocita.
+
+# Passo 6 — Muscoli e ossa crescono insieme
+
+Previsioni scritte prima di ogni calcolo (11 dicembre). Si confronta con i muscoli fermi del passo 5, a parità di nuotata richiesta:
+
+- **P1** Servono almeno il 30% in meno di muscoli.
+- **P2** Almeno il 60% dei tendini finisce sull'osso (media delle quattro).
+- **P3** Nasce un osso assiale: lungo almeno il 60% del tratto fra stomaco e coda.
+- **P4** Nel modello del nuoto (`creatura.js`) il corpo nuovo scatta almeno veloce come il vecchio.
+- Vertebre distinte: nessuna previsione, si conta che cosa nasce.
+
+## Risultati del passo 6 (11 dicembre)
+
+`src/vita/insieme.js`, prova `test/test_vita_insieme.mjs` (8 controlli verdi). Calcolo: `esperimenti/creatura/insieme/cresci.mjs`, risultati e registri in `esperimenti/creatura/insieme/risultati/`, vista `esperimenti/creatura/creature_tessuti.html` → ora `creature_insieme.html`.
+
+Corpo 3D e acqua (Lighthill, come `creatura.js`) risolti insieme. Spinta = resistenza dà la velocità. Con il volume di muscolo del passo 5 fisso, muscoli, osso, frequenza e uno strato nuovo sopra il corpo crescono dove la creatura scatta più veloce (aggiunto esatto). Un passo che rallenta si annulla e si rifà più piccolo. Il calcolo si ferma quando nessun passo, per quanto piccolo, la rende più veloce.
+
+| creatura | scatto passo 5 (nel 3D) | al battito migliore | scatto passo 6 | battiti/s | osso mm³ | tendini sull'osso |
+|---|---|---|---|---|---|---|
+| 1 | 88 mm/s | 91 | **111** | 64 | 1,63 | 39% |
+| 2 | 55 | 60 | **154** | 74 | 0,73 | 39% |
+| 3 | 42 | 50 | **128** | 95 | 0,77 | 43% |
+| 4 | 32 | 37 | **138** | 69 | 1,11 | 23% |
+
+**Previsioni.**
+- **P1** (≥30% di muscolo in meno a pari nuotata): **confermata, ma stimata**. Con U³ ∝ muscolo, per lo scatto di prima basterebbe il 50%, 5%, 4% e 1% del muscolo. La stima usa la legge di scala, non un calcolo a muscolo ridotto.
+- **P2** (≥60% dei tendini sull'osso): **smentita**, media 36% (era 30% nel passo 5).
+- **P3** (osso assiale su ≥60% del tratto fra stomaco e coda): **non giudicata**. Le fette con una lamina oltre 2 µm sono il 63–93% del tratto, ma la misura non controlla che l'osso sia uno solo e lungo l'asse.
+- **P4**: la misura scelta non va bene, perché la trave di `creatura.js` ignora ossa e scorrimento. Numeri della trave: 84, 69, 75 e 68 mm/s.
+- **Vertebre**: non nascono pezzi ripetuti e separati.
+
+**Cambiato dopo aver visto i risultati.** Nell'ordine:
+1. Obiettivo: da ampiezza dell'onda a scatto a muscolo fisso.
+2. Tetto del battito a 100 Hz (larve di pesce, [R]).
+3. Lo strato nuovo, invece di sparire o restare velo, diventa corpo pieno se ha almeno l'1,5% di muscolo o una lamina d'osso oltre 0,3 µm (scelte).
+4. Passi annullati se rallentano (0,5% sul precedente, 2% sul migliore).
+5. Corretto un errore: all'inizio si toglievano il 45–65% delle ossa del passo 5 e il 10% dei muscoli, e la creatura 1 finiva più lenta di prima.
+
+Le corse prima di quest'ultima correzione non valgono.
+
+**Limiti.** I muscoli tirano solo lungo x. Piccole deformazioni. Il sangue non si adegua. Ottimo locale. Griglia non raffinata. La resa della bocca (10%, dossier 25) non è toccata.
