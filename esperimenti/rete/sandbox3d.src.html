@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sandbox 3D: un'isola e il suo mare</title>
+<meta name="claude:search" content="Una sandbox 3D di simulazione: un'isola in rilievo con il suo mare trasparente e il fondale, su sei pianeti generati. Si gira la vista, si accendono gli strati (piante, microbi del suolo, plancton, copepodi, creature, animali di terra, sedimento) e si clicca un punto per leggerne la vita. Ecosistema procedurale.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<style>
+*{box-sizing:border-box;min-width:0}html,body{margin:0;height:100%;background:#0b1620;color:#e6edf2;font:14px/1.45 system-ui,sans-serif;overflow:hidden}
+#vista{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab}
+.p{position:fixed;background:rgba(14,34,46,.86);border:1px solid #1f3a4a;border-radius:10px;padding:12px 14px;backdrop-filter:blur(6px)}
+#sx{top:12px;left:12px;width:min(320px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto}
+#dx{top:12px;right:12px;width:min(360px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto}
+h1{font-size:17px;margin:0 0 8px}h3{font-size:15px;margin:0 0 6px}.r{display:flex;justify-content:space-between;gap:10px;padding:2px 0;color:#9fb3c1}.r b{color:#fff;font-weight:600;text-align:right}
+.s{display:flex;align-items:center;gap:8px;padding:4px 0;cursor:pointer}.s i{width:9px;height:9px;border-radius:50%;display:inline-block}input[type=checkbox]{accent-color:#e8b04a;width:16px;height:16px}
+.c{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:8px 0;color:#9fb3c1}select{background:#12303f;color:#fff;border:1px solid #2a4c5e;border-radius:6px;padding:4px 6px;font-size:14px}input[type=range]{accent-color:#e8b04a;width:130px}
+table{border-collapse:collapse;width:100%}td{padding:3px 4px;border-bottom:1px solid #1d3646;vertical-align:top;font-size:13px}td:first-child{color:#9fb3c1;width:42%}.nota{color:#9fb3c1;font-size:13px}hr{border:0;border-top:1px solid #1f3a4a;margin:10px 0}
+@media(max-width:760px){#dx{top:auto;bottom:12px;max-height:40%}#sx{max-height:55%}}
+</style></head><body>
+<canvas id="vista"></canvas>
+<div class="p" id="sx"><h1 id="titolo">Sandbox</h1>
+<div class="c"><select id="seme" aria-label="seme"></select><label>Vita <input id="g" type="range" min="0" max="5" value="5"></label><b id="gradino"></b></div>
+<div class="c"><label>Bocca <input id="resa" type="range" min="5" max="80" value="10"></label><b id="resaV"></b><span class="nota">10% creatura calcolata, 70% pesce</span></div>
+<div id="numeri"></div><hr><div id="strati"></div></div>
+<div class="p" id="dx"><div id="punto"></div></div>
+<script>/*APP*/</script></body></html>
