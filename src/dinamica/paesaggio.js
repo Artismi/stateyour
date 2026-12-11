@@ -208,7 +208,7 @@ export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti 
   // massa NON conservata, dichiarato. Senza questo, a 10 m le argilliti restano muri (l'arretramento delle pareti, 0,1
   // mm/anno, è più lento del sollevamento).
   sonda('versanti', h, nx, ny);
-  if (frane && ScC) {
+  function franeTenere() {
     const B = new Uint8Array(N); if (strati && strati.tipo) for (let k = 0; k < N; k++) if (strati.tipo[stratoDi(h, k, nx, dx, strati)] === 'blocchi' && !(ghiaione && ghiaione.d[k] > (ghiaione.nudo ?? 0.5))) B[k] = 1;
     const ord = Array.from({ length: N }, (_, k) => k).sort((p, q) => h[p] - h[q]), D2 = Math.SQRT2 * dx;
     for (let pass = 0; pass < 3; pass++) { let cambi = 0;
@@ -217,6 +217,8 @@ export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti 
         if (h[k] > lim + 1e-6) { if (ghiaione) ghiaione.d[k] = Math.max(0, ghiaione.d[k] - (h[k] - lim)); h[k] = lim; cambi++; } }
       if (!cambi) break; }
   }
+  if (frane && ScC) franeTenere();
+
   sonda('frane', h, nx, ny);
   if (suolo) for (let k = 0; k < N; k++) { const dh = h[k] - hPrimaS[k]; if (h[k] < 0) { suolo.s[k] = 0; continue; } suolo.s[k] = Math.max(0, suolo.s[k] + dh); if (dh > 0) suolo.dep[k] += dh; }
   if (ghiaione) {
@@ -224,7 +226,13 @@ export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti 
     const fisso = new Uint8Array(N); for (let k = 0; k < N; k++) if (h[k] < 0) fisso[k] = 1;
     // roccia a blocchi: arretramento parallelo (pareti.js §15) con l'accumulatore nello stato del ghiaione
     let par = null; if (strati && strati.tipo && ghiaione.parallelo !== false) { par = new Uint8Array(N); for (let k = 0; k < N; k++) if (h[k] > 0 && strati.tipo[stratoDi(h, k, nx, dx, strati)] === 'blocchi') par[k] = 1; ghiaione.A ??= new Float64Array(N); }
-    if (ghiaione.crolli !== false) crolli(h, dd, nx, ny, dx, dt, { ...ghiaione, fisso, parallelo: par, A: par ? ghiaione.A : null, eMolt: J, snellezza }); // false: le pareti le fa blocchi.js
+    if (ghiaione.crolli !== false) {
+      crolli(h, dd, nx, ny, dx, dt, { ...ghiaione, fisso, parallelo: par, A: par ? ghiaione.A : null, eMolt: J, snellezza });
+      // crolli a cascata (dossier 23): un crollo lascia colonne nuove senza appoggio accanto; nello stesso passo si ripete
+      // solo la prova di stabilità (e = 0: niente arretramento in più) finché nulla cade (al più 6 volte)
+      if (snellezza > 0) for (let r = 0; r < 6; r++) if (!(crolli(h, dd, nx, ny, dx, dt, { ...ghiaione, e: 0, fisso, parallelo: par, A: par ? ghiaione.A : null, eMolt: J, snellezza }) > 0)) break;
+      if (frane && ScC) franeTenere();
+    } // false: le pareti le fa blocchi.js
   }
   sonda('pareti', h, nx, ny);
   return h;

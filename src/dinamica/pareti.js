@@ -18,10 +18,13 @@ export function crolli(h, d, nx, ny, dx, dt, { e = PARETI.e, riposo = PARETI.rip
   // SNELLEZZA (dossier 23): una colonna alta H sul piede non sta in piedi se è più snella di λ (≈ 4 [a memoria, DEBOLE]:
   // le torri dolomitiche più snelle). Prova: nel disco di raggio max(dx, H/λ) attorno alla cella, la frazione di celle alte
   // almeno h − H/2 (l'appoggio) deve essere ≥ 0,3 (un bordo di altopiano ≈ 0,5; un ago largo una cella ≈ 0). Altrimenti la
-  // colonna crolla al piede. Solo celle di parete (con una faccia oltre il riposo).
+  // colonna crolla al piede. Solo celle di parete (con una faccia oltre il riposo). In più l'appoggio diretto (sotto).
   const instab = (k, i, j, H) => {
     if (!(snellezza > 0) || H <= snellezza * dx) return false;
     const R = H / snellezza, r = Math.ceil(R / dx), soglia = h[k] - H / 2; let tot = 0, su = 0;
+    // appoggio diretto: almeno 2 degli 8 vicini all'altezza della colonna (una cresta vicina oltre una fessura non sostiene)
+    let vic = 0; for (const [a, c] of VIC) { const ii = i + a, jj = j + c; if (ii >= 0 && jj >= 0 && ii < nx && jj < ny && h[jj * nx + ii] >= soglia) vic++; }
+    if (vic < 2) return true;
     for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { if ((a * a + b * b) * dx * dx > R * R) continue; const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue; tot++; if (h[jj * nx + ii] >= soglia) su++; }
     return su < 0.3 * tot;
   };

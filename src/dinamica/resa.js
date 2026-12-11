@@ -109,7 +109,7 @@ fn pendenzaVersante(x: f32, y: f32) -> f32 { let e = max(P.scalaMat, P.lato / P.
 fn fraRoccia(p: vec3<f32>) -> f32 { let pend = pendenzaVersante(p.x, p.y); return smoothstep(0.85 * P.sc, 1.15 * P.sc, pend + 0.12 * P.sc * rum(vec3<f32>(p.x, p.y, 0.0) / 40.0)); }
 // SEGNAPOSTO della vegetazione (della chat Vita, non nostra): copertura per quota, sfumata con un campo liscio a 60 m.
 // prato fino a P.prato, bosco di conifere sotto P.bosco su pendenze < 40°. Riflettanze [a memoria, DEBOLI]:
-// prato alpino di fine estate 0,07/0,09/0,04; chioma di conifere 0,03/0,045/0,025.
+// prato alpino di fine estate 0,08/0,12/0,05 (alzato nel dossier 23: al sole sembrava bosco); chioma di conifere 0,03/0,045/0,025.
 fn vegetazione(p: vec3<f32>, alb: vec3<f32>, fr: f32) -> vec3<f32> {
   if (P.prato <= 0.0) { return alb; }
   let q = vec3<f32>(p.x, p.y, 5.0); let r = 60.0 * rum(q / 80.0) + 30.0 * rum(q / 40.0 + 3.1) + 15.0 * rum(q / 20.0 + 7.7); let pend = pendenzaVersante(p.x, p.y);
@@ -117,7 +117,7 @@ fn vegetazione(p: vec3<f32>, alb: vec3<f32>, fr: f32) -> vec3<f32> {
   // sopra il prato il suolo non è terra bruna ma detrito della roccia madre (frazione P.suolo del suo colore, DEBOLE)
   let a0 = mix(alb, P.roccia * P.suolo, (1.0 - fr) * (1.0 - v));
   let b = (1.0 - fr) * smoothstep(P.bosco + 80.0, P.bosco - 80.0, p.z + r) * smoothstep(0.95, 0.75, pend);
-  return mix(mix(a0, vec3<f32>(0.07, 0.09, 0.04), v), vec3<f32>(0.03, 0.045, 0.025), b);
+  return mix(mix(a0, vec3<f32>(0.08, 0.12, 0.05), v), vec3<f32>(0.03, 0.045, 0.025), b);
 }
 fn ombra(p: vec3<f32>) -> f32 {
   var t = P.lato / P.n; for (var k = 0; k < 400; k++) { let q = p + P.sole * t; if (!dentro(q) || q.z > 3000.0) { return 1.0; } let dz = q.z - quota(q.x, q.y); if (dz < 0.0) { return 0.0; } t += max(dz * 0.5, P.lato / P.n * 0.5); }
@@ -249,7 +249,7 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
       var alb = vec3<f32>(0.128, 0.097, 0.063);                               // suolo (USGS)
       let fr = fraRoccia(p); alb = mix(alb, P.roccia, fr);                    // roccia nuda oltre Sc, a fascia (vedi fraRoccia)
       let gdv = campo(p.x, p.y);
-      if (gdv.y > 0.0 && gdv.x <= 0.0) { alb = P.roccia; }                      // ghiaione: la stessa roccia, in blocchi
+      if (gdv.y > 0.0 && gdv.x <= 0.0) { alb = P.roccia * mix(1.0, 0.75, smoothstep(0.0, 3.0, gdv.y)); } // ghiaione: la stessa roccia in blocchi; più scura per le ombre fra i clasti (0,75, DEBOLE)
       // formazioni (dossier 18): roccia e ghiaione col colore dell'unità alla quota del punto; il suolo arido eredita il colore
       // della roccia madre (frazione P.suolo, DEBOLE)
       if (P.npila > 0.0) { var cp = colorePila(p.x, p.y, p.z); { let n3 = i32(P.n); let d3 = P.lato / P.n; let rv = rocce[clamp(i32(p.y / d3), 0, n3 - 1) * n3 + clamp(i32(p.x / d3), 0, n3 - 1)]; if (rv.w > 0.5) { cp = rv.xyz; } } alb = mix(cp * P.suolo, cp, select(fr, 1.0, gdv.y > 0.0));
