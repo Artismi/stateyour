@@ -28,12 +28,16 @@ const q = (x, y) => V.Z[Math.min(n - 1, Math.max(0, Math.floor(y / dx))) * n + M
 let cx = lato / 2, cy = lato / 2, ox, oy; const off = Number(process.env.OFFSET || 3500);
 if (process.env.CAMERA === 'auto') { const ord = [...V.Z].sort((a, b) => a - b), q98 = ord[Math.floor(0.98 * ord.length)]; let sx = 0, sy = 0, c = 0; V.Z.forEach((z, k) => { if (z >= q98) { sx += (k % n) * dx; sy += Math.floor(k / n) * dx; c++; } }); cx = sx / c; cy = sy / c;
   let best = 1e9; for (let a = 0; a < 36; a++) { const x = cx + off * Math.cos((a * Math.PI) / 18), y = cy + off * Math.sin((a * Math.PI) / 18); if (x < 0 || y < 0 || x > lato || y > lato) continue; if (q(x, y) < best) { best = q(x, y); ox = x; oy = y; } } }
-else if (process.env.CAMERA === 'piede' && V0.D) { // piede di parete: la cella con più detrito (cima della falda), guardata dal punto più basso a distanza OFFSET
-  let km = 0; for (let k = 0; k < V0.D.length; k++) { const i = k % n, j = Math.floor(k / n); if (i > n / 5 && i < 4 * n / 5 && j > n / 5 && j < 4 * n / 5 && V0.D[k] > V0.D[km]) km = k; }
+else if (process.env.CAMERA === 'piede' && V0.D) { // piede di parete: la falda (detrito > 3 m) più alta nel mezzo del campo, guardata dal punto più basso a distanza OFFSET
+  let km = 0; for (let k = 0; k < V0.D.length; k++) { const i = k % n, j = Math.floor(k / n); if (i > n / 4 && i < 3 * n / 4 && j > n / 4 && j < 3 * n / 4 && V0.D[k] > 3 && V.Z[k] > V.Z[km]) km = k; }
   cx = (km % n) * dx; cy = Math.floor(km / n) * dx; let best = 1e9;
-  // l'occhio sta a valle della falda (verso opposto alla parete, gradiente a 200 m), così la parete gli sta di fronte
-  const g = 200, gx = q(cx + g, cy) - q(cx - g, cy), gy = q(cx, cy + g) - q(cx, cy - g), gl = Math.hypot(gx, gy) || 1; void best;
-  ox = Math.min(lato - dx, Math.max(dx, cx - (off * gx) / gl)); oy = Math.min(lato - dx, Math.max(dx, cy - (off * gy) / gl));
+  // l'occhio: fra 36 azimut a distanza OFFSET, quello con la linea di vista più libera verso il bersaglio (margine minimo sul
+  // terreno lungo 60 campioni), a parità preferendo quelli a valle (la parete di fronte)
+  const g = 200, gx = q(cx + g, cy) - q(cx - g, cy), gy = q(cx, cy + g) - q(cx, cy - g), gl = Math.hypot(gx, gy) || 1, al0 = Number(process.env.ALZO || 300), zt0 = q(cx, cy) + 100;
+  let bestV = -1e9; void best;
+  for (let a = 0; a < 36; a++) { const ca = Math.cos((a * Math.PI) / 18), sa = Math.sin((a * Math.PI) / 18), x = cx + off * ca, y = cy + off * sa; if (x < dx || y < dx || x > lato - dx || y > lato - dx) continue;
+    const ze = q(x, y) + al0; let m = 1e9; for (let s2 = 1; s2 < 60; s2++) { const f = s2 / 60; m = Math.min(m, ze + (zt0 - ze) * f - q(x + (cx - x) * f, y + (cy - y) * f)); }
+    const v = Math.min(m, 200) - 100 * (ca * gx + sa * gy) / gl; if (v > bestV) { bestV = v; ox = x; oy = y; } }
   if (!process.env.GUARDA_Z) process.env.GUARDA_Z = String(q(cx, cy) + 150); }
 else { ox = cx - off; oy = cy - off; }
 const zg = process.env.GUARDA_Z ? Number(process.env.GUARDA_Z) : 2700, cam = { occhio: [ox, oy, q(ox, oy) + Number(process.env.ALZO || 300)], guarda: [cx, cy, zg], fov: 0.8 };

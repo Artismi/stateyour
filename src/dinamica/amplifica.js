@@ -179,6 +179,38 @@ export function gradoniStrati({ Z, n, dx, bande, piattaforma, delta = 0.08, scal
   }
   return out;
 }
+// CANALONI E SPERONI (dossier 24). Nelle pareti dolomitiche le fratture verticali aperte, allargate da gelo e crolli,
+// diventano camini e canaloni; fra l'uno e l'altro restano speroni e torri (spaziature 50–200 m [a memoria, DEBOLE]).
+// Su una mappa di quote il canalone è un arretramento orizzontale del bordo della parete: vicino a un giunto aperto la quota
+// diventa min(Z(x), Z(x + r·valle)), cioè il punto prende la quota di quello che sta r metri più a valle; r cala a V
+// allontanandosi dal giunto (larghezza ~larg). Solo entro raggio m da una parete (> 60°), così i pendii dolci non cambiano.
+// Giunti: due famiglie (giunti, giunti + 90°), tracce a passo irregolare (passo·(0,5–1,5)), aperte con probabilità aperti.
+export function incisioniGiunti({ Z, n, dx, giunti = 0.35, passo = 120, larg = 30, arretra = 120, aperti = 0.55, raggio = 200, seme = 3 }) {
+  const t60 = Math.tan(Math.PI / 3), M = new Uint8Array(n * n);
+  for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) { const k = j * n + i;
+    if (Math.max(Math.abs(Z[k + 1] - Z[k - 1]), Math.abs(Z[k + n] - Z[k - n])) / (2 * dx) > t60) M[k] = 1; }
+  // vicinanza a una parete: media mobile della maschera (due passate a scatola), > 0 entro ~raggio
+  let V = Float32Array.from(M); V = sfoca(V, n, raggio / (2 * dx));
+  const L = sfoca(Z, n, 75 / dx), out = Float32Array.from(Z);
+  const bil = (x, y) => { const fx0 = Math.min(n - 1.001, Math.max(0, x / dx)), fy0 = Math.min(n - 1.001, Math.max(0, y / dx)), i0 = Math.floor(fx0), j0 = Math.floor(fy0), fx = fx0 - i0, fy = fy0 - j0, k = j0 * n + i0;
+    return (Z[k] * (1 - fx) + Z[k + 1] * fx) * (1 - fy) + (Z[k + n] * (1 - fx) + Z[k + n + 1] * fx) * fy; };
+  // tracce di una famiglia: posizioni cumulate a passo irregolare lungo la normale v, con rumore di forma lungo u
+  const tracce = [0, 1].map((f) => { const xs = []; let v = -n * dx * 1.5, c = 0;
+    while (v < n * dx * 1.5) { v += passo * (0.5 + hash(c, f, seme)); c++; if (hash(c, f + 9, seme) < aperti) xs.push(v); }
+    return xs; });
+  for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) { const k = j * n + i; const vic = Math.min(1, V[k] * 8); if (vic <= 0.01) continue;
+    const x = i * dx, y = j * dx; let g = 0;
+    for (let f = 0; f < 2; f++) { const a = giunti + f * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a), u = x * ca + y * sa;
+      const v = -x * sa + y * ca + 25 * rumore2(u / 250, 0, seme + f), xs = tracce[f];
+      let lo = 0, hi = xs.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (xs[m] < v) lo = m; else hi = m; }
+      const d = Math.min(Math.abs(v - xs[lo]), Math.abs(v - xs[hi]));
+      const lw = larg * (0.6 + 0.8 * (0.5 + 0.5 * rumore2(u / 150, f, seme + 4)));          // larghezza che cambia lungo il canalone
+      g = Math.max(g, Math.max(0, 1 - d / lw)); }
+    if (g <= 0) continue;
+    const gx = L[k + 1] - L[k - 1], gy = L[k + n] - L[k - n], gl = Math.hypot(gx, gy); if (gl < 1e-6) continue;
+    const r = arretra * g * vic; out[k] = Math.min(Z[k], bil(x - r * gx / gl, y - r * gy / gl)); }
+  return out;
+}
 // FALDE DI DETRITO AL PIEDE DELLE PARETI (dossier 24). Ogni cella di parete (pendenza > 60°) cede un volume di roccia
 // proporzionale al suo salto (crollo: c·salto·dx², c [DEBOLE] tarato perché la falda arrivi a ~1/4–1/3 della parete, come
 // nelle falde dolomitiche [a memoria]); la roccia si toglie dalla parete (massa conservata) e il detrito si assesta all'angolo

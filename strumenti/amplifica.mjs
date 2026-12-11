@@ -3,7 +3,8 @@
 // Variabili: DX=5 SCALA=600 SCALA_M=1500 SOGLIA_M=0.02 P=256 SEME=1 PARETE_GRADI=60 RITAGLIO=<lato m>
 //   MASSICCIO=1: pareti verticali sul bordo della roccia dura (strati a blocchi, campo u dello stato), dossier 24
 import { readFileSync, writeFileSync } from 'node:fs';
-import { amplifica, separaMassiccio, componiMassiccio, gradoniStrati, faldeDetrito } from '../src/dinamica/amplifica.js';
+import { scenografia } from '../src/dinamica/scenografia.js';
+import { amplifica, separaMassiccio, componiMassiccio, gradoniStrati, incisioniGiunti, faldeDetrito } from '../src/dinamica/amplifica.js';
 import { rilassa } from '../src/dinamica/pareti.js';
 let Dout = null;
 const [, , fs, fe, fo] = process.argv, E = process.env, DX = Number(E.DX || 5);
@@ -38,6 +39,10 @@ if (E.GRADONI === '1' && P0) {
   const pf = su(P0.map((p, k) => p * (H0[k] ? 1 : 0)), false); const R = Math.round(300 / DX); const pm = new Float32Array(n * n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let b = -R; b <= R; b += 2) for (let a = -R; a <= R; a += 2) { const ii = Math.min(n - 1, Math.max(0, i + a)), jj = Math.min(n - 1, Math.max(0, j + b)); s += pf[jj * n + ii]; c++; } pm[j * n + i] = Math.min(1, Math.max(0, (s / c - 0.3) / 0.4)); }
   out = gradoniStrati({ Z: ampl.Z, n, dx: DX, bande, piattaforma: pm, delta: Number(E.DELTA || 0.08) });
+  if (E.CANALONI === '1') { const z0 = out; out = incisioniGiunti({ Z: out, n, dx: DX, passo: Number(E.PASSO_G || 120), arretra: Number(E.ARRETRA || 120), larg: Number(E.LARG_G || 30) });
+    let v = 0; for (let k = 0; k < n * n; k++) v += z0[k] - out[k]; console.error(`canaloni: ${(v * DX * DX / 1e6).toFixed(1)} Mm³ tolti`); }
+  if (E.SCENA !== '0') { const z0 = out, R = scenografia({ Z: out, n, dx: DX }); out = R.Z; let v = 0; for (let k = 0; k < n * n; k++) v += z0[k] - out[k];
+    console.error(`scenografia: ${R.siti} siti`, R.conta, `${(v * DX * DX / 1e6).toFixed(1)} Mm³ tolti`); }
   if (E.FALDE !== '0') { const t1 = Date.now(); const F = faldeDetrito({ Z: out, n, dx: DX, c: Number(E.FALDA_C || 0.25), rilassa }); out = F.Z; Dout = F.D;
     let v = 0, a = 0; for (const x of Dout) { v += x; if (x > 1) a++; } console.error(`falde: ${(v * DX * DX / 1e6).toFixed(1)} Mm³, ${(100 * a / (n * n)).toFixed(1)} % dell'area con > 1 m (${Date.now() - t1} ms)`); }
 } else if (E.MASSICCIO === '1' && H0) {

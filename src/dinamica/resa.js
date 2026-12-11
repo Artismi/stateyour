@@ -173,7 +173,16 @@ fn coloreDolomia(p: vec3<f32>, base: vec3<f32>, fp: f32) -> vec3<f32> {
   let w1 = vis(3.0, fp); let w2 = vis(12.0, fp);
   let righe = smoothstep(0.8, 1.4, s1) * w1 + smoothstep(0.9, 1.6, s2) * w2;
   let media = 0.12 * (1.0 - w1) + 0.08 * (1.0 - w2);                        // sotto l'impronta: la copertura media
-  c = c * (1.0 - 0.45 * wv * clamp(righe + media, 0.0, 1.0));
+  // biologia ed esposizione (dossier 24): le colature nere sono cianobatteri (Gloeocapsa) dove l'acqua scorre a lungo:
+  // più fitte sulle pareti a nord (ombra, umido) e nei 15–20 m sotto ogni cengia, che raccoglie l'acqua [a memoria, DEBOLE]
+  let nn0 = normale(p.x, p.y); let nord = max(0.0, nn0.y / max(0.2, length(nn0.xy))); let sud = max(0.0, -nn0.y / max(0.2, length(nn0.xy)));
+  let zc0 = p.z / 40.0 + 0.6 * rum(vec3<f32>(p.xy / 200.0, 3.0)); let sottoCengia = smoothstep(0.55, 0.95, fract(zc0));
+  let bio = (0.6 + 0.7 * nord) * (0.7 + 0.6 * sottoCengia);
+  c = c * (1.0 - 0.45 * wv * clamp(bio * (righe + media), 0.0, 1.0));
+  // licheni: crostosi grigio-verdi a nord, giallo-arancio a chiazze di 1–3 m al sole (posatoi); patina più calda a sud
+  let li = smoothstep(0.7, 1.3, rum(vec3<f32>(p / 2.0) + 7.7)) * vis(2.0, fp) + 0.15 * (1.0 - vis(2.0, fp));
+  c = mix(c, c * mix(vec3<f32>(0.85, 0.90, 0.85), vec3<f32>(1.15, 0.95, 0.65), sud), 0.35 * li * (0.3 + 0.7 * max(nord, sud)));
+  c = c * mix(vec3<f32>(1.0), vec3<f32>(1.04, 1.0, 0.93), 0.6 * sud);
   // blocchi dei giunti (strati + due famiglie verticali, bloccoGiunti) a 5 e 1,5 m: tinta del blocco ±10 %, fessura come
   // ombra larga almeno 0,6 pixel (non una riga nera). Prima era un Voronoi: mosaico di fango secco, non dolomia (dossier 24)
   for (var o = 0; o < 2; o++) { let sb = select(1.5, 5.0, o == 0); let w = vis(sb, fp); if (w <= 0.0) { continue; }
