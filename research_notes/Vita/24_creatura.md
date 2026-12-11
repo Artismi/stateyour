@@ -93,3 +93,36 @@ Energia: lavoro dei muscoli 1,2–1,8·10⁻⁴ W in crociera, pagato 1,7–2,5�
 - Muscolo 1,4–2,4%: ancora lontano da un pesce.
 - Mancano sensi, nervi, vasi, branchie, riproduzione: il corpo è calcolato senza queste funzioni.
 - Le pinne sottili sono larghe una o due maglie.
+
+# Passo 3 — Respiro e sangue
+
+Finora ogni cellula respirava gratis. Ora l'ossigeno deve arrivarle. Nel tessuto diffonde piano; un quinto tipo di cellula lo **trasporta** insieme al cibo, e ha un costo. Il passaggio fra due punti cresce col prodotto delle due quote di sangue: serve che siano in fila. Chi resta senza ossigeno spende 15 volte il cibo (30 ATP contro 2 [R]). **Non scritti**: dove sta il sangue, quanto ce n'è, dove si scambia con l'acqua. **Imposti**: capacità dei pigmenti (10 volte l'acqua), costo del sangue, barriera acqua–sangue 50 µm, velocità del giro.
+
+**Cambiato dopo aver visto un risultato.** Con trasporto 5·10⁻⁷ m²/s il sangue prendeva il 55–70% del corpo. La lunghezza del giro era stata sottostimata: in questi corpi è ~5 mm, e a ~1 mm/s dà 5·10⁻⁶. Il valore è quello nuovo. Con 2·10⁻⁵ il sangue scende al 24% (griglia grezza) e la forma resta la stessa.
+
+## Risultati (esplorativi: nessuna previsione scritta prima; quattro stirpi, 3 mm, griglie 5, 8, 11)
+
+| Stirpe | Crociera | Scatto | Muscolo | Sostegno | Sangue | Cd | Ultimi 8 giri |
+|---|---|---|---|---|---|---|---|
+| 1 | 151 mm/s | 165 | 1,5% | 49% | 20% | 0,82 | −7% |
+| 2 | 165 mm/s | 191 | 2,3% | 55% | 17% | 0,85 | −2% |
+| 3 | 157 mm/s | 185 | 2,1% | 56% | 18% | 0,88 | −2% |
+| 4 | 163 mm/s | 184 | 2,1% | 47% | 20% | 0,92 | −3% |
+
+- **Il sangue serve.** Respira il 99% delle cellule. Vietandolo (griglia grezza, due stirpi) ne respira il 38–57% e il cibo minimo per vivere sale di decine di migliaia di volte.
+- **Si mette dietro lo stomaco**, intorno ai muscoli e nelle creste sottili sopra e sotto, dove tocca l'acqua: scambia come una branchia esterna. Nessuno gliel'ha detto.
+- Corpi d'un pezzo solo. Residuo del cibo 10⁻¹⁰. Accorciamento massimo del muscolo 6%. Lavoro in crociera 2,1–2,7·10⁻⁴ W, pagato 3,0–3,3·10⁻⁴.
+
+## Le cellule del dossier 22
+
+Uniti i rami `claude/brave-franklin-vuvr94` (cellule specializzate), `claude/vita-fluido` e `claude/vita`. `esperimenti/creatura/muscolo.mjs` legge la potenza chiesta ai muscoli con le leggi di `istologia.js`: servirebbero **mitocondri per il 26–43% del volume** (limite 45%) e un capillare ogni 34–41 µm. È possibile, ma da colibrì. È un controllo a posteriori: in `creatura.js` i mitocondri non occupano ancora il posto dei filamenti, quindi la forza del muscolo è **sovrastimata**.
+
+Nel visore ogni tessuto apre la sua cellula. Sono cellule di **riferimento terrestre**, non calcolate da questi corpi. Mancano l'enterocita e la cellula che digerisce.
+
+## Limiti
+
+- Stirpe 1 **non a convergenza** (−7%).
+- Il sangue al 17–20% è alto: non ci sono vasi né cuore, ma un tessuto che trasporta. Pompare non costa a parte.
+- Sostegno a metà del corpo, muscolo al 2%: resta lontano da un pesce. Stirpe 4 ha la coda spessa come una lastra.
+- Pendenza della coda fino a 0,95: al margine della teoria.
+- Le creste sono larghe una o due maglie.

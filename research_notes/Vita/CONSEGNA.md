@@ -370,3 +370,9 @@ Rossi già dichiarati, non toccati da questo lavoro: nessuno dei loro file impor
 - osso: flessione e trazione
 - rimodella R1, R2, R4, R5, R4 crescita
 - protocellule: 2 «NOTO» (CMC ×2,08, pendenza CH₂)
+
+## 11 dicembre — rami uniti in `claude/vita-anatomia`
+
+Uniti `claude/vita`, `claude/vita-fluido`, `claude/brave-franklin-vuvr94`. Non unito `claude/vita-chemiotassi-bozza`: superato da `vita-fluido`. Conflitti in `corpi.js`, `evoluzione.js` e dossier 12, risolti tenendo entrambe le parti. Dossier 22 ha due file con lo stesso numero: `22_culla.md` e `22_cellule_specializzate.md`.
+
+Prove della vita con il motore dell'app: 44 file. Rossi `moduli`, `ossigeno_forme`, `osso`, `giunti`, `rimodella`: le stesse righe rosse ci sono anche prima dell'unione (confrontate con 6a03c88). `trasporto` non era finita quando è stata scritta questa nota.
