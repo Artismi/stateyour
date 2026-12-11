@@ -126,3 +126,19 @@ Nel visore ogni tessuto apre la sua cellula. Sono cellule di **riferimento terre
 - Sostegno a metà del corpo, muscolo al 2%: resta lontano da un pesce. Stirpe 4 ha la coda spessa come una lastra.
 - Pendenza della coda fino a 0,95: al margine della teoria.
 - Le creste sono larghe una o due maglie.
+
+# Passo 4 — Ossa e nervi: APERTO, non riuscito
+
+Osservazione dell'utente sul passo 3: «sembra solo carne», mancano le ossa e i tessuti del lavoro precedente. È vero. Il sostegno è un solo tessuto morbido (5 MPa, cartilagine) e fa anche da riempitivo: a volume fisso conviene il tessuto che consuma meno.
+
+Bozza in `esperimenti/creatura/creatura_ossa_bozza.js` (`src/vita/creatura.js` resta quello del passo 3). Leggi aggiunte, con derivate controllate: osso (17 GPa, 2.000 kg/m³), schiacciamento lungo l'asse, peso in acqua, flessione delle pinne sotto il carico dell'acqua, segnale nervoso che entra da davanti, mitocondri che tolgono posto ai filamenti, accorciamento massimo 8,9 /s di `corpi.js`, confronto a pari tessuto vivo.
+
+**Esito, sette varianti su griglia grezza (5), cambiate guardando i risultati precedenti:**
+
+- L'osso **non nasce**: 0,01–0,04 mm³ su ~115 a 3 mm di raggio.
+- Il limite di velocità misurato porta il muscolo dal 2% al 4–20% del corpo.
+- I nervi compaiono (3–6%), ma non formano un cordone riconoscibile.
+- I corpi nuotano molto peggio (3–50 mm/s contro 151–165) e nelle ultime varianti perdono la coda: minimi locali.
+- L'ipotesi «è la taglia» **non è confermata**: a 1 cm di raggio 0,5–0,9 mm³ su 4.200–5.500. La prova usa costanti di trasporto riscalate a mano.
+
+**Perché.** Il modello chiede all'osso solo rigidità, e per quella ne basta pochissimo: lo stesso sostegno del passo 3, fatto d'osso, varrebbe circa 0,02 mm³. Mancano i carichi per cui l'osso serve in quantità: resistere alla rottura (morso dato e ricevuto, urti), la leva delle mascelle, il peso fuori dall'acqua. Da provare: lasciare che l'osso si depositi nel corpo già formato secondo gli sforzi, come in vita (`osso.js`, Huiskes), invece di cercarlo insieme alla forma.
