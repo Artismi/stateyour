@@ -143,13 +143,29 @@ Bozza in `esperimenti/creatura/creatura_ossa_bozza.js` (`src/vita/creatura.js` r
 
 **Perché.** Il modello chiede all'osso solo rigidità, e per quella ne basta pochissimo: lo stesso sostegno del passo 3, fatto d'osso, varrebbe circa 0,02 mm³. Mancano i carichi per cui l'osso serve in quantità: resistere alla rottura (morso dato e ricevuto, urti), la leva delle mascelle, il peso fuori dall'acqua. Da provare: lasciare che l'osso si depositi nel corpo già formato secondo gli sforzi, come in vita (`osso.js`, Huiskes), invece di cercarlo insieme alla forma.
 
-# Passo 5 — L'osso si deposita nel corpo formato (IN CORSO)
+# Passo 5 — Ossa, tendini, cartilagine, grasso e nervi nel corpo formato
 
-`src/vita/crescita.js`: elasticità 3D sulle celle piene di mezzo corpo, regola locale di Huiskes, carico più forte. Forze ricavate dalla catena (preda e predatore fatti come l'animale, in scala): stirpe 2, muscolo 0,095 N, preda 0,024 N, morso 0,38 N.
+`src/vita/crescita.js`, prova `test/test_vita_crescita.mjs` (15 controlli verdi). Vista: `esperimenti/creatura/creature_tessuti.html`. Nessuna vertebra, mandibola o costola nel codice.
 
-- Controllo: flessione di una trave, calcolo/teoria 0,986.
-- Prima variante (osso vietato dove il nuoto deforma oltre 2.500 µε), stirpe 2: 1,59 mm³ d'osso (~1,4% del corpo), variazione 1% per giro. Sta in testa e coda; nessuna colonna, perché il divieto copre il 41% del corpo.
-- La deformazione laterale del calcolo 3D è circa 3,5 volte quella della trave di `creatura.js`: **discrepanza aperta**.
-- Seconda variante, cambiata dopo aver visto la prima: nessun divieto, l'osso che frena la piega laterale perde valore finché ne resta l'80%. Non ancora a convergenza né giudicata.
+**Osso.** Elasticità 3D sulle celle piene di mezzo corpo. Carichi: scatto (muscoli e acqua), preda in gola, morso di un predatore. Le forze vengono dai muscoli dell'animale, in scala. Regola di Huiskes; conta il carico più forte. L'osso che si oppone alla piega laterale paga un prezzo λ, regolato finché il corpo 3D si piega quanto prevede la nuotata di `creatura.js`.
 
-Mancano: prova automatica, griglia più fine, altre stirpi, nervi, grasso, pelle, vista.
+| creatura | osso mm³ | piega / piega voluta | ultimo cambio | tendini sull'osso | sfrangiati | sotto la pelle |
+|---|---|---|---|---|---|---|
+| 1 | 1,09 | 1,10 | 0,4% | 5% | 90% | 5% |
+| 2 | 0,74 | 1,07 | 0,8% | 45% | 49% | 6% |
+| 3 | 0,73 | 0,95 | 1,0% | 31% | 56% | 13% |
+| 4 | 1,19 | 1,04 | 0,9% | 38% | 58% | 4% |
+
+Che cosa nasce: un telaio attorno alla bocca, archi attorno allo stomaco, ossa verticali fra i muscoli e nella coda. Sono 3–6 pezzi distinti (lamine oltre 2 µm: 79–92% dell'osso). **Non nasce una colonna vertebrale segmentata.**
+
+**Tendini.** Da ogni capo di muscolo, lungo la trazione più forte, finché trovano osso o la trazione scende sotto il 10%. Diametro da forza / 13 MPa: circa 20–25 µm. **Cartilagine e fibroso**: il sostegno si divide secondo pressione e trazione di picco. **Grasso**: nel sostegno meno sforzato, quanto basta per pesare come l'acqua (42–48 mm³, circa 40% del corpo). **Nervi**: rete che si adatta dal punto della pelle che vede la preda, fuori dalla gola, ai muscoli. Assoni da 5–11 µm perché il comando arrivi entro un decimo di battito.
+
+Corretto lungo la strada:
+- il residuo d'osso (1e-5 → 170 kPa) era più rigido della carne e bloccava la piega: ora 1e-7;
+- la forza dei muscoli nel 3D era metà di quella della trave;
+- il corpo 3D senza osso si piega 2–13 volte più della trave di `creatura.js`, che trascura lo scorrimento del tessuto molle: ora è l'osso a colmare la differenza;
+- risolutore esatto (Cholesky a profilo), circa 10 volte più veloce del gradiente coniugato e con lo stesso risultato.
+
+La regola è stata cambiata dopo aver visto i primi risultati (divieto d'osso → prezzo; rigidità ∝ densità³ → ∝ quota): le previsioni non erano fissate prima.
+
+**Limiti.** Non provato su una griglia più fine. Rigidità ∝ quota è il limite superiore. Le lamine stanno sotto la maglia (0,27 mm) e sono disegnate più spesse. I muscoli non si spostano per sfruttare le ossa, e il nuoto non è ricalcolato con ossa e grasso. La pelle è solo superficie. Le immagini delle cellule sono riferimenti terrestri (dossier 22); mancano condrocita ed enterocita.
