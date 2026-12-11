@@ -218,7 +218,36 @@ i bit medi d'istinto scendono da 1329 a 517.
 le cellule accese in comune sono tante: lampione e faro ne condividono 52 su 100. Servono molte più parole, e un giudice
 che veda anche di lato e dall'alto. Oggi la profondità non si vede, ed è il primitivo a sceglierla.
 
+### L'occhio: l'immagine mentale (`src/forme/occhio.js`)
+
+Chi guarda il disegno di una tazza non vede un foglio ma una cosa tonda, spessa dove il disegno è largo. Qui
+l'immaginazione è una regola sola: ogni punto dentro la sagoma è il centro della sfera più grande che ci sta, e la cosa
+immaginata è l'unione di tutte queste sfere. È la trasformata dell'asse mediano di Blum (1967) presa alla lettera in 3D,
+lo stesso gesto di Teddy (Igarashi 1999).
+
+Dall'immagine mentale vengono:
+- lo **spessore** per ogni cella;
+- la **mappa di profondità** vista di fronte;
+- la **nuvola di punti** della superficie;
+- i **cubetti**: sono il bersaglio del secondo giudice, `voto3d`, a 16×16×16, con gli stessi bit di prima.
+
+Con questo giudice:
+- contano la profondità e la rotondità: per un disco disegnato la palla batte la lastra, che di fronte è uguale
+  (prova F);
+- il box ha una profondità sua (`d`), che il moscerino impara.
+
+`nasci(nome, rami, { giudice: 'solido' })`. Le prove F verificano tre cose:
+- un disco disegnato diventa la palla giusta, entro la diagonale di una cella;
+- i pezzi a cubetti coincidono con il campo dell'indirizzo;
+- con il giudice in 3D il moscerino impara.
+
+**Il limite.** L'immaginazione è una regola sola, e gonfia tutto come un cuscino. Per una tazza o un albero va bene, per
+una casa no: una casa ha le facce piatte, e con questo giudice il moscerino la fa di sfere. Gli manca il pezzo detto
+prima: riconoscere livelli e composizione, cioè che cosa sta davanti a cosa e quali parti sono piatte e quali tonde.
+L'immagine mentale dovrebbe dipendere da che cosa è la cosa: estrusa per le cose costruite, gonfiata per quelle nate.
+Anche questo si può imparare.
+
 ```bash
-node strumenti/nodo.cjs test/test_forme_moscerino.mjs   # 6 prove, circa 6 s
+node strumenti/nodo.cjs test/test_forme_moscerino.mjs   # 10 prove, circa 8 s
 node strumenti/estrai_parole.mjs ../artismi/artista-osservatore/app/public   # rifà parole.json
 ```

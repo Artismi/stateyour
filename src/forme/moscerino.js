@@ -21,13 +21,14 @@
 //   6–7 ingressi da glomeruli presi senza un disegno apparente (Caron e altri 2013); a un odore risponde circa il 5–10%
 //   delle cellule (Turner e altri 2008; Honegger e altri 2011); 34 MBON di 21 tipi (Aso e altri 2014).
 import { sorgente } from '../camera/eventi.js';
-import { TIPI_PEZZO, voto, bersaglio, testoPezzi } from './sagoma.js';
+import { TIPI_PEZZO, voto, voto3d, bersaglio, testoPezzi } from './sagoma.js';
+import { spessore, voxel } from './occhio.js';
 
 export const ANATOMIA = Object.freeze({ glomeruli: 51, kenyon: 2000, ingressi: 7, accese: 0.05 });
 export const PEZZI = 5;
 // c'è, tipo (due uscite: il segno dell'una e dell'altra fa i quattro tipi, nessuno favorito quando sono a zero),
-// cx, cz, w, h, k
-export const PER_PEZZO = 8;
+// cx, cz, w, h, k, d (la profondità del box: di fronte non si vede, la giudica solo il giudice in 3D)
+export const PER_PEZZO = 9;
 export const USCITE = PEZZI * PER_PEZZO;
 
 export const OPZIONI = Object.freeze({
@@ -40,7 +41,11 @@ const sig = (x) => 1 / (1 + Math.exp(-x));
 const normale = (u, k) => { const a = u(2 * k), b = u(2 * k + 1); return Math.sqrt(-2 * Math.log(1 - a)) * Math.cos(2 * Math.PI * b); };
 
 // ---------- la nascita: glomeruli e collegamenti dalla sorgente, i pesi piccoli e a caso
-export function nasci(nome = 'moscerino', rami = null) {
+// I GIUDICI: 'sagoma' guarda solo di fronte (il disegno com'è); 'solido' confronta in 3D, a cubetti, con l'immagine
+// mentale del disegno (occhio.js): lì contano anche la profondità e la rotondità.
+export const CUBI = 16; // il lato del cubo del giudice in 3D: metà del disegno, per fare presto
+
+export function nasci(nome = 'moscerino', rami = null, { giudice = 'sagoma' } = {}) {
   const fonte = sorgente(`forme/${nome}`, rami), { glomeruli: G, kenyon: K, ingressi: I } = ANATOMIA;
   const scegli = fonte.serie('collegamenti'), da = new Int32Array(K * I);
   for (let k = 0; k < K * I; k++) da[k] = Math.min(G - 1, Math.floor(scegli(k) * G));
@@ -50,7 +55,7 @@ export function nasci(nome = 'moscerino', rami = null) {
   // Un pezzo chiuso non si vede, e quello che non si vede non riceve più giudizi: se nascessero chiusi, a caso, molti
   // resterebbero chiusi per sempre.
   const b = new Float32Array(USCITE); for (let p = 0; p < PEZZI; p++) b[p * PER_PEZZO] = 1;
-  return { nome, fonte, da, W, b, generazione: 0 };
+  return { nome, fonte, da, W, b, giudice, generazione: 0 };
 }
 
 // ---------- l'odore di una parola, nei glomeruli
@@ -86,7 +91,7 @@ export function pezziDa(out) {
     pezzi.push({
       tipo: TIPI_PEZZO[(out[o + 1] > 0 ? 0 : 2) + (out[o + 2] > 0 ? 0 : 1)],
       cx: Math.tanh(out[o + 3]), cz: Math.tanh(out[o + 4]),
-      w: 2 * sig(out[o + 5]), h: 2 * sig(out[o + 6]), k: 2 * sig(out[o + 7]),
+      w: 2 * sig(out[o + 5]), h: 2 * sig(out[o + 6]), k: 2 * sig(out[o + 7]), d: 2 * sig(out[o + 8]),
     });
   }
   return pezzi;
@@ -97,14 +102,17 @@ export function prepara(m, dati, parole) {
   return parole.map((p) => {
     const voce = dati.parole[p];
     if (!voce) throw new Error(`moscerino: «${p}» non è tra le parole disegnate`);
-    return { parola: p, n: voce.n, T: bersaglio(voce), accese: kenyon(m, odore(m, voce.odori)) };
+    const T = bersaglio(voce), w = { parola: p, n: voce.n, T, accese: kenyon(m, odore(m, voce.odori)) };
+    if (m.giudice === 'solido') { w.S = spessore(T, voce.n); w.V = voxel(w.S, voce.n, CUBI); }
+    return w;
   });
 }
 
 // quello che il moscerino dice per una parola preparata
 export function di(m, w, W = m.W, b = m.b) {
   const pezzi = pezziDa(uscite(m, w.accese, W, b));
-  return { parola: w.parola, ...voto(pezzi, w.T, w.n), testo: testoPezzi(pezzi, w.n, nomeDi(w.parola)) };
+  const v = m.giudice === 'solido' ? voto3d(pezzi, w.V, CUBI, w.n) : voto(pezzi, w.T, w.n);
+  return { parola: w.parola, ...v, testo: testoPezzi(pezzi, w.n, nomeDi(w.parola)) };
 }
 const nomeDi = (p) => p.normalize('NFD').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'forma';
 

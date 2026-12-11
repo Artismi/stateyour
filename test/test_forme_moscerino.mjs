@@ -6,11 +6,17 @@
 //   C. impara: dieci parole, poche generazioni di scosse; i bit medi calano;
 //   D. il collasso: guardando il disegno ogni parola non peggiora, e la media migliora; il pensiero (i rami tenuti)
 //      riletto rifà la stessa forma, testo per testo;
-//   E. lo stesso nome, lo stesso moscerino; un altro ramo della sorgente, un altro moscerino.
+//   E. lo stesso nome, lo stesso moscerino; un altro ramo della sorgente, un altro moscerino;
+//   F. l'occhio (occhio.js): un disco disegnato si immagina come una palla; i pezzi a cubetti sono il solido
+//      dell'indirizzo; in 3D, per un disco, la sfera batte la lastra che di fronte è uguale; il moscerino impara anche
+//      con il giudice in 3D.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { sagomaPezzi, sagomaAlbero, alberoDaPezzi, quantizzaPezzi, voto, bersaglio } from '../src/forme/sagoma.js';
 import * as M from '../src/forme/moscerino.js';
+import { voxelPezzi, voto3d } from '../src/forme/sagoma.js';
+import { spessore, voxel, nuvola } from '../src/forme/occhio.js';
+import * as A from '../src/forme/alfabeto.js';
 
 let ok = 0; const T0 = performance.now();
 const prova = (nome, f) => { const t = performance.now(); f(); ok++; console.log(`  ✓ ${nome} (${((performance.now() - t) / 1000).toFixed(1)} s)`); };
@@ -76,6 +82,47 @@ prova('stesso nome, stesso cervello; un altro ramo, un altro', () => {
   assert.deepEqual(x.W, y.W);
   assert.deepEqual(x.da, z.da);
   assert.notDeepEqual(x.W, z.W);
+});
+
+console.log('F. l\'occhio');
+// un disco di raggio 10 celle al centro di un quadro di 32
+const n = 32, disco = new Uint8Array(n * n);
+for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) disco[j * n + i] = Math.hypot(i + 0.5 - 16, j + 0.5 - 16) < 10 ? 1 : 0;
+prova('un disco si immagina come una palla', () => {
+  const S = spessore(disco, n), passo = 2 / n;
+  // lo spessore è quello della palla di raggio 10 con il centro nel centro del disco: √(r² − ρ²), ρ la distanza della
+  // cella dal centro; entro la diagonale di una cella (√2: a celle il bordo del disco non si sa meglio di così)
+  for (const [i, j] of [[16, 16], [21, 16], [16, 24], [9, 9]]) {
+    const rho = Math.hypot(i + 0.5 - 16, j + 0.5 - 16), atteso = Math.sqrt(100 - rho * rho);
+    assert.ok(Math.abs(S[j * n + i] / passo - atteso) < Math.SQRT2, `(${i}, ${j}): ${S[j * n + i] / passo} invece di ${atteso}`);
+  }
+  assert.equal(S[0], 0);
+  assert.ok(nuvola(S, n).length > 0);
+});
+prova('i pezzi a cubetti sono il solido dell\'indirizzo', () => {
+  const P = quantizzaPezzi([
+    { tipo: 'box', cx: -0.4, cz: 0.3, w: 0.5, d: 0.3, h: 0.8, k: 1 }, { tipo: 'cyl', cx: 0.5, cz: -0.5, w: 0.3, h: 0.6, k: 1 },
+    { tipo: 'sfera', cx: 0, cz: -0.2, w: 0.6, h: 1, k: 1 }, { tipo: 'cono', cx: 0.3, cz: 0.5, w: 0.8, h: 0.6, k: 0.2 },
+  ], 0.01);
+  const m = 32, X = voxelPezzi(P, m), f = A.compila(alberoDaPezzi(P));
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) for (let k = 0; k < m; k++) {
+    assert.equal(X[(j * m + i) * m + k] >= 0.5, f(-1 + (i + 0.5) * 2 / m, -1 + (k + 0.5) * 2 / m, 1 - (j + 0.5) * 2 / m) <= 0);
+  }
+});
+prova('in 3D la palla batte la lastra; di fronte sono uguali', () => {
+  const V = voxel(spessore(disco, n), n, 16);
+  const palla = [{ tipo: 'sfera', cx: 0, cz: 0, w: 1.25, h: 1.25, k: 1 }], lastra = [{ tipo: 'cyl', cx: 0, cz: 0, w: 1.25, h: 1.25, k: 1 }];
+  assert.ok(voto3d(palla, V, 16, n).bit < voto3d(lastra, V, 16, n).bit);
+  const piatta = [{ tipo: 'box', cx: 0, cz: 0, w: 1.1, d: 0.1, h: 1.1, k: 1 }], grossa = [{ tipo: 'box', cx: 0, cz: 0, w: 1.1, d: 1.1, h: 1.1, k: 1 }];
+  assert.equal(voto(piatta, disco, n).bit, voto(grossa, disco, n).bit - (A.bitNumero(1.1, 0.01) - A.bitNumero(0.1, 0.01)));
+});
+prova('con il giudice in 3D il moscerino impara', () => {
+  const s = M.nasci('prova solido', null, { giudice: 'solido' }), ins = M.prepara(s, dati, ['tazza', 'faro', 'casa', 'sedia']);
+  const a = M.bitMedi(s, ins);
+  for (let g = 0; g < 30; g++) M.generazione(s, ins);
+  const b = M.bitMedi(s, ins);
+  console.log(`      bit medi in 3D: ${a.toFixed(0)} → ${b.toFixed(0)}`);
+  assert.ok(b < 0.75 * a, `${a} → ${b}`);
 });
 
 console.log(`\n${ok} prove passate in ${((performance.now() - T0) / 1000).toFixed(1)} s`);
