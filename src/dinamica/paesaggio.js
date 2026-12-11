@@ -15,7 +15,7 @@ import { passoVersanti, passoStabile, passoVersantiImplicito } from './versanti.
 // con le quote a valle GIÀ aggiornate: h = (h0 + F·h_t)/(1 + F), F = K·A^m·dt/L. Stabile a ogni dt, non scava buche
 // (h ≥ h_t). Prima versione esplicita: lenta e scavava sotto il livello di base (dichiarato). Senza deposito (G = 0).
 const FAC = [[[1, 0], [1, -1]], [[0, -1], [1, -1]], [[0, -1], [-1, -1]], [[-1, 0], [-1, -1]], [[-1, 0], [-1, 1]], [[0, 1], [-1, 1]], [[0, 1], [1, 1]], [[1, 0], [1, 1]]];
-function incisioneDinf(h, nx, ny, dx, dt, { K, Kc, m, A, Ac, ric, R, ordine }) {
+function incisioneDinf(h, nx, ny, dx, dt, { K, Kc, m, A, Ac, ric, R, ordine, kw = 0 }) {
   const W = Float64Array.from(R), d2 = dx * Math.SQRT2;
   for (const k of ordine) {
     if (ric[k] < 0 || A[k] < Ac || h[k] < 0) continue; const i = k % nx, j = (k - i) / nx; if (i < 1 || j < 1 || i > nx - 2 || j > ny - 2) continue;
@@ -26,7 +26,7 @@ function incisioneDinf(h, nx, ny, dx, dt, { K, Kc, m, A, Ac, ric, R, ordine }) {
       if (sl > sm) { sm = sl; ht = t; L = l; }
     }
     if (sm <= 0) continue;
-    const F = ((Kc ? Kc[k] : K) * Math.pow(A[k], m) * dt) / L; W[k] = Math.max(ht, (e0 + F * ht) / (1 + F));
+    const F = ((Kc ? Kc[k] : K) * Math.pow(A[k], m) * dt) / L * (kw > 0 ? Math.min(1, (kw * Math.sqrt(A[k])) / dx) : 1); W[k] = Math.max(ht, (e0 + F * ht) / (1 + F));
   }
   for (let k = 0; k < h.length; k++) if (h[k] >= 0 && ric[k] >= 0) h[k] = Math.min(h[k], W[k]); // nei laghi (h < R) il fondo non scende con la superficie
 }
@@ -40,21 +40,27 @@ function campoLiscio(nx, ny, dx, scala, seme) {
   m /= nx * ny; const sd = Math.sqrt(q / (nx * ny) - m * m) || 1; for (let k = 0; k < G.length; k++) G[k] = (G[k] - m) / sd;
   LISCI.set(key, G); return G;
 }
-// GIUNTI (dossier 21): due famiglie di fratture verticali ortogonali (azimut, passo medio), linee ondulate da un campo
-// liscio (±15 % del passo) e discontinue (persistenza: un tratto è attivo dove un secondo campo liscio > soglia).
-// Nei corridoi dei giunti l'ammasso è più fratturato: K, arretramento delle pareti × (1 + fattore), Sc × 1/(1 + fattore/2).
-// Da qui canaloni lungo i giunti e torri tra di essi (Dolomiti: famiglie a 100–500 m [a memoria, DEBOLI]).
+// LARGHEZZA DEL CANALE (dossier 23): il canale occupa w = kw·√A metri della cella (geometria idraulica, w ∝ Q^0,5 con Q ∝ A:
+// Leopold e Maddock 1953 [a memoria]); la cella si abbassa per la frazione min(1, w/dx). Senza questo ogni cella sopra Ac è un
+// canale largo dx e l'erosione dipende dalla griglia [misurato: in 0,5 Ma 46 m a 100 m, 17 a 50, 2 a 25].
+// GIUNTI (dossier 21, rifatti nel 23): RETE IRREGOLARE di fratture verticali, non più una griglia (si vedeva la scacchiera).
+// Due famiglie con azimut medio azimut e azimut + 80°, dispersione ±15° (normale, σ 8°); lunghezze a potenza
+// N(>L) ∝ L^(−2) da Lmin = passo/3 a Lmax = 4·passo; densità tale che la spaziatura media sia ≈ passo [a memoria, DEBOLI].
+// Nei corridoi (larghezza ≈ 0,6 dx): K, arretramento × (1 + fattore), Sc / (1 + fattore/2).
 const GIUNTI = new Map();
-export function campoGiunti(nx, ny, dx, { passo = 400, fattore = 3, seme = 7, azimut = 0.4, persistenza = 0.6 } = {}) {
-  const key = `${nx},${ny},${dx},${passo},${fattore},${seme},${azimut},${persistenza}`; if (GIUNTI.has(key)) return GIUNTI.get(key);
-  const J = new Float64Array(nx * ny), c = Math.cos(azimut), s = Math.sin(azimut), w = 0.6 * dx;
-  const soglia = -0.25 + (0.6 - persistenza) * 2; // persistenza 0,6 ≈ 60 % dei tratti attivi (DEBOLE)
-  for (let f = 0; f < 2; f++) {
-    const On = campoLiscio(nx, ny, dx, passo * 0.5, seme + 11 * f), Pe = campoLiscio(nx, ny, dx, passo * 1.5, seme + 5 + 11 * f), Sp = campoLiscio(nx, ny, dx, passo * 3, seme + 29 + 11 * f);
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, x = i * dx, y = j * dx;
-      const u = (f === 0 ? c * x + s * y : -s * x + c * y) + 0.15 * passo * On[k], pl = passo * (1 + 0.3 * Sp[k] / 3);
-      const dd = Math.abs(u / pl - Math.round(u / pl)) * pl; if (Pe[k] < soglia) continue;
-      J[k] = Math.max(J[k], Math.exp(-(dd * dd) / (w * w))); }
+export function campoGiunti(nx, ny, dx, { passo = 400, fattore = 3, seme = 7, azimut = 0.4 } = {}) {
+  const key = `${nx},${ny},${dx},${passo},${fattore},${seme},${azimut}`; if (GIUNTI.has(key)) return GIUNTI.get(key);
+  let s = (seme * 2654435761) >>> 0 || 1; const caso = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+  const gauss = () => Math.sqrt(-2 * Math.log(caso() + 1e-12)) * Math.cos(2 * Math.PI * caso());
+  const Lx = nx * dx, Ly = ny * dx, Lmin = passo / 3, Lmax = 4 * passo, J = new Float64Array(nx * ny), w = Math.max(0.6 * dx, 2);
+  // lunghezza totale per area = 1/passo per famiglia; lunghezza media della potenza troncata (esponente 2 sulla cumulata)
+  const Lmed = (Lmin * Lmax * Math.log(Lmax / Lmin)) / (Lmax - Lmin), M = Math.round((Lx * Ly) / passo / Lmed);
+  for (let f = 0; f < 2; f++) for (let q = 0; q < M; q++) {
+    const L = Lmin / (1 - caso() * (1 - Lmin / Lmax)), th = azimut + f * 1.396 + 0.14 * gauss(), cx = caso() * Lx, cy = caso() * Ly;
+    const ux = Math.cos(th), uy = Math.sin(th), passi = Math.ceil(L / (0.5 * dx)), r = Math.ceil(w / dx) + 1;
+    for (let p = 0; p <= passi; p++) { const x = cx + ux * (p / passi - 0.5) * L, y = cy + uy * (p / passi - 0.5) * L, i0 = Math.round(x / dx), j0 = Math.round(y / dx);
+      for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { const i = i0 + a, j = j0 + b; if (i < 0 || j < 0 || i >= nx || j >= ny) continue;
+        const ddx = i * dx - x, ddy = j * dx - y, dn = Math.abs(-uy * ddx + ux * ddy); J[j * nx + i] = Math.max(J[j * nx + i], Math.exp(-(dn * dn) / (w * w))); } }
   }
   for (let k = 0; k < J.length; k++) J[k] = 1 + fattore * J[k];
   GIUNTI.set(key, J); return J;
@@ -133,7 +139,7 @@ export function stratoDi(h, k, nx, dx, strati) {
 // Le pareti nude arretrano e il ghiaione si posa a 32°; dove il ghiaione copre la roccia (d > nudo) valgono le sue
 // proprietà: K dello strato più tenero e Sc = riposo. Fiumi e versanti tolgono o posano ghiaione (prima il ghiaione, poi la
 // roccia: d = max(0, d + Δh)).
-export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti = null, coste = null, Ac = 0, G = 0, strati = null, ghiaione = null, fissi = null, uscite = null, apporto = null, suolo = null, dinf = false, scVar = null, giunti = null }) {
+export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti = null, coste = null, Ac = 0, G = 0, strati = null, ghiaione = null, fissi = null, uscite = null, apporto = null, suolo = null, dinf = false, scVar = null, giunti = null, kw = 0, frane = false }) {
   // suolo = { s: spessore (m), dep: deposito cumulato (m), clima: moltiplicatore della produzione } (suoli.js, dossier 18 §3)
   // fissi: celle a quota imposta (bordo di una finestra ritagliata da un paesaggio più grande: §14)
   const N = nx * ny, uu = (k) => (typeof U === 'number' ? U : U[k]);
@@ -160,9 +166,9 @@ export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti 
   if (scVar && ScC) { const G = campoLiscio(nx, ny, dx, scVar.scala, scVar.seme ?? 1); for (let k = 0; k < N; k++) ScC[k] *= Math.exp(scVar.sigma * G[k]); }
   const { ric, dist, ordine, A } = drenaggio(h, nx, ny, dx, uscite, apporto, dinf);
   const Fk = new Float64Array(N);
-  for (let k = 0; k < N; k++) if (ric[k] >= 0 && A[k] >= Ac) Fk[k] = ((Kc ? Kc[k] : K) * dt * Math.pow(A[k], m)) / dist[k];
+  for (let k = 0; k < N; k++) if (ric[k] >= 0 && A[k] >= Ac) Fk[k] = ((Kc ? Kc[k] : K) * dt * Math.pow(A[k], m)) / dist[k] * (kw > 0 ? Math.min(1, (kw * Math.sqrt(A[k])) / dx) : 1);
   const h0 = Float64Array.from(h), Qin = new Float64Array(N);
-  if (dinf && G === 0) incisioneDinf(h, nx, ny, dx, dt, { K, Kc, m, A, Ac, ric, R: drenaggio.ultimaR, ordine });
+  if (dinf && G === 0) incisioneDinf(h, nx, ny, dx, dt, { K, Kc, m, A, Ac, ric, R: drenaggio.ultimaR, ordine, kw });
   else for (let it = 0; it < (G > 0 ? 500 : 1); it++) {
     if (G > 0) { // flusso di sedimento in ingresso (m³/anno) dal volume eroso a monte, dall'alto verso il basso
       Qin.fill(0);
@@ -183,6 +189,20 @@ export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti 
     if (strati && strati.tipo) { Kv = new Float64Array(N).fill(1); for (let k = 0; k < N; k++) if (strati.tipo[stratoDi(h, k, nx, dx, strati)] === 'blocchi' && !(ghiaione && ghiaione.d[k] > (ghiaione.nudo ?? 0.5))) Kv[k] = suolo ? 1 - Math.exp(-suolo.s[k] / SUOLI.h0) : 0; } // suolo: il creep muove il suolo sulla roccia dura
     if (versanti.implicito) passoVersantiImplicito(h, nx, ny, dx, dt, { ...versanti, ...(ScC ? { Sc: ScC } : {}), fisso, Kv });
     else { let t = 0; while (t < dt) { const d = Math.min(dt - t, passoStabile(h, nx, ny, dx, versanti)); passoVersanti(h, nx, ny, dx, d, { ...versanti, fisso }); t += d; } }
+  }
+  // FRANE (dossier 23): la roccia tenera (non a blocchi, o a blocchi sotto il ghiaione) non sta più ripida della sua Sc:
+  // h[k] ≤ min sui vicini (h[q] + Sc·distanza). Proiezione esatta in ordine di quota crescente (2–3 passate: un vicino più
+  // basso ha già il valore finale). Il materiale franato va al fiume, che lo porta via (colate che alimentano il canale):
+  // massa NON conservata, dichiarato. Senza questo, a 10 m le argilliti restano muri (l'arretramento delle pareti, 0,1
+  // mm/anno, è più lento del sollevamento).
+  if (frane && ScC) {
+    const B = new Uint8Array(N); if (strati && strati.tipo) for (let k = 0; k < N; k++) if (strati.tipo[stratoDi(h, k, nx, dx, strati)] === 'blocchi' && !(ghiaione && ghiaione.d[k] > (ghiaione.nudo ?? 0.5))) B[k] = 1;
+    const ord = Array.from({ length: N }, (_, k) => k).sort((p, q) => h[p] - h[q]), D2 = Math.SQRT2 * dx;
+    for (let pass = 0; pass < 3; pass++) { let cambi = 0;
+      for (const k of ord) { if (B[k] || h[k] < 0 || (fissi && fissi[k])) continue; const i = k % nx, j = (k - i) / nx; if (i < 1 || j < 1 || i > nx - 2 || j > ny - 2) continue;
+        let lim = Infinity; for (const [a, c] of VIC) { const q = (j + c) * nx + i + a, v = h[q] + ScC[k] * (a && c ? D2 : dx); if (v < lim) lim = v; }
+        if (h[k] > lim + 1e-6) { if (ghiaione) ghiaione.d[k] = Math.max(0, ghiaione.d[k] - (h[k] - lim)); h[k] = lim; cambi++; } }
+      if (!cambi) break; }
   }
   if (suolo) for (let k = 0; k < N; k++) { const dh = h[k] - hPrimaS[k]; if (h[k] < 0) { suolo.s[k] = 0; continue; } suolo.s[k] = Math.max(0, suolo.s[k] + dh); if (dh > 0) suolo.dep[k] += dh; }
   if (ghiaione) {

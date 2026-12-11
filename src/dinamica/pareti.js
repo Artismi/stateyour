@@ -48,16 +48,22 @@ export function crolli(h, d, nx, ny, dx, dt, { e = PARETI.e, riposo = PARETI.rip
   return volume;
 }
 
-// il ghiaione oltre l'angolo di riposo scivola (solo il ghiaione: la roccia sotto non si muove), fino a convergenza
+// il ghiaione oltre l'angolo di riposo scivola (solo il ghiaione: la roccia sotto non si muove), fino a convergenza.
+// Lista di celle attive (dossier 23): si riguarda solo chi ha ghiaione e chi ha appena ricevuto o ceduto; stesso punto fisso
+// della versione a passate intere (soglia 1e-3 m per cella), molto più rapida quando il ghiaione è raro.
 export function rilassa(h, d, nx, ny, dx, riposo = PARETI.riposo, fisso = null) {
-  for (let it = 0, mosso = 1; mosso > 1e-3 && it < 2000; it++) {
-    mosso = 0;
-    for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
-      const k = j * nx + i; if (d[k] <= 0) continue;
+  const N = nx * ny, inCoda = new Uint8Array(N); let coda = [];
+  for (let k = 0; k < N; k++) if (d[k] > 0) { const i = k % nx, j = (k - i) / nx; if (i > 0 && j > 0 && i < nx - 1 && j < ny - 1) { coda.push(k); inCoda[k] = 1; } }
+  const metti = (k) => { if (inCoda[k]) return; const i = k % nx, j = (k - i) / nx; if (i < 1 || j < 1 || i > nx - 2 || j > ny - 2) return; inCoda[k] = 1; coda.push(k); };
+  for (let giro = 0; coda.length && giro < 2000; giro++) {
+    const ora = coda; coda = []; for (const k of ora) inCoda[k] = 0;
+    for (const k of ora) {
+      if (d[k] <= 0) continue; const i = k % nx, j = (k - i) / nx; let mosso = false;
       for (const [a, c] of VIC) {
         const q = (j + c) * nx + i + a, l = Math.hypot(a, c) * dx, ecc = h[k] - h[q] - riposo * l;
-        if (ecc > 0) { const m = Math.min(d[k], ecc / 2); d[k] -= m; h[k] -= m; if (h[q] >= 0 && !(fisso && fisso[q])) { d[q] += m; h[q] += m; } mosso = Math.max(mosso, m); }
+        if (ecc > 0) { const m = Math.min(d[k], ecc / 2); d[k] -= m; h[k] -= m; if (h[q] >= 0 && !(fisso && fisso[q])) { d[q] += m; h[q] += m; if (m > 1e-3) metti(q); } if (m > 1e-3) mosso = true; }
       }
+      if (mosso) { metti(k); for (const [a, c] of VIC) metti((j + c) * nx + i + a); }
     }
   }
 }

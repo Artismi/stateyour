@@ -37,6 +37,7 @@ const pila = DOL ? (DP ? [['argillite', 300], ['dolomia', 1000 - DP], ['marna', 
 const tot = pila.reduce((a, [, s]) => a + s, 0), lato = nx * dx; let fac = DOL ? stratiDolomiti(lato / 2, lato / 2, Number(process.env.PIATT_A || 2500), Number(process.env.PIATT_B || 1700)).facies : undefined;
 const fac0 = fac; if (DP) fac = (u, x, y) => { if (u === 1) { const r = fac0(1, x, y); return r === 3 ? 4 : 1; } if (u === 2 || u === 3) return fac0(1, x, y) === 3 ? 4 : u; return u; }; // fuori dalla piattaforma argillite di bacino; Raibl e Dolomia Principale solo sopra di essa (fuori erose prima del sollevamento [a memoria, DEBOLE])
 const ST = pilaStrati(pila, { scarto: (DOL ? 1280 : CER ? 4800 : tot - 5) + Number(process.env.BASE || 0), immersione: 0, ...(fac ? { facies: fac } : {}) });
+if (process.env.SC_TENERE) for (let i = 0; i < ST.Sc.length; i++) if (ST.tipo && ST.tipo[i] !== 'blocchi') ST.Sc[i] = Number(process.env.SC_TENERE); // dossier 23: Sc delle rocce tenere (tan φ residuo, DEBOLE)
 // BASE (m): livello di base del bordo (valle alpina interna, non il mare; dossier 20 §4): il bordo è uscita fissa a quella quota
 const h = new Float64Array(N), U = new Float64Array(N), usc = new Uint8Array(N), app = new Float64Array(N), dG = new Float64Array(N);
 let s = 91; const caso = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
@@ -44,11 +45,12 @@ for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i
 for (let q = 0; q < 24; q++) { const L = 6000 * Math.pow(300 / 6000, q / 23), th = 2 * Math.PI * caso(), ph = 2 * Math.PI * caso(), a = (2 * L) / 6000 / 4; for (let j = 0; j < ny; j++) for (let i = 0; i < nx - 1; i++) h[j * nx + i] += a * Math.sin((2 * Math.PI * (Math.cos(th) * i + Math.sin(th) * j) * dx) / L + ph); }
 if (!TOSC && !DOL && !CER) app[Math.round(ny / 2) * nx + 1] = 3.6e11;
 const SU = { s: new Float64Array(N).fill(0.3), dep: new Float64Array(N), clima: TOSC || DOL || CER ? 1 : 0.2 };
-const VERS = { ...ROERING, implicito: true, diagonali: true }, dt = 2e4, T0 = Date.now();
+// DV: moltiplicatore della diffusività dei versanti (soliflusso, dossier 23)
+const VERS = { ...ROERING, K: ROERING.K * Number(process.env.DV || 1), implicito: true, diagonali: true }, dt = 2e4, T0 = Date.now();
 const Hg = new Float64Array(N); let ELAg = 1e9;
 const salva = (t) => { writeFileSync(new URL(`misure/${out}_${t}.json`, import.meta.url), JSON.stringify({ nx, ny, dx, t, strati: { ...ST, facies: undefined }, faciesUsata: !!fac, ELA: ELAg, U: Number(process.env.CANYON_U || (DOL || CER ? 1e-3 : 3e-4)), H: Array.from(Hg, (v) => +v.toFixed(1)), arido: PAES === 'canyon', s: Array.from(SU.s, (v) => +v.toFixed(3)), dep: Array.from(SU.dep, (v) => +v.toFixed(2)), u: Array.from({ length: N }, (_, k) => (h[k] < 0 ? -1 : stratoDi(h, k, nx, dx, ST))), b: Array.from(h, (v) => +v.toFixed(2)), d: Array.from(dG, (v) => +v.toFixed(2)) })); };
 for (let t = 0, p = 1; t < anni; t += dt, p++) {
-  passoPaesaggio(h, nx, ny, dx, dt, { K: Number(process.env.CANYON_K || (DOL || CER ? 5e-6 : 2e-7)), m: 0.5, U, versanti: VERS, Ac: 5e4, G: Number(process.env.CANYON_G || 0), strati: ST, ghiaione: { d: dG, e: DOL ? 1e-4 : 5e-4 }, uscite: usc, ...(process.env.BASE ? { fissi: usc } : {}), apporto: app, suolo: SU, dinf: process.env.DINF === '1', scVar: process.env.SCVAR ? { sigma: Number(process.env.SCVAR), scala: 500, seme: 3 } : null, giunti: process.env.GIUNTI ? { passo: Number(process.env.GIUNTI), fattore: Number(process.env.GIUNTI_F || 3) } : null });
+  passoPaesaggio(h, nx, ny, dx, dt, { K: Number(process.env.CANYON_K || (DOL || CER ? 5e-6 : 2e-7)), m: 0.5, U, versanti: VERS, Ac: Number(process.env.AC ?? 5e4), G: Number(process.env.CANYON_G || 0), strati: ST, ghiaione: { d: dG, e: DOL ? 1e-4 : 5e-4 }, uscite: usc, ...(process.env.BASE ? { fissi: usc } : {}), apporto: app, suolo: SU, dinf: process.env.DINF === '1', scVar: process.env.SCVAR ? { sigma: Number(process.env.SCVAR), scala: 500, seme: 3 } : null, kw: Number(process.env.KW || 0), frane: process.env.FRANE === '1', giunti: process.env.GIUNTI ? { passo: Number(process.env.GIUNTI), fattore: Number(process.env.GIUNTI_F || 3) } : null });
   if (p % 10 === 0) { let zm = -1e9, zn = 1e9; for (let k = 0; k < N; k++) if (!usc[k]) { zm = Math.max(zm, h[k]); zn = Math.min(zn, h[k]); } console.error(`t ${(t + dt) / 1e6} Ma (${((Date.now() - T0) / 1000).toFixed(0)} s): quote ${zn.toFixed(0)}–${zm.toFixed(0)} m`); }
   if (p % ogni === 0) salva(t + dt);
 }
