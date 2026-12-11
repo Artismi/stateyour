@@ -210,3 +210,45 @@ Corpo 3D e acqua (Lighthill, come `creatura.js`) risolti insieme. Spinta = resis
 Le corse prima di quest'ultima correzione non valgono.
 
 **Limiti.** I muscoli tirano solo lungo x. Piccole deformazioni. Il sangue non si adegua. Ottimo locale. Griglia non raffinata. La resa della bocca (10%, dossier 25) non è toccata.
+
+# Passo 7 — Ogni modo di procurarsi il cibo dà una forma
+
+Richiesta dell'utente: «tutti i modi in cui si può procacciare cibo danno origine a una forma». Nel codice non si scrivono bocche, filtri, tentacoli o modi di nutrirsi. Si scrive solo **com'è fatto il cibo**, con la sua fisica, e il corpo evoluto si calcola come nei passi 1–3.
+
+**Che cosa distingue un cibo dall'altro:**
+- dove sta: nell'acqua, sul fondo, sciolto, nella luce;
+- se scappa e a che velocità;
+- se va avvistato o arriva con l'acqua;
+- quanto è grande rispetto ai pori del tessuto.
+
+**I cibi del mare** (dalla rete del dossier 25), in ordine di lavoro:
+1. **Prede che scappano** (copepodi): passi 2–6.
+2. **Cibo portato dall'acqua** (plancton, neve marina): non scappa e non va avvistato. Le particelle viaggiano con l'acqua che attraversa il corpo e il tessuto le trattiene, come un setaccio. L'acqua attraversa il corpo solo se il corpo nuota. Non c'è pompa: le ciglia non sono modellate (limite).
+3. **Cibo sciolto**: entra dalla pelle per diffusione.
+4. **Cibo sul fondo**: serve una parete solida nel modello.
+5. **Prede che arrivano da sole** (agguato): l'incontro dipende dal moto della preda, non da quello del cacciatore.
+6. **Luce per alghe ospiti**.
+
+## Previsioni per il cibo portato dall'acqua (scritte prima di ogni calcolo, 12 dicembre)
+
+Si confrontano, a parità di stirpe, griglia e giri, due corpi: quello per le prede che scappano (passo 3) e quello per il cibo portato dall'acqua. Griglie 5 e 8, giri 160 e 80, stirpi 1–4.
+
+- **Q1** Il corpo che filtra è attraversato: almeno il 5% dell'acqua che entra dal davanti esce dietro passando nel corpo. Nel cacciatore, meno della metà di quella quota.
+- **Q2** Trattiene di più: resa almeno 30%, contro il 10% del cacciatore.
+- **Q3** È più largo di fronte: sezione frontale / lunghezza² maggiore che nel cacciatore, in almeno 3 stirpi su 4.
+- **Q4** Ha meno muscolo del cacciatore, in almeno 3 stirpi su 4.
+
+## Primo esito (anteprima, non a convergenza)
+
+Griglie 5 e 8, giri 160 e 80. Negli ultimi 10 giri il cibo minimo scendeva ancora dell'1–15%: i corpi **non sono finiti**.
+
+| | cibo minimo | resa | acqua che attraversa | sezione / L² | muscolo |
+|---|---|---|---|---|---|
+| prede che scappano (stirpi 1–4) | 0,0016–0,0021 | 10–18% | 0,00–0,03% | 0,31–0,37 | 1,6–1,9% |
+| cibo portato dall'acqua | 0,26–4,1 | 0,01–0,05% | 0,00–0,17% | 0,33–0,46 | 0,6–0,7% |
+
+- **Q3** (più largo di fronte): sì in 3 stirpi su 4. **Q4** (meno muscolo): sì in 4 su 4.
+- **Q1** (attraversato ≥5%) e **Q2** (resa ≥30%): **no**. L'acqua gira attorno al corpo; dentro ci sono cavità chiuse.
+- Il filtratore chiede 150 volte più cibo del cacciatore. Con queste leggi, filtrare non conviene.
+
+**Perché, probabilmente.** L'acqua entra solo se il corpo nuota, e un canale passante non si apre a piccoli passi: finché non buca tutto il corpo, l'acqua non lo usa. Gli animali veri di questa taglia che filtrano muovono l'acqua con ciglia o con una pompa. Qui non ci sono: è la legge mancante, da aggiungere prima di giudicare Q1 e Q2.
