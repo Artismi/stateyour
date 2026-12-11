@@ -253,7 +253,7 @@ function tornio(G, occ, asse, t = null) {
 }
 
 // il rettangolo più grande di una maschera (istogramma con la pila)
-function rettangoloMassimo(m, nu, nv) {
+export function rettangoloMassimo(m, nu, nv) {
   const alt = new Int32Array(nu); let best = null;
   for (let v = 0; v < nv; v++) {
     for (let u = 0; u < nu; u++) alt[u] = m[u + nu * v] ? alt[u] + 1 : 0;

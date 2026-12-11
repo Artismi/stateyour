@@ -247,7 +247,47 @@ prima: riconoscere livelli e composizione, cioè che cosa sta davanti a cosa e q
 L'immagine mentale dovrebbe dipendere da che cosa è la cosa: estrusa per le cose costruite, gonfiata per quelle nate.
 Anche questo si può imparare.
 
+### Perché faceva sempre palle, e i pezzi che si combinano
+
+Le cause erano tre, e nessuna stava nel cervello:
+
+1. **Il bersaglio era una media.** La maggioranza di migliaia di disegni è tonda anche per una casa. Ora il bersaglio è
+   un disegno vero, uno dei più tipici scelti da Copibolo, riempito dove i tratti lo chiudono (`bersaglio(voce, k)`,
+   `parole.json` → `disegni`). Questo disegno ha gli spigoli.
+2. **L'immaginazione era libera.** Se il giudice può scegliere come immaginare il disegno, vince sempre la palla: le
+   sfere imitano benissimo un'unione di sfere. Ora come immaginare lo decide l'occhio, dalla categoria del lessico
+   (`occhio.modiPer`):
+   - le cose fatte si immaginano a cubi (squadrate) o al tornio (tornite);
+   - le cose nate si immaginano a palle o al tornio.
+
+   Tra le due sceglie il giudice, per un bit.
+3. **I numeri cambiavano senso col tipo.** La palla ignorava l'altezza, che andava alla deriva: passare da palla a
+   blocco dava una forma a caso, e la scossa veniva scartata. Ora la palla legge larghezza e altezza insieme.
+
+**I pezzi** (`sagoma.js`) sono blocco, colonna, palla, cono e tetto (un prisma a due falde). Si combinano in due modi:
+- **tolto**: il pezzo scava invece di aggiungere;
+- **doppio**: il pezzo viene copiato a specchio.
+
+Il peso è quello della lingua dei pezzi: tipo, due scelte, numeri in γ. Un blocco a base quadrata non paga la
+profondità. L'indirizzo si scrive comunque in Sculta-Pipe, e la prova A verifica che i cubetti, la sagoma e il testo
+riletto siano lo stesso solido.
+
+**La lettura** (`lettura.js`) è procedurale e deterministica, come il decodificatore 3D, e ripete tre passi:
+1. propone dei pezzi da quello che manca e da quello che avanza: il rettangolo più grande, il disco più grande, il
+   tetto sopra, lo scavo, e ognuno anche a specchio;
+2. regola ogni proposta con una ricerca a passi (Hooke e Jeeves);
+3. tiene la proposta solo se fa risparmiare bit.
+
+Alla fine ogni pezzo prova anche gli altri tipi nello stesso posto. Con il giudice in 3D la casa diventa un blocco con
+un tetto sopra, il castello un corpo con due torri a specchio, l'albero una chioma a palle con il tronco.
+
+**L'insegnamento** (`insegna`) traduce la lettura in uscite (`uscitePer`, l'inverso di `pezziDa`) e la scrive nelle
+sinapsi Kenyon → uscita delle cellule accese, con la regola del delta (Widrow e Hoff 1960). È così che impara il corpo
+a fungo: la dopamina cambia solo le sinapsi delle cellule accese. Dopo 200 ripassi l'istinto ripete la lettura: su 10
+parole, 669 bit medi contro i 665 della lettura. Le scosse che vengono dopo sono prudenti: un passo si tiene solo se il
+cervello migliora.
+
 ```bash
-node strumenti/nodo.cjs test/test_forme_moscerino.mjs   # 10 prove, circa 8 s
+node strumenti/nodo.cjs test/test_forme_moscerino.mjs   # 11 prove, circa 22 s
 node strumenti/estrai_parole.mjs ../artismi/artista-osservatore/app/public   # rifà parole.json
 ```

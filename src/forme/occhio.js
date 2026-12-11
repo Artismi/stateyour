@@ -45,6 +45,63 @@ export function spessore(T, n) {
   return S;
 }
 
+// I MODI DI IMMAGINARE. Le sfere vanno bene per le cose nate (una nuvola, un albero, un cane); non per tutte:
+//   palla   l'unione delle sfere massime (sopra): tondo, spesso dove è largo;
+//   cubo    l'unione dei CUBI massimi (la distanza dal bordo misurata come il re degli scacchi, il massimo tra
+//           orizzontale e verticale): facce piatte davanti e dietro, spigoli vivi; una casa resta una casa;
+//   tornio  la cosa gira attorno al suo asse verticale (quello della sagoma: la media delle colonne piene): ogni riga
+//           è un disco largo quanto la riga. Una tazza, un faro, una candela, un fungo.
+// Nessuno dei tre è giusto per tutto. Il giudice (sagoma.voto3d) li prova tutti e tiene quello che il solido spiega
+// meglio, pagando log₂ 3 bit per dire quale: chi guarda sceglie come immaginare.
+export const MODI = Object.freeze(['palla', 'cubo', 'tornio']);
+
+export function spessoreCubo(T, n) {
+  // la distanza a scacchiera dal bordo (meno mezza cella) e l'unione dei cubi: lo spessore in una cella è il più
+  // grande dei mezzi lati dei cubi che la coprono
+  const D = new Float32Array(n * n), vuote = [];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (!T[j * n + i]) vuote.push(i, j);
+  for (let k = -1; k <= n; k++) vuote.push(k, -1, k, n, -1, k, n, k);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    if (!T[j * n + i]) continue;
+    let m = Infinity;
+    for (let v = 0; v < vuote.length; v += 2) { const d = Math.max(Math.abs(vuote[v] - i), Math.abs(vuote[v + 1] - j)); if (d < m) m = d; }
+    D[j * n + i] = m - 0.5;
+  }
+  const S = new Float32Array(n * n), passo = 2 / n;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const r = D[j * n + i];
+    if (!(r > 0)) continue;
+    const a = Math.floor(r);
+    for (let y = Math.max(0, j - a); y <= Math.min(n - 1, j + a); y++) for (let x = Math.max(0, i - a); x <= Math.min(n - 1, i + a); x++) {
+      const k = y * n + x; if (r * passo > S[k]) S[k] = r * passo;
+    }
+  }
+  return S;
+}
+
+export function spessoreTornio(T, n) {
+  let somma = 0, conta = 0;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (T[j * n + i]) { somma += i + 0.5; conta++; }
+  const asse = conta ? somma / conta : n / 2, S = new Float32Array(n * n), passo = 2 / n;
+  for (let j = 0; j < n; j++) {
+    let R = 0;
+    for (let i = 0; i < n; i++) if (T[j * n + i]) R = Math.max(R, Math.abs(i + 0.5 - asse) + 0.5);
+    for (let i = 0; i < n; i++) {
+      const d = Math.abs(i + 0.5 - asse);
+      if (T[j * n + i] && d < R) S[j * n + i] = Math.sqrt(R * R - d * d) * passo;
+    }
+  }
+  return S;
+}
+
+// Ma se il giudice potesse scegliere liberamente come immaginare, vincerebbe sempre la palla: un'unione di sfere si imita
+// benissimo con delle sfere, e il moscerino farebbe palle per ogni cosa. Come immaginare lo decide l'occhio, prima della
+// mano, da quello che sa della cosa (la categoria del lessico): le cose fatte sono squadrate o tornite, le cose nate
+// sono tonde o tornite. Tra le due il giudice sceglie in bit.
+export const modiPer = (categoria) => (categoria === 'oggetto fatto' ? ['cubo', 'tornio'] : ['palla', 'tornio']);
+
+export const spessoreDi = (modo, T, n) => (modo === 'cubo' ? spessoreCubo(T, n) : modo === 'tornio' ? spessoreTornio(T, n) : spessore(T, n));
+
 export function profondita(S) {
   let max = 0; for (const s of S) if (s > max) max = s;
   return S.map((s) => (s > 0 ? s / (max || 1) : 0));
@@ -81,7 +138,7 @@ export function nuvola(S, n) {
   return Float32Array.from(P);
 }
 
-export function immagineMentale(T, n) {
-  const S = spessore(T, n);
-  return { n, spessore: S, profondita: profondita(S), nuvola: nuvola(S, n) };
+export function immagineMentale(T, n, modo = 'palla') {
+  const S = spessoreDi(modo, T, n);
+  return { n, modo, spessore: S, profondita: profondita(S), nuvola: nuvola(S, n) };
 }

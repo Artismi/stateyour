@@ -1,7 +1,7 @@
 // test_forme_moscerino.mjs — il moscerino che dice, da una parola, l'indirizzo di una forma (src/forme/moscerino.js,
 // src/forme/sagoma.js, FORME.md):
-//   A. il giudice: la sagoma dei pezzi disegnata a mano è quella del solido guardato di fronte, cella per cella;
-//      la forma giusta costa meno di quella sbagliata e di niente; la forma rovesciata non è a buon mercato;
+//   A. il giudice: i pezzi combinati (tetto, tolti, doppi) a cubetti e di fronte sono il solido dell'indirizzo scritto,
+//      cella per cella, e il testo si rilegge uguale; la forma giusta costa meno del vuoto e del rovescio;
 //   B. l'odore: parole vicine nel lessico accendono cellule di Kenyon in comune più di parole lontane; il codice è rado;
 //   C. impara: dieci parole, poche generazioni di scosse; i bit medi calano;
 //   D. il collasso: guardando il disegno ogni parola non peggiora, e la media migliora; il pensiero (i rami tenuti)
@@ -9,14 +9,17 @@
 //   E. lo stesso nome, lo stesso moscerino; un altro ramo della sorgente, un altro moscerino;
 //   F. l'occhio (occhio.js): un disco disegnato si immagina come una palla; i pezzi a cubetti sono il solido
 //      dell'indirizzo; in 3D, per un disco, la sfera batte la lastra che di fronte è uguale; il moscerino impara anche
-//      con il giudice in 3D.
+//      con il giudice in 3D;
+//   G. la lettura (lettura.js) e l'insegnamento: la casa si legge come un blocco con un tetto sopra, il castello con
+//      pezzi a specchio, l'albero (una cosa nata) con una palla; scritta nelle sinapsi, l'istinto la ripete.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { sagomaPezzi, sagomaAlbero, alberoDaPezzi, quantizzaPezzi, voto, bersaglio } from '../src/forme/sagoma.js';
+import { sagomaPezzi, sagomaAlbero, alberoDaPezzi, quantizzaPezzi, voto, bersaglio, testoPezzi } from '../src/forme/sagoma.js';
 import * as M from '../src/forme/moscerino.js';
 import { voxelPezzi, voto3d } from '../src/forme/sagoma.js';
 import { spessore, voxel, nuvola } from '../src/forme/occhio.js';
 import * as A from '../src/forme/alfabeto.js';
+import { leggiDisegno } from '../src/forme/lettura.js';
 
 let ok = 0; const T0 = performance.now();
 const prova = (nome, f) => { const t = performance.now(); f(); ok++; console.log(`  ✓ ${nome} (${((performance.now() - t) / 1000).toFixed(1)} s)`); };
@@ -24,21 +27,35 @@ const dati = JSON.parse(readFileSync(new URL('../src/forme/dati/parole.json', im
 const DIECI = ['tazza', 'faro', 'fungo', 'candela', 'albero', 'casa', 'sedia', 'tavolo', 'castello', 'chiesa'];
 
 console.log('A. il giudice');
-prova('la sagoma dei pezzi è quella del solido', () => {
-  const P = quantizzaPezzi([
-    { tipo: 'box', cx: -0.4, cz: 0.3, w: 0.5, h: 0.8, k: 1 }, { tipo: 'cyl', cx: 0.5, cz: -0.5, w: 0.3, h: 0.6, k: 1 },
-    { tipo: 'sfera', cx: 0, cz: -0.2, w: 0.6, h: 1, k: 1 }, { tipo: 'cono', cx: 0.3, cz: 0.5, w: 0.8, h: 0.6, k: 0.2 },
-  ], 0.01);
-  const n = 32, S = sagomaPezzi(P, n), V = sagomaAlbero(alberoDaPezzi(P), n, 64);
-  for (let i = 0; i < n * n; i++) assert.equal(S[i] >= 0.5, V[i] > 0, `cella ${i}`);
+const COMPOSTA = quantizzaPezzi([
+  { tipo: 'blocco', cx: 0, cz: -0.4, w: 1.2, d: 0.9, h: 0.9 }, { tipo: 'tetto', cx: 0, cz: 0.35, w: 1.4, d: 1.0, h: 0.6 },
+  { tipo: 'blocco', cx: 0.2, cz: -0.6, w: 0.25, d: 2, h: 0.5, tolto: true }, { tipo: 'palla', cx: -0.1, cz: -0.1, w: 0.4, tolto: true },
+  { tipo: 'colonna', cx: 0.6, cz: 0.5, w: 0.15, h: 0.5, doppio: true }, { tipo: 'cono', cx: -0.7, cz: -0.7, w: 0.3, h: 0.3, k: 0.3 },
+  { tipo: 'palla', cx: 0.75, cz: -0.75, w: 0.3 },
+], 0.01);
+prova('i pezzi combinati, a cubetti e di fronte, sono il solido scritto', () => {
+  const n = 32, q = 0.01, al = alberoDaPezzi(COMPOSTA, q), f = A.compila(al), X = voxelPezzi(COMPOSTA, n, undefined, q);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) {
+    assert.equal(X[(j * n + i) * n + k] >= 0.5, f(-1 + (i + 0.5) * 2 / n, -1 + (k + 0.5) * 2 / n, 1 - (j + 0.5) * 2 / n) <= 0, `cubetto ${i} ${j} ${k}`);
+  }
+  // di fronte: la proiezione dei cubetti, e il solido campionato alle stesse profondità
+  const S = sagomaPezzi(COMPOSTA, n, undefined, q), V = sagomaAlbero(al, n, n);
+  for (let c = 0; c < n * n; c++) {
+    let p = 0; for (let k = 0; k < n; k++) p = Math.max(p, X[c * n + k]);
+    assert.ok(Math.abs(S[c] - p) < 1e-6, `cella ${c}`);
+    assert.equal(S[c] >= 0.5, V[c] > 0, `cella ${c}`);
+  }
+  // il testo scritto si rilegge nello stesso solido
+  const g = A.compila(A.leggi(testoPezzi(COMPOSTA, n, 'casa')));
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) for (let k = 0; k < n; k += 3) {
+    const x = -1 + (i + 0.5) * 2 / n, y = -1 + (k + 0.5) * 2 / n, z = 1 - (j + 0.5) * 2 / n;
+    assert.equal(f(x, y, z) <= 0, g(x, y, z) <= 0);
+  }
 });
-prova('la candela: un cilindro sottile batte il vuoto, un cilindro largo e la forma rovesciata', () => {
-  const T = bersaglio(dati.parole.candela);
-  const giusta = voto([{ tipo: 'cyl', cx: 0, cz: 0, w: 0.3, h: 1.6, k: 1 }], T, 32).bit;
-  const vuoto = voto([], T, 32).bit, larga = voto([{ tipo: 'cyl', cx: 0, cz: 0, w: 1.8, h: 1.8, k: 1 }], T, 32).bit;
-  // il rovescio: quattro box attorno alla candela, giusti solo dove non c'è
-  const rovescio = voto([{ tipo: 'box', cx: -0.65, cz: 0, w: 0.7, h: 2, k: 1 }, { tipo: 'box', cx: 0.65, cz: 0, w: 0.7, h: 2, k: 1 }], T, 32).bit;
-  assert.ok(giusta < vuoto && giusta < larga && giusta < rovescio, `${giusta} ${vuoto} ${larga} ${rovescio}`);
+prova('la lettura della casa costa meno del vuoto e del rovescio', () => {
+  const T = bersaglio(dati.parole.casa), r = leggiDisegno(T, 32);
+  const vuoto = voto([], T, 32).bit, rovescio = voto([{ tipo: 'blocco', cx: -0.75, cz: 0, w: 0.5, h: 2 }, { tipo: 'blocco', cx: 0.75, cz: 0, w: 0.5, h: 2 }], T, 32).bit;
+  assert.ok(r.bit < vuoto && r.bit < rovescio, `${r.bit} ${vuoto} ${rovescio}`);
 });
 
 console.log('B. l\'odore');
@@ -101,20 +118,23 @@ prova('un disco si immagina come una palla', () => {
 });
 prova('i pezzi a cubetti sono il solido dell\'indirizzo', () => {
   const P = quantizzaPezzi([
-    { tipo: 'box', cx: -0.4, cz: 0.3, w: 0.5, d: 0.3, h: 0.8, k: 1 }, { tipo: 'cyl', cx: 0.5, cz: -0.5, w: 0.3, h: 0.6, k: 1 },
-    { tipo: 'sfera', cx: 0, cz: -0.2, w: 0.6, h: 1, k: 1 }, { tipo: 'cono', cx: 0.3, cz: 0.5, w: 0.8, h: 0.6, k: 0.2 },
+    { tipo: 'blocco', cx: -0.4, cz: 0.3, w: 0.5, d: 0.3, h: 0.8, k: 1 }, { tipo: 'colonna', cx: 0.5, cz: -0.5, w: 0.3, h: 0.6, k: 1 },
+    { tipo: 'palla', cx: 0, cz: -0.2, w: 0.6, h: 1, k: 1 }, { tipo: 'cono', cx: 0.3, cz: 0.5, w: 0.8, h: 0.6, k: 0.2 },
   ], 0.01);
-  const m = 32, X = voxelPezzi(P, m), f = A.compila(alberoDaPezzi(P));
+  const m = 32, X = voxelPezzi(P, m, undefined, 0.01), f = A.compila(alberoDaPezzi(P, 0.01));
   for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) for (let k = 0; k < m; k++) {
     assert.equal(X[(j * m + i) * m + k] >= 0.5, f(-1 + (i + 0.5) * 2 / m, -1 + (k + 0.5) * 2 / m, 1 - (j + 0.5) * 2 / m) <= 0);
   }
 });
 prova('in 3D la palla batte la lastra; di fronte sono uguali', () => {
   const V = voxel(spessore(disco, n), n, 16);
-  const palla = [{ tipo: 'sfera', cx: 0, cz: 0, w: 1.25, h: 1.25, k: 1 }], lastra = [{ tipo: 'cyl', cx: 0, cz: 0, w: 1.25, h: 1.25, k: 1 }];
+  const palla = [{ tipo: 'palla', cx: 0, cz: 0, w: 1.25, h: 1.25, k: 1 }], lastra = [{ tipo: 'colonna', cx: 0, cz: 0, w: 1.25, h: 1.25, k: 1 }];
   assert.ok(voto3d(palla, V, 16, n).bit < voto3d(lastra, V, 16, n).bit);
-  const piatta = [{ tipo: 'box', cx: 0, cz: 0, w: 1.1, d: 0.1, h: 1.1, k: 1 }], grossa = [{ tipo: 'box', cx: 0, cz: 0, w: 1.1, d: 1.1, h: 1.1, k: 1 }];
-  assert.equal(voto(piatta, disco, n).bit, voto(grossa, disco, n).bit - (A.bitNumero(1.1, 0.01) - A.bitNumero(0.1, 0.01)));
+  // di fronte la lastra e il blocco grosso fanno la stessa sagoma: cambia solo il prezzo della profondità (la lastra
+  // è spessa più di una cella: più sottile, a cubetti sarebbe coperta solo in parte)
+  const piatta = [{ tipo: 'blocco', cx: 0, cz: 0, w: 1.1, d: 0.25, h: 1.1, k: 1 }], grossa = [{ tipo: 'blocco', cx: 0, cz: 0, w: 1.1, d: 1.1, h: 1.1, k: 1 }];
+  assert.equal(voto(piatta, disco, n).residuo, voto(grossa, disco, n).residuo);
+  assert.equal(voto(piatta, disco, n).indirizzo, voto(grossa, disco, n).indirizzo + A.bitNumero(0.25, 0.01));
 });
 prova('con il giudice in 3D il moscerino impara', () => {
   const s = M.nasci('prova solido', null, { giudice: 'solido' }), ins = M.prepara(s, dati, ['tazza', 'faro', 'casa', 'sedia']);
@@ -123,6 +143,22 @@ prova('con il giudice in 3D il moscerino impara', () => {
   const b = M.bitMedi(s, ins);
   console.log(`      bit medi in 3D: ${a.toFixed(0)} → ${b.toFixed(0)}`);
   assert.ok(b < 0.75 * a, `${a} → ${b}`);
+});
+
+console.log('G. la lettura e l\'insegnamento');
+prova('casa, castello, albero letti in pezzi; l\'istinto li ripete', () => {
+  const s = M.nasci('prova lettura', null, { giudice: 'solido' }), ins = M.prepara(s, dati, ['casa', 'castello', 'albero', 'candela']);
+  const L = ins.map((w) => M.leggi(s, w));
+  const [casa, castello, albero] = L.map((l) => l.pezzi);
+  const corpo = casa.find((p) => p.tipo === 'blocco' && !p.tolto), tetto = casa.find((p) => (p.tipo === 'tetto' || p.tipo === 'cono') && !p.tolto);
+  assert.ok(corpo && tetto && tetto.cz > corpo.cz, M.di(s, ins[0]).lingua);
+  assert.ok(castello.some((p) => p.doppio), 'il castello senza pezzi a specchio');
+  assert.ok(albero.some((p) => p.tipo === 'palla'), 'l\'albero senza chioma tonda');
+  assert.deepEqual(M.leggi(s, ins[0]).pezzi, casa); // la stessa lettura
+  M.insegna(s, ins, L, { giri: 200 });
+  const letti = L.reduce((a, l) => a + l.bit, 0) / L.length, istinto = M.bitMedi(s, ins);
+  console.log(`      lettura ${letti.toFixed(0)} bit, istinto dopo l'insegnamento ${istinto.toFixed(0)} bit`);
+  assert.ok(istinto < 1.05 * letti, `${letti} → ${istinto}`);
 });
 
 console.log(`\n${ok} prove passate in ${((performance.now() - T0) / 1000).toFixed(1)} s`);

@@ -21,28 +21,31 @@
 //   6–7 ingressi da glomeruli presi senza un disegno apparente (Caron e altri 2013); a un odore risponde circa il 5–10%
 //   delle cellule (Turner e altri 2008; Honegger e altri 2011); 34 MBON di 21 tipi (Aso e altri 2014).
 import { sorgente } from '../camera/eventi.js';
-import { TIPI_PEZZO, voto, voto3d, bersaglio, testoPezzi } from './sagoma.js';
-import { spessore, voxel } from './occhio.js';
+import { TIPI_PEZZO, voto, voto3d, bersaglio, testoPezzi, lingua } from './sagoma.js';
+import { modiPer, spessoreDi, voxel } from './occhio.js';
+import { leggiDisegno } from './lettura.js';
 
 export const ANATOMIA = Object.freeze({ glomeruli: 51, kenyon: 2000, ingressi: 7, accese: 0.05 });
-export const PEZZI = 5;
-// c'è, tipo (due uscite: il segno dell'una e dell'altra fa i quattro tipi, nessuno favorito quando sono a zero),
-// cx, cz, w, h, k, d (la profondità del box: di fronte non si vede, la giudica solo il giudice in 3D)
-export const PER_PEZZO = 9;
+export const PEZZI = 6;
+// c'è; il tipo (un'uscita per tipo, vince la più alta: nessuno è favorito quando sono pari); cx, cz, w, d, h, k;
+// doppio (a specchio) e tolto (scava): sì se l'uscita è positiva
+export const PER_PEZZO = 1 + TIPI_PEZZO.length + 6 + 2;
 export const USCITE = PEZZI * PER_PEZZO;
 
 export const OPZIONI = Object.freeze({
   coppie: 24, // scosse per generazione (ognuna con la sua speculare)
   sigma: 0.15, // ampiezza della scossa di un'uscita
   passo: 1, // quanto si sposta il cervello verso le scosse buone (in sigma, per la somma dei ranghi diviso le coppie)
+  prudente: false, // tenere il passo solo se il cervello migliora (dopo insegna(): vicino a una buona forma)
 });
 
 const sig = (x) => 1 / (1 + Math.exp(-x));
 const normale = (u, k) => { const a = u(2 * k), b = u(2 * k + 1); return Math.sqrt(-2 * Math.log(1 - a)) * Math.cos(2 * Math.PI * b); };
 
 // ---------- la nascita: glomeruli e collegamenti dalla sorgente, i pesi piccoli e a caso
-// I GIUDICI: 'sagoma' guarda solo di fronte (il disegno com'è); 'solido' confronta in 3D, a cubetti, con l'immagine
-// mentale del disegno (occhio.js): lì contano anche la profondità e la rotondità.
+// I GIUDICI: 'sagoma' guarda solo di fronte (il disegno com'è); 'solido' confronta in 3D, a cubetti, con le immagini
+// mentali del disegno (occhio.js: le due ammesse dalla categoria della parola, occhio.modiPer) e tiene la più vicina:
+// lì contano anche la profondità, la rotondità e gli spigoli.
 export const CUBI = 16; // il lato del cubo del giudice in 3D: metà del disegno, per fare presto
 
 export function nasci(nome = 'moscerino', rami = null, { giudice = 'sagoma' } = {}) {
@@ -54,7 +57,9 @@ export function nasci(nome = 'moscerino', rami = null, { giudice = 'sagoma' } = 
   // nasce con tutti i pezzi aperti (la soglia del «c'è» a +1, uno scarto delle uscite): è il giudice a chiuderli.
   // Un pezzo chiuso non si vede, e quello che non si vede non riceve più giudizi: se nascessero chiusi, a caso, molti
   // resterebbero chiusi per sempre.
-  const b = new Float32Array(USCITE); for (let p = 0; p < PEZZI; p++) b[p * PER_PEZZO] = 1;
+  // Doppio e tolto nascono a −1: un pezzo comincia singolo e aggiunto, e a scavare o a specchiarsi ci arriva se conviene.
+  const b = new Float32Array(USCITE);
+  for (let p = 0; p < PEZZI; p++) { const o = p * PER_PEZZO; b[o] = 1; b[o + PER_PEZZO - 2] = -1; b[o + PER_PEZZO - 1] = -1; }
   return { nome, fonte, da, W, b, giudice, generazione: 0 };
 }
 
@@ -84,14 +89,21 @@ export function uscite(m, accese, W = m.W, b = m.b, out = new Float32Array(USCIT
 
 // dalle uscite ai pezzi
 export function pezziDa(out) {
-  const pezzi = [];
+  const pezzi = [], T = TIPI_PEZZO.length;
   for (let p = 0; p < PEZZI; p++) {
     const o = p * PER_PEZZO;
     if (out[o] <= 0) continue;
+    let t = 0; for (let i = 1; i < T; i++) if (out[o + 1 + i] > out[o + 1 + t]) t = i;
+    const v = o + 1 + T;
+    // Gli stessi numeri valgono per tutti i tipi, e devono voler dire la stessa cosa: se un tipo ne ignorasse uno, quel
+    // numero andrebbe alla deriva, e passare a un altro tipo darebbe una forma a caso (la scossa sarebbe scartata e
+    // il pezzo resterebbe del tipo di prima per sempre). Così la palla è larga quanto la media di larghezza e altezza,
+    // La profondità invece è sua (fino a 2, il quadro intero: uno scavo può passare da parte a parte).
+    const tipo = TIPI_PEZZO[t], w = 2 * sig(out[v + 2]), h = 2 * sig(out[v + 4]), wp = tipo === 'palla' ? (w + h) / 2 : w;
     pezzi.push({
-      tipo: TIPI_PEZZO[(out[o + 1] > 0 ? 0 : 2) + (out[o + 2] > 0 ? 0 : 1)],
-      cx: Math.tanh(out[o + 3]), cz: Math.tanh(out[o + 4]),
-      w: 2 * sig(out[o + 5]), h: 2 * sig(out[o + 6]), k: 2 * sig(out[o + 7]), d: 2 * sig(out[o + 8]),
+      tipo, cx: Math.tanh(out[v]), cz: Math.tanh(out[v + 1]),
+      w: wp, d: 2 * sig(out[v + 3]), h: tipo === 'palla' ? wp : h, k: 2 * sig(out[v + 5]),
+      doppio: out[v + 6] > 0, tolto: out[v + 7] > 0,
     });
   }
   return pezzi;
@@ -103,7 +115,7 @@ export function prepara(m, dati, parole) {
     const voce = dati.parole[p];
     if (!voce) throw new Error(`moscerino: «${p}» non è tra le parole disegnate`);
     const T = bersaglio(voce), w = { parola: p, n: voce.n, T, accese: kenyon(m, odore(m, voce.odori)) };
-    if (m.giudice === 'solido') { w.S = spessore(T, voce.n); w.V = voxel(w.S, voce.n, CUBI); }
+    if (m.giudice === 'solido') { w.modi = modiPer(voce.categoria); w.V = w.modi.map((modo) => voxel(spessoreDi(modo, T, voce.n), voce.n, CUBI)); }
     return w;
   });
 }
@@ -112,7 +124,7 @@ export function prepara(m, dati, parole) {
 export function di(m, w, W = m.W, b = m.b) {
   const pezzi = pezziDa(uscite(m, w.accese, W, b));
   const v = m.giudice === 'solido' ? voto3d(pezzi, w.V, CUBI, w.n) : voto(pezzi, w.T, w.n);
-  return { parola: w.parola, ...v, testo: testoPezzi(pezzi, w.n, nomeDi(w.parola)) };
+  return { parola: w.parola, ...v, testo: testoPezzi(pezzi, w.n, nomeDi(w.parola)), lingua: lingua(v.pezzi, nomeDi(w.parola)) };
 }
 const nomeDi = (p) => p.normalize('NFD').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'forma';
 
@@ -159,10 +171,18 @@ export function generazione(m, insieme, opzioni = {}) {
     });
   });
   // ci si sposta contro il rango (rango basso = pochi bit = meglio)
+  const Wprima = O.prudente ? new Float32Array(m.W) : null, bprima = O.prudente ? new Float32Array(m.b) : null;
+  if (O.prudente) O.prima = bitMedi(m, insieme);
   const scala = O.passo / O.coppie;
   let d = 0;
   for (const k of righe) { const r = k * USCITE; for (let u = 0; u < USCITE; u++, d++) m.W[r + u] -= scala * sw * g[d]; }
   for (let u = 0; u < USCITE; u++, d++) m.b[u] -= scala * sb * g[d];
+  // il passo si tiene solo se il cervello, su tutte le parole, è migliorato (se no si torna indietro): le scosse
+  // dicono una direzione, non quanto andarci, e vicino a una buona forma un passo intero la rovinerebbe
+  if (O.prudente) {
+    const dopo = bitMedi(m, insieme);
+    if (dopo > O.prima) { m.W.set(Wprima); m.b.set(bprima); }
+  }
   m.generazione++;
   let migliore = 0;
   insieme.forEach((_, i) => { migliore += Math.min(...prove.map((p) => Math.min(p.piu[i], p.meno[i]))); });
@@ -225,4 +245,45 @@ export function ripensa(m, w, pensiero, { prove = 400, sigma = OPZIONI.sigma * 2
     } else s *= 1.5 ** -0.25;
   }
   return di(m, w, W);
+}
+
+// ---------- insegnare: la lettura dell'occhio scritta nelle sinapsi
+// L'occhio (lettura.js) legge il disegno in pezzi. Quei pezzi si traducono in uscite (uscitePer, l'inverso di pezziDa),
+// e le uscite si scrivono nelle sinapsi Kenyon → uscita delle cellule accese dalla parola, con la regola del delta
+// (Widrow e Hoff 1960): l'errore di ogni uscita corregge, in parti uguali, le sinapsi che l'hanno prodotta. È il modo in
+// cui il corpo a fungo impara davvero: la dopamina cambia le sinapsi delle cellule accese, e solo quelle. Le parole
+// che condividono cellule si disturbano un poco: per questo si ripassa più volte.
+const logit = (y) => Math.log(y / (1 - y));
+const dentro = (y, a = 1e-3) => Math.min(1 - a, Math.max(a, y));
+export function uscitePer(pezzi) {
+  const out = new Float32Array(USCITE), T = TIPI_PEZZO.length;
+  for (let p = 0; p < PEZZI; p++) {
+    const o = p * PER_PEZZO, x = pezzi[p];
+    if (!x) { out[o] = -1; for (let i = 0; i < T; i++) out[o + 1 + i] = 0; out[o + PER_PEZZO - 2] = -1; out[o + PER_PEZZO - 1] = -1; continue; }
+    out[o] = 1;
+    for (let i = 0; i < T; i++) out[o + 1 + i] = TIPI_PEZZO[i] === x.tipo ? 1 : -1;
+    const v = o + 1 + T, w = x.tipo === 'palla' ? x.w : x.w, h = x.tipo === 'palla' ? x.w : x.h;
+    out[v] = Math.atanh(dentro((x.cx + 1) / 2) * 2 - 1); out[v + 1] = Math.atanh(dentro((x.cz + 1) / 2) * 2 - 1);
+    out[v + 2] = logit(dentro(w / 2)); out[v + 3] = logit(dentro((x.d ?? w) / 2)); out[v + 4] = logit(dentro(h / 2));
+    out[v + 5] = logit(dentro((x.k ?? 1) / 2)); out[v + 6] = x.doppio ? 1 : -1; out[v + 7] = x.tolto ? 1 : -1;
+  }
+  return out;
+}
+
+// la lettura di una parola preparata, con il giudice del moscerino
+export function leggi(m, w) {
+  const giudice = m.giudice === 'solido' ? (P) => voto3d(P, w.V, CUBI, w.n).bit : (P) => voto(P, w.T, w.n).bit;
+  return leggiDisegno(w.T, w.n, { giudice, pezzi: PEZZI });
+}
+
+export function insegna(m, insieme, letture, { giri = 30 } = {}) {
+  const bersagli = letture.map((l) => uscitePer(l.pezzi)), out = new Float32Array(USCITE);
+  for (let g = 0; g < giri; g++) {
+    insieme.forEach((w, i) => {
+      uscite(m, w.accese, m.W, m.b, out);
+      const s = 1 / Math.sqrt(Math.max(1, w.accese.length));
+      // l'errore diviso le cellule accese: ognuna ne corregge la sua parte (passo ½: metà dell'errore per volta)
+      for (const k of w.accese) { const r = k * USCITE; for (let u = 0; u < USCITE; u++) m.W[r + u] += 0.5 * (bersagli[i][u] - out[u]) * s; }
+    });
+  }
 }
