@@ -238,7 +238,7 @@ async function preparaMicro(m) {
   try { const v = await creaVistaMicro(telaMicroBox, m.dati, { mU: 1e-6 / m.U }); if (chiaveMicro !== m.id) { v.libera(); return; } vistaMicro = v; v.sospendi(true); }
   catch (err) { console.warn('la scena 3D non si monta:', err); smontaMicro(); }
 }
-function mostraMicro(mpp) { if (!vistaMicro) return false; vistaMicro.camera.d = vistaMicro.dDaMpp(mpp); vistaMicro.camera.ta = [vistaMicro.box[0] / 2, vistaMicro.box[1] / 2, -vistaMicro.box[2] * 0.15]; telaMicroBox.style.visibility = 'visible'; vistaMicro.sospendi(false); return true; }
+function mostraMicro(mpp) { if (!vistaMicro) return false; vistaMicro.camera.d = vistaMicro.dDaMpp(mpp); vistaMicro.camera.ta = [vistaMicro.box[0] / 2, vistaMicro.box[1] / 2, -vistaMicro.box[2] * 0.15]; vistaMicro.camera.elU = 0; telaMicroBox.style.visibility = 'visible'; vistaMicro.sospendi(false); return true; }
 function nascondiMicro() { if (telaMicroBox) telaMicroBox.style.visibility = 'hidden'; vistaMicro?.sospendi(true); }
 function luogoMicro() { // il luogo del bagno sotto la scena: l'acqua del mare di quel punto, o un grano del suolo coi suoi pori pieni
   const c = camMappa, p = c && puntoMicro(c); if (!p) return null; const ind = `${p.S.k}/micro/${p.lon.toFixed(5)},${p.lat.toFixed(5)}`;

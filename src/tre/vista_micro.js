@@ -29,12 +29,19 @@ export async function creaVistaMicro(contenitore, D, { mU }) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, larg, alt, 0, gl.RGBA, gl.FLOAT, a); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.uniform1i(U(u), unita); };
   tessitura('uCel', 256, D.griglia.testa, 0); tessitura('uMol', 1024, D.griglia.voci, 1); tessitura('uAq', 1024, D.acqua, 2); gl.uniform4fv(U('uNW'), D.nw);
 
-  // LA CAMERA: dall'alto (el vicino a π/2), come l'immagine piatta da cui si arriva; ta al centro del campione, poco sotto il taglio
-  const box = D.box, V = { ta: [box[0] / 2, box[1] / 2, -box[2] * 0.15], d: 1500, az: -Math.PI / 2, el: 1.45, zoom: 1.6 };
+  // LA CAMERA: ta al centro del campione, poco sotto il taglio
+  // L'INCLINAZIONE SEGUE LA DISTANZA: in pianta quando si entra (la scena larga quanto la finestra da cui si arriva), poi, avvicinandosi,
+  // la camera si abbassa fino a 0,65 rad (37°) quando inquadra un sesto della scatola: così il campione si vede in rilievo, coi
+  // granelli e le cellule uno davanti all'altro, e non come una lastra. È funzione della sola d (lo zoom resta una funzione pura dello
+  // stato); il trascinamento aggiunge uno scarto elU che resta [L: le due inclinazioni e la rampa logaritmica]
+  const box = D.box, V = { ta: [box[0] / 2, box[1] / 2, -box[2] * 0.15], d: 1500, az: -Math.PI / 2, el: 1.45, elU: 0, zoom: 1.6 };
+  const EL_ALTO = 1.45, EL_BASSO = 0.65, dAlta = box[0] * 0.75, dBassa = box[0] / 8;
+  const elDi = (d) => { const t = lim(Math.log(d / dBassa) / Math.log(dAlta / dBassa), 0, 1), w = t * t * (3 - 2 * t); return EL_BASSO + (EL_ALTO - EL_BASSO) * w; };
+  const inclina = () => { V.el = lim(elDi(V.d) + V.elU, 0.15, 1.55); };
   const occhio = () => [V.ta[0] + V.d * Math.cos(V.el) * Math.cos(V.az), V.ta[1] + V.d * Math.cos(V.el) * Math.sin(V.az), V.ta[2] + V.d * Math.sin(V.el)];
   let T0 = performance.now(), scala = 1, giro = 0, sospesa = false, viva = true;
   function disegna() {
-    if (!viva) return; const W = Math.max(1, Math.round(cv.clientWidth * devicePixelRatio * scala)), H = Math.max(1, Math.round(cv.clientHeight * devicePixelRatio * scala)); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } gl.viewport(0, 0, W, H);
+    if (!viva) return; inclina(); const W = Math.max(1, Math.round(cv.clientWidth * devicePixelRatio * scala)), H = Math.max(1, Math.round(cv.clientHeight * devicePixelRatio * scala)); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } gl.viewport(0, 0, W, H);
     gl.uniform2f(U('uRes'), W, H); gl.uniform3fv(U('uEye'), occhio()); gl.uniform3fv(U('uTa'), V.ta); gl.uniform1f(U('uZoom'), V.zoom); gl.uniform1f(U('uT'), (performance.now() - T0) / 1000); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   // (il moto: un fotogramma dopo l'altro, con la risoluzione che si adatta al costo)
@@ -43,7 +50,7 @@ export async function creaVistaMicro(contenitore, D, { mU }) {
   // trascinare: gira attorno al bersaglio
   let tr = null; cv.addEventListener('pointerdown', (e) => { tr = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; });
   cv.addEventListener('pointerup', () => { tr = null; cv.style.cursor = 'grab'; });
-  cv.addEventListener('pointermove', (e) => { if (!tr) return; V.az -= (e.clientX - tr[0]) * 0.006; V.el = Math.max(0.15, Math.min(1.55, V.el + (e.clientY - tr[1]) * 0.006)); tr = [e.clientX, e.clientY]; });
+  cv.addEventListener('pointermove', (e) => { if (!tr) return; V.az -= (e.clientX - tr[0]) * 0.006; V.elU = lim(V.elU + (e.clientY - tr[1]) * 0.006, -1.4, 1.4); inclina(); tr = [e.clientX, e.clientY]; });
 
   // il raggio del pixel (x, y della pagina) → il punto dove tocca il piano orizzontale del bersaglio (l'àncora dello zoom)
   function ancora(x, y) {
@@ -59,7 +66,7 @@ export async function creaVistaMicro(contenitore, D, { mU }) {
     dDaMpp: (mpp) => (mpp * Math.max(1, cv.clientHeight) * V.zoom) / 2 / mU,
     larghezza: () => ((2 * V.d) / V.zoom) * mU * (cv.clientWidth / Math.max(1, cv.clientHeight)),
     zoomInizio(x, y) { return { ta0: [...V.ta], d0: V.d, A: ancora(x, y) }; },
-    zoomApplica(g, s) { const k = Math.exp(s); V.ta = g.A.map((a, i) => a + (g.ta0[i] - a) * k); V.d = g.d0 * k; },
+    zoomApplica(g, s) { const k = Math.exp(s); V.ta = g.A.map((a, i) => a + (g.ta0[i] - a) * k); V.d = g.d0 * k; inclina(); },
     sospendi(si) { sospesa = !!si; if (!si && !giro) giro = requestAnimationFrame(anima); },
     libera() { viva = false; if (giro) cancelAnimationFrame(giro); gl.getExtension('WEBGL_lose_context')?.loseContext(); cv.remove(); },
   };

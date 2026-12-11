@@ -16,7 +16,9 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   const hex = (c) => '#' + c.map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('');
   const h = (x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) / 255);
   let nC = 0; const S0 = I.seme(ind, 'vita/suolo'), v = () => I.hashU(S0, nC++, 7);
-  const BOX = [2000, 1200, 500]; // il lato del contesto; z ∈ [−BOX₂, 0], il taglio è z = 0
+  // il lato del contesto; z ∈ [−BOX₂, 0], il taglio è z = 0. C.scatola (l'acqua libera): un cubo, perché nell'acqua le cose sono rade
+  // e si vedono una dietro l'altra in profondità; le griglie dell'acqua e degli oggetti allora sono più rade (l'acqua è uniforme)
+  const BOX = C.scatola ? [...C.scatola] : [2000, 1200, 500], RADA = !!C.scatola;
   let Vcm3 = (BOX[0] * BOX[1] * BOX[2]) / U ** 3 * 1e-12, grammi = Vcm3 * C.densita;
   const res = [];
   // LA RIVA (C.riva): z è la verticale (z = 0 il taglio, in alto); il fondo yb(x) < 0 sale verso sinistra, il mare arriva a ys. sopra(p) > 0 sopra il fondo.
@@ -107,7 +109,7 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   const campo = (p) => { let s = dRadice(p), w = s; for (const g of grandi) { const d = dGrano(p, g); if (d < s) s = d; w = smin(w, d, KM); } for (const g of vicini(p, 60)) { const d = dGrano(p, g); if (d < s) s = d; w = smin(w, d, KM); } return [s, w]; };
   // l'acqua è dove l'aria non entra: a potenziale ψ drenano i pori in cui sta una sfera d'aria di raggio rCap (Young–Laplace),
   // cioè l'apertura morfologica dello spazio dei pori (centri con distanza dal solido ≥ rCap, dilatati di rCap). Griglia di 1 µm.
-  const GW = Math.max(U, Math.round(BOX[0] / 300)), NW = BOX.map((x) => Math.round(x / GW)), NWt = NW[0] * NW[1] * NW[2], dS = new Float32Array(NWt);
+  const GW = Math.max(U, Math.round(BOX[0] / (RADA ? 60 : 300))), NW = BOX.map((x) => Math.round(x / GW)), NWt = NW[0] * NW[1] * NW[2], dS = new Float32Array(NWt);
   const iw = (i, j, k) => i + NW[0] * (j + NW[1] * k);
   for (let k = 0; k < NW[2]; k++) for (let j = 0; j < NW[1]; j++) for (let i = 0; i < NW[0]; i++) dS[iw(i, j, k)] = campo([(i + 0.5) * GW, (j + 0.5) * GW, -(k + 0.5) * GW])[0];
   // trasformata della distanza esatta (Felzenszwalb e Huttenlocher 2012) dai centri d'aria, in celle²
@@ -145,7 +147,7 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   // Quanti: Poisson di (per grammo × grammi), o fino alla quota di volume; dove: nell'acqua (lontano dai solidi) o adagiati su
   // una superficie (l'asse corto lungo la normale). Forma: un ellissoide (o una scatola di Petri per le centriche) con i
   // semiassi della specie, ruotato come nel visore: rot(h) con h = (s, fract(7,3·s), fract(13,1·s)).
-  const SEMI = { 1: [[1, 0.28, 0.18], [0.35, 1, 1]], 2: [[1, 1, 1]], 3: [[1, 0.45, 0.45]], 4: [[1, 0.85, 0.7]], 5: [[1, 1, 1]], 6: [[1, 0.75, 0.35]], 9: [[1, 0.8, 0.05]], 10: [[1, 1, 1]], 11: [[1, 1, 1]], 12: [[1, 0.28, 0.18], [0.35, 1, 1]], 13: [[1, 0.85, 0.85]] };
+  const SEMI = { 1: [[1, 0.28, 0.18], [0.35, 1, 1]], 2: [[1, 1, 1]], 3: [[1, 0.45, 0.45]], 4: [[1, 0.85, 0.7]], 5: [[1, 1, 1]], 6: [[1, 0.75, 0.35]], 9: [[1, 0.8, 0.05]], 10: [[1, 1, 1]], 11: [[1, 1, 1]], 12: [[1, 0.28, 0.18], [0.35, 1, 1]], 13: [[1, 0.85, 0.85]], 14: [[1, 0.7, 0.5]], 15: [[1, 0.6, 0.15]] };
   const fr = (x) => x - Math.floor(x), ruota = (sd) => { const h = [sd, fr(sd * 7.3), fr(sd * 13.1)].map((x) => x - 0.5 + 1e-3), a = norma(h), t = Math.abs(a[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
     const b = norma([a[1] * t[2] - a[2] * t[1], a[2] * t[0] - a[0] * t[2], a[0] * t[1] - a[1] * t[0]]); return [a, b, [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]]; };
   const oggetti = [], GO = 200, grigliaO = new Map();
@@ -181,7 +183,7 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
       if (og.dove === 'superficie') { for (let k = 0; k < 30; k++) { const s0 = solido(c); if (Math.abs(s0) < 2) break; const g = norma(grad(solido, c)); c = c.map((x, i) => x - g[i] * s0); }
         const nn = norma(grad(solido, c)); c = c.map((x, i) => x + nn[i] * (spess + 1)); // adagiato: l'asse più corto lungo la normale
         const asse = semi.indexOf(Math.min(...semi)); for (let q = 0; q < 300; q++) { const R = ruota(sd); if (Math.abs(R[asse].reduce((a, x, i) => a + x * nn[i], 0)) > 0.9) break; sd = v(); } }
-      if (c[2] > -spess || c[2] < -BOX[2] - r || solido(c) < spess || acquaDi(c) > 0 || nelMuco(c)) continue;
+      if (c[2] > -spess || c[2] < -BOX[2] - r || solido(c) < spess || (acquaDi(c) > 0 && (og.dove === 'acqua' || statoAcqua !== 'nessuna')) || nelMuco(c)) continue; // (dove non c'è acqua, sulle superfici asciutte: la polvere sulla neve)
       if (og.zona === 'letto' && sopra(c) > spess) continue; if (og.zona === 'colonna' && (sopra(c) < spess || c[2] > RIVA.ys - r)) continue;
       const o = { c, r, k: og.k, forma: og.forma ?? 0, sd, semi, R: ruota(sd), solido: og.k !== 10 && og.k !== 5 };
       if (oggetti.some((q) => Math.hypot(...q.c.map((x, i) => x - c[i])) < (q.r + r) * 0.7)) continue;
@@ -288,7 +290,7 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   if (mb) res.push(`protisti ${protisti.length} (attesi ${(mb.eucarioti.protistiPerGrammo * grammi).toFixed(2)}), nematodi ${nNem} (attesi ${(mb.eucarioti.nematodi.perGrammo * grammi).toFixed(4)})`);
 
   // ---------------------------------------------------------------- griglia del visore
-  const CL = Math.max(20, Math.round(BOX[0] / 100)), NG = BOX.map((x) => Math.ceil(x / CL)), NCEL = NG[0] * NG[1] * NG[2], liste = Array.from({ length: NCEL }, () => []);
+  const CL = Math.max(20, Math.round(BOX[0] / (RADA ? 50 : 100))), NG = BOX.map((x) => Math.ceil(x / CL)), NCEL = NG[0] * NG[1] * NG[2], liste = Array.from({ length: NCEL }, () => []);
   const metti = (lo, hi, voce) => { const a = lo.map((x, i) => Math.max(0, Math.floor((i === 2 ? x + BOX[2] : x) / CL))), b = hi.map((x, i) => Math.min(NG[i] - 1, Math.floor((i === 2 ? x + BOX[2] : x) / CL)));
     for (let i = a[0]; i <= b[0]; i++) for (let j = a[1]; j <= b[1]; j++) for (let k = a[2]; k <= b[2]; k++) liste[i + NG[0] * (j + NG[1] * k)].push(voce); };
   const M = 12; // l'acqua viene dalla tessitura uAq, non dal raccordo: basta il rivestimento e il rumore
@@ -303,6 +305,10 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   for (const o of oggetti) { const e = o.r * Math.max(...o.semi) * 1.15 + 6; metti(o.c.map((x) => x - e), o.c.map((x) => x + e), [...o.c, 9 + 10 * o.forma, o.r, o.k, o.sd, 0]); }
   for (const q of virus) { const e = q.r * 4 + 2; metti(q.p.map((x) => x - e), q.p.map((x) => x + e), [...q.p, 8, q.r, q.coda, q.sd, 0]); }
   for (const q of protisti) { const e = q.r * 1.6; metti(q.p.map((x) => x - e), q.p.map((x) => x + e), [...q.p, 6, q.r, q.k, v(), 0]); }
+  // (una cella della griglia più piena di quanto il visore legge, 192 voci: succede nei tappeti più fitti; si tengono le strutture e
+  // si tolgono le cellule in più di quella cella, e lo si dice)
+  let tolte = 0; for (const l of liste) if (l.length > 192) { const altre = l.filter((x) => Math.round(x[3]) % 10 !== 2); if (altre.length > 192) continue; const cc = l.filter((x) => Math.round(x[3]) % 10 === 2); tolte += l.length - 192; l.length = 0; l.push(...altre, ...cc.slice(0, 192 - altre.length)); }
+  if (tolte) res.push(`${tolte} voci di cellule tolte dove una cella della griglia ne aveva più di 192 (i tappeti più fitti)`);
   const testa = [], voci = []; let piuPiena = 0; liste.forEach((l) => { testa.push(voci.length, l.length, 0, 0); piuPiena = Math.max(piuPiena, l.length); for (const x of l) voci.push(x); });
   if (piuPiena > 192) { const l = liste.find((x) => x.length === piuPiena), n = {}; for (const x of l) { const t = Math.round(x[3]) % 10; n[t] = (n[t] ?? 0) + 1; } throw new Error(`cella con ${piuPiena} voci (per tipo ${JSON.stringify(n)}): il visore ne legge 192`); } // i biofilm del rizoplano sono fitti: fino a ~150 cocci in 2 µm³
 
@@ -315,7 +321,7 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
     ['radice: pareti cellulari', '#e9f2c8'], ['radice: citoplasma e vacuolo', '#8fbf6a'], ['pelo radicale', '#cfe8a8'], ['ifa di fungo', '#f4f1ea'], ['flagellato', '#7fe0ff'], ['ameba', '#c79bff'], ['ciliato', '#ffb3d9'], null, null, ['conidio di fungo', '#5f7d4a'], null];
   // uK[32..47]: le strutture degli altri luoghi (MAT 33 + k)
   const NUOVE = [['virus', '#dfe8ff'], ['diatomee (frustulo di silice e plastidi bruni)', '#b8923a'], ['picoalghe eucariote', '#5aa84e'], ['pellet fecali', '#4f3d2a'], ["granuli d'amido", '#f3efe2'], ['gocce di grasso', '#f2cf5a'],
-    ['cellule epiteliali sfaldate', '#d99a9a'], ['epitelio del colon (cripte)', '#d47a7a'], ['muco interno (senza batteri)', '#cfe3b4'], ['TEP: gel di polisaccaridi', '#cfeaf0'], ['bolle di gas', '#f4f8ff'], ['Synechococcus (cianobatteri)', '#2f8f7a'], ['frustuli vuoti di silice', '#e6ebee'], ['lieviti', '#e8dcc0'], null, null];
+    ['cellule epiteliali sfaldate', '#d99a9a'], ['epitelio del colon (cripte)', '#d47a7a'], ['muco interno (senza batteri)', '#cfe3b4'], ['TEP: gel di polisaccaridi', '#cfeaf0'], ['bolle di gas', '#f4f8ff'], ['Synechococcus (cianobatteri)', '#2f8f7a'], ['frustuli vuoti di silice', '#e6ebee'], ['lieviti', '#e8dcc0'], ['granelli minerali sospesi (argilla, polvere, cristalli)', '#c8b48e'], ['colloidi e aggregati', '#a9b8c2']];
   const presentiN = { 0: virus.length > 0, 7: !!PAR, 8: !!PAR }; for (const o of oggetti) presentiN[o.k] = true;
   const legNuove = NUOVE.map((x, i) => (x && presentiN[i] ? [`${x[0]}${i ? (() => { const n = oggetti.filter((o) => o.k === i).length; return n ? `: ${n}` : ''; })() : `: ${virus.length}`}`, x[1]] : null)).filter(Boolean);
   const usate = new Set(grani.map((g) => g.min));

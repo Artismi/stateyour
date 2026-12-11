@@ -12,7 +12,9 @@
 // Il campione ha la taglia dei suoi granelli: il lato è tre volte il d84 dei granelli (fra 0,2 e 3 mm), così che si vedano.
 import { padreSuolo, saturazione, SUOLO, registraVitaSuolo } from './suolo.js';
 import { ramiDel, gradinoVita, vitaDelMare, luceMedia } from '../vita/vita_mare.js';
-import { luogo as luogoMare } from './mare.js';
+import { luogo as luogoMare, campioneAcqua } from './mare.js';
+import { granoGhiaccio } from './grani.js';
+import { GRANITO, BASALTO } from './rocce.js';
 import { GILDE } from '../vita/microbioma.js';
 import { microbioma, microbiomaLuogo, SUOLO_PRATO } from '../vita/microbioma.js';
 import { reteDelMare } from '../vita/rete.js';
@@ -251,8 +253,98 @@ export function contestoMareDelPianeta(stato, lon, lat, { P = null, pianeta = 'p
   const vv = vitaDelMare({ T: q.T, w: q.w ?? 0, ghiaccio: q.ghiaccio ?? 0, fondoM: q.fondoM, termoclino: stato.termoclino ?? 50, I: luceMedia(P, lat), pianeta, gradino, pO2aria: ((stato.aria?.O2 ?? 0) * (stato.pressioneAria ?? 1e5)) / 1e5 });
   const acqua = { stato: q.ghiaccio > 0.9 ? 'ghiaccio' : 'liquida', rCap: Infinity, theta: 1 }, m = vv?.rete.microbioma ?? null;
   const M = m ? { luogo: { frazioneRadici: 0 }, gilde: m.gilde.map((g) => ({ ...g, perGrammo: g.perUnita })), dormienza: { attivi: 0.3 }, eucarioti: { funghi: { X: 0, ifeMetriPerGrammo: 0 }, protisti: [], protistiPerGrammo: 0, nematodi: { perGrammo: 0 } }, virus: { perGrammo: m.virus }, specieLuogo: 'mare', luogoNome: 'mare' } : null;
-  const oggetti = (vv?.classi ?? []).filter((c) => OGGETTO_VIVO[c.forma] && c.dMax <= 3e-4).map((c) => ({ ...OGGETTO_VIVO[c.forma], perGrammo: c.perM3 / 1e6, d: [c.dMin, c.dMax], dove: 'acqua', nome: c.nome }));
+  // (i batteri no: sono le cellule del microbioma, disegnate una per una)
+  const oggetti = (vv?.classi ?? []).filter((c) => OGGETTO_VIVO[c.forma] && c.dMax <= 3e-4 && c.nome !== 'batteri').map((c) => ({ ...OGGETTO_VIVO[c.forma], perGrammo: c.perM3 / 1e6, d: [c.dMin, c.dMax], dove: 'acqua', nome: c.nome }));
+  // e ciò che non è vivo: i granelli, i colloidi, gli aggregati, i cristalli e le bolle che mare.js mette sospesi in quell'acqua
+  let camp = null; try { camp = campioneAcqua(stato, { lon, lat, profondita: 0, latoM: 2e-4, acqua: true, fondoM: q.fondoM ?? fondoM }); } catch { camp = null; }
+  if (camp && !camp.asciutto) oggetti.push(...particelleSospese(camp));
   return { indirizzo: `${pianeta}/mare ${lon.toFixed(4)},${lat.toFixed(4)}/campione`, nome: 'acqua di mare', tipo: 'mare', T: q.T, porosita: 1, densita: 1, argilla: { quota: 0, nome: '—', colore: '#ffffff' }, classi: [], minerali: [], acqua,
-    aria: { nome: 'acqua di mare', pressione: 1e5 }, vita: { mb: M, radice: false, aggregati: false, liberi: 1 }, lato: 200e-6, oggetti, virus: m ? { perGrammo: m.virus, coda: 0.3 } : null,
+    aria: { nome: 'acqua di mare', pressione: 1e5 }, vita: { mb: M, radice: false, aggregati: false, liberi: 1 }, lato: 600e-6, scatola: [2000, 2000, 2000], oggetti, // (un cubo di 600 µm: un batterio ogni ~70 µm, e guardando di sbieco attraverso l'acqua se ne vedono centinaia, come al microscopio [L]) virus: m ? { perGrammo: m.virus, coda: 0.3 } : null,
     descrizione: vv ? `L'acqua di mare in questo punto (${(q.T - 273.15).toFixed(0)} °C, produzione ${vv.NPP.toFixed(0)} g C m⁻² l'anno; ${m.cellule.toExponential(1)} batteri e ${m.virus.toExponential(1)} virus per mL)` : `L'acqua di mare in questo punto (${(q.T - 273.15).toFixed(0)} °C): nessuna vita, i rami sono chiusi` };
+}
+
+// LE PARTICELLE NON VIVE di un campione d'acqua (mare.js, campioneAcqua: le classi con il loro numero per m³) come oggetti della
+// scena 3D: granelli e cristalli (k 14), colloidi e aggregati (k 15), bolle (k 10). Sotto 0,1 µm non si disegnano (a questa
+// scala sono meno di un'unità della scena): restano nel conto del bagno molecolare, un gradino più giù.
+const NOMI_SOSPESI = { argilla: 'argilla', limo: 'limo', sabbia: 'sabbia', polvere: 'polvere portata dal vento', aggregato: 'aggregati di polvere', colloide: 'colloidi', fiocco: "fiocchi d'argilla", bolla: 'bolle', ghiaccio: 'dischetti di ghiaccio (frazil)' };
+export function particelleSospese(camp) {
+  const out = [];
+  for (const c of camp.classi ?? []) {
+    const d = c.diametroM ?? c.d, n = c.perM3 ?? 0; if (!(d >= 1e-7) || !(n > 0) || d > 3e-4 || c.tipo === 'ione' || c.tipo === 'coppia') continue;
+    const k = c.tipo === 'bolla' ? 10 : c.tipo === 'colloide' || c.materiale === 'aggregato' || c.tipo === 'fiocco' ? 15 : 14;
+    out.push({ k, perGrammo: n / 1e6, d: [d * 0.7, d * 1.4], dove: 'acqua', nome: NOMI_SOSPESI[c.materiale] ?? c.materiale, solido: k !== 10 }); // σ della taglia [L: ±40%]
+  }
+  return out;
+}
+
+// IL PUNTO COME LO VEDE LA FINESTRA (mappa.js, rocciaDi): acqua (mare o lago), neve, piana di sale, sedimento bagnato, roccia
+// dei continenti o basalto. Letto sulla superficie del pianeta alla grana della mappa (S.se): la scena 3D non resta mai senza
+// un luogo.
+export function tipoDelPunto(S, lon, lat) {
+  const t = S.se, u = (((lon + 180) / 360) % 1 + 1) % 1, v = Math.max(0, Math.min(0.9999, (90 - lat) / 180));
+  const i = Math.min(t.W - 1, Math.floor(u * t.W)), j = Math.min(t.H - 1, Math.floor(v * t.H)), c = j * t.W + i;
+  const cl = S.cl, ck = Math.min(cl.H - 1, Math.floor(v * cl.H)) * cl.W + Math.min(cl.W - 1, Math.floor(u * cl.W)), T = cl.media[ck];
+  const profondo = t.alt[c] < t.mare ? t.mare - t.alt[c] : t.lago && t.lago[c] > 0 ? t.lago[c] : 0;
+  if (profondo > 0 && S.mare?.esiste) return { tipo: 'acqua', profondo, T };
+  let sale = false; if (S.mare?.esiste) { try { sale = luogoMare(S.mare, lon, lat).tipo === 'piana di sale'; } catch { sale = false; } }
+  const neve = cl.neve > 0 && cl.freddo[ck] > 0.6, mat = S.se.materiali || {}, continente = !!(t.cont && t.cont[c]);
+  const bagnato = t.alt[c] < t.mare || (t.lago && t.lago[c] > 0) || (t.depositato && t.depositato[c] > 3);
+  const minerali = sale ? [{ nome: 'salgemma', frazione: 0.85 }, { nome: 'gesso', frazione: 0.15 }] : (continente ? mat.continente?.length ? mat.continente : GRANITO : mat.basalto?.length ? mat.basalto : BASALTO);
+  return { tipo: neve ? 'neve' : sale ? 'sale' : bagnato ? 'sedimento' : 'roccia', continente, T, minerali };
+}
+
+// UN CAMPIONE DI GRANELLI qualunque (neve, sale, roccia e detriti), nella forma che micro3d.js legge: classi di granelli coi loro
+// minerali, la porosità, l'acqua dei pori, l'aria del pianeta, e gli oggetti sparsi (polvere: k 14).
+function contestoGrani({ indirizzo, nome, T, P, classi, minerali, porosita, rho, acqua, oggetti = [], lato, descrizione, vita = null }) { // (un cubo: i granelli interi, uno sull'altro)
+  const pres = P?.clima?.pressione ?? 0, gas = P?.atmosfera?.gas ?? {};
+  const aria = pres > 1 ? { nome: `aria del pianeta (${Object.entries(gas).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, x]) => `${k} ${(x * 100).toFixed(x > 0.01 ? 0 : 2)}%`).join(', ')}; ${(pres / 1e5).toFixed(2)} bar)`, pressione: pres } : { nome: 'vuoto', pressione: 0 };
+  return { indirizzo, nome, tipo: 'suolo', T, porosita, densita: (rho * (1 - porosita)) / 1000, argilla: { quota: 0, nome: '—', colore: '#cfc6b4' }, classi,
+    minerali: minerali.map((m) => ({ nome: m.nome, ...aspetto(m.nome, m.colore) })), acqua, aria, vita: vita ?? { mb: null }, lato, oggetti, descrizione,
+    scatola: vita?.mb ? null : [2000, 2000, 2000] };
+}
+
+/** Il contesto della scena 3D in un punto qualunque di un pianeta con una superficie: mai null. S = { k, P, se, cl, mare, seme }. */
+export function contestoDelPunto(S, lon, lat, { pianeta = S.k, gradino = gradinoVita() } = {}) {
+  const q = tipoDelPunto(S, lon, lat), P = S.P, ind = `${pianeta}/punto ${lon.toFixed(5)},${lat.toFixed(5)}/campione`, T = q.T;
+  if (q.tipo === 'acqua') {
+    const C = contestoMareDelPianeta(S.mare, lon, lat, { P, pianeta, gradino, fondoM: q.profondo });
+    if (C && C.acqua.stato !== 'ghiaccio') return C;
+    // IL GHIACCIO DI MARE: cristalli colonnari di qualche mm [R: Weeks e Ackley 1986] e la salamoia nei canali tra loro, il 5–20%
+    // del volume [R: Cox e Weeks 1983]: qui il 10% [L]; la salamoia riempie i pori (liquida sotto lo zero per il sale)
+    const Tg = Math.min(T, 271);
+    return contestoGrani({ indirizzo: ind, nome: 'ghiaccio di mare', T: Tg, P, porosita: 0.1, rho: 917, lato: 3e-3,
+      classi: [{ nome: 'cristalli di ghiaccio', quota: 1, d50: 2e-3, sigma: 0.4, minerali: [["ghiaccio d'acqua", 1]] }], minerali: [{ nome: "ghiaccio d'acqua" }],
+      acqua: { stato: 'liquida', rCap: Infinity, theta: 1 }, oggetti: C?.oggetti?.filter((o) => o.k === 14 || o.k === 15) ?? [],
+      descrizione: `Il ghiaccio del mare (${(Tg - 273.15).toFixed(0)} °C): cristalli di ghiaccio e, fra loro, la salamoia che il gelo ha cacciato dal reticolo` });
+  }
+  if (q.tipo === 'neve') {
+    // LA NEVE: grani di ghiaccio cresciuti un anno (grani.js, granoGhiaccio, dal cristallo di un mm), densità 300 kg/m³ (φ ≈ 0,67)
+    // [R: neve assestata 200–400 kg/m³, Paterson 1994]; la polvere minerale 10 ppm in massa [L: fra la neve pulita, < 1 ppm, e quella
+    // vicina alle terre asciutte, > 100], granelli di 1–5 µm dei minerali del luogo
+    const D = Math.max(1e-4, Math.min(5e-3, granoGhiaccio(Math.max(1, T), 1, 1e-3).D)), phi = 1 - 300 / 917, mp = q.minerali.find((m) => !/ghiaccio/.test(m.nome)) ?? null; // (su un mondo di ghiaccio la polvere non c'è: la crosta è ghiaccio)
+    const mGrano = 2650 * (Math.PI / 6) * (2.5e-6) ** 3, perGrammo = (10e-6 * 1e-3) / mGrano;
+    return contestoGrani({ indirizzo: ind, nome: 'neve', T: Math.min(T, 273), P, porosita: phi, rho: 917, lato: limita(3 * D, 2e-4, 3e-3),
+      classi: [{ nome: 'grani di ghiaccio', quota: 1, d50: D, sigma: 0.35, minerali: [["ghiaccio d'acqua", 1]] }], minerali: [{ nome: "ghiaccio d'acqua" }],
+      acqua: { stato: 'nessuna', rCap: null, theta: 0 }, oggetti: mp ? [{ k: 14, perGrammo, d: [1e-6, 5e-6], dove: 'superficie', nome: `polvere minerale (${mp.nome})`, solido: true }] : [],
+      descrizione: `La neve (${Math.round(T - 273.15)} °C): grani di ghiaccio di ${(D * 1e3).toFixed(1)} mm saldati fra loro, aria nei pori, un po' di polvere` });
+  }
+  const C = contestoDelPianeta(S, lon, lat, { pianeta, rami: ramiDel(pianeta, gradino) });
+  if (C && C.tipo === 'suolo') return C;
+  // LA ROCCIA E I SUOI DETRITI: i cristalli della roccia (la grana di quella roccia, o 3 mm sui continenti e 0,3 mm nel basalto [L,
+  // come le finestre]) e i frammenti che l'erosione ne stacca (40 µm, il 15% [L]); fra loro l'aria, o l'acqua se il punto è bagnato
+  // (il sale e il sedimento sono quelli della finestra: cristalli cresciuti dalla salamoia; sabbia portata dall'acqua, 0,2 mm, e un
+  // po' di limo [L, come rocce.js sedimento]; φ della sabbia 0,4 [R: sabbie naturali 0,35–0,45])
+  const proprio = q.tipo === 'roccia' && C, mins = proprio ? C.minerali.map((m) => ({ nome: m.nome, frazione: m.quota ?? 1 })) : q.minerali.map((m) => ({ nome: m.nome, frazione: m.frazione, colore: m.colore }));
+  const lista = mins.map((m) => [m.nome, m.frazione]), Tc = Math.round(T - 273.15);
+  const tipi = {
+    sale: { nome: 'crosta di sale', phi: 0.1, classi: [{ nome: 'cristalli di sale', quota: 1, d50: 5e-4, sigma: 0.4, minerali: lista }], frase: `Una crosta di sale (${Tc} °C): cristalli cresciuti dalla salamoia che evapora` },
+    sedimento: { nome: 'sedimento', phi: 0.4, classi: [{ nome: 'sabbia', quota: 0.9, d50: 2e-4, sigma: 0.5, minerali: lista }, { nome: 'limo', quota: 0.1, d50: 3e-5, sigma: 0.3, minerali: lista }], frase: `Un sedimento (${Tc} °C): granelli portati e posati dall'acqua` },
+    roccia: { nome: proprio ? C.nome : q.continente ? 'roccia dei continenti' : 'basalto', phi: 0.35,
+      classi: [{ nome: 'cristalli', quota: 0.9, d50: proprio ? C.grano : q.continente ? 3e-3 : 3e-4, sigma: 0.4, minerali: lista }, { nome: 'detriti', quota: 0.1, d50: 1e-4, sigma: 0.5, minerali: lista }],
+      frase: `${proprio ? C.descrizione : `Un campione di ${q.continente ? 'roccia dei continenti' : 'basalto'} (${Tc} °C)`}: i cristalli della roccia e i detriti che l'erosione ne stacca (il 10%, di 0,1 mm [L])` },
+  }[q.tipo];
+  const g = tipi.classi[0].d50, bagnato = q.tipo === 'sedimento' && T > 273.15;
+  return contestoGrani({ indirizzo: ind, nome: tipi.nome, T, P, porosita: tipi.phi, rho: 2650, lato: limita(g * 1.5, 2e-4, 3e-3), classi: tipi.classi, minerali: mins,
+    acqua: bagnato ? { stato: 'liquida', rCap: Infinity, theta: 1 } : C?.acqua?.stato === 'ghiaccio' ? { stato: 'ghiaccio', rCap: null, theta: 1 } : { stato: 'nessuna', rCap: null, theta: 0 },
+    vita: proprio ? C.vita : null, descrizione: tipi.frase });
 }
