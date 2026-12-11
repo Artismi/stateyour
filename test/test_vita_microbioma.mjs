@@ -1,4 +1,5 @@
 // test del microbioma del suolo: le bande dei conteggi sono della letteratura, fissate prima di confrontare
+import { specieDellaGilda, cellulaDi } from '../src/vita/specie.js';
 import { microbioma, microbiomaLuogo, LUOGHI, nucleoAnossico, K } from '../src/vita/microbioma.js';
 const err = [], m = microbioma(), m2 = microbioma();
 if (JSON.stringify(m) !== JSON.stringify(m2)) err.push('non deterministico');
@@ -42,5 +43,14 @@ const r0 = nucleoAnossico(1e-3, 1e-1, 0.3, 4e-10); if (!(r0 > 0 && r0 < 1e-3)) e
 if (nucleoAnossico(1e-3, 1e-6, 0.3, 4e-10) !== 0) err.push('nucleo con consumo minimo');
 // Bessel: K₀(1) = 0,4210, K₁(1) = 0,6019 (Abramowitz e Stegun, tav. 9.8), entro 1e-3
 if (Math.abs(K(0, 1) - 0.42102) > 1e-3 || Math.abs(K(1, 1) - 0.60191) > 1e-3) err.push('Bessel');
+// specie (specie.js): numero dalla serie di Fisher, forme e taglie dal seme, dormienti nane [bande fissate prima]
+{ const e2 = [], p = specieDellaGilda('cosmo 1/terra/prato temperato/campione 1', 'aerobi', m.gilde[0].perGrammo);
+  if (!(p.S >= 1000 && p.S <= 50000)) e2.push(`specie per g ${p.S}`); // 10³–10⁴·⁷ OTU per g di suolo [R: Roesch et al. 2007]
+  const forme = new Set(p.specie.map((s) => s.forma)); if (forme.size < 5) e2.push(`solo ${forme.size} forme`);
+  const top = p.specie[0].peso; if (!(top > 0.005 && top < 0.2)) e2.push(`specie più comune ${top}`); // 0,5–20% [R: Delgado-Baquerizo 2018, le dominanti]
+  const nane = Array.from({ length: 200 }, (_, i) => cellulaDi(p.specie[i % 50], 0, 0.5, 0.5, 0.5)).filter((c) => c.forma !== 'spora');
+  if (!nane.every((c) => c.d <= 0.6 && c.d >= 0.3)) e2.push('dormienti non nane'); // 0,3–0,6 µm [R: Bakken e Olsen 1987]
+  err.push(...e2.map((x) => 'specie: ' + x));
+  righe.push(`specie: ok — ${p.S} specie di aerobi per g, ${forme.size} forme, la più comune ${(top * 100).toFixed(1)}% (${p.specie[0].nome})`); }
 if (err.length) { console.error('microbioma: FALLITO —', err.join('; ')); process.exit(1); }
 console.log(`microbioma: ok — batteri ${m.batteriPerGrammo.toExponential(1)}/g, ife ${m.eucarioti.funghi.ifeMetriPerGrammo.toFixed(0)} m/g, protisti ${m.eucarioti.protistiPerGrammo.toExponential(1)}/g, nematodi ${m.eucarioti.nematodi.perGrammo.toFixed(0)}/g, radici ${m.radici.densitaLunghezza.toFixed(1)} cm/cm³, anossico ${(m.ossigeno.frazioneAnossica * 100).toFixed(2)}% (allagato ${(allagato.ossigeno.frazioneAnossica * 100).toFixed(1)}%), rizoplano/suolo ${m.rizosfera.rapporto.toFixed(2)}, biomassa ${m.biomassaMicrobica.toFixed(0)} µg C/g, virus ${m.virus.perGrammo.toExponential(1)}/g\n  ` + righe.join('\n  '));

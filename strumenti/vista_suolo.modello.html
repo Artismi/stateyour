@@ -11,7 +11,7 @@ uniform vec4 uS[24]; uniform vec3 uC[24]; uniform vec3 uK[17];
 // 1 granello (B: raggio, schiacciamento, seme, minerale) 2 batterio (B: estremo, gilda·100 + raggio) 3 ifa 4 pelo radicale
 // 5 frammento organico (B: semilati, seme) 6 protista (B: raggio, tipo, seme). Radice: cilindro lungo x (uRad: asse y, z, raggio).
 uniform vec4 uBox; uniform ivec4 uNG; uniform vec4 uNW; uniform highp sampler2D uAq; uniform vec4 uRad; uniform vec4 uAcq; // uAcq: raccordo dell'acqua, spessore dell'argilla
-float MAT; float ACQ;
+float MAT; float ACQ; float SPC; float FO; // specie e forma (+16 se dorme) del batterio più vicino
 float aq(ivec3 i){ i=clamp(i,ivec3(0),ivec3(uNW.xyz)-1); int n=i.x+int(uNW.x)*(i.y+int(uNW.y)*i.z); return texelFetch(uAq,ivec2((n/4)%1024,(n/4)/1024),0)[n%4]; }
 float acqua(vec3 p){ vec3 x=vec3(p.x,p.y,-p.z)/uNW.w-.5; ivec3 i=ivec3(floor(x)); vec3 f=x-vec3(i); f=f*f*(3.-2.*f); // l'acqua dei pori (griglia di 1 µm, src: suolo3d.mjs)
   return mix(mix(mix(aq(i),aq(i+ivec3(1,0,0)),f.x),mix(aq(i+ivec3(0,1,0)),aq(i+ivec3(1,1,0)),f.x),f.y),mix(mix(aq(i+ivec3(0,0,1)),aq(i+ivec3(1,0,1)),f.x),mix(aq(i+ivec3(0,1,1)),aq(i+ivec3(1,1,1)),f.x),f.y),f.z); }
@@ -31,16 +31,29 @@ float mappa(vec3 p){
   float mr; float dr=max(radice(p,mr),p.z), d=dr, w=dr; MAT=mr; float dc=1e9; float mc=0.;
   int h=c.x+uNG.x*(c.y+uNG.y*c.z); vec4 H=texelFetch(uCel,ivec2(h%256,h/256),0); int e0=int(H.x), ne=int(H.y);
   for(int t=0;t<96;t++){ if(t>=ne) break; int e=2*(e0+t); vec4 A=texelFetch(uMol,ivec2(e%1024,e/1024),0), B=texelFetch(uMol,ivec2((e+1)%1024,(e+1)/1024),0);
-    int ty=int(A.w+.5); vec3 u=p-A.xyz;
+    int ty=int(A.w+.5)%10; vec3 u=p-A.xyz;
     if(ty==1){ mat3 R=rot(vec3(B.z,fract(B.z*7.3),fract(B.z*13.1))); vec3 v=transpose(R)*u; float r=B.x;
-      float dg=sdEll(v,r*vec3(1.,B.y,mix(1.,.85,fract(B.z*3.7))))+r*.05*(vn(v/r*3.+B.z*50.)-.5)+r*.02*(vn(v/r*9.)-.5); // granello spigoloso
+      float dg=sdEll(v,r*vec3(1.,B.y,abs(B.w-12.)<.5?B.y:mix(1.,.85,fract(B.z*3.7))))+r*.05*(vn(v/r*3.+B.z*50.)-.5)+r*.02*(vn(v/r*9.)-.5); // granello spigoloso
       float da=dg-uAcq.y*(.7+.6*vn(u*.08+B.z*20.))-1.5*(vn(u*.5)-.5); /* argilla: velo di scaglie, non pelo */ w=smin(w,da,uAcq.x);
       float ds=max(da,p.z); if(ds<d){ d=ds; MAT=dg<0.?1.+B.w:4.; } }
-    else if(ty==2){ vec3 dv=B.xyz-A.xyz; float hh=clamp(dot(u,dv)/max(dot(dv,dv),1e-3),0.,1.); float rb=mod(B.w,100.); vec3 cen=A.xyz+dv*.5;
-      if(cen.z>-rb) continue; /* intere o assenti */ float db=length(u-dv*hh)-rb+.4*(vn(u*.6)-.5); if(db<dc){ dc=db; mc=20.+floor(B.w/100.); } }
+    else if(ty==2){ int bw=int(B.w+.5), gil=bw/16384, fo=(bw/1024)%16, dor=(bw/512)%2; float rb=float(bw%512)*.25, spc=float(int(A.w+.5)/10);
+      vec3 dv=B.xyz-A.xyz; vec3 cen=A.xyz+dv*.5; if(cen.z>-rb) continue; /* intere o assenti */
+      float L2=dot(dv,dv), ln=sqrt(L2), hh=clamp(dot(u,dv)/max(L2,1e-3),0.,1.); vec3 ax=u-dv*hh;
+      vec3 tg=ln>.01?dv/ln:vec3(1,0,0), e1=normalize(cross(tg,normalize(vec3(.3,.5,.8)+fract(spc*vec3(.13,.37,.71))))), e2=cross(tg,e1);
+      if(fo==2) ax-=e1*ln*.22*(1.-4.*(hh-.5)*(hh-.5)); // vibrione: curvo
+      if(fo==3){ float w=6.2832*hh*ln/max(rb*7.,1.); ax-=(e1*cos(w)+e2*sin(w))*rb*1.8; } // spirillo: elica
+      float db=length(ax)-rb;
+      if(fo==3) db*=.55;
+      if(fo==6){ vec3 qq=abs(u-cen)-vec3(rb*.75); db=length(max(qq,0.))+min(max(qq.x,max(qq.y,qq.z)),0.)-rb*.3; } // sarcina: cubo arrotondato
+      if(fo==7) db+=rb*.3*(vn(u/rb*1.4+spc)-.5); // lobato
+      if(fo==8){ db=sdEll(u-cen,vec3(rb*1.45,rb,rb)*(ln>.1?1.:1.)); } // spora: ellisse liscia
+      if(fo==5){ float hs=clamp(dot(u,-tg),0.,rb*7.); db=min(db,length(u+tg*hs)-max(rb*.14,.5)); } // peduncolo
+      if(fo!=8) db+=.35*(vn(u*.6+spc)-.5);
+      if(db<dc){ dc=db; mc=20.+float(gil); SPC=spc; FO=float(fo+16*dor); } }
     else if(ty==3||ty==4){ vec3 dv=B.xyz-A.xyz; float hh=clamp(dot(u,dv)/max(dot(dv,dv),1e-3),0.,1.); float dd=length(u-dv*hh)-B.w+.6*(vn(u*.3)-.5);
       if(ty==4){ dd=smin(dd,dr,30.); } dd=max(dd,p.z); if(dd<d){ d=dd; MAT=ty==3?9.:8.; } }
-    else if(ty==5){ mat3 R=rot(vec3(B.w,fract(B.w*5.1),fract(B.w*9.7))); vec3 v=transpose(R)*u; vec3 qb=abs(v)-B.xyz; float df=length(max(qb,0.))+min(max(qb.x,max(qb.y,qb.z)),0.)-8.+10.*(vn(v*.04)-.5);
+    else if(ty==7){ float dd=max(length(u)-B.x+.5*(vn(u*.4)-.5),p.z); if(dd<d){ d=dd; MAT=15.; } } // conidio
+    else if(ty==5){ mat3 R=rot(vec3(B.w,fract(B.w*5.1),fract(B.w*9.7))); vec3 v=transpose(R)*u; float rm=min(B.x,min(B.y,B.z))*.8; vec3 qb=abs(v)-B.xyz+rm; float df=length(max(qb,0.))+min(max(qb.x,max(qb.y,qb.z)),0.)-rm+rm*.6*(vn(v/rm*1.2+B.w*9.)-.5)+rm*.15*(vn(v/rm*4.)-.5); /* frammento: smussato e irregolare */
       vec2 cl=vor2(v.xy/vec2(90.,40.),5.); df=max(df,-(abs(v.z)-B.z*.6+20.*smoothstep(.0,.15,cl.y-cl.x)-20.)); /* tessuto vegetale morto: cellule vuote, pareti */
       w=smin(w,df,uAcq.x); df=max(df,p.z); if(df<d){ d=df; MAT=5.; } }
     else if(ty==6){ float r=B.x; if(A.z>-r) continue; float dp; int k=int(B.y+.5);
@@ -56,9 +69,13 @@ float mappa(vec3 p){
 vec3 normale(vec3 p){ vec2 e=vec2(.15,-.15); return normalize(e.xyy*mappa(p+e.xyy)+e.yyx*mappa(p+e.yyx)+e.yxy*mappa(p+e.yxy)+e.xxx*mappa(p+e.xxx)); }
 float ao(vec3 p, vec3 n){ float o=0., w=1.; for(int i=1;i<=5;i++){ float h=1.5*float(i*i); o+=w*(h-mappa(p+n*h)); w*=.55; } return clamp(1.-.25*o/1.5,0.,1.); }
 vec3 tinta(float m, vec3 p){
-  if(m>=20.){ int s=int(m-20.); return uC[s]*(.85+.3*vn(p*.4)); }
+  if(m>=20.){ int s=int(m-20.); vec3 c=uC[s]; vec3 h=fract(SPC*vec3(.1234,.4321,.7777)+vec3(.1,.5,.9)); // ogni specie una tinta vicina a quella della gilda
+    c=clamp(c*(.55+.9*h),0.,1.); c*=.85+.3*vn(p*.4); float fo=mod(FO,16.);
+    if(FO>=16.) c=mix(c,vec3(dot(c,vec3(.33))),.55)*.75; // dorme: spenta
+    if(fo>7.5) c=mix(c,vec3(1.,.96,.82),.65); // spora: rifrangente
+    return c; }
   int k=clamp(int(m+.5)-1,0,16); vec3 c=uK[k];
-  if(m<3.5) c*=.85+.3*vn(p*.08)+.08*vn(p*.6); // minerale: macchie e grana
+  if(m<3.5||(m>12.5&&m<14.5)) c*=.85+.3*vn(p*.08)+.08*vn(p*.6); // minerale: macchie e grana
   if(abs(m-4.)<.5) c*=.7+.5*vn(p*.3); // argilla e ossidi a scaglie
   if(abs(m-5.)<.5) c*=.7+.6*vn(p*.05);
   return c;
@@ -68,8 +85,8 @@ void main(){
   vec3 ww=normalize(uTa-uEye), uu=normalize(cross(ww,vec3(0,1,0))), vv=cross(uu,ww), rd=normalize(uv.x*uu+uv.y*vv+uZoom*ww);
   float t=0.; if(uEye.z>0. && rd.z<0.) t=max(0.,(uEye.z-1.)/-rd.z); float t0=t;
   vec3 p; bool hit=false; for(int i=0;i<600;i++){ p=uEye+rd*t; float h=mappa(p); if(h<.03*(1.+t*.002)){ hit=true; break; } t+=max(h,.6); if(p.z<-uBox.z-40.||t>9000.) break; }
-  vec3 c=vec3(.05,.07,.09); float m=MAT;
-  if(hit){ ESATTO=true; vec3 n=normale(p); vec3 base=tinta(m,p); float o=ao(p,n); vec3 L1=normalize(vec3(-.45,.5,.75));
+  vec3 c=vec3(.05,.07,.09); float m=MAT, spc=SPC, fo0=FO;
+  if(hit){ ESATTO=true; vec3 n=normale(p); SPC=spc; FO=fo0; vec3 base=tinta(m,p); float o=ao(p,n); vec3 L1=normalize(vec3(-.45,.5,.75));
     float dif=clamp(dot(n,L1),0.,1.), up=.5+.5*n.z; float om=1.; /* ombra con le distanze esatte: il limite della cella disegnava la griglia sulle facce tagliate */ { float ts=3.; for(int i=0;i<40;i++){ float hh=mappa(p+n*1.5+L1*ts); om=min(om,6.*hh/ts); ts+=clamp(hh,1.,25.); if(om<.02||ts>500.) break; } om=clamp(om,0.,1.); }
     float sp=pow(clamp(dot(reflect(rd,n),L1),0.,1.),24.)*(m<3.5?.6:.15);
     c=base*(vec3(1.,.86,.66)*1.25*dif*(.35+.65*om)+vec3(.45,.62,.8)*.6*up*o+.1*o)+sp*om*.5; c*=exp(min(p.z,0.)/900.); }

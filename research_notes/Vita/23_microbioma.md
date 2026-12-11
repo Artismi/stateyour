@@ -115,6 +115,30 @@ Bande fissate nel test prima di scrivere il codice (commit separato).
   - Serve un impaccamento più denso dentro i grumi, o un campione più spesso.
 - **Batteri nel campione: 31.539** (prima 1378), tutti piazzati senza compenetrarsi. Le colonie crescono di fianco all'ultima cellula e restano in acqua. L'85% dorme, ma nel visore dormienti e attivi sono uguali.
 
+## 8. La varietà: specie, forme, stati (`src/vita/specie.js`)
+
+Una gilda non è più una cellula ripetuta.
+
+- **Quante specie.** S = α·ln(1 + N/α) (serie di Fisher), con α = 300 [R: Curtis et al. 2002, 10²–10³]. Per gli aerobi del prato: 4966 specie per grammo (banda 10³–5·10⁴ [R: Roesch 2007]).
+- **Abbondanze.** Lognormali con σ = 2. La specie più comune fa il 5,4%.
+- **Tratti dal seme di ogni specie.**
+  - Phylum, secondo le quote delle sequenze nei suoli [R: Delgado-Baquerizo et al. 2018]. Le gilde specialiste hanno i loro generi: Nitrosospira e Nitrososphaera; Nitrospira e Nitrobacter; Methylocystis; Clostridium; Geobacter; Desulfovibrio; Methanosarcina e Methanothrix.
+  - Genere e nome di ceppo.
+  - Forma, dal repertorio del phylum: bastoncello, cocco, vibrione, spirillo, filamento, peduncolato, sarcina, lobato.
+  - Taglia lognormale attorno alla forma.
+  - Se fa spore.
+- **Cellule.**
+  - Le attive hanno la lunghezza del ciclo cellulare, L₀·2^a con a distribuito come 2^(−a) [R: Powell 1956].
+  - Le dormienti (85%) diventano nane e arrotondate; chi fa spore dorme da spora.
+  - Le colonie sono cloni. I filamenti crescono in fila.
+- **Campione.** 1469 specie su 31.539 cellule. Le più comuni: un filamentoso dei Chloroflexi, una Burkholderia, un Herpetosiphon, un Caulobacter vibrioide. 28.399 cellule dormono, di cui 2066 come spore.
+- **Visore.** Ogni specie ha una tinta vicina a quella della sua gilda. Le dormienti sono spente, le spore chiare e rifrangenti. Vibrioni curvi, spirilli a elica, sarcine a pacchetto, peduncolati con lo stelo.
+- **Minerali.** Si aggiungono l'orneblenda (prismi scuri) e la goethite (noduli) [R: Allen e Hajek 1989].
+- **Sostanza organica.** Frammenti da 3 a 150 µm, con lo stesso volume per ogni ottava di taglia: i piccoli sono i più numerosi (23 nel campione).
+- **Ife.** Ognuna ha il diametro della sua specie e ramifica ogni ≈ 60 µm [R: Trinci 1974]. Le punte che finiscono nell'aria portano catene di conidi.
+
+**Non torna:** le specie grandi danno cellule dormienti fino a 0,76 µm, contro la banda di 0,3–0,6 µm fissata prima [R: Bakken e Olsen 1987]. La regola di rimpicciolimento (diametro × 0,55–0,7) non basta per le cellule grandi. Le cellule ultramicroscopiche (Morita) fanno pensare a un minimo vitale più che a un fattore. Il test fallisce e la banda resta.
+
 ## 7. Prossimo
 
 - Dentro i grumi: impaccamento denso del limo e acqua al 30%.
