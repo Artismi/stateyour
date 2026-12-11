@@ -164,7 +164,9 @@ fn coloreDolomia(p: vec3<f32>, base: vec3<f32>, fp: f32) -> vec3<f32> {
   var c = base; let wv = smoothstep(P.sc, 1.8 * P.sc, pendenzaVersante(p.x, p.y)); // bancate, colature e cenge solo in parete
   // chiazze ocra e grigie a 120 e 35 m (rumore allungato in verticale: le macchie colano)
   let o = rum(vec3<f32>(p.xy / 120.0, p.z / 300.0)) + 0.5 * rum(vec3<f32>(p.xy / 35.0, p.z / 90.0) + 3.3) * vis(35.0, fp);
-  c = c * mix(vec3<f32>(0.95, 0.96, 0.99), vec3<f32>(1.08, 0.98, 0.86), smoothstep(-0.4, 1.4, o));
+  // patina della dolomia esposta: grigio-bruna calda, con chiazze arancio (ossidi di ferro dove la roccia è caduta da poco)
+  // e grigio-azzurre (superfici vecchie); escursione ±20 % come nelle foto di Sella e Sassolungo [misurato a occhio, DEBOLE]
+  c = c * vec3<f32>(1.0, 0.94, 0.84) * mix(vec3<f32>(0.78, 0.80, 0.85), vec3<f32>(1.18, 0.98, 0.76), smoothstep(-0.6, 1.2, o));
   // bancate: spessore 2–6 m, ±8 %
   let zb = p.z / 4.0 + 0.8 * rum(p / 40.0); let hb = h2(vec2<i32>(i32(floor(zb)), 5));
   c = c * (1.0 + 0.08 * wv * hb * vis(4.0, fp));

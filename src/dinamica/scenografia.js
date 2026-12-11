@@ -23,6 +23,11 @@ export const componenti = {
   canalone(S, r) { const L = Math.min(250, Math.max(50, S.H * (0.3 + 0.5 * r()))), w0 = 15 + 25 * r(), pend = Math.tan((50 + 15 * r()) * Math.PI / 180);
     return { box: [w0 + 10, S.H / pend + 20, L + 10], f(s, t, rug) { if (t > L || t < -S.d) return Infinity; const hw = w0 * (1 - 0.6 * Math.max(0, t) / L) + rug;
       if (Math.abs(s) > hw) return Infinity; return S.ze - (L - t) * pend + 0.8 * Math.abs(s); } }; },          // fondo a 50–65°, sponde a V larga
+  // nicchia: il fronte arretra per 80–220 m di larghezza e 40–120 m di profondità fra due pilastri (crollo di un pacco di
+  // strati lungo giunti, gelo); fondo a 65–75°: il fronte della parete diventa una sequenza di pilastri e anfiteatri
+  nicchia(S, r) { const w0 = 40 + 70 * r(), L = 40 + 80 * r(), pend = Math.tan((65 + 10 * r()) * Math.PI / 180);
+    return { box: [w0 + 10, S.d, L + 10], f(s, t, rug) { if (t > L || t < -S.d) return Infinity; const hw = w0 * Math.sqrt(Math.max(0, 1 - Math.max(0, t) / L)) + 2 * rug;
+      if (Math.abs(s) > hw) return Infinity; return S.ze - (L - t) * pend; } }; },
   torre(S, r) { const a = 25 + 45 * r(), b = 25 + 45 * r(), g = 8 + 14 * r(), fondo = S.ze - S.H * (0.3 + 0.4 * r()); return forcella(S, a, b, g, fondo); },
   guglia(S, r) { const a = 10 + 15 * r(), g = 6 + 10 * r(), fondo = S.ze - S.H * (0.6 + 0.3 * r()); return forcella(S, a, a * (0.8 + 0.5 * r()), g, fondo); },
 };
@@ -47,10 +52,10 @@ export function pesiProcessi(S, pesi, Tmare) {
   const T = Tmare - 0.0065 * S.ze, sud = Math.max(0, -S.vy), nord = Math.max(0, S.vy);
   const gelo = Math.exp(-(((T + 5.5) / 4) ** 2)) * (1 + 0.3 * nord), termico = 0.5 + 0.5 * sud;
   const prec = (1000 + 0.5 * S.ze) / 1500, chimica = prec * Math.min(1.5, S.monte / 300), mecc = Math.min(1.5, S.H / 400), geol = Math.min(1.5, S.H / 300);
-  return { canalone: pesi.canalone * (chimica + 0.5 * mecc), torre: pesi.torre * 2 * gelo * (termico + 0.5 * geol), guglia: pesi.guglia * 3 * gelo * gelo * geol, niente: pesi.niente };
+  return { canalone: pesi.canalone * (chimica + 0.5 * mecc), nicchia: pesi.nicchia * (gelo + mecc), torre: pesi.torre * 2 * gelo * (termico + 0.5 * geol), guglia: pesi.guglia * 3 * gelo * gelo * geol, niente: pesi.niente };
 }
 // siti sul ciglio: salto ≥ altezzaMin entro 'avanti' m a valle, dislivello ≤ 0,3·avanti nei 'dietro' m a monte
-export function scenografia({ Z, n, dx, giunti = 0.35, pesi = { canalone: 0.5, torre: 0.25, guglia: 0.1, niente: 0.15 }, distMin = 90, altezzaMin = 100, avanti = 80, dietro = 150, seme = 5, bordo = 700, Tmare = 12 }) {
+export function scenografia({ Z, n, dx, giunti = 0.35, pesi = { canalone: 0.4, nicchia: 0.35, torre: 0.25, guglia: 0.1, niente: 0.15 }, distMin = 70, altezzaMin = 100, avanti = 80, dietro = 150, seme = 5, bordo = 700, Tmare = 12 }) {
   const L = sfoca(Z, n, 75 / dx), out = Float32Array.from(Z);
   const bil = (A, x, y) => { const fx0 = Math.min(n - 1.001, Math.max(0, x / dx)), fy0 = Math.min(n - 1.001, Math.max(0, y / dx)), i0 = Math.floor(fx0), j0 = Math.floor(fy0), fx = fx0 - i0, fy = fy0 - j0, k = j0 * n + i0;
     return (A[k] * (1 - fx) + A[k + 1] * fx) * (1 - fy) + (A[k + n] * (1 - fx) + A[k + n + 1] * fx) * fy; };

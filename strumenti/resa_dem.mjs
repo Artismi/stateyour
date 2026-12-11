@@ -41,7 +41,7 @@ else if (process.env.CAMERA === 'piede' && V0.D) { // piede di parete: la falda 
   if (!process.env.GUARDA_Z) process.env.GUARDA_Z = String(q(cx, cy) + 150); }
 else { ox = cx - off; oy = cy - off; }
 const zg = process.env.GUARDA_Z ? Number(process.env.GUARDA_Z) : 2700, cam = { occhio: [ox, oy, q(ox, oy) + Number(process.env.ALZO || 300)], guarda: [cx, cy, zg], fov: 0.8 };
-const ax = cam.guarda[0] - cam.occhio[0], ay = cam.guarda[1] - cam.occhio[1], al = Math.hypot(ax, ay), ca = Math.cos(0.7), sa = Math.sin(0.7), sx0 = -ax / al, sy0 = -ay / al, sole = [sx0 * ca - sy0 * sa, sx0 * sa + sy0 * ca, Math.tan(0.5)];
+const ax = cam.guarda[0] - cam.occhio[0], ay = cam.guarda[1] - cam.occhio[1], al = Math.hypot(ax, ay), azS = Number(process.env.SOLE_AZ || 0.7), ca = Math.cos(azS), sa = Math.sin(azS), sx0 = -ax / al, sy0 = -ay / al, sole = [sx0 * ca - sy0 * sa, sx0 * sa + sy0 * ca, Math.tan(Number(process.env.SOLE_ALT || 0.5))];
 // patina degli affioramenti (licheni, ossidi, ombre dei pori): la riflettanza di laboratorio è della polvere fresca;
 // la parete esposta è più scura. Fattore 0,55 [a memoria, DEBOLE]: ~0,4 a 550 nm per la dolomia in parete
 const PATINA = Number(process.env.PATINA || 0.55);
