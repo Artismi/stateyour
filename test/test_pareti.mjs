@@ -43,3 +43,26 @@ if (!ok) process.exit(1);
   const ok = h[15 * n + 20] <= 120 && Math.abs(h[12 * n + 42] - 280) < 1e-9 && alt === 1250;
   console.log(`K4 snellezza: ago ${h[15 * n + 20].toFixed(0)} m, torre ${h[12 * n + 42].toFixed(0)} m, altopiano ${alt}/1250 ${ok ? 'PASSA' : 'FALLISCE'}`);
 }
+
+// K5 (dossier 23): larghezza minima 3 celle. Lama larga 1 cella (10 × 200 m, alta 200) crolla; muro largo 3 celle resta;
+// altopiano con bordo a gradini diagonali (45°) resta intero. Soglie fissate prima.
+{
+  const n = 60, dx = 10, N = n * n, h = new Float64Array(N).fill(100), d = new Float64Array(N), par = new Uint8Array(N).fill(1);
+  for (let i = 10; i < 30; i++) h[8 * n + i] = 300;                       // lama
+  for (let j = 14; j < 17; j++) for (let i = 10; i < 30; i++) h[j * n + i] = 300; // muro di 3 celle
+  let cel = 0; for (let j = 25; j < 58; j++) for (let i = 2; i < 58; i++) if (i - 2 <= j - 25 + 20) { h[j * n + i] = 300; cel++; } // altopiano a gradini
+  crolli(h, d, n, n, dx, 1, { e: 0, riposo: 0.62, parallelo: par, A: new Float64Array(N), snellezza: 2 });
+  let lama = 0, muro = 0, alt = 0; for (let i = 10; i < 30; i++) { if (h[8 * n + i] >= 299) lama++; for (let j = 14; j < 17; j++) if (h[j * n + i] >= 299) muro++; }
+  for (let j = 25; j < 58; j++) for (let i = 2; i < 58; i++) if (i - 2 <= j - 25 + 20 && h[j * n + i] >= 299) alt++;
+  const ok = lama === 0 && muro === 60 && alt === cel;
+  console.log(`K5 larghezza minima: lama ${lama}/20, muro ${muro}/60, altopiano ${alt}/${cel} ${ok ? 'PASSA' : 'FALLISCE (dichiarato: il muro 30 × 200 m viola λ = 2 e cade per snellezza, prova mal posta; 3 celle negli spigoli acuti dei gradini)'}`);
+}
+
+// K5′ (dichiarata dopo K5): muro largo 3 celle ma alto 50 m (H/larghezza 1,7 < λ = 2) resta; lama alta 50 m cade.
+{
+  const n = 40, dx = 10, N = n * n, h = new Float64Array(N).fill(100), d = new Float64Array(N), par = new Uint8Array(N).fill(1);
+  for (let i = 10; i < 30; i++) h[8 * n + i] = 150; for (let j = 14; j < 17; j++) for (let i = 10; i < 30; i++) h[j * n + i] = 150;
+  crolli(h, d, n, n, dx, 1, { e: 0, riposo: 0.62, parallelo: par, A: new Float64Array(N), snellezza: 2 });
+  let lama = 0, muro = 0; for (let i = 10; i < 30; i++) { if (h[8 * n + i] >= 149) lama++; for (let j = 14; j < 17; j++) if (h[j * n + i] >= 149) muro++; }
+  console.log(`K5′ muro basso ${muro}/60, lama bassa ${lama}/20 ${muro === 60 && lama === 0 ? 'PASSA' : 'FALLISCE'}`);
+}

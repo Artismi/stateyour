@@ -22,9 +22,14 @@ export function crolli(h, d, nx, ny, dx, dt, { e = PARETI.e, riposo = PARETI.rip
   const instab = (k, i, j, H) => {
     if (!(snellezza > 0) || H <= snellezza * dx) return false;
     const R = H / snellezza, r = Math.ceil(R / dx), soglia = h[k] - H / 2; let tot = 0, su = 0;
-    // appoggio diretto: almeno 2 degli 8 vicini all'altezza della colonna (una cresta vicina oltre una fessura non sostiene)
-    let vic = 0; for (const [a, c] of VIC) { const ii = i + a, jj = j + c; if (ii >= 0 && jj >= 0 && ii < nx && jj < ny && h[jj * nx + ii] >= soglia) vic++; }
-    if (vic < 2) return true;
+    // larghezza minima 3 celle (30 m a 10 m): la cella deve stare in almeno un blocco 3×3 tutto alto almeno h − H/2
+    // (apertura morfologica). Più sottile, una lama o un ago, la frantumano i blocchi che cadono (dossier 23); i bordi dritti,
+    // diagonali e gli spigoli a 90° di un altopiano restano.
+    let blocco = false;
+    for (let oy = -2; oy <= 0 && !blocco; oy++) for (let ox = -2; ox <= 0 && !blocco; ox++) { let pieno = true;
+      for (let b = 0; b < 3 && pieno; b++) for (let a = 0; a < 3; a++) { const ii = i + ox + a, jj = j + oy + b; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny || h[jj * nx + ii] < soglia) { pieno = false; break; } }
+      if (pieno) blocco = true; }
+    if (!blocco) return true;
     for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { if ((a * a + b * b) * dx * dx > R * R) continue; const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue; tot++; if (h[jj * nx + ii] >= soglia) su++; }
     return su < 0.3 * tot;
   };
