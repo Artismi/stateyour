@@ -142,3 +142,14 @@ Bozza in `esperimenti/creatura/creatura_ossa_bozza.js` (`src/vita/creatura.js` r
 - L'ipotesi «è la taglia» **non è confermata**: a 1 cm di raggio 0,5–0,9 mm³ su 4.200–5.500. La prova usa costanti di trasporto riscalate a mano.
 
 **Perché.** Il modello chiede all'osso solo rigidità, e per quella ne basta pochissimo: lo stesso sostegno del passo 3, fatto d'osso, varrebbe circa 0,02 mm³. Mancano i carichi per cui l'osso serve in quantità: resistere alla rottura (morso dato e ricevuto, urti), la leva delle mascelle, il peso fuori dall'acqua. Da provare: lasciare che l'osso si depositi nel corpo già formato secondo gli sforzi, come in vita (`osso.js`, Huiskes), invece di cercarlo insieme alla forma.
+
+# Passo 5 — L'osso si deposita nel corpo formato (IN CORSO)
+
+`src/vita/crescita.js`: elasticità 3D sulle celle piene di mezzo corpo, regola locale di Huiskes, carico più forte. Forze ricavate dalla catena (preda e predatore fatti come l'animale, in scala): stirpe 2, muscolo 0,095 N, preda 0,024 N, morso 0,38 N.
+
+- Controllo: flessione di una trave, calcolo/teoria 0,986.
+- Prima variante (osso vietato dove il nuoto deforma oltre 2.500 µε), stirpe 2: 1,59 mm³ d'osso (~1,4% del corpo), variazione 1% per giro. Sta in testa e coda; nessuna colonna, perché il divieto copre il 41% del corpo.
+- La deformazione laterale del calcolo 3D è circa 3,5 volte quella della trave di `creatura.js`: **discrepanza aperta**.
+- Seconda variante, cambiata dopo aver visto la prima: nessun divieto, l'osso che frena la piega laterale perde valore finché ne resta l'80%. Non ancora a convergenza né giudicata.
+
+Mancano: prova automatica, griglia più fine, altre stirpi, nervi, grasso, pelle, vista.
