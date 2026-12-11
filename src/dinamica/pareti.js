@@ -25,8 +25,9 @@ export function crolli(h, d, nx, ny, dx, dt, { e = PARETI.e, riposo = PARETI.rip
     // larghezza minima LMIN = 20 m [a memoria, DEBOLE]: la cella deve stare in almeno un blocco B×B (B = 20 m/dx, ≥ 2)
     // tutto alto almeno h − 3H/4 (apertura morfologica). Più sottile, una lama o un ago, la frantumano i blocchi che cadono
     // (dossier 23). Con 3×3 e h − H/2 cadeva metà delle pareti vere (bordi d'altopiano frastagliati dai giunti): misurato
-    // sullo stato d10gl3, 1605/3200 celle di parete contro 701/3200 con 2×2 e 3H/4.
-    const B = Math.max(2, Math.round(20 / dx)), sB = h[k] - 0.75 * H;
+    // sullo stato d10gl3, 1605/3200 celle di parete contro 701/3200 con 2×2 e 3H/4. Al più λ·B·dx sotto la cima: un pilastro
+    // più sottile di B celle non sporge oltre λ volte la sua larghezza (senza tetto, a U 3e-3 crescevano aghi di centinaia di m).
+    const B = Math.max(2, Math.round(20 / dx)), sB = h[k] - Math.min(0.75 * H, snellezza * B * dx);
     let blocco = false;
     for (let oy = -(B - 1); oy <= 0 && !blocco; oy++) for (let ox = -(B - 1); ox <= 0 && !blocco; ox++) { let pieno = true;
       for (let b = 0; b < B && pieno; b++) for (let a = 0; a < B; a++) { const ii = i + ox + a, jj = j + oy + b; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny || h[jj * nx + ii] < sB) { pieno = false; break; } }
