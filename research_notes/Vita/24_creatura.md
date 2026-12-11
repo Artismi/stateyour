@@ -252,3 +252,34 @@ Griglie 5 e 8, giri 160 e 80. Negli ultimi 10 giri il cibo minimo scendeva ancor
 - Il filtratore chiede 150 volte più cibo del cacciatore. Con queste leggi, filtrare non conviene.
 
 **Perché, probabilmente.** L'acqua entra solo se il corpo nuota, e un canale passante non si apre a piccoli passi: finché non buca tutto il corpo, l'acqua non lo usa. Gli animali veri di questa taglia che filtrano muovono l'acqua con ciglia o con una pompa. Qui non ci sono: è la legge mancante, da aggiungere prima di giudicare Q1 e Q2.
+
+# Passo 7b — Le ciglia che muovono l'acqua
+
+Unito il ramo `claude/vita-anatomia` in `claude/vita` (avanzamento diretto: conteneva già tutto `claude/vita`).
+La chat corpi e animali riprende da qui.
+
+**Legge.** Un sesto tipo di cellula, «pompa» (`C`), con flagelli che spingono l'acqua lungo l'asse, da davanti a dietro.
+Il verso è **imposto**. Pompa a curva lineare (Asadzadeh et al. 2020, eLife 9:e61012, eq. 1).
+Su ogni faccia lungo x il flusso è u = g·(ΔP + s), con s = G·h·k/μ·C̄ e k = h²/32 (una cella d'acqua è un poro di diametro h; dichiarato).
+- G: gradiente massimo di un tessuto tutto ciliato. Banda 2·10³–5·10⁴ Pa/m. L'unità di Asadzadeh (0,058 Pa su ~8 µm) dà 7·10³.
+  I canali delle spugne vogliono 2–50 Pa su 1–5 mm.
+- Pc: potenza dei flagelli 40–1000 W/m³ di cellule, resa chimica 0,25 come il muscolo.
+- Si usano gli **estremi favorevoli**: G = 5·10⁴, Pc = 40. Se filtrare non conviene così, non conviene.
+- Controllo, non taratura: il costo vale 1,3–32% del mantenimento del tessuto, dentro la banda misurata dei filtratori
+  (meno del 4% secondo Riisgård, almeno il 28% secondo Leys et al. 2011).
+- La pompa lavora solo dove c'è acqua: in un tessuto pieno la conduttanza è quasi nulla e la spinta non fa nulla.
+
+Codice: `creatura.js` (opzione `vita.ciglia`; spenta, tutto è identico). Prova `test_vita_ciglia.mjs` (5 verdi):
+- con C = 0 J identico;
+- derivate esatte, scarto ≤ 10⁻⁴;
+- costo esatto, scarto 10⁻¹²;
+- a corpo fermo l'acqua attraversa solo con le ciglia.
+
+## Previsioni (scritte prima delle corse, 11 dicembre)
+Protocollo dei passi precedenti: stirpi 1–4, griglie 5 e 8, giri 160 e 80. Poi un secondo livello di giri, finché il cibo minimo cambia
+meno dell'1% negli ultimi 8 giri registrati (convergenza). Confronto a pari stirpe fra filtratore senza ciglia (passo 7) e con ciglia.
+- **Q1** (rigiudicata) almeno il 5% dell'acqua che investe la sezione più larga la attraversa.
+- **Q2** (rigiudicata) la resa sul cibo che entra è almeno il 30%.
+- **Q5** con le ciglia il cibo minimo scende almeno di 10 volte rispetto al filtratore senza ciglia, in almeno 3 stirpi su 4.
+- **Q6** con le ciglia il corpo nuota più piano (crociera) del filtratore senza ciglia, in almeno 3 stirpi su 4.
+- **Q7** le ciglia stanno lungo condotti che attraversano il corpo: più della metà del volume ciliato è in celle con almeno metà acqua.
