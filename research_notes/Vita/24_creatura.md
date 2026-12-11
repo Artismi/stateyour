@@ -283,3 +283,33 @@ meno dell'1% negli ultimi 8 giri registrati (convergenza). Confronto a pari stir
 - **Q5** con le ciglia il cibo minimo scende almeno di 10 volte rispetto al filtratore senza ciglia, in almeno 3 stirpi su 4.
 - **Q6** con le ciglia il corpo nuota più piano (crociera) del filtratore senza ciglia, in almeno 3 stirpi su 4.
 - **Q7** le ciglia stanno lungo condotti che attraversano il corpo: più della metà del volume ciliato è in celle con almeno metà acqua.
+
+## Primo esito del passo 7b (griglie 5 e 8, giri 160 e 160): NON a convergenza
+In tutte le 8 corse il cibo minimo scendeva ancora del 20–74% negli ultimi 80 giri. I numeri sono provvisori.
+
+| stirpe | senza ciglia: R / crociera / resa | con ciglia: R / crociera / resa / ciglia in acqua / quota del costo |
+|---|---|---|
+| 1 | 0,18 / 105 mm/s / 0,35% | 1,36 / 0,11 mm/s / 11% / 83% / 0,12% |
+| 2 | 0,19 / 92 / 0,37% | 0,70 / 0,02 / 19% / 81% / 0,19% |
+| 3 | 3,8 / 21 / 0,08% | 1,13 / 0,15 / 12% / 84% / 0,12% |
+| 4 | 0,22 / 97 / 0,31% | 0,29 / 79 / 0,25% / 25% / 0,05% |
+
+Rispetto all'anteprima del passo 7, i filtratori senza ciglia ora scendono a R 0,18–0,22 (con più giri; la stirpe 3 resta indietro).
+Filtrano **nuotando**: una corrente forte su una resa bassissima.
+
+Con le ciglia nascono due strategie diverse:
+- **corpo fermo** (stirpi 1, 2 e 3): crociera sotto 0,2 mm/s, l'acqua mossa dalle ciglia, resa 11–19%, le ciglia in condotti pieni d'acqua;
+- **nuotatore** (stirpe 4): ciglia scarse, come senza.
+
+**Per ora la strategia ferma vive con più cibo** di quella che nuota: R 0,7–1,4 contro 0,18–0,22.
+Le ciglia costano lo 0,05–0,19% della spesa, quindi il limite non è il costo ma la portata.
+
+Previsioni, provvisorie:
+- **Q5**, cibo ÷10 con le ciglia: per ora **smentita**. Il cibo sale.
+- **Q6**, più lento: sì, in 3 stirpi su 4.
+- **Q7**, ciglia in condotti d'acqua: sì, in 3 su 4.
+- **Q2**, resa ≥ 30%: no, 11–19%, ma 30–50 volte quella dei nuotatori.
+- **Q1**: la misura «quota dell'acqua che attraversa» è riferita alla velocità di nuoto e perde senso a corpo fermo (dà 645%).
+  Va sostituita con la portata assoluta. Non giudicata.
+
+Si rilancia con 480 giri sulla griglia 8.
