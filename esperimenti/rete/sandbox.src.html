@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sandbox: un'isola e il suo mare</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,sans-serif;background:#12161c;color:#e6e8eb}
+header{padding:12px 18px;border-bottom:1px solid #262c35}h1{font-size:18px;margin:0 0 4px}header p{margin:0;color:#9aa3ad;max-width:1100px}
+main{display:grid;grid-template-columns:minmax(300px,576px) minmax(300px,1fr);gap:16px;padding:14px 18px}
+#mappa{width:100%;aspect-ratio:1;image-rendering:pixelated;border-radius:6px;cursor:crosshair;display:block}
+.barra{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:0 0 10px}label{color:#9aa3ad}select,input{accent-color:#6ab0ff}
+select{background:#1c222b;color:#e6e8eb;border:1px solid #333b46;border-radius:4px;padding:4px}
+button{background:#1c222b;color:#cfd5dc;border:1px solid #333b46;border-radius:4px;padding:4px 9px;cursor:pointer}button.su{background:#2d4a6b;color:#fff;border-color:#4b78a8}
+table{border-collapse:collapse;width:100%;margin:4px 0 12px}td{padding:3px 6px;border-bottom:1px solid #222831;vertical-align:top}td:first-child{color:#9aa3ad;width:38%}
+h2{font-size:16px;margin:0 0 6px}h3{font-size:14px;margin:12px 0 4px}.nota{color:#9aa3ad}b{color:#fff}
+@media (max-width:900px){main{grid-template-columns:1fr}}
+</style></head><body>
+<header><h1>Un'isola e il suo mare: la vita completa, dal batterio alla creatura</h1>
+<p>Ogni seme è un pianeta del catalogo con il suo clima, i suoi venti e il suo mare, e una delle sue isole. La terra porta suolo, piante e microbi; i fiumi portano azoto al mare. Nel mare il plancton cresce con l'azoto e la luce, e nutre batteri, copepodi e la creatura del dossier 24, che rimanda al mare pellet e ammonio e nutre il sedimento. Il gradino dei rami decide quanta vita c'è. Fonti e limiti: dossier 25.</p></header>
+<main><section>
+<div class="barra"><label>Seme <select id="seme"></select></label>
+<label>Vita <input id="g" type="range" min="0" max="5" value="5"> <b id="gradino"></b></label></div>
+<div class="barra"><label>Prede trattenute dalla bocca <input id="resa" type="range" min="5" max="80" value="10"> <b id="resaV"></b></label><span class="nota">10% = la creatura calcolata, 70% = un pesce</span></div>
+<div class="barra"><button data-strato="aspetto" class="su">Aspetto</button><button data-strato="npp">Produzione</button><button data-strato="batteri">Batteri</button><button data-strato="creature">Creature</button><button data-strato="fondo">Al fondo</button><button data-strato="temperatura">Temperatura</button><button data-strato="pioggia">Pioggia</button></div>
+<canvas id="mappa" width="576" height="576"></canvas>
+<p class="nota">Colori: scala dal viola (poco) al giallo (molto), logaritmica. Clicca un punto per vederne la vita.</p>
+</section><section><div id="riassunto"></div><div id="punto"></div></section></main>
+<script>/*APP*/</script></body></html>

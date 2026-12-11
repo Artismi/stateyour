@@ -96,3 +96,23 @@ export function reteDelMare(o) {
     microbioma,
   };
 }
+
+// LA PRODUZIONE DEL MARE DAL PIANETA. Il fitoplancton cresce quanto l'azoto che gli arriva (produzione «nuova», Dugdale e
+// Goering 1967 [R]) e la luce permettono, come le piante di campione.js (Liebig: il fattore più scarso).
+//  · azoto: risalita w > 0 × nitrato del termoclino; diffusione Kz·N_profondo/termoclino; fissazione dove l'acqua è calda;
+//    fiumi e acque della terra vicina (apportoN). La produzione totale è la nuova divisa per f, la quota nuova.
+//  · luce: ε·PAR, con PAR = 0,45 della luce assorbita.
+//  · ghiaccio: sotto il ghiaccio la produzione cade in proporzione alla copertura.
+// LIMITE dichiarato: niente rimescolamento d'inverno (le stagioni del mare non entrano), niente ferro.
+export const MARE_NPP = Object.freeze({
+  Nterm: 0.01, Nprof: 0.03, // mol/m³ di nitrato: alla base del termoclino e in profondità [R: Garcia et al. 2010, 5–20 e 20–40 µM]
+  Kz: 1e-5, // m²/s attraverso il termoclino [R: Ledwell et al. 1993]
+  fissa: 0.05 / ANNO, Tfissa: 293.15, // mol N m⁻² s⁻¹ fissati dai diazotrofi, sopra 20 °C [R: Karl et al. 1997; Breitbarth et al. 2007]
+  f: 0.25, // quota nuova della produzione [L dentro Eppley e Peterson 1979, 0,1–0,5]
+  eps: 0.5, PAR: 0.45, // g C per MJ di PAR [L: il mare più produttivo fa 1–2 kg C m⁻² a⁻¹, Behrenfeld e Falkowski 1997]; quota PAR [R]
+});
+export function nppMare({ w = 0, termoclino = 100, T = 288, I = 200, ghiaccio = 0, apportoN = 0 }, M = MARE_NPP) {
+  const fiss = T > M.Tfissa ? M.fissa : 0, N = Math.max(0, w) * M.Nterm + (M.Kz * M.Nprof) / termoclino + fiss + apportoN; // mol N m⁻² s⁻¹
+  const nuova = N * RETE.CN * 12.011 * ANNO, perAzoto = nuova / M.f, perLuce = (M.eps * M.PAR * I * ANNO) / 1e6;
+  return { NPP: Math.min(perAzoto, perLuce) * (1 - ghiaccio), limite: perAzoto < perLuce ? 'azoto' : 'luce', nuova, azoto: N, perAzoto, perLuce };
+}

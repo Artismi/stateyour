@@ -37,5 +37,10 @@ prova('10 determinismo', JSON.stringify(reteDelMare({ T: 288, pO2: 0.21, ...tutt
 const da = JSON.parse((await import('node:fs')).readFileSync(new URL('../esperimenti/rete/creatura_2_pianeta.json', import.meta.url)));
 const Mm = reteDelMare({ T: da.condizioni.T, pO2: 0.206, ...tutto, creatura: { da } });
 prova('11 la rete e la creatura dicono lo stesso R*', Math.abs(Mm.creatura.Rstar / 12.011 / da.R - 1) < 0.01, `rete ${(Mm.creatura.Rstar / 12.011).toPrecision(3)}, modello ${da.R.toPrecision(3)} mol C/m³; prede ${(Mm.creatura.prede / 12.011).toPrecision(3)}: vive ${Mm.creatura.vive}`);
+// 12. La produzione del mare di un pianeta del catalogo (dalla risalita, dal termoclino e dalla luce di mare.js): mediana fra 30 e
+// 300 g C m⁻² a⁻¹ [R: Behrenfeld e Falkowski 1997, media della Terra ~140] e più alta dove l'acqua sale che dove scende
+{ const { mareDelSeme } = await import('../esperimenti/rete/sandbox_pianeta.mjs'); const M = mareDelSeme(1), v = M.npp.filter((x) => x >= 0).sort((a, b) => a - b), med = v[v.length >> 1];
+  const su = M.npp.filter((x, c) => x >= 0 && M.w[c] > 0), giu = M.npp.filter((x, c) => x >= 0 && M.w[c] < 0), avg = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+  prova('12 produzione del mare', med >= 30 && med <= 300 && avg(su) > avg(giu), `mediana ${med.toFixed(0)}; dove sale ${avg(su).toFixed(0)}, dove scende ${avg(giu).toFixed(0)} g C m⁻² a⁻¹; limitata dalla luce nel ${(100 * M.luce).toFixed(0)}% del mare`); }
 console.log(`\n${ok} passano, ${ko} no`);
 if (ko) process.exitCode = 1;

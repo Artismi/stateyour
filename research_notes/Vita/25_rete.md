@@ -95,3 +95,51 @@ I batteri del mare scendono da 6,2·10⁶ a 4,7·10⁶ per mL, perché ricevono 
 - **Doppi conti dichiarati.** I copepodi mangiano anche i protisti: qui la loro presa è solo sulla NPP.
 - **La creatura è l'unico predatore della sua taglia**, e la sua potenza non dipende dalla temperatura.
 - **Il sedimento non è collegato**: vedi sopra.
+
+# La sandbox: un'isola e il suo mare
+
+- **Pagina:** `esperimenti/rete/sandbox.html`, un solo file che si apre nel browser.
+- **Si costruisce** con `node esperimenti/rete/costruisci_sandbox.mjs <esbuild>`.
+
+## Che cosa c'è dentro
+
+- **Il seme.** Il seme s è l's-esimo pianeta del catalogo con mare, venti e aria che circola. Su di esso, una delle sue isole piccole (4–20 celle della mappa, |lat| ≤ 60°), scelta con la serie «sandbox/isola». Il pianeta del seme 5 non ha isole piccole: la pagina usa i semi 1, 2, 3, 4, 6 e 7.
+- **La fisica, calcolata prima** (`sandbox_pianeta.mjs`, `sandbox_dati.mjs`, 2–4 minuti per seme):
+  - pianeta, superficie, clima, venti ed erosione (`geologia.js`, `meteo.js`);
+  - il mare: temperatura, risalita, ghiaccio, fondali (`mare.js`);
+  - le tessere fini dell'isola (livello 2);
+  - per ogni punto di terra e per ogni gradino dei rami, il suolo, la vita e la vegetazione (`campione.js`);
+  - gli animali di terra dell'isola (`fauna.js`), che dipendono da energia e area.
+- **La vita del mare, dal vivo nella pagina:**
+  - la produzione del plancton (`nppMare`);
+  - l'azoto dei fiumi dell'isola: il 15% dell'azoto mineralizzato dalla terra [L dentro Galloway et al. 2004], sparso lungo la costa con scala 20 km [R: Gove et al. 2016];
+  - la rete (`reteDelMare`) e il sedimento dove il fondale è sotto i 200 m.
+- **La creatura.** La spesa segue Arrhenius fra i due calcoli completi (284 e 298 K). Velocità e presa sono interpolate in linea. La quota di prede trattenute dalla bocca si regola: 10% è la creatura calcolata, 70% un pesce.
+- **Comandi:**
+  - il seme;
+  - il gradino della vita (nessuna, abiogenesi, fotosintesi ossigenica, eucarioti, piante, animali);
+  - la bocca della creatura;
+  - gli strati da mostrare: aspetto, produzione, batteri, creature, flusso al fondo, temperatura, pioggia.
+- **Cliccando un punto** si vede la sua vita. Sulla terra: suolo, clima, piante, batteri per gilda, protisti, funghi, nematodi. Nel mare: plancton, batteri, copepodi, creatura e il suo stomaco, pellet, flusso al fondo, sedimento.
+
+## La produzione del mare (`nppMare`)
+
+- È limitata dal fattore più scarso fra azoto e luce.
+- Le fonti di azoto sono quattro:
+  - risalita × nitrato del termoclino;
+  - diffusione attraverso il termoclino;
+  - fissazione sopra 20 °C;
+  - fiumi.
+- La produzione totale è la nuova divisa per f = 0,25.
+- **Prova 12: non passa.** Sul pianeta del seme 1 la mediana è 17 g C m⁻² a⁻¹ (banda 30–300). Dove l'acqua sale arriva a 237, dove scende a 16. Manca il rimescolamento d'inverno, che `mare.js` non calcola: nei giri subtropicali è la fonte d'azoto principale.
+
+## Che cosa si vede
+
+- **Isole deserte.** Le isole dei semi 1 e 6 non hanno pioggia nel modello del clima (su metà delle celle del pianeta 2 piove meno di 84 mm l'anno): restano senza piante e senza animali.
+- **Isole con animali.** Sulle isole dei semi 3, 4 e 7 la terra produce (69–169 g C m⁻² a⁻¹) e reggono 12, 32 e 41 specie di animali di terra.
+- **La creatura con la sua bocca (10%)** non vive in nessun punto.
+- **La creatura con il 70%** vive solo lungo le coste, dove l'azoto dei fiumi dell'isola fa crescere il plancton: è la terra che le dà da mangiare.
+
+## Difetti corretti in corsa
+
+- La temperatura della terra, in kelvin, era stata trattata come gradi: passava a `fauna.js` 580 K e nessun animale nasceva. Corretto, fauna ricalcolata con `rifai_fauna.mjs`.
