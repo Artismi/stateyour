@@ -42,6 +42,8 @@ export const TASSONI_GILDA = {
   denitrificanti: [{ nome: 'Proteobacteria', generi: ['Pseudomonas', 'Paracoccus', 'Bradyrhizobium', 'Achromobacter'], forme: { bastoncello: 0.7, cocco: 0.3 }, q: 1 }],
   ferro: [{ nome: 'Proteobacteria', generi: ['Geobacter', 'Anaeromyxobacter', 'Shewanella'], forme: { bastoncello: 0.8, vibrione: 0.2 }, q: 1 }],
   solfato: [{ nome: 'Proteobacteria', generi: ['Desulfovibrio', 'Desulfobulbus'], forme: { vibrione: 0.7, bastoncello: 0.3 }, q: 0.7 }, { nome: 'Firmicutes', generi: ['Desulfotomaculum'], forme: { bastoncello: 1 }, q: 0.3, spore: 0.9 }],
+  fototrofi_ossigenici: [{ nome: 'Cyanobacteria', generi: ['Microcoleus', 'Nostoc', 'Scytonema', 'Chroococcidiopsis'], forme: { filamento: 0.7, cocco: 0.3 }, q: 1 }], // croste biologiche [R: Belnap e Lange 2003]
+  fototrofi_anossigenici: [{ nome: 'Proteobacteria', generi: ['Rhodopseudomonas', 'Chromatium', 'Thiocapsa'], forme: { bastoncello: 0.6, cocco: 0.4 }, q: 0.7 }, { nome: 'Chloroflexi', generi: ['Chloroflexus'], forme: { filamento: 1 }, q: 0.3 }],
   metanogeni: [{ nome: 'Euryarchaeota (archei)', generi: ['Methanosarcina'], forme: { sarcina: 1 }, q: 0.4 }, { nome: 'Euryarchaeota (archei)', generi: ['Methanothrix'], forme: { filamento: 1 }, q: 0.3 }, { nome: 'Euryarchaeota (archei)', generi: ['Methanobacterium', 'Methanocella'], forme: { bastoncello: 1 }, q: 0.3 }],
 };
 const sceglie = (u, pesi) => { const k = Object.keys(pesi), tot = k.reduce((s, x) => s + pesi[x], 0); let a = u * tot; for (const x of k) { a -= pesi[x]; if (a <= 0) return x; } return k[k.length - 1]; };

@@ -17,6 +17,7 @@
 //     (catena di predazione); le radici la metà sotterranea dell'NPP e le loro essudazioni fanno la rizosfera: la sua
 //     larghezza è la lunghezza di diffusione-consumo degli zuccheri √(D_s/k).
 import { energiaLibera, biomassa } from './organismi.js';
+import { biomassaTappeto } from './tappeti.js';
 import { ossigenoSciolto } from './ecosistemi.js';
 import { D_O2 } from './profili.js';
 
@@ -136,7 +137,7 @@ function virusDi(gilde, { dB, attivi, lisi, scoppio, emivita, lavaggio = 0 }) {
 export function microbioma(luogo = SUOLO_PRATO) {
   const L = { ...SUOLO_PRATO, ...luogo }, T = L.T, H = 10 ** -L.pH, gPerL = L.densitaApparente * 1000, Lstrato = L.strato * 1000; // L di suolo per m²
   const flusso = (gm2anno, massaMolare) => gm2anno / massaMolare / Lstrato / ANNO; // mol L⁻¹ s⁻¹
-  const att = { 'H+(aq)': H, 'O2(aq)': KH.O2 * L.aria.O2, 'CH4(aq)': KH.CH4 * L.aria.CH4, 'N2(g)': L.aria.N2, 'H2(aq)': L.pori.H2,
+  const att = { 'H+(aq)': H, 'O2(aq)': Math.max(KH.O2 * L.aria.O2, 1e-12), 'CH4(aq)': KH.CH4 * L.aria.CH4, 'N2(g)': L.aria.N2, 'H2(aq)': L.pori.H2,
     'HCO3-(aq)': (10 ** -6.35 * KH.CO2 * L.aria.CO2) / H, 'C6H12O6(aq)': L.pori.glucosio, 'CH3COO-(aq)': L.pori.acetato, 'NO3-(aq)': L.pori.NO3,
     'NH4+(aq)': L.pori.NH4, 'NO2-(aq)': L.pori.NO2, 'SO4(2-)(aq)': L.pori.SO4, 'Fe2+(aq)': L.pori.Fe2, 'HS-(aq)': L.pori.HS, 'Fe(OH)3(s)': 1 };
   const attAnossico = { ...att, 'O2(aq)': 1e-12 };
@@ -149,7 +150,7 @@ export function microbioma(luogo = SUOLO_PRATO) {
   const rc = Math.sqrt((6 * D * Cs) / Mcaldo);
   const ossigeno = { Cs, rCritico: rc, frazioneAnossica: fAn, anossicoDeiPuntiCaldi: fAn / L.puntiCaldi.volume };
   // 2. flussi delle gilde (mol di reazione L⁻¹ s⁻¹), lungo la scala redox
-  const anoss = fAn / L.puntiCaldi.volume * L.puntiCaldi.respirazione; // frazione della respirazione che cade nell'anossico
+  const anoss = L.aria.O2 < 1e-6 ? 1 : fAn / L.puntiCaldi.volume * L.puntiCaldi.respirazione; // frazione della respirazione che cade nell'anossico (tutta, se l'aria non ha ossigeno)
   const Nmin = (JC / L.CNlettiera) * 1; // mol N L⁻¹ s⁻¹ mineralizzato (senza immobilizzazione netta, dichiarato)
   const flussi = scalaRedox({ Jlab, anoss, Nmin, ferro: (L.ferroReattivo * L.rinnovoFerro * fAn) / ANNO,
     solfato: flusso((L.zolfoIngresso * 1000) / 1e4, 32.06) * anoss, metano: flusso((L.metanoAssorbito * 1000) / 1e4, 16.04) });
@@ -171,7 +172,9 @@ export function microbioma(luogo = SUOLO_PRATO) {
     funghi: { X: fun.X, ifeMetriPerGrammo, stato: fun.stato }, protisti, protistiPerGrammo: protisti.reduce((s, t) => s + t.perGrammo, 0),
     nematodi: { X: nem.X, perGrammo: (nem.X * 12.011) / gPerL / Cnem },
   };
-  // 4. radici e rizosfera
+  // 4. radici e rizosfera (solo dove ci sono piante: frazioneRadici > 0)
+  let radici = null, rizosfera = null, virus;
+  if (L.frazioneRadici > 0) {
   const rd = L.radice, Clun = Math.PI * (rd.diametro * 50) ** 2 * rd.densitaTessuto * rd.carbonio; // g C per cm di radice
   const RLD = ((L.ingressoC * L.frazioneRadici * rd.vita) / Clun) / (L.strato * 1e6); // cm di radice per cm³
   const z = L.zuccheri, Lde = (emi) => Math.sqrt((z.D * z.tortuosita) / (Math.LN2 / (emi * 3600))); // m: lunghezza di diffusione-consumo
@@ -188,16 +191,23 @@ export function microbioma(luogo = SUOLO_PRATO) {
   const Jsup = (cil(qd * z.veloce, Lv) + cil(qd * (1 - z.veloce), Lriz) + (q * mu.quota) / (Math.PI * ((rr + mu.spessore) ** 2 - rr * rr))) / 1000; // mol L⁻¹ s⁻¹ sul rizoplano
   const riz = biomassaDormiente({ J: Jsup, dG: energiaLibera(R.aerobi, T, att), T, ricambio: dB, c: 6, gamma: 4 }, L.attiviRizosfera, L.sopravvivenza);
   const gA = gilde[0], rizosferaPerGrammo = (riz.X * 12.011) / gPerL / gA.carbonioCellula + batteriPerGrammo;
-  const virus = virusDi(gilde, { dB, attivi: L.attivi, lisi: 1 - L.predazione.protisti - L.predazione.nematodi, ...L.virus });
-  const distanzaRadice = 1 / Math.sqrt(Math.PI * RLD) * 1e-2; // m, distanza media dal punto alla radice più vicina (rete di Poisson)
+  virus = virusDi(gilde, { dB, attivi: L.attivi, lisi: 1 - L.predazione.protisti - L.predazione.nematodi, ...L.virus });
+    const distanzaRadice = 1 / Math.sqrt(Math.PI * RLD) * 1e-2; // m, distanza media dal punto alla radice più vicina (rete di Poisson)
+    radici = { densitaLunghezza: RLD, carbonioPerCm: Clun, distanzaMedia: distanzaRadice };
+    rizosfera = { larghezza: Lriz, larghezzaVeloce: Lv, frazioneVolume: fRiz, Jsuperficie: Jsup, Jmedio: Jess, batteriPerGrammo: rizosferaPerGrammo, rapporto: rizosferaPerGrammo / batteriPerGrammo };
+  } else virus = virusDi(gilde, { dB, attivi: L.attivi, lisi: 1 - L.predazione.protisti - L.predazione.nematodi, ...L.virus });
+  // 5. la crosta fototrofa (suoli senza piante): un tappeto sottile alla superficie, la biomassa che la luce regge (tappeti.js)
+  let fototrofi = null;
+  if (L.crosta) { const c = L.crosta, X = biomassaTappeto({ tipo: c.tipo, T, Tstella: c.Tstella, I: c.I }), forma = c.tipo === 'ossigenico' ? [6, 4] : [2, 0.8]; // Microcoleus in fasci di filamenti; batteri porpora [R: Belnap 2003; Pfennig 1978]
+    const Cc = carbonioDaVolume(volumeBastoncello(forma)), perM2 = (X * 12.011) / Cc, grammiStrato = c.spessore * 1e6 * L.densitaApparente; // g di suolo per m² nello strato
+    fototrofi = { tipo: c.tipo, X, forma, spessore: c.spessore, perM2, perGrammoStrato: perM2 / grammiStrato, genere: c.tipo === 'ossigenico' ? 'Microcoleus, Nostoc, Scytonema' : 'Rhodopseudomonas, Chromatium, Chloroflexus' }; }
   return {
     luogo: L, ossigeno, flussi, gilde, batteriPerGrammo,
     biomassaMicrobica: ((Xbatteri + fun.X + pro.X) * 12.011 * 1e6) / gPerL, // µg C per g
     eucarioti,
     dormienza: { attivi: L.attivi, sopravvivenza: L.sopravvivenza },
     virus: { perGrammo: virus.perUnita / gPerL, perBatterio: virus.perUnita / gPerL / batteriPerGrammo, produzione: virus.produzione / gPerL },
-    radici: { densitaLunghezza: RLD, carbonioPerCm: Clun, distanzaMedia: distanzaRadice },
-    rizosfera: { larghezza: Lriz, larghezzaVeloce: Lv, frazioneVolume: fRiz, Jsuperficie: Jsup, Jmedio: Jess, batteriPerGrammo: rizosferaPerGrammo, rapporto: rizosferaPerGrammo / batteriPerGrammo },
+    radici, rizosfera, fototrofi,
     substrati: { attivita: att, ingressoC: JC, azotoMinerale: Nmin },
   };
 }

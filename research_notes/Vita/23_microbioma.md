@@ -161,6 +161,34 @@ Il visore del campione (`strumenti/suolo3d.mjs --luogo=prato|pianeta`) non sa pi
   - Le salamoie, i sali, i gas sciolti, i ghiacci d'altri volatili.
   - Nel campione del pianeta il solido è 64% contro l'84%: con 8 granelli da 3 mm in una scatola di 3 mm l'inserimento casuale non impacca, e l'argilla del rivestimento non si conta nel solido.
 
+## 10. La vita sui pianeti del catalogo: i rami (`vitaDelSuolo`, campione.js)
+
+- **Rami.** La vita la aprono i rami dell'indirizzo (vita.js), con peso ignoto:
+  - `vita/abiogenesi` del pianeta;
+  - `vita/eucarioti`, che porta protisti e nematodi e richiede ossigeno sopra lo 0,01 bar [R: Mills 2014];
+  - nessun ramo apre ancora le piante.
+  - Senza rami il campione è solo minerale. CLI: `--luogo=pianeta --rami=abiogenesi,eucarioti`.
+- **Suolo senza piante.** C'è una crosta fototrofa alla superficie, e sotto chi vive di quello che produce.
+  - La NPP è quella del tappeto di profili.js (la stessa via di vita.js), alla luce media del punto I = L★/(16π·a²)·(1 − albedo), per la parte dell'anno senza gelo.
+  - Lo spessore del tappeto è la biomassa che la luce regge (tappeti.js) divisa per la densità di carbonio del tappeto.
+  - Senza radici e senza lignina non c'è rizosfera, non ci sono funghi e non ci sono frammenti vegetali.
+- **L'aria del pianeta decide la chimica.**
+  - Il primo pianeta col mare ha N₂ 98%, CO₂ 1% e niente ossigeno. La crosta è quindi di batteri porpora e verdi (Rhodopseudomonas, Chromatium, Chloroflexus), anossigenica.
+  - Tutta la respirazione è anossica: aerobi, nitrificanti e metanotrofi sono zero. Fermentatori 8·10⁸/g, metanogeni 1,4·10⁸/g, ferro-riduttori, solfato-riduttori.
+  - NPP 1262 g C m⁻² l'anno, tappeto di 27 mm, fototrofi 7,7·10¹⁰/g (15% del volume), virus 6·10⁸/g.
+- **La finestra (`--finestra=2e-4`).** Il campione da 3 mm avrebbe 10⁸ cellule, troppe da disegnare. Allora si sceglie un punto della superficie dei granelli bagnata vicino al taglio e si ingrandisce di ×15 sugli stessi granelli: la finestra è condizionata dal campione grande, non riestratta.
+  - Nella finestra da 200 µm: 212.378 batteri di 2407 specie (immagini 46 e 47).
+  - Nel tappeto i fototrofi stanno nella matrice, in tutto il volume bagnato, non solo sulle superfici.
+- **Test** `test/test_vita_campione.mjs`, regole fissate prima:
+  - senza ramo nessuna cellula;
+  - senz'ossigeno niente aerobi, e i fermentatori sono la gilda prima;
+  - la crosta non supera la porosità;
+  - il risultato è deterministico.
+  - Passa.
+- **Non torna.**
+  - 1262 g C m⁻² l'anno è la produttività di un tappeto sempre bagnato. Le croste vere fanno 10–400 [R: Belnap 2003] perché sono asciutte gran parte del tempo, e qui la frazione bagnata non c'è ancora.
+  - L'atmosfera del pianeta non risponde alla vita: col ramo della fotosintesi ossigenica l'aria non cambia ancora.
+
 ## 7. Prossimo
 
 - Dentro i grumi: impaccamento denso del limo e acqua al 30%.
