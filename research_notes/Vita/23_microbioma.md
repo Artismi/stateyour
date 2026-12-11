@@ -242,10 +242,9 @@ Il visore del campione (`strumenti/suolo3d.mjs --luogo=prato|pianeta`) non sa pi
   - In 200 µm: 26 lamine di gel, 4 diatomee, 1235 batteri di 212 specie (molti sulle lamine), 11 891 virus.
 - **Un difetto del visore, corretto.** I minerali dal quarto in poi avevano lo stesso codice di materiale dei batteri e prendevano il loro colore (nelle immagini 44–51 del pianeta, feldspato potassico e pirosseno). Ora i batteri hanno codici da 100 in su.
 - **Prova:** `test_vita_luoghi3d.mjs` aggiunge le regole 6–9 (neve 10⁸–10⁹/mL e 10–10⁴ volte il mare; muco del colon 20–200 µm; ogni oggetto con nome, taglia e conto; virus del sedimento 10⁸–10¹⁰/cm³). Passa.
+- **Gel trasparente.** Il TEP non si colpisce più: il raggio lo attraversa e prende una tinta che cresce con lo spessore attraversato; il muco del colon ha una tinta fibrosa. Batteri e diatomee dentro il gel restano visibili. Immagini 58–59 e 46–51 del pianeta rifatte.
 - **Non torna.**
-  - Il gel (TEP, muco) è disegnato come un solido opaco o una tinta, non come un gel trasparente con le fibre.
   - Foraminiferi, nematodi e copepodi hanno attese sotto 10⁻³ in 200 µm: non compaiono, e servirebbe un campione da millimetri con le cellule ancora visibili.
-  - Le immagini 44–51 del pianeta vanno rifatte per i colori dei minerali.
 
 ## 7. Prossimo
 
