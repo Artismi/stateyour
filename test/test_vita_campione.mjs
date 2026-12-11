@@ -4,7 +4,9 @@
 //  (cellule della crosta × volume ≤ porosità); 4. il campione è deterministico; 5. la crosta è bagnata per una frazione
 //  dell'anno in (0, 1], e con metà pioggia la frazione e la NPP non crescono; in un deserto (100 mm l'anno, θ = 0,3, 25 °C, I = 250 W/m², 1 bar,
 //  10 mm d'acqua nella crosta) è bagnata tra l'1 e il 30% dell'anno [R: croste dei deserti attive per giorni dopo la pioggia, Belnap 2003]; 6. col ramo della fotosintesi ossigenica
-//  l'aria ha ossigeno (0,01–1 bar), la crosta è ossigenica e gli aerobi ci sono.
+//  l'aria ha ossigeno (0,01–1 bar), la crosta è ossigenica e gli aerobi ci sono; 7. il ramo «vita/piante» senza ossigeno
+//  non fa nulla; con l'ossigeno e gli eucarioti: niente crosta, radici, rizosfera (rapporto 2–20), funghi > 0, e un ingresso
+//  di carbonio tra 50 e 2000 g C m⁻² l'anno [R: NPP dei biomi terrestri, dal deserto alla foresta pluviale, Lieth 1975].
 import { mareColVento } from './mare_col_vento.mjs';
 import { terraAsciutta } from './terra_asciutta.mjs';
 import { contestoDelPianeta, vitaDelSuolo, frazioneBagnata } from '../src/camera/campione.js';
@@ -31,6 +33,14 @@ else {
   const go = Object.fromEntries(oss.mb.gilde.map((x) => [x.chiave, x.perGrammo]));
   if (!(oss.pO2 >= 0.01 && oss.pO2 <= 1)) err.push(`ossigeno ${oss.pO2} bar`); if (oss.tipo !== 'ossigenico') err.push('col ramo la crosta non è ossigenica'); if (!(go.aerobi > 0)) err.push('col ramo niente aerobi');
   console.log(`bagnata ${(v.umido * 100).toFixed(0)}% dell'anno (metà pioggia ${(secco.umido * 100).toFixed(0)}%, deserto ${(fd * 100).toFixed(1)}%); col ramo ossigenico O₂ ${oss.pO2.toFixed(3)} bar, aerobi ${go.aerobi.toExponential(1)}/g, NPP ${(oss.NPP * 12.011 * 3.156e7).toFixed(0)} g C m⁻² a⁻¹`);
+  const P0 = `${pi}/vita/piante`, ab = `${pi}/vita/abiogenesi`, eu = `${pi}/vita/eucarioti`, fo = `${pi}/vita/fotosintesi_ossigenica`;
+  const senzaO = contestoDelPianeta(S, PT.lon, PT.lat, { tessera: PT.tessera, pianeta: pi, rami: { [ab]: 1, [eu]: 1, [P0]: 1 } }).vita; if (senzaO.piante) err.push('piante senza ossigeno');
+  const pv = contestoDelPianeta(S, PT.lon, PT.lat, { tessera: PT.tessera, pianeta: pi, rami: { [ab]: 1, [eu]: 1, [fo]: 1, [P0]: 1 } }).vita;
+  if (!pv.piante) err.push('col ramo niente piante'); else { const mp = pv.mb, ing = pv.NPP * 12.011 * 3.156e7;
+    if (pv.crosta || mp.fototrofi) err.push('crosta sotto le piante'); if (!mp.radici || !mp.rizosfera) err.push('piante senza radici');
+    else if (!(mp.rizosfera.rapporto >= 2 && mp.rizosfera.rapporto <= 20)) err.push(`rizosfera ${mp.rizosfera.rapporto}`);
+    if (!(mp.eucarioti.funghi.X > 0)) err.push('niente funghi'); if (!(ing >= 50 && ing <= 2000)) err.push(`ingresso ${ing.toFixed(0)} g C`);
+    console.log(`piante: NPP ${ing.toFixed(0)} g C m⁻² a⁻¹ (${pv.limite}), radici ${mp.radici.densitaLunghezza.toFixed(1)} cm/cm³, rizosfera ×${mp.rizosfera.rapporto.toFixed(1)}, batteri ${mp.batteriPerGrammo.toExponential(1)}/g`); }
   console.log(`crosta ${con.vita.tipo}, NPP ${(con.vita.NPP * 12.011 * 3.156e7).toFixed(0)} g C m⁻² a⁻¹, tappeto ${(f.spessore * 1e3).toFixed(1)} mm, fototrofi ${f.perGrammoStrato.toExponential(1)}/g (${(frazione * 100).toFixed(0)}% del volume), batteri ${m.batteriPerGrammo.toExponential(1)}/g, virus ${m.virus.perGrammo.toExponential(1)}/g`);
 }
 if (err.length) { console.error('campione: FALLITO —', err.join('; ')); process.exit(1); }

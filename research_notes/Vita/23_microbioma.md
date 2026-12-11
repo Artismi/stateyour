@@ -194,6 +194,17 @@ Il visore del campione (`strumenti/suolo3d.mjs --luogo=prato|pianeta`) non sa pi
   - Il punto di prova del pianeta 2 ha suolo saturo e 1,96 m di pioggia: bagnato tutto l'anno, così la NPP resta 1262 g C m⁻² (1721 coi cianobatteri). Sopra le croste vere (10–400 [R: Belnap 2003]): lì la luce e il carbonio, non l'acqua, dovrebbero limitare, e il profilo non lo fa abbastanza.
   - L'ossigeno usa i flussi nominali della Terra, non quelli del pianeta (vulcani, seppellimento), e lo stato stazionario, non il tempo dall'apertura del ramo.
 
+## 11. Le piante (`nppPiante`, ramo `vita/piante`)
+
+- **Quando.** Il ramo `vita/piante` del pianeta conta solo con gli eucarioti e con l'ossigeno sopra 0,01 bar [R: le piante di terra vengono dopo l'ossigenazione, Lenton et al. 2016]. Senza ossigeno il ramo non fa nulla (provato).
+- **Quanto producono.** Modello di Miami [R: Lieth 1975], in materia secca: min(3000/(1+e^(1,315−0,119·T)), 3000·(1−e^(−0,000664·P))) g m⁻² l'anno, carbonio 0,475 [R]. Non più di quanto regge la luce: ε·PAR, PAR = 0,45·I [R: Monteith 1977], ε = 0,5 g C/MJ [R: Running et al. 2004].
+- **Il suolo sotto.** L'ingresso di carbonio è la NPP; radici, lignina, C:N della lettiera e rizosfera sono quelli del prato (microbioma.js). La crosta sparisce (ombra e lettiera).
+- **Pianeta 2** (con ossigeno 0,206 bar, 11 °C, 1961 mm): NPP 728 g C m⁻² l'anno, limitata dalla temperatura; radici 28,6 cm/cm³, rizosfera ×2,8, batteri 4,4·10⁹/g.
+- **Nel campione 3D.** Sul pianeta (campione di mm) la radice attraversa il campione a metà e il taglio la sega di fianco; i peli radicali sono Poisson su tutta la superficie della radice, tenuti quelli nella scatola. La finestra di 200 µm si apre sul rizoplano.
+- **Non torna.**
+  - Miami è tarato sulla Terra: non vede la CO₂, lo spettro della stella, la gravità. Il limite della luce è l'unico aggancio al pianeta.
+  - Radici e lettiera prese dal prato: una sola vegetazione (erbacea) per ogni clima. Mancano foresta, arbusti, la scelta della forma dal clima.
+
 ## 7. Prossimo
 
 - Dentro i grumi: impaccamento denso del limo e acqua al 30%.

@@ -32,7 +32,8 @@ const res = [];
 
 // ---------------------------------------------------------------- la radice: la più vicina all'indirizzo
 // cilindro lungo x; il campione è preso sul suo fianco (rizoplano), perché c'è sempre una radice entro ≈ distanzaMedia
-const conRadice = !!C.vita?.radice, RR = conRadice ? (L.radice.diametro / 2) * 1e6 * U : 0, RAD = conRadice ? [-RR + 180, -250] : [-1e7, -1e7]; // asse (y, z): la superficie arriva a y ≈ 180
+// sul pianeta (campione di mm) la radice attraversa il campione e il taglio la sega di fianco: asse a metà, poco sotto il taglio
+const conRadice = !!C.vita?.radice; let RR = conRadice ? (L.radice.diametro / 2) * 1e6 * U : 0, RAD = !conRadice ? [-1e7, -1e7] : luogo === 'pianeta' ? [BOX[1] * 0.5, -RR * 0.6] : [-RR + 180, -250]; // asse (y, z): nel prato la superficie arriva a y ≈ 180
 const dRadice = (p) => (conRadice ? Math.hypot(p[1] - RAD[0], p[2] - RAD[1]) - RR : 1e9);
 res.push(`${C.descrizione}; lato ${(C.lato * 1e6).toFixed(0)} µm`);
 if (conRadice) res.push(`radice Ø ${(L.radice.diametro * 1e6).toFixed(0)} µm (distanza media fra radici ${(mb.radici.distanzaMedia * 1e3).toFixed(1)} mm, ${mb.radici.densitaLunghezza.toFixed(1)} cm/cm³)`);
@@ -87,11 +88,13 @@ if (aggregati.length) res.push(`microaggregati ${aggregati.length} (Ø ${aggrega
 // LA FINESTRA: un punto della superficie dei granelli, nei pori, vicino al taglio; tutto si ingrandisce di f = lato/finestra
 // attorno a quel punto (il taglio resta z = 0). Sono gli stessi granelli: la finestra è condizionata dal campione grande.
 let tArgF = null; if (FINESTRA && FINESTRA < C.lato) { const f = C.lato / FINESTRA, zMax = (BOX[2] / f) * 0.8; let p0 = null;
-  for (let t = 0; t < 20000 && !p0; t++) { const p = [BOX[0] * (0.2 + 0.6 * v()), BOX[1] * (0.2 + 0.6 * v()), -zMax * (0.2 + 0.6 * v())], d = Math.min(...[...grandi, ...vicini(p, 60)].map((g) => Math.hypot(...p.map((x, i) => x - g.c[i])) - g.r), 1e9); if (d > 0 && d < 60 / f) p0 = p; }
+  for (let t = 0; t < 20000 && !p0; t++) { const p = [BOX[0] * (0.2 + 0.6 * v()), BOX[1] * (0.2 + 0.6 * v()), -zMax * (0.2 + 0.6 * v())], d = Math.min(...[...grandi, ...vicini(p, 60)].map((g) => Math.hypot(...p.map((x, i) => x - g.c[i])) - g.r), 1e9), dr = dRadice(p);
+    if (conRadice ? d > 0 && dr > 0 && dr < 60 / f : d > 0 && d < 60 / f) p0 = p; } // con la radice la finestra è sul rizoplano, dove la vita è più fitta
   if (!p0) throw new Error('nessuna superficie per la finestra');
   { const A = grani.reduce((s2, g) => s2 + 4 * Math.PI * g.r ** 2, 0), V = grani.reduce((s2, g) => s2 + (4 / 3) * Math.PI * g.r ** 3, 0); tArgF = Math.min(0.3 * V / A * 3, ((C.argilla.quota / (1 - C.argilla.quota)) * V) / A) * f; } // il rivestimento del campione grande
   const nuovi = grani.map((g) => ({ ...g, c: [(g.c[0] - p0[0]) * f + 1000, (g.c[1] - p0[1]) * f + 600, g.c[2] * f], r: g.r * f })).filter((g) => g.c[0] + g.r > -50 && g.c[0] - g.r < BOX[0] + 50 && g.c[1] + g.r > -50 && g.c[1] - g.r < BOX[1] + 50 && g.c[2] - g.r < 50 && g.c[2] + g.r > -BOX[2] - 50);
   grani.length = 0; grandi.length = 0; griglia.clear(); for (const g of nuovi) { grani.push(g); registra(g); }
+  if (conRadice) { RAD = [(RAD[0] - p0[1]) * f + 600, RAD[1] * f]; RR *= f; }
   U *= f; Vcm3 = (BOX[0] * BOX[1] * BOX[2]) / U ** 3 * 1e-12; grammi = Vcm3 * C.densita;
   res.push(`finestra di ${(FINESTRA * 1e6).toFixed(0)} µm a ${(p0[0] / U * f).toFixed(0)}, ${(p0[1] / U * f).toFixed(0)}, ${(-p0[2] / U * f).toFixed(0)} µm nel campione di ${(C.lato * 1e6).toFixed(0)} µm (×${f.toFixed(0)}): ${grani.length} granelli`); }
 // solido dentro la scatola (Monte Carlo) e acqua: il menisco riempie i pori più stretti del raggio capillare 2σ/|ψ|
@@ -216,9 +219,10 @@ const ife = [], conidi = []; if (mb) { const Lif = mb.eucarioti.funghi.ifeMetriP
     parti(p, norma([v() - 0.5, v() - 0.5, (v() - 0.5) * 0.4])); while (punte.length && fatta < Lif) parti(...punte.shift()); } }
 if (mb) res.push(`ife ${(ife.length * 20 / U).toFixed(0)} µm, conidi ${conidi.length}`);
 // ---------------------------------------------------------------- peli radicali (Poisson sulla superficie della radice nel campione)
-const peli = []; if (conRadice) { const area = (BOX[0] / U) * (BOX[2] / U) * 1e-6, n = poisson(area * 60, ind, 'vita/suolo/peli'); // 60 peli/mm² [R: graminacee 20–100]
-  for (let i = 0; i < n; i++) { const x = BOX[0] * v(), z = -BOX[2] * v(), th = Math.asin((z - RAD[1]) / RR), base = [x, RAD[0] + RR * Math.cos(th), z], dir = [0.15 * (v() - 0.5), Math.cos(th), Math.sin(th)];
-    let p = base; for (let k = 0; k < 60; k++) { const q = p.map((y, j) => y + dir[j] * 25); if (solido(q) < 50 && k > 2) break; peli.push([p, q]); p = q; } } }
+const peli = []; if (conRadice) { const area = (BOX[0] / U) * (2 * Math.PI * RR / U) * 1e-6, n = poisson(area * 60, ind, 'vita/suolo/peli'); // 60 peli/mm² [R: graminacee 20–100] su tutta la radice; restano quelli nel campione
+  for (let i = 0; i < n; i++) { const x = BOX[0] * v(), th = 2 * Math.PI * v(), base = [x, RAD[0] + RR * Math.cos(th), RAD[1] + RR * Math.sin(th)], dir = [0.15 * (v() - 0.5), Math.cos(th), Math.sin(th)];
+    if (base[1] < 0 || base[1] > BOX[1] || base[2] > 0 || base[2] < -BOX[2]) continue;
+    let p = base; for (let k = 0; k < 60; k++) { const q = p.map((y, j) => y + dir[j] * 25); if ((solido(q) < 50 && k > 2) || q[2] > 0) break; peli.push([p, q]); p = q; } } }
 if (conRadice) res.push(`peli radicali ${peli.length ? 'sì' : 'nessuno nel campione'}`);
 // ---------------------------------------------------------------- protisti e nematodi: Poisson nel campione
 const protisti = []; if (mb) for (const [k, t] of mb.eucarioti.protisti.entries()) { const n = poisson(t.perGrammo * grammi, ind, `vita/suolo/protisti ${k}`);
@@ -253,7 +257,7 @@ const STRUTTURE = [null, null, null, [`rivestimento di ${C.argilla.nome}`, C.arg
 const usate = new Set(grani.map((g) => g.min));
 const presenti = { 3: true, 4: pom.length > 0, 5: conRadice, 6: conRadice, 7: peli.length > 0, 8: ife.length > 0, 9: protisti.some((q) => q.k === 0), 10: protisti.some((q) => q.k === 1), 11: protisti.some((q) => q.k === 2), 14: conidi.length > 0 };
 const legStrutture = STRUTTURE.filter((x, i) => x && presenti[i]); // solo ciò che c'è nel campione
-const vivo = mb && !disegnaCellule ? ` La vita c'è (${C.vita.crosta ? 'crosta fototrofa e chi ne vive' : 'microbioma.js'}), ma ${attesiTot.toExponential(1)} cellule a questa scala non si disegnano: si guardano in una finestra di 200 µm.` : mb ? `${C.vita.crosta ? ` Il ramo dell'abiogenesi è aperto, quello delle piante no: alla superficie una crosta di ${FOTO.tipo === 'ossigenico' ? 'cianobatteri' : 'batteri fototrofi anossigenici (l\'aria non ha ossigeno)'}, NPP ${(C.vita.NPP * 12.011 * 3.156e7).toFixed(0)} g C m⁻² l'anno alla luce di ${C.vita.I.toFixed(0)} W/m²; sotto, chi vive di quello che produce.` : ''} ${cellule.length} batteri di ${GILDE.filter((g) => g.nelCampione).length} gilde: quanti ne regge l'energia del luogo (microbioma.js), in microcolonie clonali sulle superfici bagnate: ${specieNelCampione.size} specie, ognuna con forma e taglia sue (bastoncelli, cocchi, vibrioni, spirilli, filamenti, sarcine, peduncolati); l'${Math.round((1 - mb.dormienza.attivi) * 100)}% dorme (cellule nane spente, spore chiare).`
+const vivo = mb && !disegnaCellule ? ` La vita c'è (${C.vita.crosta ? 'crosta fototrofa e chi ne vive' : 'microbioma.js'}), ma ${attesiTot.toExponential(1)} cellule a questa scala non si disegnano: si guardano in una finestra di 200 µm.` : mb ? `${C.vita.piante ? ` Il ramo delle piante è aperto (con l'ossigeno a ${C.vita.pO2.toFixed(2)} bar): una radice di ${(L.radice.diametro * 1e6).toFixed(0)} µm attraversa il campione, NPP ${(C.vita.NPP * 12.011 * 3.156e7).toFixed(0)} g C m⁻² l'anno (modello di Miami, limitata da ${C.vita.limite}); lettiera, essudati e funghi sulla lignina.` : ''}${C.vita.crosta ? ` Il ramo dell'abiogenesi è aperto, quello delle piante no: alla superficie una crosta di ${FOTO.tipo === 'ossigenico' ? 'cianobatteri' : 'batteri fototrofi anossigenici (l\'aria non ha ossigeno)'}, NPP ${(C.vita.NPP * 12.011 * 3.156e7).toFixed(0)} g C m⁻² l'anno alla luce di ${C.vita.I.toFixed(0)} W/m²; sotto, chi vive di quello che produce.` : ''} ${cellule.length} batteri di ${GILDE.filter((g) => g.nelCampione).length} gilde: quanti ne regge l'energia del luogo (microbioma.js), in microcolonie clonali sulle superfici bagnate: ${specieNelCampione.size} specie, ognuna con forma e taglia sue (bastoncelli, cocchi, vibrioni, spirilli, filamenti, sarcine, peduncolati); l'${Math.round((1 - mb.dormienza.attivi) * 100)}% dorme (cellule nane spente, spore chiare).`
   : ` Nessuna cellula: su questo pianeta il ramo dell'abiogenesi non è deciso (vita.js), e qui non si inventa.`;
 const acquaTesto = statoAcqua === 'liquida' ? `l'acqua (azzurra, trasparente) riempie i pori più stretti di ${rCap >= 1e9 ? 'ogni taglia (saturo)' : (rCap / U).toFixed(0) + ' µm'}; il resto è ${C.aria.nome}.` : statoAcqua === 'ghiaccio' ? `i pori sono pieni di ghiaccio (bianco azzurro); il resto è ${C.aria.nome}.` : `nei pori c'è solo ${C.aria.nome}.`;
 const dati = { K: [...STRUTTURE.map((x) => (x ? h(x[1]) : [0.5, 0.5, 0.5])), ...Array.from({ length: 16 }, (_, i) => h(MIN[i]?.colore ?? '#808080'))], C: [...COL_GILDE.map(h), ...Array(15).fill([0.5, 0.5, 0.5])], S: Array(24).fill([1, 1, 1, 0]),
@@ -272,7 +276,7 @@ if (!process.argv.includes('--niente-immagini')) {
   const require = createRequire(import.meta.url), { chromium } = require('playwright');
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const sole = process.argv.find((x) => x.startsWith('--vista='))?.slice(8);
-  const IMMAGINI = luogo === 'pianeta' && FINESTRA ? [['paesaggio', '46_pianeta_crosta_finestra.png'], ['colonie', '47_pianeta_crosta_vicino.png']] : luogo === 'pianeta' ? [['paesaggio', '44_campione_pianeta.png'], ['colonie', '45_campione_pianeta_vicino.png']] : [['paesaggio', '41_suolo_campione.png'], ['colonie', '42_suolo_colonie.png'], ['radice', '43_suolo_radice.png']];
+  const IMMAGINI = luogo === 'pianeta' && conRadice ? (FINESTRA ? [['paesaggio', '50_pianeta_piante_finestra.png'], ['colonie', '51_pianeta_piante_vicino.png']] : [['paesaggio', '48_pianeta_piante.png'], ['radice', '49_pianeta_piante_radice.png']]) : luogo === 'pianeta' && FINESTRA ? [['paesaggio', '46_pianeta_crosta_finestra.png'], ['colonie', '47_pianeta_crosta_vicino.png']] : luogo === 'pianeta' ? [['paesaggio', '44_campione_pianeta.png'], ['colonie', '45_campione_pianeta_vicino.png']] : [['paesaggio', '41_suolo_campione.png'], ['colonie', '42_suolo_colonie.png'], ['radice', '43_suolo_radice.png']];
   for (const [vista, nome] of IMMAGINI) {
     if (sole && sole !== vista) continue;
     const pg = await b.newPage({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2 });

@@ -88,6 +88,17 @@ export function frazioneBagnata({ pioggia, theta, T, I, pres, acqua }) {
   const N = Math.max(0, pioggia) / 0.01, td = Math.min(0.01, acqua) / Math.max(E, 1e-12);
   return Math.min(1, (N * td) / ANNO_S);
 }
+// LE PIANTE: il ramo «vita/piante» del pianeta, con l'ossigeno (> 0,01 bar) e gli eucarioti [R: le piante di terra vengono
+// dopo l'ossigenazione e respirano, Lenton et al. 2016]. La loro NPP è il modello di Miami [R: Lieth 1975]: in materia secca
+// min(3000/(1 + e^(1,315 − 0,119·T)), 3000·(1 − e^(−0,000664·P))) g m⁻² l'anno (T in °C, P in mm), carbonio 0,475 della
+// materia secca [R]; e non più di quanto la luce regge, ε·PAR con PAR = 0,45·I [R: Monteith 1977] ed ε = 0,5 g C per MJ di
+// PAR [R: efficienza della NPP, Running et al. 2004]. Sotto le piante la crosta non c'è (all'ombra e sotto la lettiera).
+export function nppPiante({ T, pioggia, I }) {
+  const t = T - 273.15, Pmm = Math.max(0, pioggia) * 1000;
+  const dT = 3000 / (1 + Math.exp(1.315 - 0.119 * t)), dP = 3000 * (1 - Math.exp(-0.000664 * Pmm)), luce = 0.5 * 0.45 * I * ANNO_S / 1e6; // g C
+  const clima = 0.475 * Math.min(dT, dP), g = Math.min(clima, luce);
+  return { gC: g, limite: g === luce ? 'luce' : dT < dP ? 'temperatura' : 'pioggia' };
+}
 const ANNO_S = 3.156e7, centro = ([a, b]) => Math.sqrt(a * b);
 export function vitaDelSuolo(P, padre, { pianeta, rami = {}, statoAcqua, theta, aria, pres }) {
   if (((rami[`${pianeta}/vita/abiogenesi`] ?? 0) | 0) !== 1 || statoAcqua !== 'liquida') return null;
@@ -99,6 +110,12 @@ export function vitaDelSuolo(P, padre, { pianeta, rami = {}, statoAcqua, theta, 
   const spessore = X / centro(RHO_TAPPETO), umido = frazioneBagnata({ pioggia: padre.pioggia ?? 0, theta, T, I, pres, acqua: spessore * padre.suolo.phi });
   const NPP = Math.max(0, pr.flussoSu + pr.flussoSolfuro) * (1 - (padre.gelo ?? 0)) * umido; // C-mol m⁻² s⁻¹
   const euc = ((rami[`${pianeta}/vita/eucarioti`] ?? 0) | 0) === 1 && pO2 > 0.01; // gli eucarioti respirano ossigeno [R: Mills et al. 2014, ≥ 0,1–1% PAL]
+  if (euc && pO2 > 0.01 && ((rami[`${pianeta}/vita/piante`] ?? 0) | 0) === 1) {
+    const np = nppPiante({ T, pioggia: padre.pioggia ?? 0, I });
+    const Lp = { T, pH: 7, ingressoC: np.gC, densitaApparente: padre.suolo.rhoSolido / 1000 * (1 - padre.suolo.phi), porosita: padre.suolo.phi, acqua: padre.suolo.phi * theta,
+      aria: { O2: pO2, CO2: padre.pCO2, CH4: 1.9e-6, N2: (aria.N2 ?? 0.78) * pres / 1e5 } }; // radici, lignina e C:N della lettiera: quelli del prato (microbioma.js)
+    return { mb: microbioma(Lp), radice: true, aggregati: true, crosta: false, piante: true, NPP: np.gC / 12.011 / ANNO_S, limite: np.limite, I, tipo: 'piante', eucarioti: true, pO2 };
+  }
   const L = { T, pH: 7, ingressoC: NPP * 12.011 * ANNO_S, frazioneRadici: 0, lignocellulosa: 0, CNlettiera: 8, // C:N della biomassa microbica [R: Cleveland e Liptzin 2007]
     densitaApparente: padre.suolo.rhoSolido / 1000 * (1 - padre.suolo.phi), porosita: padre.suolo.phi, acqua: padre.suolo.phi * theta,
     aria: { O2: pO2, CO2: padre.pCO2, CH4: 1.9e-6, N2: (aria.N2 ?? 0.78) * pres / 1e5 }, predazione: euc ? SUOLO_PRATO.predazione : { protisti: 0, nematodi: 0 },
