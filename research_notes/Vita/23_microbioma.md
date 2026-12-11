@@ -228,6 +228,25 @@ Il visore del campione (`strumenti/suolo3d.mjs --luogo=prato|pianeta`) non sa pi
   - Nel colon mancano la parete (epitelio, muco), le bolle di gas, i protisti e i lieviti; nel sedimento i diatomee, i foraminiferi e la meiofauna; nel mare il fitoplancton eucariote e la neve marina.
   - I virus si contano ma non si disegnano.
 
+## 13. Il dettaglio dei luoghi: virus, oggetti, parete, neve marina
+
+- **Virus in ogni campione.** Poisson di (virus per grammo × grammi), capsidi di 50–90 nm con o senza coda [R: Ackermann 2007]. Sono puntini anche alla scala di 50 µm: è la loro taglia. Il visore ora avanza a passi più corti (0,015 µm vicino) per non saltarli.
+- **Oggetti del luogo (`C.oggetti`).** Ognuno ha nome, taglia (log-uniforme fra d₁ e d₂), conto (per grammo, o quota di volume) e posto (nell'acqua o adagiato su una superficie, l'asse corto lungo la normale). Quelli solidi sono superfici per le colonie: i batteri crescono su diatomee, gel e amido.
+  - Sedimento: diatomee pennate 10⁶/cm³ [R: MacIntyre et al. 1996], frustuli vuoti [L], detrito organico 3% del volume [R: Burdige 2007]. In 200 µm: 1 diatomea, 34 frammenti, 1015 virus.
+  - Colon: amido resistente 1% del volume [R: Cummings et al. 1996], gocce di grasso 0,5% [R], cellule epiteliali sfaldate 10⁵/g [L], lieviti 10⁵/g [R: Hallen-Adams e Suhr 2017], bolle di gas 2% [L]; virus 4× più fitti nel muco [R: Barr et al. 2013].
+  - Mare aperto: Synechococcus 10⁴/mL, picoeucarioti 3·10³/mL [R: Partensky et al. 1999; Vaulot et al. 2008], diatomee 10/mL. In 1,2 nL l'attesa è 0,01: non ce n'è nessuna, e il campione lo dice.
+- **La parete del colon.** Epitelio a 10 µm dal bordo, con le bocche delle cripte (Ø 50 µm ogni 80 µm [R: Potten 1998]) e la trama delle cellule (≈ 7 µm). Sopra, 50 µm di muco interno [R: Johansson et al. 2008], verdino nel visore, dove non entra nessun batterio ma i fagi sì. Poi il lume.
+- **La neve marina (`--luogo=neve`).** Il campione è preso dentro un fiocco, come la finestra sul rizoplano.
+  - Batteri 10⁹/mL [R: Simon et al. 2002], 161 volte l'acqua intorno, coi generi del mare; il 60% attivi [R].
+  - Lamine di TEP 15–70 µm [R: Passow 2002], diatomee pennate e centriche 1,5·10⁶/mL ciascuna [R: Alldredge e Gotschalk 1989], frustuli vuoti, pellet fecali, Synechococcus, flagellati e ciliati [R: Caron et al. 1986], virus 10¹⁰/mL [R: Proctor e Fuhrman 1991].
+  - In 200 µm: 26 lamine di gel, 4 diatomee, 1235 batteri di 212 specie (molti sulle lamine), 11 891 virus.
+- **Un difetto del visore, corretto.** I minerali dal quarto in poi avevano lo stesso codice di materiale dei batteri e prendevano il loro colore (nelle immagini 44–51 del pianeta, feldspato potassico e pirosseno). Ora i batteri hanno codici da 100 in su.
+- **Prova:** `test_vita_luoghi3d.mjs` aggiunge le regole 6–9 (neve 10⁸–10⁹/mL e 10–10⁴ volte il mare; muco del colon 20–200 µm; ogni oggetto con nome, taglia e conto; virus del sedimento 10⁸–10¹⁰/cm³). Passa.
+- **Non torna.**
+  - Il gel (TEP, muco) è disegnato come un solido opaco o una tinta, non come un gel trasparente con le fibre.
+  - Foraminiferi, nematodi e copepodi hanno attese sotto 10⁻³ in 200 µm: non compaiono, e servirebbe un campione da millimetri con le cellule ancora visibili.
+  - Le immagini 44–51 del pianeta vanno rifatte per i colori dei minerali.
+
 ## 7. Prossimo
 
 - Dentro i grumi: impaccamento denso del limo e acqua al 30%.
