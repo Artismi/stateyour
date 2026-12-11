@@ -419,7 +419,7 @@ electron/          l'app da scrivania
 test/              le prove (node, senza dipendenze)
 strumenti/         strumenti di misura e di prova
 pattern/           il generatore di pattern, progetto a parte (pattern/LEGGIMI.md)
-src/forme/         le forme solide come indirizzi: da una mesh al programma più corto che la rifà (FORME.md)
+src/forme/         le forme solide come indirizzi: da una mesh al programma più corto che la rifà; il moscerino che lo indovina da una parola (FORME.md)
 ```
 
 ## Uso

@@ -1,0 +1,220 @@
+// moscerino.js — il cervello di un moscerino che impara a dire, da una parola, l'indirizzo di una forma solida.
+//
+// È lo schema del CORPO A FUNGO della drosofila, la parte dove la mosca impara gli odori:
+//   odore → GLOMERULI      la parola non entra come stringa ma come le sue voci nel lessico (i sensi, gli antenati
+//                          «è un», le parti, ciò di cui è parte: strumenti/estrai_parole.mjs); ogni voce cade in un
+//                          glomerulo, scelto dalla sorgente. Parole vicine nel lessico hanno odori che si somigliano.
+//   → CELLULE DI KENYON    tante, ognuna ascolta pochi glomeruli presi a caso; un'inibizione comune (il neurone APL)
+//                          lascia accese solo le più eccitate. Il codice è rado: ogni parola accende un piccolo gruppo.
+//   → USCITE (MBON)        la somma dei pesi delle cellule accese. Qui le uscite sono i numeri di pochi PEZZI
+//                          (sagoma.js): c'è o non c'è, che primitiva è, dove sta, quanto è larga e alta, come si stringe.
+// Si impara solo sulle sinapsi Kenyon → uscita, come nella mosca. Glomeruli e collegamenti restano quelli di nascita.
+//
+// Come si impara: senza gradiente. Si scuotono a caso TUTTI i pesi insieme, un po' in un verso e un po' nel verso opposto
+// (coppie speculari), si guarda con il giudice (sagoma.voto, in bit) quale scossa ha fatto meglio su tutte le parole,
+// e si sposta il cervello verso le scosse buone (strategie evolutive: Rechenberg e Schwefel, anni '60–'70; la stima
+// del gradiente dalle scosse è quella di Salimans e altri 2017). Ogni scossa viene dalla sorgente: stesso nome, stesso
+// cervello; un altro ramo della sorgente, un altro moscerino che impara a modo suo (indirizzi paralleli).
+//
+// I numeri dell'anatomia (ricordati dalla letteratura, da ricontrollare sulle fonti prima di citarli altrove):
+//   circa 51 glomeruli nel lobo antennale; circa 2000 cellule di Kenyon per lato; ogni cellula riceve in media
+//   6–7 ingressi da glomeruli presi senza un disegno apparente (Caron e altri 2013); a un odore risponde circa il 5–10%
+//   delle cellule (Turner e altri 2008; Honegger e altri 2011); 34 MBON di 21 tipi (Aso e altri 2014).
+import { sorgente } from '../camera/eventi.js';
+import { TIPI_PEZZO, voto, bersaglio, testoPezzi } from './sagoma.js';
+
+export const ANATOMIA = Object.freeze({ glomeruli: 51, kenyon: 2000, ingressi: 7, accese: 0.05 });
+export const PEZZI = 5;
+// c'è, tipo (due uscite: il segno dell'una e dell'altra fa i quattro tipi, nessuno favorito quando sono a zero),
+// cx, cz, w, h, k
+export const PER_PEZZO = 8;
+export const USCITE = PEZZI * PER_PEZZO;
+
+export const OPZIONI = Object.freeze({
+  coppie: 24, // scosse per generazione (ognuna con la sua speculare)
+  sigma: 0.15, // ampiezza della scossa di un'uscita
+  passo: 1, // quanto si sposta il cervello verso le scosse buone (in sigma, per la somma dei ranghi diviso le coppie)
+});
+
+const sig = (x) => 1 / (1 + Math.exp(-x));
+const normale = (u, k) => { const a = u(2 * k), b = u(2 * k + 1); return Math.sqrt(-2 * Math.log(1 - a)) * Math.cos(2 * Math.PI * b); };
+
+// ---------- la nascita: glomeruli e collegamenti dalla sorgente, i pesi piccoli e a caso
+export function nasci(nome = 'moscerino', rami = null) {
+  const fonte = sorgente(`forme/${nome}`, rami), { glomeruli: G, kenyon: K, ingressi: I } = ANATOMIA;
+  const scegli = fonte.serie('collegamenti'), da = new Int32Array(K * I);
+  for (let k = 0; k < K * I; k++) da[k] = Math.min(G - 1, Math.floor(scegli(k) * G));
+  const W = new Float32Array(K * USCITE), u = fonte.serie('pesi di nascita');
+  for (let k = 0; k < W.length; k++) W[k] = normale(u, k) * 0.5;
+  // nasce con tutti i pezzi aperti (la soglia del «c'è» a +1, uno scarto delle uscite): è il giudice a chiuderli.
+  // Un pezzo chiuso non si vede, e quello che non si vede non riceve più giudizi: se nascessero chiusi, a caso, molti
+  // resterebbero chiusi per sempre.
+  const b = new Float32Array(USCITE); for (let p = 0; p < PEZZI; p++) b[p * PER_PEZZO] = 1;
+  return { nome, fonte, da, W, b, generazione: 0 };
+}
+
+// ---------- l'odore di una parola, nei glomeruli
+export function odore(m, voci) {
+  const G = ANATOMIA.glomeruli, o = new Float32Array(G), dove = m.fonte.sotto('glomeruli');
+  for (const v of voci) o[Math.min(G - 1, Math.floor(dove(v) * G))] += 1;
+  let s = 0; for (const x of o) s += x * x; s = Math.sqrt(s) || 1;
+  for (let i = 0; i < G; i++) o[i] /= s;
+  return o;
+}
+
+// le cellule di Kenyon accese: le più eccitate, una quota fissa (l'APL); a parità vince l'indice più basso
+export function kenyon(m, o) {
+  const { kenyon: K, ingressi: I, accese } = ANATOMIA, e = new Float32Array(K);
+  for (let k = 0; k < K; k++) { let s = 0; for (let i = 0; i < I; i++) s += o[m.da[k * I + i]]; e[k] = s; }
+  const ordine = Array.from({ length: K }, (_, k) => k).sort((a, b) => e[b] - e[a] || a - b);
+  return Int32Array.from(ordine.slice(0, Math.round(K * accese)).filter((k) => e[k] > 0));
+}
+
+export function uscite(m, accese, W = m.W, b = m.b, out = new Float32Array(USCITE)) {
+  const s = 1 / Math.sqrt(Math.max(1, accese.length));
+  for (let u = 0; u < USCITE; u++) out[u] = b[u];
+  for (const k of accese) { const r = k * USCITE; for (let u = 0; u < USCITE; u++) out[u] += W[r + u] * s; }
+  return out;
+}
+
+// dalle uscite ai pezzi
+export function pezziDa(out) {
+  const pezzi = [];
+  for (let p = 0; p < PEZZI; p++) {
+    const o = p * PER_PEZZO;
+    if (out[o] <= 0) continue;
+    pezzi.push({
+      tipo: TIPI_PEZZO[(out[o + 1] > 0 ? 0 : 2) + (out[o + 2] > 0 ? 0 : 1)],
+      cx: Math.tanh(out[o + 3]), cz: Math.tanh(out[o + 4]),
+      w: 2 * sig(out[o + 5]), h: 2 * sig(out[o + 6]), k: 2 * sig(out[o + 7]),
+    });
+  }
+  return pezzi;
+}
+
+// ---------- le parole, pronte per il cervello
+export function prepara(m, dati, parole) {
+  return parole.map((p) => {
+    const voce = dati.parole[p];
+    if (!voce) throw new Error(`moscerino: «${p}» non è tra le parole disegnate`);
+    return { parola: p, n: voce.n, T: bersaglio(voce), accese: kenyon(m, odore(m, voce.odori)) };
+  });
+}
+
+// quello che il moscerino dice per una parola preparata
+export function di(m, w, W = m.W, b = m.b) {
+  const pezzi = pezziDa(uscite(m, w.accese, W, b));
+  return { parola: w.parola, ...voto(pezzi, w.T, w.n), testo: testoPezzi(pezzi, w.n, nomeDi(w.parola)) };
+}
+const nomeDi = (p) => p.normalize('NFD').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'forma';
+
+// ---------- una generazione di apprendimento
+// Le sinapsi scosse sono solo quelle delle cellule accese da qualche parola: le altre non cambiano nulla di ciò che il
+// giudice vede, e scuoterle sarebbe solo rumore.
+export function generazione(m, insieme, opzioni = {}) {
+  const O = { ...OPZIONI, ...opzioni };
+  const righe = [...new Set(insieme.flatMap((w) => [...w.accese]))].sort((a, b) => a - b);
+  const posto = new Map(righe.map((k, i) => [k, i]));
+  const D = righe.length * USCITE + USCITE; // le sinapsi in gioco e le soglie delle uscite
+  // un'uscita somma le sinapsi delle cellule accese diviso √(accese): scuotendo ognuna di σ, l'uscita si scuote di σ;
+  // la soglia di un'uscita è una sinapsi sola, la si scuote di σ/√(accese) perché pesi quanto le altre
+  const A = Math.max(1, Math.round(ANATOMIA.kenyon * ANATOMIA.accese)), sw = O.sigma, sb = O.sigma / Math.sqrt(A);
+  const fonte = m.fonte.sotto(`generazione ${m.generazione}`);
+  const W = new Float32Array(m.W), b = new Float32Array(m.b);
+  const valuta = () => insieme.map((w) => di(m, w, W, b).bit);
+  const applica = (eps, segno) => {
+    let d = 0;
+    for (const k of righe) { const r = k * USCITE; for (let u = 0; u < USCITE; u++, d++) W[r + u] = m.W[r + u] + segno * sw * eps[d]; }
+    for (let u = 0; u < USCITE; u++, d++) b[u] = m.b[u] + segno * sb * eps[d];
+  };
+  const prove = [];
+  for (let c = 0; c < O.coppie; c++) {
+    const u = fonte.serie(`scossa ${c}`), eps = new Float32Array(D);
+    for (let d = 0; d < D; d++) eps[d] = normale(u, d);
+    applica(eps, +1); const piu = valuta();
+    applica(eps, -1); const meno = valuta();
+    prove.push({ eps, piu, meno });
+  }
+  // Ogni parola giudica le scosse per conto suo, in ranghi (conta l'ordine, non la scala dei bit), centrati: la scossa
+  // migliore −0.5, la peggiore +0.5. Il suo giudizio vale solo per le sinapsi che la toccano: quelle delle sue cellule
+  // accese e le soglie (che toccano tutte le parole: lì il giudizio è la media).
+  const g = new Float32Array(D);
+  insieme.forEach((w, i) => {
+    const tutti = prove.flatMap((p, c) => [[p.piu[i], 2 * c], [p.meno[i], 2 * c + 1]]).sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+    const rango = new Float32Array(2 * O.coppie);
+    tutti.forEach(([, j], r) => { rango[j] = r / (tutti.length - 1) - 0.5; });
+    prove.forEach((p, c) => {
+      const f = rango[2 * c] - rango[2 * c + 1];
+      if (!f) return;
+      for (const k of w.accese) { const d0 = posto.get(k) * USCITE; for (let u = 0; u < USCITE; u++) g[d0 + u] += f * p.eps[d0 + u]; }
+      const d0 = righe.length * USCITE; for (let u = 0; u < USCITE; u++) g[d0 + u] += f * p.eps[d0 + u] / insieme.length;
+    });
+  });
+  // ci si sposta contro il rango (rango basso = pochi bit = meglio)
+  const scala = O.passo / O.coppie;
+  let d = 0;
+  for (const k of righe) { const r = k * USCITE; for (let u = 0; u < USCITE; u++, d++) m.W[r + u] -= scala * sw * g[d]; }
+  for (let u = 0; u < USCITE; u++, d++) m.b[u] -= scala * sb * g[d];
+  m.generazione++;
+  let migliore = 0;
+  insieme.forEach((_, i) => { migliore += Math.min(...prove.map((p) => Math.min(p.piu[i], p.meno[i]))); });
+  return { generazione: m.generazione, migliore: migliore / insieme.length, sinapsi: D };
+}
+
+export function bitMedi(m, insieme) {
+  let s = 0; for (const w of insieme) s += di(m, w).bit; return s / insieme.length;
+}
+
+// ---------- il collasso: il moscerino che guarda la cosa
+// L'istinto (il cervello imparato) dà una prima forma per la parola. Poi il moscerino GUARDA il disegno: i pesi delle
+// cellule accese da quella parola, e solo quelli, si scuotono ancora, una scossa per ramo della sorgente
+// (`collasso/<parola>`, ramo 0, 1, 2…), e si tiene la scossa che il giudice preferisce (una strategia (1+1) con la
+// regola di 1/5 di Rechenberg: se riesce più di una volta su cinque la scossa cresce, se no cala). Mentre pensa a
+// quella cosa il cervello ha pesi suoi; il cervello imparato non cambia.
+// Quello che resta è il PENSIERO: la fila dei rami tenuti. Con il nome del moscerino e la parola, il pensiero basta a
+// rifare la forma (gli stessi rami danno le stesse scosse); i suoi bit sono quelli degli scarti tra un ramo tenuto e
+// il successivo, in codice γ. È un indirizzo della forma scritto nella lingua del moscerino: tanto più corto quanto
+// più l'istinto c'era già vicino.
+export function collassa(m, w, { prove = 400, sigma = OPZIONI.sigma * 2 } = {}) {
+  const fonte = m.fonte.sotto(`collasso/${w.parola}`), righe = [...w.accese], D = righe.length * USCITE;
+  const W = new Float32Array(m.W), passi = [], prima_ = new Float32Array(D);
+  let ora = di(m, w, W), s = sigma, ultimo = -1, bitPensiero = 0;
+  const prima = ora;
+  for (let k = 0; k < prove; k++) {
+    const u = fonte.serie(`ramo ${k}`), eps = new Float32Array(D);
+    for (let d = 0; d < D; d++) eps[d] = normale(u, d);
+    // la prova su una copia delle sole righe in gioco: se la si scarta si torna ai valori di prima esatti
+    // (togliere la scossa non li ridarebbe al bit, e ripensa() non tornerebbe)
+    let d = 0;
+    for (const c of righe) { const r = c * USCITE; for (let o = 0; o < USCITE; o++, d++) { prima_[d] = W[r + o]; W[r + o] += s * eps[d]; } }
+    const prova = di(m, w, W);
+    if (prova.bit < ora.bit) {
+      ora = prova; passi.push(k); bitPensiero += 2 * Math.floor(Math.log2(k - ultimo)) + 1; ultimo = k; s *= 1.5;
+    } else {
+      d = 0;
+      for (const c of righe) { const r = c * USCITE; for (let o = 0; o < USCITE; o++, d++) W[r + o] = prima_[d]; }
+      s *= 1.5 ** -0.25;
+    }
+  }
+  // anche il numero dei rami tenuti va detto (γ), perché il pensiero si possa leggere senza separatori
+  bitPensiero += 2 * Math.floor(Math.log2(passi.length + 1)) + 1;
+  return { ...ora, istinto: prima, pensiero: passi, bitPensiero, bitDetto: bitPensiero + ora.residuo };
+}
+
+// il pensiero riletto: dal nome del moscerino, dalla parola e dalla fila dei rami tenuti, la stessa forma
+// (la scossa di ogni ramo e la sua ampiezza si rifanno: l'ampiezza dipende solo da quali rami sono stati tenuti)
+export function ripensa(m, w, pensiero, { prove = 400, sigma = OPZIONI.sigma * 2 } = {}) {
+  const fonte = m.fonte.sotto(`collasso/${w.parola}`), righe = [...w.accese], D = righe.length * USCITE;
+  const W = new Float32Array(m.W), tenuti = new Set(pensiero);
+  let s = sigma;
+  const fine = pensiero.length ? Math.max(...pensiero) : -1;
+  for (let k = 0; k <= fine && k < prove; k++) {
+    if (tenuti.has(k)) {
+      const u = fonte.serie(`ramo ${k}`);
+      let d = 0;
+      for (const c of righe) { const r = c * USCITE; for (let o = 0; o < USCITE; o++, d++) W[r + o] += s * normale(u, d); }
+      s *= 1.5;
+    } else s *= 1.5 ** -0.25;
+  }
+  return di(m, w, W);
+}

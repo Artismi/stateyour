@@ -139,3 +139,86 @@ sculta eval --strict --out pezzo.glb pezzo.sculta
   esempio la quota dei fori passanti (−0,04 nella flangia) e l'altezza dei cilindri che tagliano.
 - **Le prove con Sculta.** Manca la verifica con Sculta vero: rileggere il suo `.stl` e controllare che la forma sia
   la stessa.
+
+## Il moscerino: da una parola all'indirizzo (`src/forme/moscerino.js`, `src/forme/sagoma.js`)
+
+Il decodificatore parte da una forma e ne trova l'indirizzo. Il moscerino parte da una **parola** e lo indovina.
+È un cervello fatto come il corpo a fungo della drosofila, e impara senza gradiente, scuotendo a caso i suoi pesi.
+
+### I dati (`src/forme/dati/parole.json`)
+
+`strumenti/estrai_parole.mjs` li prende da Copibolo (Artismi/artista-osservatore, `app/public/forme` e
+`app/public/lessico`) e non tocca niente là. Contiene 90 parole. Per ognuna ci sono due cose:
+
+- **La sagoma.** È la sagoma piena di Quick, Draw! (Google, CC BY 4.0) ridotta a 32×32: quante persone, su migliaia,
+  hanno riempito ogni punto.
+- **L'odore.** Sono le voci di MultiWordNet che toccano la parola:
+  - i suoi sensi concreti (gli astratti come gruppo, azione o ditta non contano);
+  - tutti gli antenati «è un»;
+  - le parti e ciò di cui è parte.
+
+### Il giudice (`sagoma.js`)
+
+L'indirizzo è fatto di al più 5 pezzi posati nel piano di fronte: `box`, `cyl`, `sphere`, o un tronco di cono come
+`revolve` a due punti. Lo si guarda di fronte, e la sagoma disegnata a mano coincide cella per cella con quella del
+solido (lo verifica la prova A).
+
+Il bersaglio sono le celle che **la maggioranza** di chi ha disegnato ha riempito. La media sfumata non va: anche la
+forma giusta sbaglierebbe di mezzo in ogni cella incerta, e il voto non distinguerebbe più niente.
+
+Il voto è in bit, come nel decodificatore: `peso` dell'indirizzo più `bitInsieme` delle celle sbagliate. Gli errori si
+contano fino a metà delle celle: oltre, il conto dei sottoinsiemi tornerebbe a scendere, e la forma rovesciata (giusta
+solo dove non c'è niente) risulterebbe economica.
+
+### Il cervello
+
+| parte | qui | nella mosca (ricordato, da ricontrollare) |
+|---|---|---|
+| glomeruli | 51; ogni voce dell'odore cade in uno, scelto dalla sorgente | circa 51 |
+| cellule di Kenyon | 2000, ognuna ascolta 7 glomeruli a caso | circa 2000 per lato, 6–7 ingressi (Caron 2013) |
+| inibizione (APL) | restano accese le 100 più eccitate (5%) | 5–10% (Turner 2008, Honegger 2011) |
+| uscite (MBON) | 5 pezzi × 8 numeri = 40 | 34 MBON di 21 tipi (Aso 2014) |
+
+Si impara solo sulle sinapsi Kenyon → uscita. Nasce con tutti i pezzi aperti, ed è il giudice a chiuderli: un pezzo
+chiuso non si vede, e non riceverebbe più giudizi.
+
+Una **generazione** fa 24 coppie di scosse speculari su tutte le sinapsi in gioco. Ogni parola mette in ordine le
+scosse per conto suo, e il suo giudizio vale solo per le sinapsi delle sue cellule accese. Sono strategie evolutive,
+con la stima di Salimans 2017. Tutto il caso viene da `sorgente('forme/<nome>')`: un altro ramo dà un altro moscerino.
+
+### Il collasso: guardare la cosa
+
+L'**istinto** è quello che il cervello dice subito. Poi il moscerino guarda il disegno:
+
+- i pesi delle cellule accese per **quella** parola si scuotono ancora, una scossa per ramo della sorgente
+  (`collasso/<parola>`, rami 0…399);
+- si tengono le scosse che il giudice preferisce, con una strategia (1+1) e la regola di 1/5;
+- mentre pensa a quella cosa il cervello ha pesi suoi, e il cervello imparato non cambia.
+
+Il **pensiero** è la fila dei rami tenuti. Con il nome del moscerino e la parola basta a rifare la forma: `ripensa()` la
+rilegge e la prova D lo verifica testo per testo. È un indirizzo della forma nella lingua del moscerino. I suoi bit,
+cioè gli scarti tra rami tenuti in codice γ, sono spesso meno di quelli dell'indirizzo scritto. Non contano però i bit
+del cervello stesso, che vanno divisi fra tutte le parole che sa dire.
+
+### Risultati
+
+Questi sono i risultati di una prova in node con `sorgente('forme/moscerino')`, 10 parole e 300 generazioni (31 s):
+i bit medi d'istinto scendono da 1329 a 517.
+
+| parola | istinto: bit, IoU | guardando: bit, IoU | scritto + errori | detto (pensiero + errori) |
+|---|---|---|---|---|
+| tazza | 616, 0,83 | 469, 0,91 | 181 + 288 | 396 |
+| faro | 529, 0,77 | 430, 0,87 | 206 + 224 | 321 |
+| candela | 452, 0,76 | 358, 0,86 | 174 + 184 | 281 |
+| albero | 498, 0,77 | 360, 0,89 | 130 + 230 | 362 |
+| casa | 520, 0,85 | 381, 0,92 | 150 + 230 | 331 |
+| castello | 611, 0,85 | 501, 0,90 | 194 + 307 | 358 |
+
+**Il limite.** Con dieci parole l'istinto non generalizza. Sulle parole mai viste fa peggio di niente, anche quando
+le cellule accese in comune sono tante: lampione e faro ne condividono 52 su 100. Servono molte più parole, e un giudice
+che veda anche di lato e dall'alto. Oggi la profondità non si vede, ed è il primitivo a sceglierla.
+
+```bash
+node strumenti/nodo.cjs test/test_forme_moscerino.mjs   # 6 prove, circa 6 s
+node strumenti/estrai_parole.mjs ../artismi/artista-osservatore/app/public   # rifà parole.json
+```
