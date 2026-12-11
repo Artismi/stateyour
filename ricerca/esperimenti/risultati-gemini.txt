@@ -1,0 +1,15 @@
+=== ESPERIMENTO 1: Da zero su 10 parole (ES attuale vs Node Perturbation) ===
+ES_attuale         | gen 0,15,30,45,60 = [3466, 2045, 1642, 1464, 1412] | 17.23s
+Node_Perturbation  | gen 0,15,30,45,60 = [3466, 2647, 2111, 1834, 1633] | 5.76s
+
+=== ESPERIMENTO 2: 70 viste / 20 mai viste (giudice: solido , giri delta: 80 ) ===
+Train (70), Test mai viste (20): barca, cerchio, fiore, fungo, gatto, linea, macchina fotografica, mappa, mulino, nuvola, orecchio, orologio, ottagono, piuma, polpo, ponte, recinto, scarabocchio, sole, uccello
+Lettura 70 train in 29.8s | media lettura = 696.9 bit
+A. Delta attuale + ES        | Viste: 816.9b (IoU 0.82) | MaiViste Istinto: 2814.8b (IoU 0.41) | Collassa: 1509.2b (pensiero 90.7b)
+   Jaccard KC (piatto): faro/lampione=0.10, casa/castello=0.08, faro/albero=0.05
+B. Delta attuale + NP        | Viste: 816.9b (IoU 0.82) | MaiViste Istinto: 2814.8b (IoU 0.41) | Collassa: 1509.2b (pensiero 90.7b)
+   Jaccard KC (piatto): faro/lampione=0.10, casa/castello=0.08, faro/albero=0.05
+C. Delta pulita + NP         | Viste: 792.8b (IoU 0.82) | MaiViste Istinto: 2571.6b (IoU 0.35) | Collassa: 1472.5b (pensiero 90.3b)
+   Jaccard KC (piatto): faro/lampione=0.10, casa/castello=0.08, faro/albero=0.05
+D. Delta pulita + IC + NP    | Viste: 791.7b (IoU 0.82) | MaiViste Istinto: 2604.0b (IoU 0.34) | Collassa: 1354.2b (pensiero 85.2b)
+   Jaccard KC (con IC): faro/lampione=0.05, casa/castello=0.05, faro/albero=0.03

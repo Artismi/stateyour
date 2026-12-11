@@ -1,0 +1,55 @@
+viste 56, mai viste 28: albero bussola cavallo cervello chiave chiesa coltello dente erba farfalla gatto giardino lampadina lampione luna montagna ottagono pianta piuma quadrato ragno ruota scarabocchio serpente sole stella televisore uccello
+
+--- moscerino
+lettura (il maestro)               viste   708 bit  IoU 0.87   mai viste   714 bit  IoU 0.82
+vuoto                              viste  2414 bit  IoU 0.02   mai viste  2125 bit  IoU 0.04
+una forma per tutte («foglia»)     viste  2210 bit  IoU 0.35   mai viste  2132 bit  IoU 0.34
+una forma per categoria            viste  2100 bit  IoU 0.42   mai viste  2214 bit  IoU 0.32
+vicino per odore (piatto)          viste   708 bit  IoU 0.87   mai viste  2512 bit  IoU 0.39
+nato, mai istruito (piatto)        viste  3526 bit  IoU 0.32   mai viste  3622 bit  IoU 0.29
+piatto + delta                     viste   732 bit  IoU 0.87   mai viste  3121 bit  IoU 0.25
+piatto + delta + 30 ES             viste   732 bit  IoU 0.87   mai viste  3121 bit  IoU 0.25
+piatto + delta + 30 NP             viste   732 bit  IoU 0.87   mai viste  3121 bit  IoU 0.25
+piatto + pulita                    viste   732 bit  IoU 0.87   mai viste  3038 bit  IoU 0.24
+vicino per odore (idf)             viste   708 bit  IoU 0.87   mai viste  2353 bit  IoU 0.39
+nato, mai istruito (idf)           viste  3505 bit  IoU 0.34   mai viste  3475 bit  IoU 0.33
+idf + delta                        viste   732 bit  IoU 0.87   mai viste  3011 bit  IoU 0.27
+idf + delta + 30 ES                viste   732 bit  IoU 0.87   mai viste  3011 bit  IoU 0.27
+idf + delta + 30 NP                viste   732 bit  IoU 0.87   mai viste  3011 bit  IoU 0.27
+idf + pulita                       viste   732 bit  IoU 0.87   mai viste  2993 bit  IoU 0.26
+idf + pulita + 30 ES               viste   732 bit  IoU 0.87   mai viste  2993 bit  IoU 0.26
+idf + pulita + 30 NP               viste   732 bit  IoU 0.87   mai viste  2993 bit  IoU 0.26
+--- moscerino 2
+piatto + delta                     viste   732 bit  IoU 0.87   mai viste  2998 bit  IoU 0.33
+piatto + delta + 30 ES             viste   732 bit  IoU 0.87   mai viste  2998 bit  IoU 0.33
+piatto + delta + 30 NP             viste   732 bit  IoU 0.87   mai viste  2998 bit  IoU 0.33
+piatto + pulita                    viste   732 bit  IoU 0.87   mai viste  2883 bit  IoU 0.31
+idf + delta                        viste   732 bit  IoU 0.87   mai viste  3298 bit  IoU 0.28
+idf + delta + 30 ES                viste   732 bit  IoU 0.87   mai viste  3298 bit  IoU 0.28
+idf + delta + 30 NP                viste   732 bit  IoU 0.87   mai viste  3298 bit  IoU 0.28
+idf + pulita                       viste   733 bit  IoU 0.87   mai viste  3241 bit  IoU 0.26
+idf + pulita + 30 ES               viste   733 bit  IoU 0.87   mai viste  3241 bit  IoU 0.26
+idf + pulita + 30 NP               viste   733 bit  IoU 0.87   mai viste  3241 bit  IoU 0.26
+--- moscerino 3
+piatto + delta                     viste   732 bit  IoU 0.87   mai viste  2904 bit  IoU 0.28
+piatto + delta + 30 ES             viste   732 bit  IoU 0.87   mai viste  2904 bit  IoU 0.28
+piatto + delta + 30 NP             viste   732 bit  IoU 0.87   mai viste  2904 bit  IoU 0.28
+piatto + pulita                    viste   731 bit  IoU 0.87   mai viste  2878 bit  IoU 0.24
+idf + delta                        viste   732 bit  IoU 0.87   mai viste  2980 bit  IoU 0.27
+idf + delta + 30 ES                viste   732 bit  IoU 0.87   mai viste  2980 bit  IoU 0.27
+idf + delta + 30 NP                viste   732 bit  IoU 0.87   mai viste  2980 bit  IoU 0.27
+idf + pulita                       viste   733 bit  IoU 0.87   mai viste  2792 bit  IoU 0.25
+idf + pulita + 30 ES               viste   733 bit  IoU 0.87   mai viste  2792 bit  IoU 0.25
+idf + pulita + 30 NP               viste   733 bit  IoU 0.87   mai viste  2792 bit  IoU 0.25
+
+--- media su 3 cervelli
+piatto + delta                     viste   732 bit  IoU 0.87   mai viste  3008 bit  IoU 0.29
+piatto + delta + 30 ES             viste   732 bit  IoU 0.87   mai viste  3008 bit  IoU 0.29
+piatto + delta + 30 NP             viste   732 bit  IoU 0.87   mai viste  3008 bit  IoU 0.29
+piatto + pulita                    viste   732 bit  IoU 0.87   mai viste  2933 bit  IoU 0.26
+idf + delta                        viste   732 bit  IoU 0.87   mai viste  3096 bit  IoU 0.27
+idf + delta + 30 ES                viste   732 bit  IoU 0.87   mai viste  3096 bit  IoU 0.27
+idf + delta + 30 NP                viste   732 bit  IoU 0.87   mai viste  3096 bit  IoU 0.27
+idf + pulita                       viste   732 bit  IoU 0.87   mai viste  3009 bit  IoU 0.25
+idf + pulita + 30 ES               viste   732 bit  IoU 0.87   mai viste  3009 bit  IoU 0.25
+idf + pulita + 30 NP               viste   732 bit  IoU 0.87   mai viste  3009 bit  IoU 0.25
