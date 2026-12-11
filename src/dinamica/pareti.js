@@ -22,12 +22,14 @@ export function crolli(h, d, nx, ny, dx, dt, { e = PARETI.e, riposo = PARETI.rip
   const instab = (k, i, j, H) => {
     if (!(snellezza > 0) || H <= snellezza * dx) return false;
     const R = H / snellezza, r = Math.ceil(R / dx), soglia = h[k] - H / 2; let tot = 0, su = 0;
-    // larghezza minima 3 celle (30 m a 10 m): la cella deve stare in almeno un blocco 3×3 tutto alto almeno h − H/2
-    // (apertura morfologica). Più sottile, una lama o un ago, la frantumano i blocchi che cadono (dossier 23); i bordi dritti,
-    // diagonali e gli spigoli a 90° di un altopiano restano.
+    // larghezza minima LMIN = 20 m [a memoria, DEBOLE]: la cella deve stare in almeno un blocco B×B (B = 20 m/dx, ≥ 2)
+    // tutto alto almeno h − 3H/4 (apertura morfologica). Più sottile, una lama o un ago, la frantumano i blocchi che cadono
+    // (dossier 23). Con 3×3 e h − H/2 cadeva metà delle pareti vere (bordi d'altopiano frastagliati dai giunti): misurato
+    // sullo stato d10gl3, 1605/3200 celle di parete contro 701/3200 con 2×2 e 3H/4.
+    const B = Math.max(2, Math.round(20 / dx)), sB = h[k] - 0.75 * H;
     let blocco = false;
-    for (let oy = -2; oy <= 0 && !blocco; oy++) for (let ox = -2; ox <= 0 && !blocco; ox++) { let pieno = true;
-      for (let b = 0; b < 3 && pieno; b++) for (let a = 0; a < 3; a++) { const ii = i + ox + a, jj = j + oy + b; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny || h[jj * nx + ii] < soglia) { pieno = false; break; } }
+    for (let oy = -(B - 1); oy <= 0 && !blocco; oy++) for (let ox = -(B - 1); ox <= 0 && !blocco; ox++) { let pieno = true;
+      for (let b = 0; b < B && pieno; b++) for (let a = 0; a < B; a++) { const ii = i + ox + a, jj = j + oy + b; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny || h[jj * nx + ii] < sB) { pieno = false; break; } }
       if (pieno) blocco = true; }
     if (!blocco) return true;
     for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { if ((a * a + b * b) * dx * dx > R * R) continue; const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue; tot++; if (h[jj * nx + ii] >= soglia) su++; }
