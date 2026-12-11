@@ -39,7 +39,10 @@ export const RETE = Object.freeze({
   g0: 0.2, b: -0.25, E: 0.65, T0: 288.15, // d⁻¹ a 1 µg C e 15 °C [R: Hirst e Lampitt 1998, 0,05–0,5]; [R: Brown et al. 2004]
   pellet: 1.6e-8, affonda: 100, martin: 0.858, // g C di un pellet (4·10⁵ µm³ a 0,04 pg/µm³ [R: González e Smetacek 1994]); m/d [R: Turner 2002]; [R: Martin et al. 1987]
 });
-// La creatura del dossier 24, passo 3 (stirpi da 3 mm): potenza pagata in crociera, velocità di crociera e di scatto.
+// La creatura del dossier 24 (stirpi da 3 mm). Due modi di dire quanto le serve:
+//  · dalla letteratura: il corpo spende, assimila il 70% [R: Conover 1966] di ciò che prende;
+//  · dal suo modello (creatura.js): spesa = Rl·G (mol C/s) e resa = G/entra, la quota di ciò che entra in bocca che il corpo assorbe.
+// Con `da` = il risultato di creatura() (o il suo riassunto in esperimenti/rete), la rete usa la spesa e la resa del modello: allora R* è lo stesso R del modello.
 export const CREATURA_24 = Object.freeze({ R0: 3e-3, potenza: 3.2e-4, U: 0.16, scatto: 0.18, assimila: 0.7, stomaco: 0.05, transito: 4 / 24 });
 // stomaco: volume del lume rispetto al corpo [L]; transito: giorni [R: larve di pesce, ore, Govoni et al. 1986]
 
@@ -67,12 +70,13 @@ export function reteDelMare(o) {
   const C = { ...CREATURA_24, ...(o.creatura ?? {}) }, Vc = (4 / 3) * Math.PI * C.R0 ** 3;
   const Mp = (4 / 3) * Math.PI * (VITA.rp * C.R0) ** 3 * VITA.carbonio * 12.011; // g C di una preda
   const k = Math.log(Mp / Mc) / Math.log(P.PPMR), Pp = Pc * P.TE ** k, gp = crescitaSpecifica(Mp, T, P), Bp = ani ? Pp / gp : 0; // mol C m⁻³
-  const bisogno = C.potenza / (KJ_PER_O2 * 1e3), ing = bisogno / C.assimila; // mol C/s
-  const Q = 0.5 * Math.PI * (VITA.rd * C.R0) ** 2 * C.U * (C.scatto ** 2 / (C.scatto ** 2 + VITA.Vp ** 2)); // m³/s
+  const da = C.da, U = da ? da.U + VITA.U0 : C.U, presa = da ? da.presa : C.scatto ** 2 / (C.scatto ** 2 + VITA.Vp ** 2), assim = da ? da.resa : C.assimila;
+  const bisogno = da ? da.spesa : C.potenza / (KJ_PER_O2 * 1e3), ing = bisogno / assim; // mol C/s: ciò che il corpo spende; ciò che deve prendere
+  const Q = 0.5 * Math.PI * (VITA.rd * C.R0) ** 2 * U * presa; // m³/s
   const Rstar = ing / Q, vive = ani && Bp > Rstar, N = vive ? gp / Q : 0;
-  const ingC = N * ing, egC = ingC * (1 - C.assimila), nh4C = (ingC * C.assimila) / P.CNzoo; // a R* nulla resta come crescita
+  const ingC = N * ing, egC = ingC - N * bisogno, nh4C = (N * bisogno) / P.CNzoo; // ciò che non assorbe (anche le prede che le scivolano via) torna al mare come particelle // a R* nulla resta come crescita
   // lo stomaco: contenuto non assimilato, transito, ossigeno dalla parete
-  const Vs = C.stomaco * Vc, Js = ((1 - C.assimila) * ing) / 6 / (Vs * 1e3); // mol di glucosio equivalente L⁻¹ s⁻¹
+  const Vs = C.stomaco * Vc, Js = ((1 - C.assimila) * bisogno) / C.assimila / 6 / (Vs * 1e3); // nello stomaco: la parte non assimilata di ciò che inghiotte davvero // mol di glucosio equivalente L⁻¹ s⁻¹
   const Cs = ossigenoSciolto(o.pO2, T), Ms = Js * 6 * 1e3, rs = Math.cbrt((3 * Vs) / (4 * Math.PI)), anS = (nucleoAnossico(rs, Ms, Cs, D_O2) / rs) ** 3;
   const mbS = vive ? microbiomaLuogo('intestino', { T, Jlab: Js, anoss: anS, O2: o.pO2, ricambio: C.transito, lavaggio: 1 / (C.transito * GIORNO) }) : null;
   const stomaco = { volume: Vs, anossico: anS, perGrammo: mbS?.cellule ?? 0, cellule: (mbS?.cellule ?? 0) * Vs * 1e6, dominante: mbS?.dominante ?? null, virus: (mbS?.virus ?? 0) * Vs * 1e6 };
@@ -87,7 +91,7 @@ export function reteDelMare(o) {
     condizioni: { T, pO2: o.pO2, eucarioti: euc, animali: ani, NPP, strato, fondo },
     dalPlancton: { quotaDOC: doc / n, mangiataProtisti: micro, mangiataCopepodi: meso, morta: morto },
     copepodi: { massa: Mc, produzione: Pc * 12.011 * GIORNO, biomassa: Bc * 12.011, crescita: gc * GIORNO }, // g C m⁻³ d⁻¹; g C/m³; 1/d
-    creatura: { vive, prede: Bp * 12.011, Rstar: Rstar * 12.011, margine: Bp / Rstar, densita: N, massaPreda: Mp, livello: 2 + k, esplora: Q, bisogno, stomaco, condizioni: condizioniCreatura({ T, pO2: o.pO2 }) }, // g C/m³
+    creatura: { vive, prede: Bp * 12.011, Rstar: Rstar * 12.011, margine: Bp / Rstar, densita: N, massaPreda: Mp, fonte: da ? 'modello' : 'letteratura', assimila: assim, livello: 2 + k, esplora: Q, bisogno, stomaco, condizioni: condizioniCreatura({ T, pO2: o.pO2 }) }, // g C/m³
     versoIlMare: { doc, ammonio: nh4, pelletPerLitro, esporta, alFondo, dallaCreatura: { egesto: egC, ammonio: nh4C } },
     microbioma,
   };

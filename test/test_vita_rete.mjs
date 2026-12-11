@@ -33,5 +33,9 @@ const A = reteDelMare({ T: 288, pO2: 1e-6, eucarioti: false, animali: true });
 prova('9 senza ossigeno nessuna creatura', !A.creatura.vive && A.creatura.densita === 0, `vive ${A.creatura.vive}`);
 // 10. Determinismo
 prova('10 determinismo', JSON.stringify(reteDelMare({ T: 288, pO2: 0.21, ...tutto })) === JSON.stringify(R), 'identico');
+// 11. Con la spesa e la resa del modello della creatura (calcolata nel mare del pianeta, esperimenti/rete), l'R* della rete è l'R del modello entro l'1%
+const da = JSON.parse((await import('node:fs')).readFileSync(new URL('../esperimenti/rete/creatura_2_pianeta.json', import.meta.url)));
+const Mm = reteDelMare({ T: da.condizioni.T, pO2: 0.206, ...tutto, creatura: { da } });
+prova('11 la rete e la creatura dicono lo stesso R*', Math.abs(Mm.creatura.Rstar / 12.011 / da.R - 1) < 0.01, `rete ${(Mm.creatura.Rstar / 12.011).toPrecision(3)}, modello ${da.R.toPrecision(3)} mol C/m³; prede ${(Mm.creatura.prede / 12.011).toPrecision(3)}: vive ${Mm.creatura.vive}`);
 console.log(`\n${ok} passano, ${ko} no`);
 if (ko) process.exitCode = 1;

@@ -49,7 +49,7 @@ Ora ciascuno legge dall'altro ciò che gli serve.
 |---|---|---|---|
 | carbonio sciolto ai batteri | 38% della NPP | 30–60% [R: Ducklow 2000] | passa |
 | copepodi | 2,2 mg C/m³ | 1–50 [R: Hernández-León e Ikeda 2005] | passa |
-| prede della creatura | 1,46 mg C/m³; R* 0,34 | prede > R* | passa: vive, margine ×4 |
+| prede della creatura | 1,46 mg C/m³; R* 0,34 (fabbisogno dalla letteratura, vedi sotto) | prede > R* | passa: vive, margine ×4 |
 | creature | 0,011 per m³ | 10⁻³–1 [R: larve di pesce, Houde 2008] | passa |
 | pellet sospesi | 7,8 per L | 0,1–1000 [R: Turner 2002] | passa |
 | batteri nello stomaco | 2,1·10⁹ (61% anossico) | 10³–10⁸ [R: Rawls et al. 2004; Nayak 2010] | **non passa** |
@@ -70,24 +70,24 @@ I batteri del mare scendono da 6,2·10⁶ a 4,7·10⁶ per mL, perché ricevono 
   - La previsione era sbagliata, o manca un limite d'azoto per i batteri. Resta da capire quale.
 - **La piattaforma non è l'oceano aperto.** La ripartizione del pascolo (67% ai protisti) è quella dell'oceano aperto. Sulle piattaforme dominano diatomee che affondano e il pascolo è più basso. Il sedimento resta col suo flusso del catalogo: non l'ho collegato, perché il numero della rete non regge.
 
-## Un'incoerenza trovata nella creatura
+## La creatura nel mare vero: muore di fame, e perché
 
-- **Il calcolo.** La creatura è stata calcolata con le condizioni del pianeta (griglia grezza, 40 giri, solo per provare il collegamento).
-- **Il risultato.** Il suo R* interno è 0,07–0,12 mol C/m³, cioè circa 1000 volte le prede che il mare le offre (1,2·10⁻⁴ mol C/m³).
-  - Con le stesse leggi d'incontro e la sua potenza, la rete trova invece R* = 2,9·10⁻⁵ mol C/m³.
-  - Secondo il proprio modello, la creatura morirebbe di fame nel mare vero; secondo la sua spesa di energia, vivrebbe.
-- **La causa più probabile.** Il cibo entra in bocca a 1 mm/s (`Ui`) su poche maglie, invece che col volume esplorato a 0,15 m/s.
-- **Prossimo passo.** Va chiarito nel modello della creatura (dossier 24) prima di usare il suo R* nella rete.
+**Il primo confronto era sbagliato.** Come fabbisogno avevo preso i 3,2·10⁻⁴ W del dossier 24, passo 3, che sono **solo il lavoro del nuoto**. La spesa intera del modello è 10 volte di più. Corretto: la rete accetta ora `creatura: { da }`, con `da` = il riassunto di un calcolo di `creatura()`, e usa la sua spesa (Rl·G) e la sua resa (G/entra).
 
-Calcolo di prova, `creatura('cosmo 1/creatura/2', {fini: [5], giri: [40]})`:
+**Due creature complete** (stirpe 2, griglie 5 e 8, giri 160 e 80, residuo 10⁻¹⁰) con `esperimenti/rete/creatura_nel_mare.mjs`:
 
-| Condizioni | O₂ | R* | U |
-|---|---|---|---|
-| modello (25 °C) | 1 | 0,124 | 16 mm/s |
-| mare del pianeta 2 (11 °C, 0,206 bar) | 1,27 | 0,074 | 14 mm/s |
-| aria povera (0,02 bar) | 0,12 | 0,071 | 9 mm/s |
+| Condizioni | R* | Spesa | Resa | Crociera | Scatto |
+|---|---|---|---|---|---|
+| modello (25 °C, O₂ 1, μ 1,0 mPa·s) | 2,1·10⁻³ mol C/m³ | 5,4·10⁻⁹ mol C/s | 8,4% | 151 mm/s | 172 |
+| mare del pianeta 2 (11 °C, O₂ ×1,27, μ 1,37) | 1,2·10⁻³ | 2,7·10⁻⁹ | 9,8% | 128 mm/s | 151 |
 
-Sono 40 giri su griglia grezza, lontani dalla convergenza: servono solo a mostrare che le condizioni entrano nel calcolo, non a confrontare i numeri.
+- **Il pianeta conta.** Il freddo dimezza la spesa (il mantenimento scende di quattro volte). L'acqua più viscosa rallenta di un sesto. Il cibo minimo scende del 43%.
+- **Coerenza.** Con questi numeri la rete ritrova l'R* del modello entro l'1% (prova 11, passa).
+- **Ma la creatura non vive.** Il mare a 11 °C le offre 1,76·10⁻⁴ mol C/m³ di prede: **7 volte meno** di quanto le serve.
+- **Le due cause, misurate:**
+  - **spesa:** 2,7·10⁻⁹ mol C/s su 1,1·10⁻³ mol C di corpo sono il 21% del corpo al giorno. È alto ma dentro i valori delle larve di pesce, che mangiano il 20–60% del loro peso al giorno [R: Houde 1989];
+  - **resa:** il corpo trattiene il 10% di ciò che entra in bocca; il resto scivola via. Un pesce ne assimila il 70% [R: Conover 1966]. Con il 70%, R* sarebbe 1,7·10⁻⁴: la creatura sarebbe al pareggio.
+- **Il messaggio per il dossier 24:** è la bocca che perde le prede, non il nuoto né il respiro, a tenere la creatura fuori dal mare vero. Trattenere la preda (denti, gola che si chiude, muco) vale un fattore 7.
 
 ## Limiti
 
