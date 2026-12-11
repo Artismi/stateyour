@@ -220,6 +220,8 @@ Il visore del campione (`strumenti/suolo3d.mjs --luogo=prato|pianeta`) non sa pi
   - Sedimento: Woeseia, Marinobacter, Lutibacter, Rhodopirellula; Desulfosarcina, Desulfobulbus; Dehalococcoides e Anaerolinea; Nitrosopumilus [R: Dyksma et al. 2016; Hoshino et al. 2020].
   - Mare: Pelagibacter (SAR11, 0,1–0,25 µm: «taglia» 0,35), Roseobacter, Polaribacter, SAR86, Prochlorococcus e Synechococcus; Nitrosopumilus [R: Giovannoni 2017; Sunagawa et al. 2015].
   - Dove un luogo non ha tassoni per una gilda restano quelli del suolo (per esempio i denitrificanti del sedimento).
+- **Immagini.** `immagini/52_sedimento_campione.png`, `53_sedimento_vicino.png` (20 granelli rivestiti, 2984 batteri di 413 specie, colonie sulle superfici); `54_intestino_campione.png`, `55_intestino_vicino.png` (90 927 batteri di 3537 specie, quasi tutti fermentatori, sospesi e sulle fibre); `56_mare_campione.png`, `57_mare_vicino.png` (7 cellule in 1,2 nL).
+  - Nel colon ne sono stati piazzati 90 927 su ~115 000 attesi: il generatore si ferma dopo 20 000 tentativi falliti per gilda (le superfici delle fibre si riempiono). Il conto vero è quello di microbioma.js.
 - **Prova:** `test/test_vita_luoghi3d.mjs` (regole fissate prima): saturi, conti coerenti, niente aerobi nel colon e solo generi del colon, Pelagibacter fra i primi 20 aerobi del mare e sotto 0,3 µm. Passa.
 - **Non torna.**
   - Il campione di sedimento sta in superficie (ossigeno fino a 6,4 mm): la zona anossica sotto non è un campione suo.
