@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><title>Una sinapsi: le molecole</title>
+@@comune:testa@@
+<div id="tit"><h1>Una sinapsi: le molecole</h1><p id="num"></p></div>
+<div id="leg"></div><div id="scala"></div>
+<div id="viste"><button data-v="paesaggio">La sinapsi</button><button data-v="vescicole">Le vescicole</button><button data-v="fessura">La fessura</button><button data-v="psd">Densità postsinaptica</button><button id="pausa">Pausa</button></div>
+@@comune:b@@
+uniform vec4 uS[24]; uniform vec3 uC[24]; uniform vec3 uK[17]; // specie: raggio subunità (nm), subunità, frequenza cumulata, colore
+@@comune:glsl@@
+// liquidi agitati (src/vita/citosol.js): ogni insieme ha la sua tessera (uTS: lati, cella) e la sua griglia (uNS: celle,
+// inizio nell'indice); ogni cella elenca ciò che la tocca. uS[s].w è la forma: 0 proteina, 1 vescicola, 2 recettore, 3 asta.
+// Voci con A.w < 0 sono segmenti di filamento: −1 DNA, −2 actina (raggio in B.w).
+uniform vec4 uTS[5]; uniform ivec4 uNS[5];
+vec2 folla(vec3 p, int set){
+  vec3 TL=uTS[set].xyz; float CL=uTS[set].w; ivec3 NC=uNS[set].xyz;
+  vec3 q=mod(p,TL); ivec3 c=min(ivec3(q/CL),NC-1); vec3 lo=q-(vec3(c)+.5)*CL, bb=CL*.5-abs(lo); float b=ESATTO?1e9:min(min(bb.x,bb.y),bb.z)+.3;
+  int h=uNS[set].w+c.x+NC.x*(c.y+NC.y*c.z); vec4 H=texelFetch(uCel,ivec2(h%256,h/256),0); int e0=int(H.x), ne=int(H.y);
+  vec2 r=vec2(b,0.);
+  for(int t=0;t<48;t++){ if(t>=ne) break; int e=2*(e0+t); vec4 A=texelFetch(uMol,ivec2(e%1024,e/1024),0), B=texelFetch(uMol,ivec2((e+1)%1024,(e+1)/1024),0);
+    if(A.w<-.5){ vec3 u=q-A.xyz; u-=TL*round(u/TL); vec3 dv=B.xyz-A.xyz; float hh=clamp(dot(u,dv)/dot(dv,dv),0.,1.); vec3 w=u-dv*hh;
+      float dd; if(A.w<-1.5){ float sl=dot(u,normalize(dv)); dd=length(w)-B.w*(.82+.18*abs(sin(sl*1.142+atan(w.y,w.x+1e-4)))); } /* actina: due file di subunità, passo 5,5 nm */
+      else dd=length(w)-1.-.18*sin((p.x+p.y+p.z)*1.86+atan(w.y,w.x+1e-4)*2.);
+      dd=max(dd,p.z); if(dd<r.x) r=vec2(dd,A.w); continue; }
+    int s=int(A.w+.5); float rs=uS[s].x, fm=uS[s].w; int n=int(uS[s].y); float ext=fm>.5&&fm<1.5?rs:rs*(n==1?1.:n==2?1.85:2.);
+    vec3 hj=B.xyz, w=sin(uT*vec3(.9,1.1,.7)+hj*40.);
+    vec3 u=q-A.xyz; u-=TL*round(u/TL); u-=.3*w;
+    if(p.z-u.z>-ext*.5) continue; /* intere o assenti */
+    mat3 R=rot(fract(hj*7.13)+.02*w); float dm=1e9;
+    if(fm>.5&&fm<1.5){ /* vescicola: doppio strato di 4,5 nm, sinaptobrevina a grani, una pompa V-ATPasi */
+      float lc=length(u); dm=abs(lc-rs+2.6)-2.3+.35*(vn(u*.8+hj*30.)-.5); vec3 dvp=normalize(hj-.5+1e-3);
+      dm=min(dm, smin(length(u-dvp*(rs+6.))-5., length(u-dvp*rs)-2.,1.)); dm=min(dm, length(u-normalize(fract(hj*3.7)-.5+1e-3)*(rs+1.5))-2.2); }
+    else if(fm>1.5&&fm<2.5){ /* recettore: dominio extracellulare a Y nella fessura, in piedi sulla membrana */
+      /* tetramero: transmembrana (basso), 4 domini del ligando (mezzo), 2 coppie di domini N-terminali a Y (alto) [R: Sobolevsky 2009, ≈ 13 nm sopra la membrana] */
+      dm=length(vec3(u.x,max(abs(u.y+4.)-2.,0.),u.z))-3.;
+      for(int k=0;k<4;k++){ float an=float(k)*1.5708+.785; dm=smin(dm,length(u-vec3(3.*cos(an),.5,3.*sin(an)))-2.5,.8); }
+      for(int k=0;k<2;k++){ float sx=float(2*k-1); dm=smin(dm,length(u-vec3(sx*3.2,5.5,1.))-2.6,.8); dm=smin(dm,length(u-vec3(sx*2.6,5.5,-1.8))-2.3,.8); } }
+    else if(fm>2.5){ /* asta di adesione che attraversa la fessura */
+      vec3 v=u; v.x+=1.2*sin(u.y*.3+hj.x*6.); dm=length(vec3(v.x,max(abs(v.y)-8.,0.),v.z))-1.3; dm=smin(dm,length(u-vec3(0.,8.5,0.))-2.4,1.); dm=smin(dm,length(u+vec3(0.,8.5,0.))-2.4,1.); }
+    else if(n==1) dm=length(u)-rs;
+    else if(n==2){ vec3 o=R[0]*rs*.85; dm=smin(length(u-o)-rs,length(u+o)-rs,.5); }
+    else for(int k=0;k<4;k++) dm=smin(dm,length(u-R*TET[k]*rs)-rs,.5);
+    vec3 ul=transpose(R)*u*2.4+hj*30.; if(fm<.5) dm+=.3*(vn(ul*.7)-.5);
+@@comune:d@@
+float MAT; // materiali: 1 membrana presinaptica 2 membrana postsinaptica 3 proiezioni dense 4 canali del calcio 8 DNA 9 actina F; 20+ specie
+const float XC=600.; // centro della zona attiva (a metà della tessera, lontano dalle cuciture)
+float yp(vec3 p){ float l=max(abs(p.x-XC)-260.,0.); return 10.+2.*sin(p.x/53.+p.z/61.)+.0011*l*l; } // membrana presinaptica: piatta sulla zona attiva, poi si allontana
+float yq(vec3 p){ float l=max(abs(p.x-XC)-240.,0.); return -10.+2.*sin(p.x/47.-p.z/57.+1.)-.0011*l*l; } // membrana postsinaptica (spina)
+float mappa(vec3 p){
+  float clip=max(p.z,-HD-p.z); float d=1e9; MAT=0.;
+  if(p.z>30.) return p.z-28.; if(-HD-p.z>2.) return -HD-p.z;
+  float Yp=yp(p), Yq=yq(p), cp=p.y-Yp, cq=p.y-Yq;
+  float dm=max(abs(cp)-2.3-.25*(vn(p*1.3)-.5),clip); if(dm<d){d=dm;MAT=1.;}
+  dm=max(abs(cq)-2.3-.25*(vn(p*1.3+5.)-.5),clip); if(dm<d){d=dm;MAT=2.;}
+  // proiezioni dense della zona attiva (piramidi di proteine, passo ≈ 80 nm) e canali del calcio sotto di esse [R]
+  if(abs(p.x-XC)<200. && cp>0. && cp<55.){ float g=80., xi=floor((p.x-XC)/g), zi=floor(p.z/g); vec2 c=vec2(XC+(xi+.5)*g, (zi+.5)*g)+20.*(hU3(int(xi),int(zi),601).xy-.5);
+    vec2 lo=vec2(p.x,p.z)-c; float b=ESATTO?1e9:g*.5-max(abs(p.x-XC-(xi+.5)*g),abs(p.z-(zi+.5)*g))+.3+20.;
+    if(c.y<-25.){ float hgt=45.+10.*hU(int(xi),int(zi),602); float pr=max(length(lo)-22.*(1.-cp/hgt), cp-hgt)+1.8*(vn(p*.6)-.5)+.8*(vn(p*1.7)-.5);
+      pr=max(pr,-cp); if(pr<6.){ /* la proiezione è un ammasso di proteine (RIM, Munc13, bassoon, ELKS ≈ 3–4 nm), non un solido */
+        vec3 gq=p/7.; vec3 gi=floor(gq); float bd=1e9; for(int a=0;a<8;a++){ vec3 o=gi+vec3(a&1,(a>>1)&1,(a>>2)&1); vec3 hh=hU3(int(o.x)+997,int(o.y)+31*int(o.z),603);
+          if(hh.z<.82){ vec3 cb=(o+.25+.5*hh)*7.; bd=min(bd,length(p-cb)-2.6-1.4*hh.x); } }
+        pr=max(max(pr-2.,bd),-cp); }
+      if(pr<d){d=pr;MAT=3.;}
+      for(int k=0;k<3;k++){ vec2 o=c+14.*vec2(cos(float(k)*2.1),sin(float(k)*2.1)); vec3 cc=vec3(o.x,Yp,o.y); float ca=sdEll(p-cc,vec3(3.,5.,3.)); if(ca<d){d=ca;MAT=4.;} } } }
+  // liquidi: 0 citosol presinaptico, 3 vescicole, 4 fessura, 2 densità postsinaptica, 1 citosol della spina (con l'actina)
+  float sg=-STRATO-p.z;
+  if(cp>2.5){ float rg=max(2.5-cp,sg); vec2 f=rg>0.?vec2(rg,0.):folla(p,0); f.x=max(f.x,rg); if(f.x<d){d=f.x;MAT=20.+f.y;}
+    float rv=2.5-cp; vec2 v=folla(p,3); v.x=max(v.x,rv); if(v.x<d){d=v.x;MAT=20.+v.y;} }
+  else if(cq>2.5){ float rg=max(max(max(2.5-cq,cp+2.5),sg),abs(p.y)-19.5); vec2 f=rg>0.?vec2(rg,0.):folla(p+vec3(0.,20.,0.),4); f.x=max(f.x,rg); if(f.x<d){d=f.x;MAT=20.+f.y;} }
+  else { bool psd=cq>-40.-6.*(vn(p*.05)-.5) && abs(p.x-XC)<240.; int st=psd?2:1; float rg=max(cq+2.5,sg); vec2 f=rg>0.?vec2(rg,0.):folla(p,st); f.x=max(f.x,rg);
+    if(f.x<d){d=f.x;MAT=f.y<-1.5?9.:(f.y<-.5?8.:20.+f.y);} }
+  return max(d*.75,-HD-p.z);
+@@comune:e@@
+vec3 tinta(float m, vec3 p){ // colori dalla tavolozza (neurone3d.mjs): uC specie, uK strutture
+  if(m>=20.){ int s=int(m-20.); return uC[s]*(.93+.14*fract(m)); }
+  int k=clamp(int(m+.5)-1,0,16); vec3 c=uK[k];
+  if(m<1.5){ float t=abs(p.y-yp(p)); return (t>1.2?c:c*vec3(.55,.4,.35))*(.92+.16*vn(p*1.1)); }
+  if(m<2.5){ float t=abs(p.y-yq(p)); return (t>1.2?c:c*vec3(.55,.4,.35))*(.92+.16*vn(p*1.1)); }
+@@comune:f@@
+    ESATTO=false; float om=1.; if(dif>0.){ float ts=1.5; for(int i=0;i<48;i++){ float h=mappa(p+n*.8+L1*ts); om=min(om,4.*h/ts); ts+=clamp(h,.4,6.); if(om<.02||ts>90.) break; } om=clamp(om,0.,1.); om=.3+.7*om*om*(3.-2.*om); /* l'ombra non è mai nera: luce diffusa */ }
+@@comune:g@@
+gl.uniform1ui(U('uSeed'),D.seme>>>0);
+function tessitura(u,larg,dati,unita){ const alt=Math.ceil(dati.length/4/larg), a=new Float32Array(larg*alt*4); a.set(dati); const t=gl.createTexture(); gl.activeTexture(gl.TEXTURE0+unita); gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,larg,alt,0,gl.RGBA,gl.FLOAT,a); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST); gl.uniform1i(U(u),unita); }
+gl.uniform4fv(U('uTS'),new Float32Array(D.TS.flat())); gl.uniform4iv(U('uNS'),new Int32Array(D.NS.flat())); tessitura('uCel',256,D.citosol.testa,0); tessitura('uMol',1024,D.citosol.voci,1);
+const VISTE={ paesaggio:{ta:[600,20,-40],d:620,az:-1.5708,el:1.15,zoom:1.6},
+  vescicole:{ta:[560,120,-40],d:300,az:-1.3,el:1.0,zoom:1.6},
+  fessura:{ta:[620,0,-10],d:150,az:-1.25,el:.8,zoom:1.6},
+  psd:{ta:[650,-60,-10],d:220,az:-1.9,el:1.0,zoom:1.6} };
+@@comune:h@@

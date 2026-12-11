@@ -6,14 +6,15 @@
 // e sotto la scala quantistica (src/tre/quanti.js): le particelle e i campi dentro l'atomo. Lì lo zoom finisce.
 // (Il generatore di pattern, che prima si apriva in fondo allo zoom, è un progetto a parte: pattern/LEGGIMI.md.)
 
-import { metriPerUnita, cosmoBase, ramiCosmo, cosmoRamo, sorgenteEvento, LATO_REGIONE } from './cosmo.js';
+import { metriPerUnita, cosmoBase, ramiCosmo, cosmoRamo, sorgenteEvento } from './cosmo.js';
 import { universo } from './biblioteca.js';
 import { fmtLunghezza } from './unita.js';
 import { fmtGrande } from './nebbia.js';
 import { convezione, celle } from './fluidi.js';
 import { immagineSuperficie } from './geologia.js';
 import { sistema as sistemaDi, galassia as galassiaDi } from './cosmo.js';
-import { Z5_ROCCIA, LATI_SUOLO, disegnaMappa, zoomMappa, colpisciMappa, camSuRegione, volaVerso, percorso, rocciaDi, superficieDi, preparaSuperficie, quandoSuperficiePronta, quandoFinestraPronta, preparaVolo, cercaFinestra, scenaAtomi, finestraDelPunto, campoDelPunto, popolazioneDelPunto, finestreDelPunto, disegnaFinestre } from './mappa.js';
+import { Z5_ROCCIA, Z4_ROCCIA, disegnaMappa, mappaDopo, colpisciMappa, camSuRegione, volaVerso, percorso, rocciaDi, superficieDi, preparaSuperficie, quandoSuperficiePronta, quandoFinestraPronta, preparaVolo, cercaFinestra, scenaAtomi, finestraDelPunto, campoDelPunto, popolazioneDelPunto, finestreDelPunto, disegnaFinestre } from './mappa.js';
+import { PASSO, creaRotella, creaContatore, creaCatena } from './navigazione.js';
 import { creaVistaPieno } from '../molecole_pdb/vista_pieno.js';
 import { creaNucleo } from '../tre/nucleo.js';
 import { pesoDiscreto } from './eredita.js';
@@ -22,6 +23,7 @@ import { scriviBolla, leggiBolla, viaDi as viaDellaBolla, passoSensato, scalaDi,
 import { luogoDaAria } from './materia.js';
 import { risalita } from './risalita.js';
 import { puntoACaso, analizza as analizzaIndirizzo, viaDi as viaDellIndirizzo } from './lingua.js'; // (LINGUA.md: «portami in un punto a caso»)
+import { creaQuando, fonteDelNucleo, fonteDelBagno } from '../tempo/quando.js'; // (il «quando» di chi guarda: istante e ramo, uno per tutte le viste)
 
 const $ = (id) => document.getElementById(id);
 const tela = $('tela'), ctx = tela.getContext('2d'), pannello = $('pannello');
@@ -35,13 +37,16 @@ const tela = $('tela'), ctx = tela.getContext('2d'), pannello = $('pannello');
 // cambia e il primo pianeta che rispetta il criterio con lui. Non è un difetto nascosto: gli altri pianeti restano tutti
 // raggiungibili. Da lì si apre lo spazio.
 const AVVIO = universo(309721).cella.indirizzo;
+// IL QUANDO (tempo/quando.js): l'istante di chi guarda passa da una vista all'altra (lo spazio 3D, il bagno molecolare) e
+// resta fermo dove non c'è un orologio (la mappa piatta); il ramo è nel cosmo della via (cosmo.js ramiCosmo)
+const quando = creaQuando(); let fonteMondo = null, fonteAtomi = null;
 
 // ---------- il disegno: la mappa piatta (quando lo spazio in tre dimensioni non c'è, o in fondo, nella materia di un punto);
 // sopra ci sono le tele del mondo, degli atomi e dei quanti, ognuna col suo ciclo
 function disegna() {
   const dpr = devicePixelRatio || 1;
-  tela.width = tela.clientWidth * dpr; tela.height = tela.clientHeight * dpr;
-  if (!mondo3d) disegnaMappa(ctx, tela.width, tela.height, camMappa, { sopra: sopraMappa, dpr });
+  tela.width = Math.round(tela.clientWidth * dpr); tela.height = Math.round(tela.clientHeight * dpr);
+  if (!mondoVivo()) disegnaMappa(ctx, tela.width, tela.height, camMappa, { sopra: sopraMappa, dpr });
 }
 
 // =================================================================== IL COSMO
@@ -94,7 +99,7 @@ function misura() {
     {
       if (vistaQuanti) { const g = grandezzaQuanti(); if (g > 0) { ultimaQuanti = g; return g / H; } if (ultimaQuanti > 0) return ultimaQuanti / H; } // (al fondo la camera tocca l'atomo, distanza 0: resta l'ultima grandezza, non quella degli atomi di sopra)
       if (vistaAtomi) { const c = vistaAtomi.camera; return (2 * c.dist * Math.tan((c.fov || 0.6) / 2) * 1e-9) / H; } // (la camera degli atomi conta in nanometri)
-      if (mondo3d && universo3d) { const g = universo3d.bolla().grandezza; return g > 0 ? g / H : null; }
+      if (mondoVivo() && universo3d) { const g = universo3d.bolla().grandezza; return g > 0 ? g / H : null; }
       if (camMappa?.livello === 5) { if (camMappa.suAcqua) return ((camMappa.latoAcqua ?? 1) / camMappa.z) * dpr; const r = rocciaDi(camMappa); return r ? (r.larghezzaM / camMappa.z) * dpr : null; } // (l'acqua: il lato del campione, senza ridisegnarlo)
       if (camMappa) return (metriPerUnita(camMappa.livello, camMappa.via) / camMappa.z) * dpr;
       return null;
@@ -109,7 +114,7 @@ function istantanea() {
   try {
     c.fillStyle = '#000'; c.fillRect(0, 0, cv.width, cv.height);
     c.drawImage(tela, 0, 0, cv.width, cv.height);
-    for (const t of [telaMondo, telaAtomi]) if (t) c.drawImage(t, 0, 0, cv.width, cv.height);
+    for (const t of [mondoVivo() ? telaMondo : null, telaAtomi]) if (t) { c.globalAlpha = Math.max(0, Math.min(1, +(t.style.opacity || 1))); c.drawImage(t, 0, 0, cv.width, cv.height); c.globalAlpha = 1; }
     if (passaggio && telaPassaggio) c.drawImage(telaPassaggio, 0, 0, cv.width, cv.height);
     // (e la tela di sopra: le finestre dell'acqua e del suolo che nello spazio si fondono col 3D, le tracce; senza, l'istantanea
     // dello spazio non sarebbe ciò che si vedeva, e la dissolvenza verso il livello 5 lo mostrerebbe)
@@ -138,65 +143,62 @@ function disegnaPassaggio() {
   c.globalAlpha = a; c.setTransform(k, 0, 0, k, fx - k * fx, fy - k * fy); c.drawImage(P.img, 0, 0, W, H); c.globalAlpha = 1;
   requestAnimationFrame(disegnaPassaggio);
 }
-// ---------- GLI ATOMI IN TRE DIMENSIONI (atomi3d.js), ai livelli più profondi della mappa: le molecole dell'acqua sotto i
-// dieci nanometri, il reticolo del minerale in fondo alla roccia (mappa.js, scenaAtomi, dice se c'è una scena e quale).
-// La vista vuole una tela tutta sua: se ne monta una nuova sopra la mappa (sotto i comandi) e la si toglie quando la
-// condizione cade. Sulla tela montata la rotella è sua: allontanandosi oltre la scena si risale di un passo; avvicinandosi
-// oltre il più vicino possibile si scende nella scala quantistica (montaQuanti): senza bottoni, sempre con la rotella.
+function fermaPassaggio() { passaggio = null; if (telaPassaggio) { const c = telaPassaggio.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, telaPassaggio.width, telaPassaggio.height); } }
+// ---------- GLI ATOMI IN TRE DIMENSIONI (il bagno molecolare pieno), ai livelli più profondi della mappa: le molecole
+// dell'acqua sotto i dieci nanometri, il grano del minerale in fondo alla roccia (mappa.js, scenaAtomi, dice se c'è una scena
+// e quale, e a quale zoom: zSoglia). La vista vuole una tela tutta sua: se ne monta una nuova sopra la mappa (sotto i
+// comandi). Il passaggio è una funzione della scala, con UNA SOGLIA SOLA nei due versi: gli atomi ci sono quando i metri per
+// pixel sono sotto quelli della soglia (mppAtomi0), e non ci sono sopra. Ci si passa con la rotella (la catena, più sotto).
+// (Prima si usciva alla grandezza a cui si era entrati — un passo oltre la soglia, diverso a ogni strada —, e dopo esserne
+// usciti gli atomi tornavano solo riavvicinandosi del 5% in più: una porta che si apriva in un punto e si chiudeva in un altro.)
 // Senza scheda grafica (o se il contesto non nasce) resta l'immagine piatta di mappa.js.
 let telaAtomi = null, vistaAtomi = null, chiaveAtomi = null, bottoneAtomi = null, senzaAtomi3D = false;
 function smontaAtomi() {
-  smontaQuanti();
+  smontaQuanti(); quando.sgancia(fonteAtomi); fonteAtomi = null; // (l'istante del bagno torna al mondo)
   if (vistaAtomi) { try { vistaAtomi.libera(); } catch { /* già perso */ } }
-  telaAtomi?.remove(); bottoneAtomi?.remove(); telaAtomi = null; vistaAtomi = null; bottoneAtomi = null; chiaveAtomi = null; coloreAtomoVisto = null;
+  telaAtomi?.remove(); bottoneAtomi?.remove(); telaAtomi = null; vistaAtomi = null; bottoneAtomi = null; chiaveAtomi = null; coloreAtomoVisto = null; mppAtomi0 = 0;
 }
-// allontanandosi oltre la scena degli atomi si torna all'immagine piatta, alla stessa grandezza a schermo (z dalla grandezza vera)
-// (liscio: ci si esce alla grandezza a cui si era entrati, dove gli atomi sono già sfumati del tutto: niente istantanea)
-function esciDagliAtomi(liscio = false) {
-  const img = liscio ? null : istantanea(), mpp = misura(), r = rocciaDi(camMappa), dpr = devicePixelRatio || 1;
-  if (r && mpp > 0) { camMappa.z = (r.larghezzaM * dpr) / mpp; if (!liscio) { camMappa.cx = 0.5; camMappa.cy = 0.5; } }
-  smontaAtomi(); senzaAtomiFino = camMappa.z; montaMondo(); disegna(); dove(); if (img) avviaPassaggio(img);
+// i metri per pixel (della pagina) della mappa del livello 5 a uno zoom: quelli di misura()
+function mppMappa(c) { const dpr = devicePixelRatio || 1; if (c.suAcqua) return ((c.latoAcqua ?? 1) / c.z) * dpr; const r = rocciaDi(c); return r ? (r.larghezzaM / c.z) * dpr : null; }
+// dagli atomi all'immagine piatta, alla stessa grandezza a schermo (z dalla grandezza vera): gli atomi restano montati
+// (trasparenti: alla soglia la dissolvenza li ha già spenti) finché il gesto non finisce, per poterci tornare
+function esciDagliAtomi() {
+  const mpp = misura(), r = rocciaDi(camMappa), dpr = devicePixelRatio || 1;
+  if (r && mpp > 0) camMappa.z = ((camMappa.suAcqua ? camMappa.latoAcqua ?? 1 : r.larghezzaM) * dpr) / mpp;
+  if (telaAtomi) telaAtomi.style.opacity = '0'; disegna(); dove();
 }
-// GLI ATOMI SI FONDONO CON L'IMMAGINE PIATTA secondo la scala, non col tempo: montati alla grandezza mppAtomi0 (quando il
-// campione riempie lo schermo) sono trasparenti, e diventano pieni a un terzo di quella grandezza; nel mezzo l'immagine piatta
-// sotto segue la stessa scala. Allontanandosi fino a mppAtomi0 si torna all'immagine piatta: avanti e indietro passano per gli
-// stessi stati. (A MANO, dichiarato: la dissolvenza su un fattore 3 di scala)
+// GLI ATOMI SI FONDONO CON L'IMMAGINE PIATTA secondo la scala, non col tempo: alla soglia mppAtomi0 sono trasparenti, e
+// diventano pieni a un terzo di quella grandezza; nel mezzo l'immagine piatta sotto segue la stessa scala. Avanti e indietro
+// passano per gli stessi stati. (A MANO, dichiarato: la dissolvenza su un fattore 3 di scala)
 let mppAtomi0 = 0;
 function fondiAtomi() {
   if (!telaAtomi || !(mppAtomi0 > 0)) return; const mpp = misura(); if (!(mpp > 0)) return;
   const a = Math.max(0, Math.min(1, Math.log(mppAtomi0 / mpp) / Math.log(3))); telaAtomi.style.opacity = String(a);
-  if (a < 1 && camMappa) { const r = rocciaDi(camMappa), dpr = devicePixelRatio || 1; if (r) { camMappa.z = (r.larghezzaM * dpr) / mpp; disegna(); } }
+  if (a < 1 && camMappa) { const r = rocciaDi(camMappa), dpr = devicePixelRatio || 1; if (r) { camMappa.z = ((camMappa.suAcqua ? camMappa.latoAcqua ?? 1 : r.larghezzaM) * dpr) / mpp; disegna(); } }
 }
-// (dopo esserne usciti, gli atomi in 3D tornano solo riavvicinandosi: non alla stessa grandezza da cui si è usciti)
-let senzaAtomiFino = 0;
 function montaAtomi() {
-  const mm = Math.min(tela.width, tela.height); if (senzaAtomiFino && !(camMappa?.z > senzaAtomiFino * 1.05)) { if (!telaAtomi) return; } else senzaAtomiFino = 0;
+  const mm = Math.min(tela.width, tela.height);
   let sc = null; try { sc = camMappa && !senzaAtomi3D ? scenaAtomi(camMappa, telaAtomi ? 0 : mm) : null; } catch (err) { console.warn(err); sc = null; }
   if (!sc) { if (telaAtomi) smontaAtomi(); return; }
   if (sc.chiave === chiaveAtomi) return; // stesso punto, stessa scala: la scena c'è già
-  montaBagno(sc.luogo(), sc.chiave, misura());
+  montaBagno(sc.luogo(), sc.chiave, misura(), {}, sc.zSoglia > 0 ? mppMappa({ ...camMappa, z: sc.zSoglia }) : 0);
 }
 // IL BAGNO MOLECOLARE PIENO (molecole_pdb/vista_pieno.js) sulla sua tela: il luogo del padre (mappa.js scenaAtomi), la camera
-// alla grandezza a cui si era (mppPrima, metri per pixel della pagina). Anche window.__camera.montaBagno (le prove).
-function montaBagno(luogo, chiave, mppPrima, opz = {}) {
+// alla grandezza a cui si era (mppPrima, metri per pixel della pagina); mppSoglia: la soglia del passaggio (se non c'è, quella
+// d'ingresso). Anche window.__camera.montaBagno (le prove).
+function montaBagno(luogo, chiave, mppPrima, opz = {}, mppSoglia = 0) {
   smontaAtomi();
   try {
     telaAtomi = document.createElement('canvas'); telaAtomi.style.cssText = 'position:absolute;inset:0;width:100%;height:100%'; tela.parentNode.insertBefore(telaAtomi, tela.nextSibling);
-    vistaAtomi = creaVistaPieno(telaAtomi, { conserva: true, ...opz });
-    vistaAtomi.carica(luogo); vistaAtomi.avvia(); chiaveAtomi = chiave; scenaAtomiOra = null;
+    vistaAtomi = creaVistaPieno(telaAtomi, { conserva: true, tempoMondo: () => quando.istante, ...opz }); // (il bagno parte dall'istante di chi guarda)
+    vistaAtomi.carica(luogo); vistaAtomi.avvia(); chiaveAtomi = chiave; scenaAtomiOra = null; fonteAtomi = fonteDelBagno(vistaAtomi.orologio); quando.aggancia(fonteAtomi);
     $('dove').textContent = luogo.dove ? `il mezzo molecolare: ${luogo.dove}` : 'il mezzo molecolare';
     // la camera parte alla grandezza a cui si era (niente salto): lo schermo alto quanto era alto un attimo prima, e guarda
     // come l'immagine piatta: dall'alto, il piano x–y con la x a destra e la y in su (la ruota solo chi trascina). Il mezzo è
     // pieno: niente copie periodiche, le celle si generano dove si guarda
     { const c = vistaAtomi.camera; c.yaw = 0; c.pitch = 0; if (mppPrima > 0) c.dist = (mppPrima * tela.clientHeight) / (2 * Math.tan((c.fov || 0.6) / 2)) * 1e9; vistaAtomi.cambia(); }
-    mppAtomi0 = mppPrima > 0 ? mppPrima : 0; telaAtomi.style.opacity = mppAtomi0 > 0 ? '0' : '1';
-    // (la rotella la usa prima la vista; poi qui: la dissolvenza, e oltre la grandezza d'ingresso si torna all'immagine piatta)
-    telaAtomi.addEventListener('wheel', (e) => { if (!vistaAtomi) return; if (e.deltaY > 0 && mppAtomi0 > 0 && misura() >= mppAtomi0 * 0.999) { esciDagliAtomi(true); return; } fondiAtomi(); requestAnimationFrame(guardaAtomo); });
-    // oltre il più vicino possibile (dentro l'atomo): la scala quantistica, alla sua grandezza (montaQuanti)
-    telaAtomi.addEventListener('wheel', (e) => {
-      if (!(e.deltaY < 0 && vistaAtomi && vistaAtomi.camera.dist <= 0.1)) return;
-      e.stopImmediatePropagation(); e.preventDefault(); montaQuanti();
-    }, { capture: true, passive: false });
+    mppAtomi0 = mppSoglia > 0 ? mppSoglia : mppPrima > 0 ? mppPrima : 0; telaAtomi.style.opacity = mppAtomi0 > 0 ? '0' : '1'; fondiAtomi();
+    precaricaQuanti(); // (i moduli della scala quantistica: così il passaggio, quando viene, è immediato)
   } catch (err) { console.warn('il bagno molecolare non si è potuto montare: resta l\'immagine piatta', err); smontaAtomi(); senzaAtomi3D = true; }
 }
 // ---------- SOTTO GLI ATOMI: LA SCALA QUANTISTICA (src/tre/quanti.js, creaQuanti(N, { atomo, luogo, scala }): un altro
@@ -260,20 +262,23 @@ function densitaQuanti(Qc, atomo, alta, media0 = null) {
   // deve dare media0; la si cerca per bisezione su un campione dei pixel (r dal centro). Senza media0: il verde del fosforo.
   let G = [0.25, 1.0, 0.18];
   if (media0 && telaDensita.clientWidth > 0) {
-    const W = telaDensita.clientWidth, H = telaDensita.clientHeight, mpp = alta / H, passo = Math.max(1, Math.sqrt((W * H) / 4096)), campione = [];
-    for (let y = passo / 2; y < H; y += passo) for (let x = passo / 2; x < W; x += passo) campione.push(elettroni(Math.max(Math.hypot(x - W / 2, y - H / 2), 0.25) * mpp));
+    const W = telaDensita.clientWidth, H = telaDensita.clientHeight, mpp = alta / H, passo = Math.max(1, Math.sqrt((W * H) / 4096)), campione = [], [cx, cy] = centroAtomo(W, H);
+    for (let y = passo / 2; y < H; y += passo) for (let x = passo / 2; x < W; x += passo) campione.push(elettroni(Math.max(Math.hypot(x - cx, y - cy), 0.25) * mpp));
     // (oltre il guadagno che satura anche il punto più debole dello schermo non si guadagna più niente all'ingresso: è il tetto)
     const media = (g) => campione.reduce((a, e) => a + Math.min(1, 0.8 * g * e), 0) / campione.length, debole = campione.reduce((a, e) => (e > 0 && e < a ? e : a), Infinity), tetto = 1 / (0.8 * debole);
     if (Number.isFinite(tetto)) G = media0.map((m) => { const voluto = m / 255; if (!(voluto > 0)) return 0; if (media(tetto) <= voluto) return tetto; let lo = 0, hi = tetto; for (let it = 0; it < 40; it++) { const mm = 0.5 * (lo + hi); if (media(mm) < voluto) lo = mm; else hi = mm; } return 0.5 * (lo + hi); });
   }
-  let ultima = 0;
+  let ultima = 0, centroPrima = '';
   const disegna1 = () => {
     cicloDensita = requestAnimationFrame(disegna1); if (!telaDensita) return; const g = grandezzaQuanti(); if (!(g > 0)) return;
     const a = pesoDiscreto(alta / g / Math.sqrt(FUSIONE_QUANTI), Math.log2(FUSIONE_QUANTI)); telaQuanti.style.opacity = String(a); telaDensita.style.opacity = String(a);
-    if (telaAtomi) { const k = a < 1 ? Math.max(1, alta / g) : 1; telaAtomi.style.transformOrigin = '50% 50%'; telaAtomi.style.transform = k > 1 ? `scale(${k})` : ''; }
-    const W = telaDensita.clientWidth, H = telaDensita.clientHeight; if (!W || !H) return; if (telaDensita.width !== W || telaDensita.height !== H) { telaDensita.width = W; telaDensita.height = H; ultima = 0; } // (assegnare la misura svuota la tela: solo se cambia)
-    if (Math.abs(g / ultima - 1) < 1e-3) return; ultima = g;
-    const x = telaDensita.getContext('2d'), mpp = g / H, R = Math.hypot(W, H) / 2, grad = x.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, R), n = 96;
+    // (gli atomi, sotto, seguono lo zoom ingranditi attorno al punto dello schermo dove sta l'atomo: lì è l'àncora della rotella)
+    const cw = telaDensita.clientWidth, ch = telaDensita.clientHeight, [ax, ay] = centroAtomo(cw, ch);
+    if (telaAtomi) { const k = a < 1 ? Math.max(1, alta / g) : 1; telaAtomi.style.transformOrigin = `${ax}px ${ay}px`; telaAtomi.style.transform = k > 1 ? `scale(${k})` : ''; }
+    // la tela della densità in pixel del dispositivo (assegnare la misura svuota la tela: solo se cambia)
+    const dd = devicePixelRatio || 1, W = Math.round(cw * dd), H = Math.round(ch * dd); if (!W || !H) return; if (telaDensita.width !== W || telaDensita.height !== H) { telaDensita.width = W; telaDensita.height = H; ultima = 0; }
+    const cc = `${(ax * dd).toFixed(1)}|${(ay * dd).toFixed(1)}`; if (Math.abs(g / ultima - 1) < 1e-3 && cc === centroPrima) return; ultima = g; centroPrima = cc;
+    const x = telaDensita.getContext('2d'), mpp = g / H, X = ax * dd, Y = ay * dd, R = Math.hypot(Math.max(X, W - X), Math.max(Y, H - Y)), grad = x.createRadialGradient(X, Y, 0, X, Y, R), n = 96;
     for (let k = 0; k <= n; k++) { const rp = k === 0 ? 0 : 0.25 * Math.pow(R / 0.25, (k - 1) / (n - 1)), r = Math.max(rp, 0.25) * mpp, e = elettroni(r), v = r < 4 * Qc.LAMBDA_E ? luce(Qc.caricaUehling(Z, r)) : 0, nN = luce(rhoN(r));
       const c = [G[0] * e + 0.9 * v + 0.95 * nN, G[1] * e + 0.3 * v + 0.85 * nN, G[2] * e + 0.9 * v + 0.5 * nN].map((q) => Math.round(255 * Math.min(1, q * 0.8)));
       grad.addColorStop(Math.min(1, rp / R), `rgb(${c[0]},${c[1]},${c[2]})`); }
@@ -281,39 +286,54 @@ function densitaQuanti(Qc, atomo, alta, media0 = null) {
   };
   telaQuanti.style.opacity = '0'; disegna1();
 }
-async function montaQuanti() {
-  if (telaQuanti || quantiAssenti) { if (quantiAssenti) $('dove').textContent = 'Sotto gli atomi: la scala quantistica (src/tre/quanti.js) non si è potuta montare. Qui finisce, per ora, la scala.'; return; }
-  const alta = (misura() || 0) * tela.clientHeight, r = camMappa ? rocciaDi(camMappa) : null, sc = vistaAtomi?.scena?.(); if (!sc || !(alta > 0)) return;
+// LA SOGLIA DELLA SCALA QUANTISTICA, una sola nei due versi: lo schermo alto quanto è alto nel bagno con la camera a 0,1 nm
+// dal punto guardato (DIST_QUANTI, nm: lì la camera è dentro la nube di ogni atomo, il cui raggio a 0,001 u.a. è di 1–2 Å).
+// Sotto, la scala quantistica; sopra, gli atomi. (Prima si entrava a 0,1 nm e si usciva alla grandezza a cui si era entrati:
+// uno scatto più in là, diverso a ogni strada.)
+const DIST_QUANTI = 0.1;
+const altezzaQuanti = () => 2 * DIST_QUANTI * 1e-9 * Math.tan(((vistaAtomi?.camera?.fov) || 0.6) / 2);
+// i moduli si caricano quando si montano gli atomi: il passaggio, quando viene, non aspetta
+let moduliQuanti = null;
+function precaricaQuanti() { if (moduliQuanti || quantiAssenti) return; Promise.all([import('../tre/quanti.js'), import('./quanti.js')]).then(([mod, Qc]) => { moduliQuanti = { mod, Qc }; }).catch(() => { quantiAssenti = true; }); }
+// dove sta l'atomo sullo schermo della scala quantistica (pixel della pagina): il centro del corpo visto dalla camera
+let rapportoQuanti = 1; // (la profondità dell'atomo sulla distanza del punto guardato nel bagno, all'ingresso: per la scala)
+function centroAtomo(W, H) {
+  const c = nucleoQuanti?.camera; if (!c || !c.assi) return [W / 2, H / 2]; const a = c.assi, p = c.pos, ty = Math.tan(c.fov / 2), tx = (ty * W) / Math.max(1, H);
+  const x = -(p[0] * a[0] + p[1] * a[3] + p[2] * a[6]), y = -(p[0] * a[1] + p[1] * a[4] + p[2] * a[7]), z = p[0] * a[2] + p[1] * a[5] + p[2] * a[8]; // (occhio → atomo negli assi della camera; z: la profondità)
+  return z > 0 ? [W / 2 + (x / z / tx) * (W / 2), H / 2 - (y / z / ty) * (H / 2)] : [W / 2, H / 2];
+}
+// SCENDERE NELLA SCALA QUANTISTICA (la catena della rotella, quando lo schermo passa sotto altezzaQuanti): l'atomo è quello
+// più vicino all'àncora del gesto (il punto verso cui si scende: l'atomo sotto il cursore), o al punto guardato; la camera
+// lo vede dove lo si vedeva negli atomi — allo stesso pixel e alla stessa grandezza —, così non salta niente.
+function montaQuanti(ancora = null) {
+  if (telaQuanti) return true; if (quantiAssenti) { $('dove').textContent = 'Sotto gli atomi: la scala quantistica (src/tre/quanti.js) non si è potuta montare. Qui finisce, per ora, la scala.'; return false; }
+  if (!moduliQuanti) { precaricaQuanti(); return false; }
+  const { mod, Qc } = moduliQuanti, alta = (misura() || 0) * tela.clientHeight, r = camMappa ? rocciaDi(camMappa) : null, sc = vistaAtomi?.scena?.(); if (!sc || !(alta > 0) || typeof mod.creaQuanti !== 'function') return false;
   let media0 = coloreAtomoVisto; if (!media0) { try { media0 = mediaTela(istantanea()); } catch { media0 = null; } } // (il colore della sfera vista da fuori, o lo schermo entrando: quello della densità, vedi densitaQuanti)
-  let mod, Qc; try { [mod, Qc] = await Promise.all([import('../tre/quanti.js'), import('./quanti.js')]); } catch { quantiAssenti = true; return montaQuanti(); }
-  if (!vistaAtomi || telaQuanti || typeof mod.creaQuanti !== 'function') return;
   try {
-    // l'atomo: quello più vicino al punto verso cui si è scesi (il bersaglio della camera degli atomi, in nanometri)
-    const u = { m: 1, nm: 1e-9, A: 1e-10 }[sc.unita || 'nm'] || 1e-9, b = vistaAtomi.camera.bersaglio.map((x) => (x * 1e-9) / u), P = sc.atomi.pos; let i0 = 0, d0 = Infinity;
+    const u = { m: 1, nm: 1e-9, A: 1e-10 }[sc.unita || 'nm'] || 1e-9, cb = vistaAtomi.camera, b = (ancora || cb.bersaglio).map((x) => (x * 1e-9) / u), P = sc.atomi.pos; let i0 = 0, d0 = Infinity;
     for (let i = 0; i < P.length / 3; i++) { const d = (P[3 * i] - b[0]) ** 2 + (P[3 * i + 1] - b[1]) ** 2 + (P[3 * i + 2] - b[2]) ** 2; if (d < d0) { d0 = d; i0 = i; } }
     const atomo = Qc.atomoDaScena(sc, i0, { indirizzo: `${r?.luogo?.indirizzo || r?.base?.luogo?.indirizzo || chiaveAtomi}/atomo ${i0}` });
+    // dove si vedeva l'atomo nel bagno: le sue coordinate nella camera degli atomi (nm), in unità della tangente del campo
+    const cy = Math.cos(cb.yaw), sy = Math.sin(cb.yaw), cp = Math.cos(cb.pitch), sp = Math.sin(cb.pitch), dx = [cy, 0, -sy], su = [sy * sp, cp, cy * sp], ind = [sy * cp, -sp, cy * cp];
+    const occhio = [0, 1, 2].map((e) => cb.bersaglio[e] + cb.dist * ind[e]), q = [0, 1, 2].map((e) => (P[3 * i0 + e] * u) / 1e-9 - occhio[e]), zA = -(q[0] * ind[0] + q[1] * ind[1] + q[2] * ind[2]);
+    const tB = Math.tan((cb.fov || 0.6) / 2), nx = zA > 0 ? (q[0] * dx[0] + q[1] * dx[1] + q[2] * dx[2]) / zA / tB : 0, ny = zA > 0 ? (q[0] * su[0] + q[1] * su[1] + q[2] * su[2]) / zA / tB : 0; // (in altezze dello schermo / 2)
     telaQuanti = document.createElement('canvas'); telaQuanti.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;outline:none'; (telaAtomi || tela).parentNode.insertBefore(telaQuanti, (telaAtomi || tela).nextSibling);
     nucleoQuanti = creaNucleo(telaQuanti, { conserva: true });
     vistaQuanti = mod.creaQuanti(nucleoQuanti, { atomo, luogo: null, scala: atomo.scala });
-    // la camera parte alla grandezza a cui si era: lo schermo alto `alta` metri
-    nucleoQuanti.attacca(vistaQuanti.corpo, { distanza: alta / (2 * Math.tan((nucleoQuanti.camera.fov || 0.75) / 2)) }); nucleoQuanti.avvia();
-    try { densitaQuanti(Qc, atomo, alta, media0); } catch (err) { console.warn('la densità sotto la scala quantistica:', err); }
-    // allontanandosi oltre la grandezza da cui si è entrati si torna agli atomi. IL FONDO: la camera arriva al bordo del
-    // nucleo (quanti.js, distanzaMinima: il nucleo è l'ultimo bersaglio della rotella) e lì lo zoom finisce: è la scala più
-    // piccola, e lo si dice. Gli scatti in avanti oltre il fondo non arrivano più alla camera. (Prima, arrivata al nucleo, la
-    // rotella proseguiva «verso ciò che c'è dentro» senza più bersagli, a passi di un metro: la camera usciva di colpo a
-    // quaranta raggi dell'atomo, e lo schermo tornava largo 10⁻⁸ m.)
-    telaQuanti.addEventListener('wheel', (e) => {
-      if (!(e.deltaY < 0) || !vistaQuanti) return; const d = vistaQuanti.stato?.distanza, min = vistaQuanti.distanzaMinima;
-      if (!(d > 0 && min > 0 && d <= min * 1.02)) return;
-      e.stopImmediatePropagation(); e.preventDefault(); nucleoQuanti?.fermaZoom?.();
-      $('dove').textContent = 'La scala quantistica: le particelle e i campi dentro l\'atomo. È la scala più piccola: qui lo zoom finisce.';
-    }, { capture: true, passive: false });
-    telaQuanti.addEventListener('wheel', (e) => { if (e.deltaY > 0 && !(grandezzaQuanti() < alta)) { e.stopImmediatePropagation(); e.preventDefault(); const img = istantanea(); smontaQuanti(); disegna(); dove(); avviaPassaggio(img); } }, { capture: true, passive: false });
-  } catch (err) { console.warn('la scala quantistica non si è potuta montare', err); smontaQuanti(); quantiAssenti = true; }
+    // la camera alla profondità a cui l'atomo stava negli atomi (la stessa grandezza a schermo), spostata di lato perché lo si
+    // veda allo stesso pixel; rapportoQuanti tiene la scala dello schermo uguale a quella del bagno (il punto guardato)
+    const tQ = Math.tan((nucleoQuanti.camera.fov || 0.75) / 2), D = zA > 0 ? (zA * 1e-9 * tB) / tQ : alta / (2 * tQ); rapportoQuanti = zA > 0 ? zA / cb.dist : 1;
+    nucleoQuanti.attacca(vistaQuanti.corpo, { distanza: D }); { const c = nucleoQuanti.camera, a = c.assi; for (let e = 0; e < 3; e++) c.pos[e] -= D * tQ * (nx * a[3 * e] + ny * a[3 * e + 1]); }
+    nucleoQuanti.avvia();
+    try { densitaQuanti(Qc, atomo, altezzaQuanti(), media0); } catch (err) { console.warn('la densità sotto la scala quantistica:', err); }
+    return true;
+  } catch (err) { console.warn('la scala quantistica non si è potuta montare', err); smontaQuanti(); quantiAssenti = true; return false; }
 }
-// l'altezza dello schermo nella scala quantistica (metri): dalla distanza della camera dall'atomo
-const grandezzaQuanti = () => { const d = vistaQuanti?.stato?.distanza; return d > 0 ? 2 * (nucleoQuanti?.stato?.tanY || Math.tan(0.375)) * d : null; };
+// l'altezza dello schermo nella scala quantistica (metri), nella stessa misura del bagno: dalla profondità dell'atomo davanti
+// alla camera (rapportoQuanti la riporta al punto guardato del bagno). IL FONDO: la camera arriva al bordo del nucleo
+// (quanti.js distanzaMinima) e lì lo zoom finisce, la scala più piccola.
+const grandezzaQuanti = () => { const c = nucleoQuanti?.camera; if (!c || !c.assi) return null; const p = c.pos, a = c.assi, z = p[0] * a[2] + p[1] * a[5] + p[2] * a[8]; return z > 0 ? (2 * Math.tan(c.fov / 2) * z) / rapportoQuanti : null; };
 // ---------- IL MONDO IN TRE DIMENSIONI (src/tre): dal cosmo fino al suolo, lo spazio in cui ci si
 // muove prende il posto della mappa piatta (che resta: senza WebGL2, e a richiesta col bottone «mappa piatta»). Una tela
 // nuova sopra #tela; il motore ha il suo ciclo. La camera della mappa (camMappa) segue: dice a che livello e dove si è,
@@ -324,10 +344,28 @@ const VERSIONE_SALVATAGGI = 2, CHIAVE_BOLLA = `stateyour.bolla3d.v${VERSIONE_SAL
 const ANNO_S = 31557600, VELOCITA_MONDO = [1, 60, 600, 3600, 21600, 86400, 604800, 2592000, ANNO_S, 100 * ANNO_S, 1e4 * ANNO_S, 1e6 * ANNO_S, 1e8 * ANNO_S];
 const diceTempo = (v) => (v === 1 ? 'tempo vero' : v < 60 ? `${v.toLocaleString('it-IT', { maximumSignificantDigits: 2 })} secondi al secondo` : v < 3600 ? `${v / 60} minuti al secondo` : v < 86400 ? `${v / 3600} ore al secondo` : v < ANNO_S ? `${Math.round(v / 86400)} giorni al secondo` : v === ANNO_S ? 'un anno al secondo' : v < 1e6 * ANNO_S ? `${(v / ANNO_S).toLocaleString('it-IT')} anni al secondo` : `${(v / ANNO_S / 1e6).toLocaleString('it-IT')} milioni di anni al secondo`);
 function smontaMondo() {
-  clearInterval(orologioMondo); orologioMondo = 0;
+  clearInterval(orologioMondo); orologioMondo = 0; quando.sgancia(fonteMondo); fonteMondo = null;
   if (mondo3d) { try { universo3d?.libera(); mondo3d.libera(); } catch { /* già perso */ } }
-  telaMondo?.remove(); barraMondo?.remove(); segniMondo?.remove(); telaMondo = null; mondo3d = null; universo3d = null; barraMondo = null; segniMondo = null;
+  telaMondo?.remove(); barraMondo?.remove(); segniMondo?.remove(); telaMondo = null; mondo3d = null; universo3d = null; barraMondo = null; segniMondo = null; mondoSospeso = false;
   const br = $('briciole'); if (br) { br.hidden = true; br.innerHTML = ''; } bricioleOra = '';
+}
+// IL MONDO SOSPESO: scendendo nella materia con la rotella il mondo non si smonta, si ferma e si nasconde (la camera resta
+// dov'era): risalendo nello stesso gesto si ritrova esattamente lo stato di prima, e risalendo dopo riprende sopra il punto
+// senza rifarsi da capo. Sospeso, per il resto dell'app è come se non ci fosse (mondoVivo).
+let mondoSospeso = false;
+const mondoVivo = () => !!mondo3d && !mondoSospeso;
+function sospendiMondo() {
+  if (!mondo3d || mondoSospeso) return; mondoSospeso = true;
+  try { mondo3d.sospendi(true); mondo3d.ferma(); universo3d?.fermaVolo?.(); } catch { /* a metà */ }
+  clearInterval(orologioMondo); orologioMondo = 0; cancelAnimationFrame(giroSegni); giroSegni = 0;
+  if (telaMondo) telaMondo.hidden = true; if (barraMondo) barraMondo.style.display = 'none'; if (segniMondo) segniMondo.hidden = true;
+  const br = $('briciole'); if (br) br.hidden = true; bricioleOra = '';
+}
+function riprendiMondo() {
+  if (!mondo3d || !mondoSospeso) return; mondoSospeso = false;
+  if (telaMondo) telaMondo.hidden = false; if (barraMondo) barraMondo.style.display = 'flex'; if (segniMondo) segniMondo.hidden = false;
+  mondo3d.sospendi(false); mondo3d.ridimensiona?.(); mondo3d.avvia();
+  orologioMondo = setInterval(rigaMondo, 400); if (!giroSegni) giroSegni = requestAnimationFrame(segni3d); rigaMondo();
 }
 // la camera della mappa segue quella dello spazio: il livello e la via di ciò a cui si è attaccati
 function seguiMondo() {
@@ -339,7 +377,6 @@ function seguiMondo() {
 // suolo si guarda dall'alto (lo zoom vicino al suolo raddrizza lo sguardo verso il basso): a quota q lo schermo è alto
 // 2·q·tan(fov/2) metri, e la roccia (larga larghezzaM) si mette allo zoom che le dà la stessa larghezza in pixel.
 const tanMondo = () => mondo3d?.stato?.tanY || Math.tan(0.375);
-let ingressoSuolo = null; // (la quota e lo sguardo di quando si è entrati sotto i tre chilometri)
 // mettersi sopra un punto a una quota: `vai` del nucleo conta la quota dal punto del corpo (corpo.punto), `dove` dal suolo
 // (quotaSuolo); se i due non combaciano (il rilievo che arriva dopo, in secondo piano) si corregge dello scarto misurato qui
 let quotaVoluta = null; // (l'ultima quota chiesta: se il suolo si alza sotto la camera dopo che ci si è posati, la si rimette lì)
@@ -352,15 +389,15 @@ function vaiSopra(o, { correzione = false } = {}) {
 const camRoccia = (d, v) => ({ livello: 5, via: v, roccia: { cx: (d.lon + Math.PI) / (2 * Math.PI), cy: ((Math.PI / 2 - d.lat) / Math.PI) * 0.5 }, cx: 0.5, cy: 0.5, z: 0, passoRoccia: 0, eventoAcqua: false });
 // la quota da cui il suolo è largo quanto la roccia di quel punto quando la si vede intera (all'80% del lato corto)
 function quotaDellaRoccia(cam) { const r = rocciaDi(cam), H = tela.clientHeight, m = Math.min(tela.clientWidth, H); return r ? (r.larghezzaM * H) / (0.8 * m) / (2 * tanMondo()) : 6; }
-function scendiNellaMateria(q = null) {
-  const d = mondo3d.dove(), v = universo3d.viaOra(), dpr = devicePixelRatio || 1, H = tela.clientHeight * dpr, m = Math.min(tela.clientWidth * dpr, H); if (v.pianeta == null) return;
+function scendiNellaMateria(q = null, punto = null) {
+  const d = punto || mondo3d.dove(), v = universo3d.viaOra(), dpr = devicePixelRatio || 1, H = tela.clientHeight * dpr, m = Math.min(tela.clientWidth * dpr, H); if (v.pianeta == null) return;
   const img = istantanea(), cam = camRoccia(d, v), r = rocciaDi(cam);
   cam.z = r && q ? Math.max(0.5 * m, Math.min(8.5 * m, (r.larghezzaM * H) / (2 * q * tanMondo()))) : 0.8 * m;
-  camMappa = cam; smontaMondo(); sopraMappa = null; montaAtomi(); disegna(); dove(); mostraPannello(); if (!animazione) animazione = requestAnimationFrame(anima);
+  camMappa = cam; sopraMappa = null; disegna(); dove(); mostraPannello(); if (!animazione) animazione = requestAnimationFrame(anima); // (il mondo lo sospende la catena della rotella: VISTE.mondo.lascia)
   avviaPassaggio(img);
 }
 function rigaMondo() {
-  if (!mondo3d || !universo3d) return; seguiMondo();
+  if (!mondoVivo() || !universo3d) return; seguiMondo();
   if (mondoPosato && mondo3d.camera.corpo?.punto) { const g = mondo3d.dove(); if (g.quota < 0) vaiSopra({ lon: g.lon, lat: g.lat, quota: quotaVoluta || 1, direzione: g.direzione, alza: g.alza }); } // (sotto il suolo: di nuovo sopra)
   const solido = !!mondo3d.camera.corpo?.quota, d = solido ? mondo3d.dove() : null, pi = universo3d.sistema()?.vero(), gradi = (lon, lat) => `${Math.abs((lat * 180) / Math.PI).toFixed(2)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs((lon * 180) / Math.PI).toFixed(2)}° ${lon >= 0 ? 'E' : 'O'}`;
   const lungo = (x) => (x >= 9.46e14 ? `${(x / 9.461e15).toLocaleString('it-IT', { maximumFractionDigits: x > 9.46e17 ? 0 : 2 })} anni luce` : x >= 1.5e10 ? `${(x / 1.496e11).toFixed(2)} UA` : fmtLunghezza(x));
@@ -410,7 +447,7 @@ function aSchermo(p) {
 }
 let giroSegni = 0, miraOra = null, miraQuando = 0;
 function segni3d() {
-  giroSegni = 0; if (!mondo3d || !segniMondo || !telaMondo) return; giroSegni = requestAnimationFrame(segni3d);
+  giroSegni = 0; if (!mondoVivo() || !segniMondo || !telaMondo) return; giroSegni = requestAnimationFrame(segni3d);
   const W = telaMondo.clientWidth, H = telaMondo.clientHeight, M = mondo3d, S = M.stato, rampa = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a)));
   const [anello, nomeA, ...etichette] = segniMondo.children;
   // il prossimo bersaglio (scelto al più dieci volte al secondo quando non ci si muove: costa un raggio contro il suolo)
@@ -433,7 +470,8 @@ function montaMondo() {
   const serve = camMappa && !senzaMondo3D && camMappa.livello <= 4 && camMappa.via;
   // (il bottone per tornare nello spazio, quando si è scelta la mappa piatta)
   if (senzaMondo3D === 'scelta' && !bottoneMondo) { bottoneMondo = document.createElement('button'); bottoneMondo.textContent = '◉ nello spazio (3D)'; bottoneMondo.style.cssText = 'position:absolute;left:12px;top:12px;z-index:3;font:inherit;padding:4px 9px;border:1px solid #666;border-radius:4px;background:rgba(20,20,24,0.85);color:#eee;cursor:pointer'; bottoneMondo.onclick = () => { senzaMondo3D = false; bottoneMondo.remove(); bottoneMondo = null; montaMondo(); }; tela.parentNode.appendChild(bottoneMondo); }
-  if (!serve) { if (telaMondo) smontaMondo(); return; }
+  if (!serve) { if (telaMondo && !mondoSospeso) smontaMondo(); return; } // (sospeso, sotto la materia: resta, per risalire)
+  if (mondoSospeso) smontaMondo();
   if (telaMondo) return;
   try {
     telaMondo = document.createElement('canvas'); telaMondo.tabIndex = 0; telaMondo.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;outline:none;touch-action:none'; tela.parentNode.insertBefore(telaMondo, tela.nextSibling);
@@ -445,6 +483,7 @@ function montaMondo() {
     let tenuta = null; try { tenuta = L === 4 || primoMondo ? null : leggiBolla(localStorage.getItem(CHIAVE_BOLLA)); } catch { tenuta = null; } primoMondo = false;
     if (tenuta) { const vb = viaDellaBolla(tenuta), chiavi = ['cosmo', 'galassia', 'stella', 'pianeta'].slice(0, Math.min(L, 3) + 1); if (!tenuta.posizione || vb.luna != null || chiavi.some((k) => vb[k] !== via[k]) || (L < 3 && vb[['galassia', 'stella', 'pianeta'][L]] != null)) tenuta = null; }
     universo3d = creaUniverso(mondo3d, { via, livello: ['cosmo', 'galassia', 'sistema', 'pianeta', 'pianeta'][L], bolla: tenuta, superficie: (v) => superficieDi(v) });
+    fonteMondo = fonteDelNucleo(mondo3d.tempo); quando.aggancia(fonteMondo); quando.ricorda(via.cosmo); // (lo spazio riparte dall'istante di chi guarda)
     { const vaiA = universo3d.vaiA, U = universo3d; if (vaiA) U.vaiA = (meta, o) => { preparaVolo(meta, U); return vaiA(meta, o); }; } // (la superficie della meta si prepara durante il volo: mappa.js preparaVolo)
     // sulla superficie (livello 4): sopra lo stesso punto della mappa, alla quota da cui si vede la stessa larghezza
     // (risalendo dalla roccia: camMappa.quota3d, la quota da cui il suolo è largo quanto la roccia era a schermo, guardando giù)
@@ -461,25 +500,6 @@ function montaMondo() {
     // il doppio clic su una cosa (una galassia, una stella, un pianeta): il volo fin lì (universo.js, vaiA)
     telaMondo.addEventListener('dblclick', (e) => { if (!mondoPosato) return; const r = telaMondo.getBoundingClientRect(), b = mondo3d.cosaSotto(e.clientX - r.left, e.clientY - r.top); if (b) universo3d.vaiA(b, { fine: () => rigaMondo() }); });
     telaMondo.addEventListener('pointermove', (e) => { const r = telaMondo.getBoundingClientRect(); cursoreMondo = [e.clientX - r.left, e.clientY - r.top]; });
-    // VICINO AL SUOLO (sotto i tre chilometri) la rotella è questa: si scende verso il punto sotto il cursore e lo sguardo si
-    // raddrizza piano verso il basso (del tutto sotto il metro), così il suolo diventa una carta vista dall'alto; quando il
-    // suolo a schermo è largo quanto la roccia di quel punto, si entra nella roccia (scendiNellaMateria), alla stessa grandezza.
-    telaMondo.addEventListener('wheel', (e) => {
-      // (mentre il mondo si prepara e si posa sopra il punto, la rotella non fa niente: prima la camera non è ancora attaccata al
-      // pianeta, e la rotella libera dello spazio la porterebbe lontano, oltre la galassia)
-      if (!mondo3d) return; if (!mondoPosato) { e.stopImmediatePropagation(); e.preventDefault(); return; } if (!mondo3d.camera.corpo?.punto) return;
-      const d = mondo3d.dove(); if (d.quota < 0) { e.stopImmediatePropagation(); e.preventDefault(); vaiSopra({ lon: d.lon, lat: d.lat, quota: quotaVoluta || 1, direzione: d.direzione, alza: d.alza }); return; } if (!(d.quota < 3000)) return;
-      e.stopImmediatePropagation(); e.preventDefault(); mondo3d.fermaZoom(); universo3d.fermaVolo(); // (qui la rotella è questa: lo zoom e il volo del nucleo si fermano)
-      const k = Math.exp(Math.max(-0.7, Math.min(0.7, e.deltaY * 0.0016))), q = d.quota * k;
-      if (k < 1 && q < 3) { const v = universo3d.viaOra(); if (v.pianeta != null && q <= Math.max(quotaDellaRoccia(camRoccia(d, v)), 0.006)) return scendiNellaMateria(q); }
-      let lon = d.lon, lat = d.lat; const r = telaMondo.getBoundingClientRect(), sotto = k < 1 ? mondo3d.sotto(e.clientX - r.left, e.clientY - r.top) : null;
-      if (sotto && sotto.distanza < 30 * Math.max(d.quota, 1)) { let dl = sotto.lon - lon; dl -= 2 * Math.PI * Math.round(dl / (2 * Math.PI)); lon += dl * (1 - k); lat += (sotto.lat - lat) * (1 - k); }
-      // (lo sguardo dipende solo dalla quota, così risalendo si ripassa per gli stessi sguardi della discesa: dall'inclinazione
-      // che si aveva entrando sotto i tre chilometri, in proporzione al logaritmo della quota, fino a dritto in giù al metro)
-      if (!ingressoSuolo || d.quota >= ingressoSuolo.q) ingressoSuolo = { q: Math.max(1.0001, d.quota), alza: d.alza };
-      const alza = -1.54 + (ingressoSuolo.alza + 1.54) * Math.max(0, Math.log(Math.max(1, q))) / Math.log(ingressoSuolo.q);
-      vaiSopra({ lon, lat, quota: Math.max(q, 0.004), direzione: d.direzione, alza }); rigaMondo();
-    }, { capture: true, passive: false });
     // il tempo del mondo: più lento, pausa, più veloce, e quanto vale; e il ritorno alla mappa piatta
     barraMondo = document.createElement('div'); barraMondo.style.cssText = 'position:absolute;left:12px;top:12px;z-index:3;font:inherit;display:flex;gap:4px;align-items:center;padding:3px 7px;border:1px solid #555;border-radius:4px;background:rgba(20,20,24,0.8);color:#eee';
     barraMondo.innerHTML = '<button data-t="-1" title="il tempo più lento (,)">◀◀</button><button data-t="0" title="pausa (p)">❚❚</button><button data-t="1" title="il tempo più veloce (.)">▶▶</button><span style="min-width:11em"></span><button data-t="passo" title="il passo del tempo che ha senso a questa grandezza (ore per un pianeta, milioni di anni per una galassia)">≈</button><button data-t="piatta" title="la mappa piatta di prima (con le regioni in cui entrare)">▦ mappa piatta</button>';
@@ -512,39 +532,135 @@ tela.addEventListener('pointerup', (e) => {
   if (!presa) return; const fermo = Math.hypot(e.clientX - presa.sx, e.clientY - presa.sy) < 5; presa = null;
   if (fermo && sopraMappa && !['buco', 'punto', 'materia', 'regione'].includes(sopraMappa.tipo)) { volo = { pos: sopraMappa.pos, scala: sopraMappa.scala, livello: camMappa.livello, passi: 0 }; requestAnimationFrame(passoVolo); }
 });
-tela.parentNode.addEventListener('wheel', (e) => { const r = tela.parentNode.getBoundingClientRect(); puntoRotella = [e.clientX - r.left, e.clientY - r.top]; oraRotella = performance.now(); }, { capture: true, passive: true });
-tela.addEventListener('wheel', (e) => {
-  e.preventDefault(); volo = null;
-  const r = tela.getBoundingClientRect(), dpr = devicePixelRatio || 1, k = Math.exp(-e.deltaY * 0.0015), m = Math.min(tela.width, tela.height);
-  // nel livello 5 i passi sono una scala sola, disegnati uno dentro l'altro (la roccia: cristallo, lamina, atomi; l'acqua e il
-  // suolo: le finestre di dieci in dieci, che si fondono secondo la grandezza a schermo, mappa.js disegnaFinestre): niente
-  // istantanea che sfuma col tempo; la dissolvenza resta solo entrando e uscendo dal livello
-  const in5 = camMappa?.livello === 5, chiave = (c) => `${c.livello}`, prima = in5 ? chiave(camMappa) : null, img = in5 ? istantanea() : null;
-  if (in5) {
-    const R = rocciaDi(camMappa);
-    // in cima (la roccia intera, o il campione d'acqua più grande): si torna nello spazio sopra lo stesso punto, guardando giù,
-    // alla quota da cui il suolo è largo quanto la roccia era a schermo
-    // (in cima vuol dire: il campione d'acqua più grande, la finestra del suolo più grande, o la roccia dove non c'è suolo; la
-    // soglia è la stessa dell'entrata, Z5_ROCCIA, quindi sotto, nelle catene di finestre, si cambia finestra prima di uscire)
-    const inCima = R && !camMappa.passoRoccia && !camMappa.eventoAcqua && (camMappa.suAcqua ? (camMappa.latoAcqua ?? 1) >= 0.5 : R.suolo ? R.larghezzaM >= LATI_SUOLO[0] * 0.999 : !rocciaDi({ ...camMappa, latoSuolo: LATI_SUOLO[LATI_SUOLO.length - 1], passoRoccia: 0 })?.suolo);
-    if (k < 1 && camMappa.z * k < Z5_ROCCIA * m && inCima && !senzaMondo3D) {
-      const q = (R.larghezzaM * tela.height) / (camMappa.z * k) / (2 * tanMondo());
-      camMappa = { livello: 4, via: { ...camMappa.via }, cx: camMappa.roccia.cx, cy: camMappa.roccia.cy, z: 5.5e6, quota3d: q };
-      sopraMappa = null; smontaAtomi(); montaMondo(); disegna(); dove(); mostraPannello(); avviaPassaggio(img, { pronto: () => mondoPosato }); return;
-    }
-    // (in fondo, gli atomi: in tre dimensioni li monta montaAtomi quando il loro campione riempie lo schermo; le tracce delle
-    // particelle non stanno in fondo ma alla loro scala, sovrapposte a ciò che c'è lì: disegnaSopra)
-  }
-  // (una regione grande quanto lo schermo: lì un tempo si entrava nel pattern, poi lo zoom sulla mappa piatta vi si fermava.
-  // Ora la rotella prosegue verso la superficie: da lì lo sguardo scivola verso il pianeta, mappa.js passaggi, «versoSuolo»,
-  // finché si torna indietro o si cambia livello)
-  if (camMappa.versoSuolo && (k < 1 || camMappa.livello !== 3)) delete camMappa.versoSuolo;
-  const esito = zoomMappa(camMappa, (e.clientX - r.left) * dpr, (e.clientY - r.top) * dpr, k, tela.width, tela.height);
-  if (esito?.entra) { camMappa.z = Math.min(camMappa.z, (1.1 * m) / LATO_REGIONE); camMappa.versoSuolo = true; }
-  if (camMappa.versoSuolo && camMappa.livello !== 3) delete camMappa.versoSuolo;
-  sopraMappa = null; montaAtomi(); montaMondo(); disegna(); dove(); mostraPannello(); if (!animazione) animazione = requestAnimationFrame(anima);
-  if (in5 && chiave(camMappa) !== prima) avviaPassaggio(img);
-}, { passive: false });
+// ---------- LA ROTELLA, UNA SOLA PER TUTTE LE VISTE (navigazione.js). Il gesto (scatti col cursore sullo stesso pixel) parte
+// nella vista che si vede e attraversa le altre con una catena: ogni vista è funzione pura del suo stato d'inizio e di s, e
+// passa alla vicina a una soglia sola di scala, la stessa nei due versi. Tornando indietro nello stesso gesto si ritrova la
+// vista di prima nel suo stato esatto (per questo il mondo 3D, sotto la materia, è sospeso e non smontato; gli atomi e i
+// quanti lasciati restano montati finché il gesto non finisce). Niente porte, niente isteresi, niente bersagli dell'app:
+//   lo spazio (3D) ↔ la materia del punto (livello 5): alla quota da cui la roccia del punto riempie l'80% del lato corto
+//     (quotaDellaRoccia; mappa.js Z5_ROCCIA), sotto la camera;
+//   la materia ↔ gli atomi: dove il campione dei nanometri riempie lo schermo (mappa.js scenaAtomi, zSoglia);
+//   gli atomi ↔ la scala quantistica: lo schermo alto come a 0,1 nm dal punto guardato (altezzaQuanti).
+const tanAtomi = () => Math.tan(((vistaAtomi?.camera?.fov) || 0.6) / 2);
+let attiva = null; // (la vista in cui sta la catena; null: quella che si vede)
+const VISTE = {
+  mondo: {
+    inizio(x, y) { if (!mondoVivo() || !mondoPosato) return null; if (mondo3d.volo) universo3d.fermaVolo(); const r = telaMondo.getBoundingClientRect(); return mondo3d.zoomInizio(x - r.left, y - r.top); },
+    applica(g, s) { attiva = 'mondo'; return mondo3d.zoomApplica(g, s); },
+    // avvicinandosi al suolo sotto il cursore (l'àncora del gesto, nucleo.js zoomInizio): la materia di quel punto quando la
+    // distanza dall'àncora (|P0 − A|·eˢ) o la quota della camera sul suolo scende sotto la quota della roccia di quel punto; la
+    // mappa parte alla grandezza che si vede (la quota, se c'è). (Sotto i tre metri, come prima: lì si cerca la roccia del
+    // punto, che si calcola la prima volta)
+    // L'ÀNCORA SI RIPRENDE quando il suolo, fatto più fine avvicinandosi, sta più lontano dell'àncora presa sul suolo di prima:
+    // se il raggio dello stesso pixel tocca adesso il suolo oltre l'àncora di più di quanto la camera le si avvicina in uno
+    // scatto ((1 − e^−PASSO) della distanza), gli scatti non avvicinerebbero più ciò che si vede e la camera resterebbe sospesa
+    // sopra il suolo: si apre un tratto nuovo della catena con l'àncora nuova, più in là. (Solo più in là: un'àncora più vicina
+    // non ferma mai il gesto, e il suolo auto-affine, che si fa più fine in proporzione alla distanza, la sposterebbe a ogni
+    // scatto.) È un passaggio come gli altri: tornando indietro nello stesso gesto si ritrova il tratto di prima, esatto.
+    passa(g, s, verso) {
+      if (verso > 0 || g.tipo !== 'suolo' || !g.rif?.punto) return null; const v = universo3d.viaOra(); if (v.pianeta == null) return null;
+      const dA = Math.hypot(g.P0[0] - g.A[0], g.P0[1] - g.A[1], g.P0[2] - g.A[2]) * Math.exp(s);
+      mondo3d.zoomApplica(g, s); const g2 = mondo3d.zoomInizio(g.x, g.y), P = mondo3d.camera.pos;
+      if (g2 && g2.tipo === 'suolo' && g2.rif === g.rif) { const dB = Math.hypot(g2.P0[0] - g2.A[0], g2.P0[1] - g2.A[1], g2.P0[2] - g2.A[2]); if (dB - dA > (1 - Math.exp(-PASSO)) * dA) return VISTE.mondo; }
+      const dq = mondo3d.dove().quota, d = dq > 0 ? Math.min(dA, dq) : dA; if (!(d < 3) || !P) return null;
+      const q = g.A, ll = g.rif.lonLat ? g.rif.lonLat(q) : [Math.atan2(-q[2], q[0]), Math.asin(q[1] / Math.hypot(q[0], q[1], q[2]))], punto = { lon: ll[0], lat: ll[1] };
+      if (d > quotaDellaRoccia(camRoccia(punto, v))) return null;
+      scendiNellaMateria(dq > 0 ? dq : dA, punto); return VISTE.mappa;
+    },
+    lascia(altra) { if (altra !== VISTE.mondo) sospendiMondo(); }, // (verso un'àncora nuova si resta nel mondo)
+    riprendi(da) { if (da === VISTE.mondo) { attiva = 'mondo'; return; } fermaPassaggio(); if (camMappa?.livello === 5) camMappa = { livello: 4, via: { ...camMappa.via }, cx: camMappa.roccia.cx, cy: camMappa.roccia.cy, z: 5.5e6 }; smontaAtomi(); riprendiMondo(); attiva = 'mondo'; },
+  },
+  mappa: {
+    inizio(x, y) { if (!camMappa) return null; const r = tela.getBoundingClientRect(), dpr = devicePixelRatio || 1; return { c0: structuredClone({ ...camMappa, nebbiaGrani: undefined }), fx: (x - r.left) * dpr, fy: (y - r.top) * dpr }; },
+    applica(g, s) { attiva = 'mappa'; const L = camMappa?.livello; camMappa = mappaDopo(g.c0, g.fx, g.fy, s, tela.width, tela.height); volo = null; sopraMappa = null; disegna(); dove(); if (camMappa.livello !== L) mostraPannello(); if (!animazione) animazione = requestAnimationFrame(anima); },
+    passa(g, s, verso) {
+      const c = mappaDopo(g.c0, g.fx, g.fy, s, tela.width, tela.height), m = Math.min(tela.width, tela.height);
+      // giù: il campione dei nanometri riempie lo schermo → gli atomi, alla soglia
+      if (verso < 0 && c.livello === 5 && !senzaAtomi3D) { let sc = null; try { sc = scenaAtomi(c, m); } catch { sc = null; } if (!sc) return null;
+        camMappa = c; montaBagno(sc.luogo(), sc.chiave, mppMappa(c), {}, mppMappa({ ...c, z: sc.zSoglia })); return vistaAtomi ? VISTE.bagno : null; }
+      // su: dalla materia allo spazio sopra lo stesso punto, alla quota da cui il suolo è largo quanto la roccia in cima era a
+      // schermo, guardando giù (la roccia in cima: quella del livello 5 appena sotto la soglia, mappa.js Z5_ROCCIA)
+      if (verso > 0 && g.c0.livello === 5 && c.livello <= 4 && !senzaMondo3D) {
+        const z5 = (c.z * Z5_ROCCIA * m) / Z4_ROCCIA, top = rocciaDi({ livello: 5, via: c.via, roccia: { cx: c.cx, cy: c.cy }, cx: 0.5, cy: 0.5, z: z5, passoRoccia: 0, eventoAcqua: false }); if (!top) return null;
+        const q = (top.larghezzaM * tela.height) / z5 / (2 * tanMondo()), lon = c.cx * 2 * Math.PI - Math.PI, lat = Math.PI / 2 - c.cy * 2 * Math.PI, img = istantanea();
+        camMappa = { livello: 4, via: { ...c.via }, cx: c.cx, cy: c.cy, z: 5.5e6, quota3d: q }; sopraMappa = null; smontaAtomi();
+        // (il mondo sospeso scendendo, se è dello stesso pianeta: riprende sopra il punto; se no se ne monta uno nuovo, che si posa)
+        const stesso = mondoSospeso && ['cosmo', 'galassia', 'stella', 'pianeta'].every((k) => universo3d.viaOra()[k] === c.via[k]);
+        if (stesso) { delete camMappa.quota3d; riprendiMondo(); vaiSopra({ lon, lat, quota: q, direzione: 0, alza: -1.54 }); avviaPassaggio(img); }
+        else { montaMondo(); avviaPassaggio(img, { pronto: () => mondoPosato }); }
+        disegna(); dove(); mostraPannello(); return VISTE.mondo;
+      }
+      return null;
+    },
+    // (tornando giù dal mondo nello stesso gesto: il mondo è sospeso, la dissolvenza verso di lui si toglie)
+    riprendi() { if (mondoSospeso) fermaPassaggio(); attiva = 'mappa'; },
+  },
+  bagno: {
+    inizio(x, y) { return vistaAtomi ? vistaAtomi.zoomInizio(x, y) : null; },
+    applica(g, s) { attiva = 'bagno'; const r = vistaAtomi.zoomApplica(g, s); fondiAtomi(); requestAnimationFrame(guardaAtomo); return r; },
+    passa(g, s, verso) {
+      vistaAtomi.zoomApplica(g, s);
+      // su: oltre la soglia l'immagine piatta, alla stessa grandezza
+      if (verso > 0) { const mpp = misura(); if (!(mppAtomi0 > 0 && mpp > mppAtomi0)) return null; esciDagliAtomi(); return VISTE.mappa; }
+      // giù: lo schermo più basso della soglia della scala quantistica → i quanti, sull'atomo verso cui si scende
+      if (2 * vistaAtomi.camera.dist * 1e-9 * tanAtomi() > altezzaQuanti()) return null;
+      return montaQuanti(g.A) ? VISTE.quanti : null;
+    },
+    // (lasciati per un'altra vista restano montati, fermi e trasparenti alla mano, finché il gesto non finisce: pulisci)
+    lascia(altra, indietro) { if (indietro) { smontaAtomi(); return; } vistaAtomi?.sospendi(true); if (telaAtomi) telaAtomi.style.pointerEvents = 'none'; },
+    riprendi() { vistaAtomi?.sospendi(false); if (telaAtomi) telaAtomi.style.pointerEvents = ''; attiva = 'bagno'; fondiAtomi(); },
+  },
+  quanti: {
+    inizio(x, y) { if (!nucleoQuanti) return null; const r = telaQuanti.getBoundingClientRect(); return nucleoQuanti.zoomInizio(x - r.left, y - r.top); },
+    // (il fondo: la camera al bordo del nucleo, quanti.js distanzaMinima; oltre gli scatti non si contano)
+    applica(g, s) {
+      attiva = 'quanti'; const dmin = vistaQuanti?.distanzaMinima || 0, lungo = () => { const p = nucleoQuanti.camera.pos; return Math.hypot(p[0], p[1], p[2]); };
+      nucleoQuanti.zoomApplica(g, s); if (!(s < 0 && dmin > 0 && lungo() < dmin)) return undefined;
+      let lo = s, hi = 0; for (let i = 0; i < 60; i++) { const m = 0.5 * (lo + hi); nucleoQuanti.zoomApplica(g, m); if (lungo() < dmin) lo = m; else hi = m; }
+      nucleoQuanti.zoomApplica(g, hi); $('dove').textContent = 'La scala quantistica: le particelle e i campi dentro l\'atomo. È la scala più piccola: qui lo zoom finisce.'; return hi;
+    },
+    passa(g, s, verso) {
+      if (verso < 0) return null; nucleoQuanti.zoomApplica(g, s); const gq = grandezzaQuanti(); if (!(gq > altezzaQuanti())) return null;
+      // (il bagno, fermo dove si era entrati, riprende alla grandezza di adesso)
+      if (vistaAtomi) { vistaAtomi.camera.dist = gq / (2 * tanAtomi()) * 1e9; vistaAtomi.cambia(); } return vistaAtomi ? VISTE.bagno : null;
+    },
+    lascia(altra, indietro) { if (indietro) { smontaQuanti(); return; } nucleoQuanti?.sospendi(true); if (telaQuanti) telaQuanti.style.pointerEvents = 'none'; },
+    riprendi() { nucleoQuanti?.sospendi(false); if (telaQuanti) telaQuanti.style.pointerEvents = ''; attiva = 'quanti'; },
+  },
+};
+function vistaOra() { if (attiva) return VISTE[attiva]; if (telaQuanti) return VISTE.quanti; if (vistaAtomi) return VISTE.bagno; if (mondoVivo()) return VISTE.mondo; return camMappa ? VISTE.mappa : null; }
+// alla fine di un gesto (o al primo scatto del gesto dopo): le viste lasciate e non più raggiungibili si smontano
+function pulisci() {
+  const v = vistaOra(); attiva = null; if (!v) return;
+  if (v !== VISTE.quanti && telaQuanti) smontaQuanti();
+  if (v !== VISTE.bagno && v !== VISTE.quanti && vistaAtomi) smontaAtomi();
+  if (v !== VISTE.mondo && mondoSospeso && camMappa?.livello !== 5) smontaMondo(); // (sospeso serve solo per risalire dalla materia)
+  if (v === VISTE.quanti) vistaAtomi?.sospendi(true);
+  if (v === VISTE.bagno && telaAtomi) { vistaAtomi.sospendi(false); telaAtomi.style.pointerEvents = ''; }
+}
+const scattiRotella = creaContatore();
+const rotella = creaRotella({ inizio: (x, y) => { pulisci(); return creaCatena(vistaOra(), x, y); }, passo: (s, c) => c.vai(s) });
+const chiudiGesto = () => { if (rotella.gesto) { rotella.chiudi(); pulisci(); } };
+// la rotella su qualunque tela delle viste (non sui comandi che ci stanno sopra): la prende qui, prima delle viste
+tela.parentNode.addEventListener('wheel', (e) => {
+  if (e.target !== tela.parentNode && e.target?.tagName !== 'CANVAS') return; e.preventDefault(); e.stopPropagation();
+  const r = tela.parentNode.getBoundingClientRect(); puntoRotella = [e.clientX - r.left, e.clientY - r.top]; oraRotella = performance.now();
+  const n = scattiRotella(e); if (n) rotella.scatto(n, e.clientX, e.clientY);
+}, { capture: true, passive: false });
+// ogni altro comando chiude il gesto: trascinare, i tasti del volo
+tela.parentNode.addEventListener('pointerdown', chiudiGesto, { capture: true });
+addEventListener('keydown', (e) => { if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')) return; if (['w', 'a', 's', 'd', 'r', 'f', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(e.key.toLowerCase())) chiudiGesto(); }, { capture: true });
+// W A S D (e le frecce) anche sulla mappa piatta: spostano il punto guardato, 1,2 altezze dello schermo al secondo (come il
+// volo del 3D a quella quota, nucleo.js vola); maiuscolo quattro volte tanto
+const tastiMappa = new Set(); let giroTastiMappa = 0, ultimoTastiMappa = 0;
+function muoviMappa(ms) {
+  giroTastiMappa = 0; if (!tastiMappa.size || vistaOra() !== VISTE.mappa || !camMappa) { ultimoTastiMappa = 0; return; }
+  const dt = ultimoTastiMappa ? Math.min(0.1, (ms - ultimoTastiMappa) / 1000) : 0; ultimoTastiMappa = ms; const k = (a, b) => (tastiMappa.has(a) || tastiMappa.has(b) ? 1 : 0);
+  const v = (1.2 * (tastiMappa.has('shift') ? 4 : 1) * dt * tela.height) / camMappa.z; camMappa.cx += (k('d', 'arrowright') - k('a', 'arrowleft')) * v; camMappa.cy += (k('s', 'arrowdown') - k('w', 'arrowup')) * v;
+  if (dt > 0) { disegna(); dove(); } giroTastiMappa = requestAnimationFrame(muoviMappa);
+}
+addEventListener('keydown', (e) => { if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') || vistaOra() !== VISTE.mappa) return; const k = e.key.toLowerCase(); if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) { tastiMappa.add(k); if (k !== 'shift') e.preventDefault(); if (!giroTastiMappa) giroTastiMappa = requestAnimationFrame(muoviMappa); } });
+addEventListener('keyup', (e) => tastiMappa.delete(e.key.toLowerCase())); addEventListener('blur', () => tastiMappa.clear());
 
 // ---------- il pannello del luogo (nel visore: le spiegazioni del taccuino, e i bottoni che i suoi tasti premono)
 function mostraPannello() { const h = []; pannelloCosmo(h); pannello.innerHTML = h.join(''); }
@@ -643,14 +759,18 @@ pannello.addEventListener('click', (e) => {
   const t = e.target.closest('button'); if (!t) return;
   const d = t.dataset;
   if ('finestraBella' in d) { const r = cercaFinestra(camMappa, tela.width, tela.height); if (r) { camMappa.cx = r.cx; camMappa.cy = r.cy; camMappa.z = r.z; disegna(); dove(); const s = $('finestraStato'); if (s) s.textContent = `Trovata tra 28 inquadrature (${r.bellezza.totale.toFixed(2)}): ${r.bellezza.simmetria > 0.35 ? 'ha una simmetria' : r.bellezza.ripetizione > 0.35 ? 'ripete un motivo' : 'il disegno più ricco qui attorno'}. Ancora 🎲 per cercare da qui.`; } return; }
-  if (d.ramoP) { const k = d.ramoP.lastIndexOf('|'), ev = d.ramoP.slice(0, k), r = +d.ramoP.slice(k + 1), nuovo = ev ? cosmoRamo(camMappa.via.cosmo, ev, r) : cosmoBase(camMappa.via.cosmo);
+  if (d.ramoP) { const k = d.ramoP.lastIndexOf('|'), ev = d.ramoP.slice(0, k), r = +d.ramoP.slice(k + 1); nelCosmo(ev ? cosmoRamo(camMappa.via.cosmo, ev, r) : cosmoBase(camMappa.via.cosmo)); }
+});
+// IN UN ALTRO RAMO (un cosmo parallelo, scritto col numero e i suoi rami: cosmo.js cosmoRamo), allo stesso luogo e istante
+function nelCosmo(nuovo) {
+  quando.ricorda(camMappa.via.cosmo); quando.ricorda(nuovo);
     // NELLO SPAZIO (3D) il mondo montato è quello del cosmo di prima, e montaMondo non lo rifà: lo si smonta e lo si rimonta nel
     // cosmo nuovo, con la camera dov'era (la stessa bolla — luogo, istante, posizione, sguardo — con i rami nuovi)
-    if (mondo3d && universo3d) { let b = null; try { const b0 = universo3d.bolla(); b = bollaNuova({ percorso: b0.indirizzo.percorso, rami: ramiCosmo(nuovo), t: b0.t, posizione: b0.posizione, assi: b0.assi, grandezza: b0.grandezza, moto: b0.moto }); } catch { b = null; }
+    if (mondoVivo() && universo3d) { let b = null; try { const b0 = universo3d.bolla(); b = bollaNuova({ percorso: b0.indirizzo.percorso, rami: ramiCosmo(nuovo), t: b0.t, istante: b0.istante, posizione: b0.posizione, assi: b0.assi, grandezza: b0.grandezza, moto: b0.moto }); } catch { b = null; }
       camMappa.via = { ...camMappa.via, cosmo: nuovo }; if (camMappa.livello === 4) camMappa.livello = 3; // (la superficie si rimonta dalla bolla, non posandosi sul punto della mappa)
       smontaMondo(); montaMondo(); if (b && universo3d) universo3d.vaiAllaBolla(b); mostraPannello(); return; }
-    camMappa.via = { ...camMappa.via, cosmo: nuovo }; aggiornaVista(); return; }
-});
+    camMappa.via = { ...camMappa.via, cosmo: nuovo }; aggiornaVista();
+}
 // la riga in basso: dove sei e che cosa puoi fare (nello spazio in tre dimensioni la scrive rigaMondo)
 function dove() {
   $('dove').textContent = `${percorso(camMappa).join(' › ')}. Rotella per avvicinarti o allontanarti, trascina per muoverti, clic su una cosa per andarci. ${camMappa.livello === 0 ? 'Lo spazio si richiude su sé stesso: andando sempre dritto si torna qui.' : camMappa.livello === 3 ? 'Avvicinati al pianeta per scendere sulla sua superficie.' : camMappa.livello === 5 ? `${rocciaDi(camMappa)?.nome || ''}: ${(rocciaDi(camMappa)?.frase || '')}. ${telaAtomi ? `Atomo per atomo, in tre dimensioni: trascina per ruotare, rotella per avvicinarti (verso il cursore); allontanati oltre la scena per risalire; avvicinati fino in fondo per la scala quantistica, dove lo zoom finisce.` : 'Avvicinati: gli atomi di questa materia. Rotella indietro per risalire.'}` : camMappa.livello === 4 ? 'La superficie: avvicinandoti il terreno si calcola sempre più fine, dai continenti alle valli (fino a celle di una decina di metri). Passa sopra un punto per quota e temperatura.' : ''}`;
@@ -661,7 +781,7 @@ function aggiornaVista() {
 }
 addEventListener('resize', disegna);
 addEventListener('resize', () => vistaAtomi?.ridimensiona());
-addEventListener('resize', () => mondo3d?.ridimensiona());
+addEventListener('resize', () => { if (mondoVivo()) mondo3d.ridimensiona(); });
 // si apre lo spazio sopra il punto d'avvio (AVVIO)
 apriCosmo();
 { const v = viaDellIndirizzo(AVVIO); preparaSuperficie({ cosmo: v.cosmo, galassia: v.galassia, stella: v.stella, pianeta: v.pianeta }); } // (la sua superficie, già in un filo: mappa.js)
@@ -681,7 +801,7 @@ const telaSopra = document.createElement('canvas'); telaSopra.style.cssText = 'p
 let sopraCalcolo = { t: 0, mpp: 0, P: null }, vociSopraOra = [], nebbiaOra = null; const tracceSopra = { cv: null, pop: null, mpp: 1, t: 0, mezza: 0, neb: null };
 function camDelPunto() { // → { cam, verticale, chiave } o null
   if (vistaAtomi || telaQuanti) return null;
-  if (mondo3d && universo3d && mondo3d.camera.corpo?.punto) { const d = mondo3d.dove(), v = universo3d.viaOra(); if (v.pianeta == null || !(d.quota < 600) || !(d.quota > 0)) return null; return { cam: camRoccia(d, v), verticale: Math.max(0, Math.min(1, (-(d.alza ?? 0) - 1.2) / 0.3)), chiave: `${JSON.stringify(v)}|${d.lon.toFixed(7)}|${d.lat.toFixed(7)}`, spazio: true }; }
+  if (mondoVivo() && universo3d && mondo3d.camera.corpo?.punto) { const d = mondo3d.dove(), v = universo3d.viaOra(); if (v.pianeta == null || !(d.quota < 600) || !(d.quota > 0)) return null; return { cam: camRoccia(d, v), verticale: Math.max(0, Math.min(1, (-(d.alza ?? 0) - 1.2) / 0.3)), chiave: `${JSON.stringify(v)}|${d.lon.toFixed(7)}|${d.lat.toFixed(7)}`, spazio: true }; }
   if (camMappa?.livello === 5) return { cam: camMappa, verticale: 1, chiave: `5|${JSON.stringify(camMappa.via)}|${camMappa.roccia?.cx}|${camMappa.roccia?.cy}|${camMappa.mineraleRoccia}`, spazio: false };
   return null;
 }
@@ -692,7 +812,7 @@ function disegnaSopra() {
   const c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
   // (appena posati, il rilievo che arriva in secondo piano può alzare o abbassare il suolo sotto la camera: per tre secondi
   // dopo l'ultima quota chiesta la si rimette lì, così la grandezza a schermo non salta)
-  if (mondo3d && mondoPosato && quotaVoluta > 0 && quotaVoluta < 3000 && performance.now() - oraVaiSopra < 3000 && mondo3d.camera.corpo?.punto) { try { const d = mondo3d.dove(); if (isFinite(d.quota) && Math.abs(Math.log(Math.max(d.quota, 1e-4) / quotaVoluta)) > 0.15) vaiSopra({ lon: d.lon, lat: d.lat, quota: quotaVoluta, direzione: d.direzione, alza: d.alza }, { correzione: true }); } catch { /* il mondo a metà */ } }
+  if (mondoVivo() && mondoPosato && !rotella.gesto && quotaVoluta > 0 && quotaVoluta < 3000 && performance.now() - oraVaiSopra < 3000 && mondo3d.camera.corpo?.punto) { try { const d = mondo3d.dove(); if (isFinite(d.quota) && Math.abs(Math.log(Math.max(d.quota, 1e-4) / quotaVoluta)) > 0.15) vaiSopra({ lon: d.lon, lat: d.lat, quota: quotaVoluta, direzione: d.direzione, alza: d.alza }, { correzione: true }); } catch { /* il mondo a metà */ } }
   const mpp = scalaASchermo(); mppASchermo = mpp; barraDiScala(mpp); if (!(mpp > 0) || (passaggio && passaggio.t0 == null)) { if (!(mpp > 0)) vociSopraOra = []; return; }
   // (ciò che c'è e dove lo si chiede si ricalcola al più ogni 300 ms, o quando la scala è cambiata di più di un terzo; ogni
   // fotogramma si ridisegna soltanto, alla grandezza di adesso)
@@ -719,7 +839,7 @@ function disegnaSopra() {
     if (Pp.spazio && Pp.verticale > 0) { const g = campoDelPunto(Pp.cam); if (g) { const gpx = g.campo.granoM * kpx; if (gpx >= 0.7 * dpr) neb.grani = g.campo.dipingi(c, { W: cv.width, H: cv.height, ox: qx * dpr - (g.L0 / 2) * kpx, oy: qy * dpr - (g.L0 / 2) * kpx, k: kpx, alfa: Pp.verticale * Math.min(1, Math.log(gpx / (0.7 * dpr)) / Math.log(3)) }); } }
     else if (camMappa?.livello === 5 && camMappa.nebbiaGrani) neb.grani = camMappa.nebbiaGrani;
     // (dentro il campione delle tracce fossili le tracce ci sono già: lì non si aggiungono)
-    const pop = popolazioneDelPunto(Pp.cam), rq = !Pp.spazio ? rocciaDi(camMappa) : null, mezza = rq?.passo === 1 ? rq.larghezzaM / 2 : 0;
+    const pop = popolazioneDelPunto(Pp.cam), rq = !Pp.spazio && camMappa?.livello === 5 ? rocciaDi(camMappa) : null, mezza = rq?.passo === 1 ? rq.larghezzaM / 2 : 0;
     // (le tracce si ricalcolano su una tela a parte al più ogni 250 ms, o quando la scala cambia di più del 4%; in mezzo la
     // si posa ingrandita attorno al centro)
     if (pop) {
@@ -745,7 +865,7 @@ function cosaSiGuarda() {
   try {
     if (telaQuanti) return 'la scala quantistica';
     if (vistaAtomi) return chiaveAtomi && camMappa ? scenaAtomi(camMappa)?.che || 'gli atomi' : 'gli atomi';
-    if (mondo3d && universo3d) return scalaDi(universo3d.bolla().grandezza).nome;
+    if (mondoVivo() && universo3d) return scalaDi(universo3d.bolla().grandezza).nome;
     if (camMappa?.livello === 5) return rocciaDi(camMappa)?.nome || 'la roccia';
     return percorso(camMappa).slice(-1)[0] || '';
   } catch { return ''; }
@@ -776,7 +896,8 @@ function barraDiScala(mpp) {
 requestAnimationFrame(disegnaSopra);
 window.__camera = {
   mpp: () => scalaASchermo(), roccia: (c) => rocciaDi(c), get passaggio() { return !!passaggio && passaggio.t0 == null; }, cosa: () => cosaSiGuarda(), get sopra() { return vociSopraOra.map((v) => ({ L: v.L, nome: v.nome, tracce: !!v.tracce })); }, get vistaAtomi() { return vistaAtomi; }, // (passaggio: in attesa della vista nuova; a vista pronta la dissolvenza è un quadro fermo per ogni scala)
-  get camMappa() { return camMappa; }, get mondo3d() { return mondo3d; }, get universo3d() { return universo3d; }, get bolla() { return universo3d ? scriviBolla(universo3d.bolla()) : null; }, vaiAllaBolla(testo) { const b = leggiBolla(testo); if (b && universo3d) universo3d.vaiAllaBolla(b); return !!b; }, vaiA: (meta) => !!universo3d?.vaiA(meta), volaAlLivello,
+  get camMappa() { return camMappa; }, get mondo3d() { return mondoVivo() ? mondo3d : null; }, get universo3d() { return mondoVivo() ? universo3d : null; }, get bolla() { return mondoVivo() && universo3d ? scriviBolla(universo3d.bolla()) : null; }, vaiAllaBolla(testo) { const b = leggiBolla(testo); if (b && universo3d) universo3d.vaiAllaBolla(b); return !!b; }, vaiA: (meta) => !!universo3d?.vaiA(meta), volaAlLivello,
   aggiorna: () => aggiornaVista(),
+  quando, get cosmoOra() { return camMappa?.via?.cosmo ?? null; }, nelCosmo: (c) => { if (camMappa?.via) nelCosmo(String(c)); }, // (il tempo e i rami: visore/tempo.js)
   montaBagno: (luogo, { distNm = 10, ...opz } = {}) => { smontaMondo(); montaBagno(luogo, `prova|${luogo.indirizzo}`, 0, opz); if (vistaAtomi) { vistaAtomi.camera.dist = distNm; vistaAtomi.cambia(); } return !!vistaAtomi; }, // (dopo aver cambiato camMappa da fuori: il visore torna così nello spazio)
 };

@@ -1,15 +1,17 @@
 // menu.js — il menu ≡ (un cassetto da sinistra: la scena si scurisce ma continua a muoversi) e il taccuino (i testi lunghi,
 // impaginati per leggere). Il menu ha cinque voci (PROGETTO_VISORE.md, § 5): Seme, Vista, Taccuino, Impostazioni,
-// Diagnostica; e gli Strumenti (strumenti.js: l'amplificatore di luce e quelli che verranno). Ogni comando di prima ha qui il suo posto (§ 11): i comandi si eseguono premendo i bottoni della camera, che
+// Diagnostica; gli Strumenti (strumenti.js: l'amplificatore di luce e quelli che verranno) e il Tempo (tempo.js: l'istante come fotogrammi, l'animazione, i rami). Ogni comando di prima ha qui il suo posto (§ 11): i comandi si eseguono premendo i bottoni della camera, che
 // restano nella pagina (nascosti), così la logica resta una sola, quella di laboratorio.js.
 import { ico } from './icone.js';
+import { CHIAVE_TETTO_DENSITA, TETTI_DENSITA, tettoDensita } from '../tre/nucleo.js';
 import { C, catena, scala, lunghezza } from './dati.js';
 import { STRUMENTI, acceso, accendi, ascolta } from './strumenti.js';
+import { paginaTempo, aggiornaTempo, azioneTempo, cambiaTempo } from './tempo.js'; // (il tempo come fotogrammi e i rami)
 
 const $ = (id) => document.getElementById(id);
 const prova = (f, d = null) => { try { return f(); } catch { return d; } };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const VOCI = [['seme', 'seme', 'Seme'], ['vista', 'vista', 'Vista'], ['strumenti', 'strumenti', 'Strumenti', 'O'], ['taccuino', 'taccuino', 'Taccuino', 'T'], ['impostazioni', 'impostazioni', 'Impostazioni'], ['diagnostica', 'diagnostica', 'Diagnostica']];
+const VOCI = [['seme', 'seme', 'Seme'], ['vista', 'vista', 'Vista'], ['strumenti', 'strumenti', 'Strumenti', 'O'], ['tempo', 'tempo', 'Il tempo'], ['taccuino', 'taccuino', 'Taccuino', 'T'], ['impostazioni', 'impostazioni', 'Impostazioni'], ['diagnostica', 'diagnostica', 'Diagnostica']];
 const voce = (az, icona, testo, { kbd = '', off = false, on = false, titolo = '' } = {}) => `<button data-v-azione="${az}"${off ? ' disabled' : ''} class="${on ? 'on' : ''}"${titolo ? ` title="${esc(titolo)}"` : ''}>${ico(icona)}<span>${testo}</span>${kbd ? `<small>${kbd}</small>` : ''}</button>`;
 
 // LA GUIDA: le istruzioni che stavano sempre a schermo (la riga in basso, i riquadri del pannello), qui una volta sola
@@ -73,6 +75,8 @@ export function creaMenu(schermo, { azioni, hud }) {
       <h4>Il visore</h4>
       <label class="inter">Le etichette nello spazio<input type="checkbox" data-v-imp="etichette" ${document.body.classList.contains('v-senza-etichette') ? '' : 'checked'}></label>
       <label class="inter">Schermo pieno<input type="checkbox" data-v-imp="schermo" ${document.fullscreenElement ? 'checked' : ''}></label>
+      <label class="inter" title="le tele 3D si disegnano in pixel dello schermo fino a questo tetto: più alto è più nitido e costa di più alla scheda grafica">La nitidezza del 3D (pixel per pixel della pagina; lo schermo ne ha ${(+(devicePixelRatio || 1).toFixed(2)).toString().replace('.', ',')})<select data-v-imp="densita">${TETTI_DENSITA.map((t) => `<option value="${t}" ${t === tettoDensita() ? 'selected' : ''}>al più ${String(t).replace('.', ',')}</option>`).join('')}</select></label>
+      <label class="inter">La profondità di campo (le molecole)<input type="checkbox" data-v-imp="profondita" ${(() => { try { return localStorage.getItem('sy-profondita') === '1'; } catch { return false; } })() ? 'checked' : ''}></label>
       <div class="riga-d"><span>Le unità</span><b>metri (SI), anni luce, UA</b></div>`;
   }
   function paginaDiagnostica() {
@@ -89,21 +93,22 @@ export function creaMenu(schermo, { azioni, hud }) {
       ${STRUMENTI.map((s) => `<div class="v-strumento${s.pronto ? '' : ' futuro'}"><label class="inter">${ico(s.icona)}<span>${s.nome}${s.pronto ? ` <kbd>${s.tasto}</kbd>` : ' <em>in arrivo</em>'}</span><input type="checkbox" data-v-strumento="${s.id}" ${acceso(s.id) ? 'checked' : ''} ${s.pronto ? '' : 'disabled'}></label>
         ${s.pronto ? `<p><b>Che cosa fa.</b> ${esc(s.fa)}</p><p><b>Che cosa vedi.</b> ${esc(s.vedi)}</p>` : ''}</div>`).join('')}`;
   }
-  const PAGINE = { strumenti: paginaStrumenti, seme: paginaSeme, vista: paginaVista, impostazioni: paginaImpostazioni, diagnostica: paginaDiagnostica };
+  const PAGINE = { tempo: paginaTempo, strumenti: paginaStrumenti, seme: paginaSeme, vista: paginaVista, impostazioni: paginaImpostazioni, diagnostica: paginaDiagnostica };
   function disegnaPagina() {
     for (const b of menu.querySelectorAll('[data-v-pagina]')) b.classList.toggle('on', b.dataset.vPagina === st.pagina);
-    const f = PAGINE[st.pagina]; if (f) { const aperto = document.activeElement?.id === 'v-bolla'; if (!aperto) pagina.innerHTML = prova(f, ''); }
+    const f = PAGINE[st.pagina]; if (f) { const aperto = ['v-bolla', 'v-istante'].includes(document.activeElement?.id); if (!aperto) pagina.innerHTML = prova(f, ''); }
   }
   function apri(p = st.pagina) {
     if (p === 'taccuino') { chiudi(); taccuino(); return; }
     st.pagina = p; st.aperto = true; menu.classList.add('on'); velo.classList.add('on'); disegnaPagina();
-    clearInterval(st.giro); st.giro = setInterval(() => { if (st.pagina === 'diagnostica' || st.pagina === 'impostazioni') disegnaPagina(); }, 700);
+    clearInterval(st.giro); st.giro = setInterval(() => { if (st.pagina === 'diagnostica' || st.pagina === 'impostazioni') disegnaPagina(); else if (st.pagina === 'tempo') aggiornaTempo(pagina); }, 700);
   }
   function chiudi() { st.aperto = false; menu.classList.remove('on'); if (!st.taccuino) velo.classList.remove('on'); clearInterval(st.giro); }
   menu.addEventListener('click', (e) => {
     const p = e.target.closest('[data-v-pagina]'); if (p) { apri(p.dataset.vPagina); return; }
     const b = e.target.closest('[data-v-azione]'); if (!b || b.disabled) return; const [az, arg] = b.dataset.vAzione.split(':');
     const premi = (sel) => { const x = bottone(sel); if (x) x.click(); return !!x; };
+    if (azioneTempo(az, arg, hud)) { disegnaPagina(); return; }
     if (az === 'caso') { chiudi(); azioni.caso(); return; }
     if (az === 'ramo') { premi('#pannello [data-ramo-p]:not([data-ramo-p="|0"])'); chiudi(); return; }
     if (az === 'ritorno') { premi('#pannello [data-ramo-p="|0"]'); chiudi(); return; }
@@ -115,13 +120,16 @@ export function creaMenu(schermo, { azioni, hud }) {
     if (az === 'schermo') { azioni.schermoPieno(); setTimeout(disegnaPagina, 300); }
   });
   menu.addEventListener('change', (e) => {
+    if (cambiaTempo(e)) { disegnaPagina(); return; }
     const k = e.target.dataset.vImp; if (!k) return;
     if (k === 'etichette') document.body.classList.toggle('v-senza-etichette', !e.target.checked);
     if (k === 'schermo') azioni.schermoPieno();
+    if (k === 'densita') { try { localStorage.setItem(CHIAVE_TETTO_DENSITA, e.target.value); } catch { /* */ } window.dispatchEvent(new Event('resize')); }
+    if (k === 'profondita') { try { localStorage.setItem('sy-profondita', e.target.checked ? '1' : '0'); } catch { /* niente */ } window.dispatchEvent(new CustomEvent('sy-profondita', { detail: e.target.checked })); } // (vista_pieno.js: una sfocatura leggera, a fuoco il bersaglio)
   });
   menu.addEventListener('change', (e) => { const id = e.target.dataset.vStrumento; if (id) { accendi(id, e.target.checked); disegnaPagina(); } });
   ascolta(() => { if (st.aperto && st.pagina === 'strumenti') disegnaPagina(); }); // (anche quando lo si accende col tasto)
-  menu.addEventListener('keydown', (e) => { if (e.target.id === 'v-bolla' && e.key === 'Enter') menu.querySelector('[data-v-azione="bolla"]')?.click(); });
+  menu.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.target.id === 'v-bolla' || e.target.id === 'v-istante')) menu.querySelector(`[data-v-azione="${e.target.id === 'v-bolla' ? 'bolla' : 't-salta'}"]`)?.click(); });
   // un clic sulla scena (fuori dal menu e dal taccuino) li chiude; il velo non prende mai la mano: la rotella resta alla scena
   document.addEventListener('pointerdown', (e) => { if (!st.aperto && !st.taccuino) return; if (e.target.closest?.('.v-menu, .v-taccuino, .v-linguetta, dialog')) return; chiudi(); chiudiTaccuino(); }, true);
 

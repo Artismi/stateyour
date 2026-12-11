@@ -29,6 +29,8 @@ import { serie } from '../camera/eredita.js';
 import { ELEMENTI as EL } from '../camera/elementi.js';
 import { BANDE, ACQUA_PURA } from '../camera/colore_acqua.js';
 import { densitaAtomo, AU } from '../camera/quanti.js';
+import { fourierCristallo } from './densita_resa.js';
+import { conAcqua, sitiAcqua } from '../dinamica/siti_acqua.js'; // (AGGANCIO della dinamica: i siti d'equilibrio dell'acqua, regime B)
 
 const NA = 6.02214076e23;
 const massa = (e) => EL[e[0] + e.slice(1).toLowerCase()]?.massa ?? { H: 1.008 }[e] ?? 12;
@@ -66,6 +68,7 @@ export async function preparaMezzo(luogo, opz = {}) {
       const d = densitaNumerica(f, T, P, sp), tot = Object.keys(sp).reduce((a, k) => a + f.specie[k], 0); x.n = d.n; x.legge = d.legge;
       x.specie = Object.keys(sp).map((nome) => ({ nome, y: f.specie[nome] / tot, sp: sp[nome] })); }
     if (x.specie) { let c = 0; for (const s of x.specie) { c += s.y; s.cum = c; s.m = s.sp.el.reduce((a, e) => a + massa(e), 0); }
+      x.unita = unitaNeutre(x.specie);
       x.atomiPerA3 = x.n * x.specie.reduce((a, s) => a + s.y * s.sp.n, 0); x.composizione = {}; for (const s of x.specie) for (const e of s.sp.el) x.composizione[e] = (x.composizione[e] || 0) + x.n * s.y; }
     fasi.push(x);
   }
@@ -80,8 +83,39 @@ export async function preparaMezzo(luogo, opz = {}) {
   if (solido >= 0) M.granoOrigine = semeVicino(M, 0, 0, 0).k;
   return M;
 }
+// L'ELETTRONEUTRALITÀ: le specie di una fase si tirano a UNITÀ NEUTRE, non una molecola alla volta. Ogni specie senza
+// carica è un'unità di una molecola; gli ioni si raccolgono in «sali» neutri (Na⁺Cl⁻, Na⁺₂SO₄²⁻, Na⁺HCO₃⁻, Ca²⁺SO₄²⁻…)
+// con il metodo dell'angolo nord-ovest sugli equivalenti (cationi e anioni in ordine di equivalenti, dal più abbondante):
+// ogni coppia prende min(eq catione, eq anione), e l'unità ha |z₋|/m cationi e z₊/m anioni (m il massimo comun divisore).
+// La scomposizione non è unica, ma ogni scomposizione non negativa rende ESATTI i numeri attesi di ogni specie e fa
+// neutra ogni cella: prima ogni molecola si tirava da sé, e una cella di 2 nm aveva in media ±1,7 cariche (√Σ Nᵢzᵢ²),
+// mentre a quella scala l'acqua di mare è neutra (la lunghezza di Debye vi è di ~0,5 nm: Stillinger e Lovett 1968).
+// (Il rapporto Na⁺/Cl⁻ resta quello del mare del modello, mare.js: dove il solfato e il bicarbonato sono tanti, come in
+// questo universo, Na⁺ supera Cl⁻ e la carica si chiude con SO₄²⁻ e HCO₃⁻; la prova lo controlla.)
+// Gli equivalenti di cationi e anioni del modello differiscono di una parte su 10⁸ (il pH chiuso numericamente): gli anioni
+// si riscalano a quelli dei cationi. → [{ specie: [indici in F.specie, con ripetizioni], y (frazione tra le unità), cum }] | null
+const carica = (sp) => (sp.cariche || []).reduce((a, b) => a + b, 0);
+const mcd = (a, b) => (b ? mcd(b, a % b) : a);
+export function unitaNeutre(specie) {
+  const z = specie.map((s) => carica(s.sp)); if (z.every((q) => q === 0)) return null;
+  const amm = []; specie.forEach((s, i) => { if (z[i] === 0 && s.y > 0) amm.push({ specie: [i], a: s.y }); });
+  const cat = specie.map((s, i) => ({ i, e: s.y * z[i] })).filter((c) => z[c.i] > 0 && c.e > 0).sort((u, v) => v.e - u.e);
+  const an = specie.map((s, i) => ({ i, e: -s.y * z[i] })).filter((c) => z[c.i] < 0 && c.e > 0).sort((u, v) => v.e - u.e);
+  const Ec = cat.reduce((a, c) => a + c.e, 0), Ea = an.reduce((a, c) => a + c.e, 0); if (!(Ec > 0 && Ea > 0)) return null;
+  for (const c of an) c.e *= Ec / Ea;
+  let i = 0, j = 0; while (i < cat.length && j < an.length) { const x = Math.min(cat[i].e, an[j].e), zc = z[cat[i].i], za = -z[an[j].i], m = mcd(zc, za), nc = za / m, na = zc / m;
+    if (x > 0) amm.push({ specie: [...Array(nc).fill(cat[i].i), ...Array(na).fill(an[j].i)], a: x / (nc * zc) });
+    cat[i].e -= x; an[j].e -= x; if (cat[i].e <= 1e-15 * Ec) i++; if (an[j].e <= 1e-15 * Ec) j++; }
+  const tot = amm.reduce((a, u) => a + u.a, 0); let c = 0; for (const u of amm) { u.y = u.a / tot; c += u.y; u.cum = c; }
+  amm.perMolecola = tot / amm.reduce((a, u) => a + u.a * u.specie.length, 0); // (unità per molecola: Σa / Σa·|u|)
+  return amm;
+}
 // la densità media di atomi (per Å³) e il lato della cella, per chi sceglie le celle
-export const descrivi = (M) => ({ L: M.L, rho: M.rho, phi: M.phi, sat: M.sat, rp: M.rp, fasi: M.fasi.map((f) => ({ nome: f.nome, stato: f.stato, legge: f.legge, struttura: f.struttura, n: f.n, reticolo: !!f.reticolo })) });
+export const descrivi = (M) => ({ L: M.L, rho: M.rho, phi: M.phi, sat: M.sat, rp: M.rp, fasi: M.fasi.map((f) => ({ nome: f.nome, stato: f.stato, legge: f.legge, struttura: f.struttura, n: f.n, reticolo: !!f.reticolo })),
+  // (la geometria del luogo, per chi disegna il solido come campo: vista_pieno.js rifà grani e pori con grano() e poro())
+  geometria: { indirizzo: M.indirizzo, Lg: M.Lg, Lp: M.Lp, rp: M.rp, rw: M.rw, granoOrigine: M.granoOrigine ?? null, orientamento: M.luogo.orientamento ?? null, solido: M.solido, A: M.solido >= 0 ? M.fasi[M.solido].reticolo?.A ?? null : null } });
+// la geometria leggera (senza le celle) da descrivi(M).geometria: basta a grano() e poro()
+export const geometriaLeggera = (g) => ({ indirizzo: g.indirizzo, Lg: g.Lg, Lp: g.Lp, rp: g.rp, rw: g.rw, granoOrigine: g.granoOrigine, luogo: { orientamento: g.orientamento }, pori: new Map(), grani: new Map() });
 // IL RAGGIO DISEGNATO (non quello dell'impacchettamento, che resta RAGGIO di bagno.js): nei cristalli ionici (reticolo vero,
 // non il ghiaccio) i raggi ionici di Shannon (1976, coordinazione VI; O²⁻ 1,40 Å): gli ossigeni si toccano e mostrano i loro
 // piani compatti, i cationi stanno nei buchi (al minimo 0,6 Å, A MANO, perché si vedano). Gli ioni sciolti (corpi di un atomo
@@ -103,7 +137,7 @@ export function raggioVisto(M, f, E, solo) {
 }
 
 // ---------- 2. la geometria: pori, grani, fasi
-function poro(M, a, b, c) {
+export function poro(M, a, b, c) {
   const k = chiave(a, b, c); let p = M.pori.get(k); if (p) return p;
   const s = serie(M.indirizzo, `pieno/poro ${k}`); p = [(a + 0.5 + 0.5 * (s(0) - 0.5)) * M.Lp, (b + 0.5 + 0.5 * (s(1) - 0.5)) * M.Lp, (c + 0.5 + 0.5 * (s(2) - 0.5)) * M.Lp];
   if (M.pori.size > 50000) M.pori.clear(); M.pori.set(k, p); return p;
@@ -120,14 +154,14 @@ export function faseIn(M, x, y, z) {
   const d = distanzaPoro(M, x, y, z); if (d >= M.rp) return M.solido;
   return M.fluidi.length > 1 && d < M.rw ? M.fluidi[1] : M.fluidi[0];
 }
-function grano(M, a, b, c) {
+export function grano(M, a, b, c) {
   const k = chiave(a, b, c); let g = M.grani.get(k); if (g) return g;
   const s = serie(M.indirizzo, `pieno/grano ${k}`), L = M.Lg, th = M.luogo.orientamento;
   const q = k === M.granoOrigine && th != null ? [Math.cos(th / 2), 0, 0, Math.sin(th / 2)] : quaternioneCaso(s(0), s(1), s(2));
   g = { k, seme: [(a + 0.5 + 0.8 * (s(3) - 0.5)) * L, (b + 0.5 + 0.8 * (s(4) - 0.5)) * L, (c + 0.5 + 0.8 * (s(5) - 0.5)) * L], R: matriceQ(q), off: [s(6), s(7), s(8)], ijk: [a, b, c], s };
   if (M.grani.size > 20000) M.grani.clear(); M.grani.set(k, g); return g;
 }
-function semeVicino(M, x, y, z) {
+export function semeVicino(M, x, y, z) {
   const L = M.Lg, a = Math.floor(x / L), b = Math.floor(y / L), c = Math.floor(z / L); let m = Infinity, best = null;
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let l = -1; l <= 1; l++) { const g = grano(M, a + i, b + j, c + l), d = (g.seme[0] - x) ** 2 + (g.seme[1] - y) ** 2 + (g.seme[2] - z) ** 2; if (d < m) { m = d; best = g; } }
   return best;
@@ -175,12 +209,26 @@ export function cellaIniziale(M, i, j, k) {
   const conta = new Map(), G = 6; for (let a = 0; a < G; a++) for (let b = 0; b < G; b++) for (let c = 0; c < G; c++) { const f = faseIn(M, b0[0] + ((a + 0.5) * L) / G, b0[1] + ((b + 0.5) * L) / G, b0[2] + ((c + 0.5) * L) / G); conta.set(f, (conta.get(f) || 0) + 1); }
   let tiro = 100;
   for (const [f, nc] of conta) { const F = M.fasi[f]; if (!F.specie) continue;
+    if (conAcqua(F)) { const siti = sitiAcqua(M, f, b0, b1, faseIn); // (il numero è quello dei siti: in media n·V esatto)
+      if (F.unita) { // (a unità neutre anche sui siti dell'acqua: unitaNeutre; i siti in ordine a caso, gli avanzi all'unità neutra di una molecola più frequente)
+        const ord = siti.map((p, q) => [s(5e5 + 1000 * f + q), p]).sort((u, v) => u[0] - v[0]).map((x) => x[1]);
+        const sola = F.unita.filter((U) => U.specie.length === 1).sort((u, v) => v.y - u.y)[0]; let q = 0, k = 0;
+        const metti = (i) => { const sp = F.specie[i]; C.mol.push({ fase: f, sp: sp.sp, c: ord[q++], q: quaternioneCaso(s(3e6 + 3 * tiro), s(3e6 + 3 * tiro + 1), s(3e6 + 3 * tiro + 2)), m: sp.m, rete: !!F.rete, pr: s(4e6 + tiro) }); tiro++; };
+        while (q < ord.length) { const u = s(2e6 + 7919 * (f + 1) + k++), U = F.unita.find((x) => u < x.cum) || F.unita[F.unita.length - 1];
+          if (q + U.specie.length > ord.length) { if (!sola) break; while (q < ord.length) metti(sola.specie[0]); break; } for (const i of U.specie) metti(i); }
+        C.attese = (C.attese || 0) + F.n * L ** 3 * (nc / G ** 3); continue; }
+      for (const p of siti) { const u = s(2e6 + tiro), sp = F.specie.find((x) => u < x.cum) || F.specie[F.specie.length - 1];
+        C.mol.push({ fase: f, sp: sp.sp, c: p, q: quaternioneCaso(s(3e6 + 3 * tiro), s(3e6 + 3 * tiro + 1), s(3e6 + 3 * tiro + 2)), m: sp.m, rete: !!F.rete, pr: s(4e6 + tiro) }); tiro++; }
+      C.attese = (C.attese || 0) + F.n * L ** 3 * (nc / G ** 3); continue; }
     const E = F.n * L ** 3 * (nc / G ** 3), N = Math.floor(E) + (s(10 + f) < E - Math.floor(E) ? 1 : 0), m = Math.max(1, Math.ceil(Math.cbrt(F.n * L ** 3) * 1.08)), passo = L / m;
     const siti = []; for (let a = 0; a < m; a++) for (let b = 0; b < m; b++) for (let c = 0; c < m; c++) { const r = 3 * (siti.length + 1) + 1000 * f, p = [b0[0] + (a + 0.5 + 0.6 * (s(r) - 0.5)) * passo, b0[1] + (b + 0.5 + 0.6 * (s(r + 1) - 0.5)) * passo, b0[2] + (c + 0.5 + 0.6 * (s(r + 2) - 0.5)) * passo];
       if (faseIn(M, ...p) === f) siti.push(p); }
     const ordine = siti.map((p, q) => [s(5e5 + 1000 * f + q), p]).sort((u, v) => u[0] - v[0]);
-    for (let q = 0; q < Math.min(N, ordine.length); q++) { const u = s(2e6 + tiro), sp = F.specie.find((x) => u < x.cum) || F.specie[F.specie.length - 1];
-      C.mol.push({ fase: f, sp: sp.sp, c: ordine[q][1].slice(), q: quaternioneCaso(s(3e6 + 3 * tiro), s(3e6 + 3 * tiro + 1), s(3e6 + 3 * tiro + 2)), m: sp.m, rete: !!F.rete, pr: s(4e6 + tiro) }); tiro++; }
+    const metti = (sp, q) => { C.mol.push({ fase: f, sp: sp.sp, c: ordine[q][1].slice(), q: quaternioneCaso(s(3e6 + 3 * tiro), s(3e6 + 3 * tiro + 1), s(3e6 + 3 * tiro + 2)), m: sp.m, rete: !!F.rete, pr: s(4e6 + tiro) }); tiro++; };
+    if (F.unita) { // (a unità neutre: unitaNeutre)
+      const Eu = E * F.unita.perMolecola, Nu = Math.floor(Eu) + (s(20 + f) < Eu - Math.floor(Eu) ? 1 : 0); let q = 0;
+      for (let k = 0; k < Nu; k++) { const u = s(2e6 + 7919 * (f + 1) + k), U = F.unita.find((x) => u < x.cum) || F.unita[F.unita.length - 1]; if (q + U.specie.length > ordine.length) break; for (const i of U.specie) metti(F.specie[i], q++); } }
+    else for (let q = 0; q < Math.min(N, ordine.length); q++) { const u = s(2e6 + tiro), sp = F.specie.find((x) => u < x.cum) || F.specie[F.specie.length - 1]; metti(sp, q); }
     C.attese = (C.attese || 0) + E;
   }
   if (M.iniziali.size > 4000) M.iniziali.clear(); M.iniziali.set(ch, C); return C;
@@ -292,9 +340,28 @@ export function tavolozzaOttica(M, coloreSopra) {
     if (fluido) { L += F.stato === 'gas' ? 14 : 8; A *= 0.6; B *= 0.6; }
     v.c = daLab([Math.min(96, Math.max(6, L)), A, B]); });
   guadagno(voci, meta, W); // 2. l'identità, riportata alla media esatta
+  // 3. OGNI FASE, da sola, ha la media di sopra (quando le fasi sono più d'una: la roccia coi suoi pori). Il colore di sopra
+  // è quello del grano (la finestra sopra mostra il minerale); il figlio deve averlo come media in OGNI sua regione, sia il
+  // solido sia il poro: con la sola media comune (prima) il solido, da solo, stava a ΔE 14 dall'ematite di sopra, perché il
+  // liquido e il gas dei pori, più chiari, lo spingevano a scurirsi. Dentro ogni fase gli elementi restano distinti (O, H,
+  // gli ioni, Fe) e il fluido resta più chiaro e spento del solido NELL'IDENTITÀ, non nella media.
+  if (M.fasi.length > 1) M.fasi.forEach((_, f) => { const vv = voci.filter((v) => v.f === f), w = vv.reduce((a, v) => a + v.w, 0); if (w > 0) { for (const v of vv) v.c = [0, 1, 2].map((ch) => v[ch] ?? 0); guadagno(vv, meta, w); } });
   for (const v of voci) out[v.chiave] = [0, 1, 2].map((ch) => Math.round(srgb(v[ch] ?? 0)));
   const media = [0, 1, 2].map((ch) => srgb(voci.reduce((a, v) => a + v.w * lin(out[v.chiave][ch]), 0) / W));
-  return { colori: out, media, sopra: coloreSopra, fasi: M.fasi.map((F) => F.nome) };
+  // la media di ogni fase (sRGB, pesata con la sezione come sopra): il riferimento della luce di vista_pieno.js
+  const medie = M.fasi.map((_, f) => { const vv = voci.filter((v) => v.f === f), w = vv.reduce((a, v) => a + v.w, 0); return w > 0 ? [0, 1, 2].map((ch) => Math.round(srgb(vv.reduce((a, v) => a + v.w * lin(out[v.chiave][ch]), 0) / w))) : coloreSopra.map(Math.round); });
+  return { colori: out, media, medie, sopra: coloreSopra, fasi: M.fasi.map((F) => F.nome) };
+}
+// ---------- 6. IL SOLIDO COME CAMPO: la somma di Fourier della densità del cristallo (densita_resa.js fourierCristallo),
+// con i pesi del colore della tavolozza (la sezione disegnata di ogni elemento) e i colori dei suoi elementi. vista_pieno.js
+// la valuta nel punto del piano di taglio, nel sistema del grano, filtrata al pixel. → null se il solido non ha posizioni.
+export function datiFourier(M, tav) {
+  if (M.solido < 0 || !M.fasi[M.solido].reticolo || !tav) return null;
+  const f = M.solido, R = M.fasi[f].reticolo, A = R.A, V = Math.abs(A[0][0] * (A[1][1] * A[2][2] - A[1][2] * A[2][1]) - A[0][1] * (A[1][0] * A[2][2] - A[1][2] * A[2][0]) + A[0][2] * (A[1][0] * A[2][1] - A[1][1] * A[2][0]));
+  const raggi = {}; for (const a of R.atomi) raggi[a.e] = raggioVisto(M, f, a.e, false);
+  const F = fourierCristallo(R.atomi, A, V, raggi), sez = F.elementi.map((E, q) => F.W[q]);
+  const rRif = Math.sqrt(F.elementi.reduce((s, E, q) => s + sez[q] * raggi[E] ** 2, 0)); // (il raggio tipico: la media della sezione)
+  return { ...F, colori: F.elementi.map((E) => tav.colori[`${f}|${E}`] || tav.medie[f]), media: tav.medie[f], A, rRif, fase: f };
 }
 // la differenza percepita (CIE ΔE 1976 in L*a*b*, D65) tra due colori sRGB 0–255
 export function deltaE(c1, c2) {

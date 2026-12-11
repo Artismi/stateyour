@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><title>Il fegato: epatocita, spazio di Disse, sinusoide</title>
+@@comune:testa@@
+<div id="tit"><h1>Il fegato: epatocita e spazio di Disse</h1><p id="num"></p></div>
+<div id="leg"></div><div id="scala"></div>
+<div id="viste"><button data-v="paesaggio">L'epatocita</button><button data-v="disse">Lo spazio di Disse</button><button data-v="glicogeno">Il glicogeno</button><button id="pausa">Pausa</button></div>
+@@comune:b@@
+uniform vec4 uS[24]; uniform vec3 uC[24]; uniform vec3 uK[17]; // specie: raggio subunità (nm), subunità, frequenza cumulata, colore
+@@comune:glsl@@
+vec3 h3(vec3 c){ return vec3(hf(c),hf(c+17.13),hf(c+31.71)); }
+float grani(vec3 p){ vec3 i=floor(p), f=fract(p), b0=i+step(.5,f)-1.; float d=9.; // distanza dal granello più vicino (teste lipidiche ≈0,8 nm)
+  for(int k=0;k<8;k++){ vec3 c=b0+vec3(float(k&1),float((k>>1)&1),float((k>>2)&1)); d=min(d,length(p-c-.15-.7*h3(c))); } return d; }
+// liquidi agitati (src/vita/citosol.js): ogni insieme ha la sua tessera (uTS: lati, cella) e la sua griglia (uNS: celle,
+// inizio nell'indice); ogni cella elenca ciò che la tocca. uS[s].w è la forma: 0 proteina, 1 vescicola, 2 recettore, 3 asta.
+// Voci con A.w < 0 sono segmenti di filamento: −1 DNA, −2 actina (raggio in B.w).
+float lipidiT(float c, vec3 p){ float ac=abs(c); if(ac>3.6) return ac-2.4; return min(max(abs(ac-1.75)-.6, grani(p*1.25)/1.25-.42), ac-1.15); }
+uniform vec4 uTS[5]; uniform ivec4 uNS[5]; uniform vec2 uRb;
+vec2 folla(vec3 p, int set){
+  vec3 TL=uTS[set].xyz; float CL=uTS[set].w; ivec3 NC=uNS[set].xyz;
+  vec3 q=mod(p,TL); ivec3 c=min(ivec3(q/CL),NC-1); vec3 lo=q-(vec3(c)+.5)*CL, bb=CL*.5-abs(lo); float b=ESATTO?1e9:min(min(bb.x,bb.y),bb.z)+.3;
+  int h=uNS[set].w+c.x+NC.x*(c.y+NC.y*c.z); vec4 H=texelFetch(uCel,ivec2(h%256,h/256),0); int e0=int(H.x), ne=int(H.y);
+  vec2 r=vec2(b,0.);
+  for(int t=0;t<96;t++){ if(t>=ne) break; int e=2*(e0+t); vec4 A=texelFetch(uMol,ivec2(e%1024,e/1024),0), B=texelFetch(uMol,ivec2((e+1)%1024,(e+1)/1024),0);
+    if(A.w<-.5){ vec3 u=q-A.xyz; u-=TL*round(u/TL); vec3 dv=B.xyz-A.xyz; float hh=clamp(dot(u,dv)/dot(dv,dv),0.,1.); vec3 w=u-dv*hh;
+      float dd, idm=0.; if(A.w<-11.5){ dd=lipidiT(length(w)-B.w,q); } /* tubulo del reticolo liscio: doppio strato */
+      else if(A.w<-10.5){ vec3 e1=normalize(cross(dv,vec3(.3,.5,.8))), e2=normalize(cross(dv,e1)); float sl=dot(u,normalize(dv)), an=atan(dot(w,e2),dot(w,e1)), rr=length(w);
+        dd=max(rr-B.w+.7*(1.-abs(cos(an*6.5)))+.35*(1.-abs(cos(sl*.3927+an*.48))), B.w-4.-rr); dd*=.8; } /* microtubulo: tubo cavo di 13 protofilamenti, dimeri da 8 nm */
+      else if(A.w<-9.5){ vec3 e1=normalize(cross(dv,vec3(.3,.5,.8))), e2=normalize(cross(dv,e1)); float an=atan(dot(w,e2),dot(w,e1)); float sl=dot(u,normalize(dv)); dd=length(w)-B.w+.38*abs(sin(an*4.5+sl*.02))-.12*sin(sl*1.9+an*9.)+.25*(vn(u*.9)-.5); dd*=.85; } /* microfibrilla di cellulosa: cristallo esagonale di catene di glucano */
+      else if(A.w<-8.5){ vec3 v=vec3(u.x,u.y,u.z-clamp(u.z,dv.z<0.?dv.z:0.,dv.z<0.?0.:dv.z)); dd=smin(length(w)-2.6+.4*(vn(u*.7)-.5), length(u-dv)-4.2,1.5); } /* banda 3: dominio in membrana e citoplasmatico */
+      else if(A.w<-7.5){ float sl=dot(u,normalize(dv))+60.*hh, tw=sl*1.26; vec3 e1=normalize(cross(dv,vec3(.3,.5,.8))), e2=normalize(cross(dv,e1));
+        vec3 o=1.25*(cos(tw)*e1+sin(tw)*e2); dd=min(length(w-o),length(w+o))-1.15-.25*cos(sl*1.26*1.); } /* spettrina: due catene α e β avvolte, ripetizioni da ≈5 nm */
+      else if(A.w<-6.5){ float sl=dot(u,normalize(dv)); dd=length(w)-B.w+.6*sin(atan(w.y,w.x+1e-4)*4.+sl*.14)+.4*(vn(u*.6)-.5); } /* cheratina: corda di protofibrille */
+      else if(A.w<-5.5){ float sl=dot(u,normalize(dv))+40.*hh; dd=smin(length(w)-1., length(vec3(length(w),mod(sl,4.5)-2.25,0.))-1.9,.8); } /* caderina: 5 domini EC */
+      else if(A.w<-4.5){ float sl=dot(u,normalize(dv)); dd=smin(length(w)-.9, length(vec3(length(w),mod(sl+40.*hh,9.)-4.5,0.))-2.,1.2); } /* fibra d'ancoraggio (perlecano): filo con domini globulari */
+      else if(A.w<-3.5) dd=length(w)-.45-.1*sin(dot(u,vec3(3.1))); /* acido ialuronico: catena sottile */
+      else if(A.w<-2.5){ /* fibrilla di collagene: raggio più piccolo nelle zone di vuoto (4 molecole per sezione invece di 5), microfibrille a spirale */
+        float fa=fract(dot(A.yz,vec2(.0137,.0213))), bnd=fract(p.x/__D__+fa), gp=smoothstep(.02,.06,bnd)*(1.-smoothstep(__V__-.04,__V__,bnd));
+        float an=atan(w.z,w.y); dd=length(w)-B.w*(1.-.045*gp)-.6*sin(an*14.+p.x*.06)*.5-.35*sin(bnd*6.283*7.); dd*=.8;
+        if(bnd<__V__){ /* idrossiapatite: piastrine con l'asse c lungo la fibrilla, nate nelle zone di vuoto */
+          float bi=floor(p.x/__D__+fa), sec=floor((an+3.1416)/6.2832*__NP__), hs=hU(int(bi),int(sec),int(fa*977.)+901);
+          if(hs<.8){ float ac=(sec+.5)/__NP__*6.2832-3.1416+.25*(hs-.4); vec2 dr=vec2(cos(ac),sin(ac)), tg=vec2(-dr.y,dr.x);
+            vec3 lb=vec3((bnd-__V__*.5)*__D__, dot(w.yz,dr)-B.w*.97, dot(w.yz,tg)); vec3 qb=abs(lb)-vec3(__PL__*.5,__PS__*.5,__PW__*.5);
+            float db=length(max(qb,0.))+min(max(qb.x,max(qb.y,qb.z)),0.)-.3; if(db<dd){ dd=db; idm=1.; } } } }
+      else if(A.w<-1.5){ float sl=dot(u,normalize(dv)); dd=length(w)-B.w*(.82+.18*abs(sin(sl*1.142+atan(w.y,w.x+1e-4)))); } /* actina: due file di subunità, passo 5,5 nm */
+      else dd=length(w)-1.-.18*sin((p.x+p.y+p.z)*1.86+atan(w.y,w.x+1e-4)*2.);
+      dd=max(dd,p.z); if(dd<r.x) r=vec2(dd,idm>0.?-3.75:A.w-(A.w<-2.5&&A.w>-3.5?.5*float(fract(p.x/__D__+fract(dot(A.yz,vec2(.0137,.0213))))<__V__):0.)); continue; }
+    int s=int(A.w+.5); float rs=uS[s].x, fm=uS[s].w; int n=int(uS[s].y); float ext=fm>.5&&fm<1.5?rs:rs*(n==1?1.:n==2?1.85:2.);
+    vec3 hj=B.xyz, w=sin(uT*vec3(.9,1.1,.7)+hj*40.);
+    vec3 u=q-A.xyz; u-=TL*round(u/TL);
+    if(fm>9.5){ float lc=length(u); if(lc>rs+1.5){ if(lc-rs<r.x) r=vec2(lc-rs,0.); continue; } /* particella β di glicogeno: grappolo di estremità di catene (≈1,5 nm) */
+      vec3 g=u+hj*40.; float dm=lc-rs+1.6*(vn(g*.45)-.5)+.5*(vn(g*1.5)-.5); /* superficie a grappolo di estremità di catene; la trama interna è nel colore */ dm=max(dm,p.z); /* il glicogeno è un polimero: il taglio lo seziona, come al microscopio */ if(dm<r.x) r=vec2(dm,float(s)+.5+.3*hj.x); continue; }
+    if(fm>3.5){ /* complesso di membrana: si muove solo nel piano */
+      u.xy-=.3*w.xy; float an=hj.x*6.2832+.05*w.z, ca=cos(an), sa=sin(an); vec3 v=vec3(ca*u.x+sa*u.y,-sa*u.x+ca*u.y,u.z*B.w); int kd=int(fm+.5); float dm=1e9; if(kd<8) v.z*=.8; /* le anse sporgono un poco sulle teste lipidiche: le proteine non annegano nel doppio strato */
+      if(kd==4){ for(int m=0;m<2;m++){ float sg=m==0?1.:-1.; vec3 vm=v*vec3(sg,sg,1.); /* PSII: per monomero D1, D2, CP43, CP47, citocromo b559; PsbO, PsbP, PsbQ nel lume */
+          dm=smin(dm,sdEll(vm-vec3(2.6,1.5,0.),vec3(1.9,1.6,2.5)),.5); dm=smin(dm,sdEll(vm-vec3(2.4,-1.7,0.),vec3(1.8,1.6,2.5)),.5);
+          dm=smin(dm,sdEll(vm-vec3(5.9,1.9,.2),vec3(1.7,1.9,2.4)),.5); dm=smin(dm,sdEll(vm-vec3(5.6,-2.2,-.1),vec3(1.8,1.8,2.4)),.5); dm=smin(dm,length(vm-vec3(.6,-3.,0.))-1.,.4);
+          dm=smin(dm,sdEll(vm-vec3(3.4,.6,-4.3),vec3(2.1,1.8,1.6)),.6); dm=smin(dm,length(vm-vec3(6.,-1.,-3.7))-1.3,.5); dm=smin(dm,length(vm-vec3(5.,2.4,-3.6))-1.1,.5);
+          dm=smin(dm,length(vm-vec3(3.,-.4,2.5))-1.,.5); } }
+      else if(kd==5){ for(int i=0;i<3;i++){ float a=float(i)*2.094; vec3 c=vec3(1.7*cos(a),1.7*sin(a),0.); dm=smin(dm,sdEll(v-c,vec3(1.5,1.3,2.5)),.4); dm=smin(dm,length(v-c*1.5-vec3(0,0,-1.6))-.8,.4); } } /* LHCII: trimero, eliche e anse */
+      else if(kd==6){ for(int m=0;m<2;m++){ float sg=m==0?1.:-1.; vec3 vm=v*vec3(sg,sg,1.); dm=smin(dm,sdEll(vm-vec3(1.6,.6,.3),vec3(1.4,1.6,2.8)),.5); dm=smin(dm,sdEll(vm-vec3(2.6,-1.4,0.),vec3(1.2,1.2,2.5)),.5);
+          dm=smin(dm,length(vm-vec3(2.,1.8,-3.9))-1.3,.6); dm=smin(dm,length(vm-vec3(1.,0.,2.6))-.9,.5); } } /* b6f: dimero, Rieske nel lume */
+      else if(kd==7){ dm=sdEll(v-vec3(-2.6,-1.6,0.),vec3(2.6,2.2,2.5)); dm=smin(dm,sdEll(v-vec3(2.6,-1.4,0.),vec3(2.6,2.3,2.5)),.6); dm=smin(dm,sdEll(v-vec3(0.,1.,0.),vec3(2.4,2.,2.5)),.6);
+        for(int i=0;i<4;i++){ float x=-4.6+3.07*float(i); dm=smin(dm,sdEll(v-vec3(x,4.4-.12*x*x,0.),vec3(1.5,1.2,2.2)),.5); } /* PSI: PsaA/B e la mezzaluna di quattro LHCI */
+        dm=smin(dm,length(v-vec3(-.9,-1.,3.6))-1.5,.5); dm=smin(dm,length(v-vec3(1.,-.4,3.9))-1.4,.5); dm=smin(dm,length(v-vec3(0.,-2.4,3.3))-1.3,.5); dm=smin(dm,length(v-vec3(.4,-1.,-3.))-1.,.5); } /* PsaC, D, E; plastocianina */
+      else if(kd==9){ dm=smin(sdEll(v-vec3(.4,0,0),vec3(1.8,1.5,2.7)),length(v-vec3(-1.,.6,.4*hj.z-.2))-1.3,.5); } /* altre di membrana: piccole */
+      else { float an=atan(v.y,v.x); float cr=length(max(vec2(length(v.xy)-2.7+.35*abs(cos(an*7.)),abs(v.z)-2.5),0.))-.45; /* ATP sintasi: anello di 14 subunità c */
+        for(int i=0;i<6;i++){ float a=float(i)*1.0472; dm=min(dm,length(v-vec3(2.7*cos(a),2.7*sin(a),10.+.7*(float(i&1)*2.-1.)))-2.35); } dm=smin(dm,cr,.3); /* α3β3 alternate */
+        dm=smin(dm,length(v-vec3(0,0,12.9))-1.4,.6); vec3 st=v-vec3(0,0,clamp(v.z,2.,8.)); dm=smin(dm,length(st)-1.1,.8); dm=smin(dm,length(v-vec3(1.6,0,4.))-1.2,.6);
+        vec3 sp2=v-vec3(4.4,0,clamp(v.z,1.,12.5)); dm=min(dm,length(sp2)-.65); } /* gambo centrale γε, statore b */
+      dm+=.3*(vn(v*2.2+hj*30.)-.5); if(dm<r.x) r=vec2(dm,float(s)+.5+.4*hj.y); continue; }
+    u-=.3*w;
+    if(p.z-u.z>-ext*.5) continue; /* intere o assenti */
+    mat3 R=rot(fract(hj*7.13)+.02*w); float dm=1e9;
+    if(fm>.5&&fm<1.5){ /* vescicola: doppio strato di 4,5 nm, sinaptobrevina a grani, una pompa V-ATPasi */
+      float lc=length(u); dm=abs(lc-rs+2.6)-2.3+.35*(vn(u*.8+hj*30.)-.5); vec3 dvp=normalize(hj-.5+1e-3);
+      dm=min(dm, smin(length(u-dvp*(rs+6.))-5., length(u-dvp*rs)-2.,1.)); dm=min(dm, length(u-normalize(fract(hj*3.7)-.5+1e-3)*(rs+1.5))-2.2); }
+    else if(fm>1.5&&fm<2.5){ /* recettore: dominio extracellulare a Y nella fessura, in piedi sulla membrana */
+      dm=smin(smin(length(u-vec3(-2.2,3.5,0.))-rs*.8, length(u-vec3(2.2,3.5,0.))-rs*.8,1.), length(vec3(u.x,max(abs(u.y+2.)-3.,0.),u.z))-rs*.7,1.2); }
+    else if(fm>2.5){ /* asta di adesione che attraversa la fessura */
+      vec3 v=u; v.x+=1.2*sin(u.y*.3+hj.x*6.); dm=length(vec3(v.x,max(abs(v.y)-8.,0.),v.z))-1.3; dm=smin(dm,length(u-vec3(0.,8.5,0.))-2.4,1.); dm=smin(dm,length(u+vec3(0.,8.5,0.))-2.4,1.); }
+    else if(n==1) dm=length(u)-rs;
+    else if(n==2){ vec3 o=R[0]*rs*.85; dm=smin(length(u-o)-rs,length(u+o)-rs,.5); }
+    else for(int k=0;k<4;k++) dm=smin(dm,length(u-R*TET[k]*rs)-rs,.5);
+    vec3 ul=transpose(R)*u*2.4+hj*30.; if(fm<.5) dm+=.3*(vn(ul*.7)-.5);
+@@comune:d@@
+float MAT; // materiali: 1 epatocita (1,5 code) 2 endotelio 3 reticolo liscio 4 actina; 20+ specie
+const float XE0=__XE0__, XE1=__XE1__, XHM=__XHM__, RF=__RF__, RM=__RM__;
+uniform vec4 uFE[24], uMV[16], uMVB[16]; // fenestre (y,z,attiva); microvilli: punta (x,y,z,attivo), radice (y,z)
+float onda(vec3 p){ return 1.5*sin(p.y/80.+p.z/60.)+.8*sin(p.y/27.-p.z/33.); }
+float lipidi(float c, vec3 p){ float ac=abs(c); if(ac>3.6) return ac-2.4;
+  float teste=max(abs(ac-1.75)-.6, grani(p*1.25)/1.25-.42), code=ac-1.15+.15*sin(p.x*5.1+p.y*4.3+p.z*4.7); return min(teste,code); }
+float CODA; float lipidiM(float c, vec3 p){ float d=lipidi(c,p); CODA=abs(c)<1.3?1.:0.; return d; }
+float segD(vec3 p, vec3 a, vec3 b){ vec3 pa=p-a, ba=b-a; float h=clamp(dot(pa,ba)/dot(ba,ba),0.,1.); return length(pa-ba*h); }
+float mappa(vec3 p){
+  float d=1e9; MAT=0.;
+  if(p.z>4.) return p.z-2.; if(p.z<-228.) return 1e3;
+  if(p.x>XHM-260.){ float sc=XHM+onda(p)-p.x; /* l'epatocita con i microvilli: membrana continua */
+    for(int i=0;i<16;i++){ if(uMV[i].w<.5) break; vec3 a=vec3(XHM+40.,uMVB[i].xy), t=uMV[i].xyz; float dv=segD(p,a,t)-RM-2.*sin(dot(p,vec3(.05,.07,.06))); sc=smin(sc,dv,14.); } /* unione: la cellula (negativa dentro) più i microvilli */
+    float dm=max(sc>-4.&&sc<4.?lipidiM(sc,p):abs(sc)-2.4,p.z); if(dm<d){d=dm;MAT=1.+.5*CODA;} }
+  if(p.x<XE1+20.&&p.x>XE0-20.){ float se=abs(p.x-.5*(XE0+XE1))-.5*(XE1-XE0); /* endotelio: lamina a setaccio */
+    for(int i=0;i<24;i++){ if(uFE[i].z<.5) break; float ho=RF-length(p.yz-uFE[i].xy); se=-smin(-se,-ho,10.); }
+    float de=max(se>-4.&&se<4.?lipidiM(se,p):abs(se)-2.4,p.z); if(de<d){d=de;MAT=2.+.5*CODA;} }
+  vec2 r=vec2(1e9,0.); if(p.x>0.&&p.x<1200.&&p.y>0.&&p.y<800.) r=folla(p,0);
+  if(r.x<d){d=r.x; MAT=r.y<-11.5?3.:(r.y<-1.5&&r.y>-2.5?4.:20.+r.y);}
+  return d*.75;
+@@comune:e@@
+vec3 tinta(float m, vec3 p){ // colori dalla tavolozza (vegetale3d.mjs)
+  if(m>=20.){ int s=int(m-20.); if(s==__SB__){ float t=vn(p*.9)*.6+vn(p*2.3)*.4; return uC[s]*(.55+.6*t); } /* glicogeno: catene ramificate in sezione */ return uC[s]*(.93+.14*fract(m)); }
+  int k=clamp(int(floor(m+.01))-1,0,16); vec3 c=uK[k];
+  if(m<3.9){ if(fract(m)>.25) c*=vec3(.55,.42,.35); /* code lipidiche */ return c*(.85+.3*hf(floor(p*1.25))); }
+@@comune:f@@
+    ESATTO=false; float om=1.; if(dif>0. && !(m>=20. && int(m-20.)==__SB__)){ float ts=1.5; for(int i=0;i<48;i++){ float h=mappa(p+n*.8+L1*ts); om=min(om,4.*h/ts); ts+=clamp(h,.4,6.); if(om<.02||ts>90.) break; } om=clamp(om,0.,1.); om=.3+.7*om*om*(3.-2.*om); /* l'ombra non è mai nera: luce diffusa */ }
+@@comune:g@@
+gl.uniform1ui(U('uSeed'),D.seme>>>0); gl.uniform4fv(U('uFE'),new Float32Array(D.FE.flat())); gl.uniform4fv(U('uMV'),new Float32Array(D.MV.flat())); gl.uniform4fv(U('uMVB'),new Float32Array(D.MVB.flat()));
+function tessitura(u,larg,dati,unita){ const alt=Math.ceil(dati.length/4/larg), a=new Float32Array(larg*alt*4); a.set(dati); const t=gl.createTexture(); gl.activeTexture(gl.TEXTURE0+unita); gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,larg,alt,0,gl.RGBA,gl.FLOAT,a); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST); gl.uniform1i(U(u),unita); }
+gl.uniform2fv(U('uRb'),D.rib); gl.uniform4fv(U('uTS'),new Float32Array(D.TS.flat())); gl.uniform4iv(U('uNS'),new Int32Array(D.NS.flat())); tessitura('uCel',256,D.citosol.testa,0); tessitura('uMol',1024,D.citosol.voci,1);
+const VISTE={ paesaggio:{ta:[600,400,-60],d:820,az:-1.5708,el:1.2,zoom:1.6},
+  disse:{ta:[280,420,-50],d:300,az:-1.15,el:.95,zoom:1.6},
+  glicogeno:{ta:[820,400,-60],d:330,az:-1.9,el:1.0,zoom:1.6} };
+VISTE.glicogeno.ta=[D.ros[0],D.ros[1],Math.min(D.ros[2],-20)]; VISTE.glicogeno.d=260; // sulla rosetta più scoperta
+@@comune:h@@

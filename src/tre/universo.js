@@ -25,7 +25,7 @@ import { bucoCentrale } from '../camera/relativita.js';
 import { bucoNelMondo } from './sistema.js';
 import { sorgente } from '../camera/eventi.js';
 import { ramiCosmo, cosmoBase, cosmo as cosmoDi, galassia as galassiaDi } from '../camera/cosmo.js';
-import { bollaDi, viaDi, conoBolla, luogoDi, nomeFonte } from './bolla.js';
+import { bollaDi, viaDi, conoBolla, luogoDi, nomeFonte, mettiTempo } from './bolla.js';
 import { creaSplatRete, creaSplatNebulose } from './splat.js'; // (N.vista.splat: accanto ai volumi, per confrontare)
 import { pesoDiscreto } from '../camera/eredita.js';
 
@@ -280,7 +280,7 @@ export function creaCosmo(N, punti, { cosmo, opzioni = {} } = {}) {
 // Si può partire da una bolla qualsiasi (`bolla`, al posto di via + livello), leggerla in ogni momento (`bolla()`) e
 // andarci (`vaiAllaBolla(b)`): ciò che in quel volume c'è si prepara da sé, in secondo piano, come quando ci si arriva volando.
 export function creaUniverso(N, { via = null, livello = 'pianeta', bolla: bollaIniziale = null, superficie = () => null, opzioni = {} } = {}) {
-  if (bollaIniziale) { via = viaDi(bollaIniziale); if (via.cosmo == null) via.cosmo = 1; N.tempo.t = bollaIniziale.t || 0; }
+  if (bollaIniziale) { via = viaDi(bollaIniziale); if (via.cosmo == null) via.cosmo = 1; mettiTempo(N, bollaIniziale); }
   N.opzioni.attaccoDaSe = true;
   const punti = creaPunti(N), cosmo = creaCosmo(N, punti, { cosmo: via.cosmo, opzioni: opzioni.cosmo });
   let G = null, Sis = null;
@@ -326,7 +326,7 @@ export function creaUniverso(N, { via = null, livello = 'pianeta', bolla: bollaI
   // qualcosa per aprirla (gli assi dei sistemi, che arrivano un attimo dopo) si riprova al fotogramma seguente.
   function applica(b) {
     const v = viaDi(b), cam = N.camera; if (v.cosmo != null && v.cosmo !== via.cosmo) return true; // un altro cosmo: non è di questo universo (chi chiama ne crea uno nuovo)
-    N.tempo.t = b.t || 0; if (b.moto) { if (isFinite(b.moto.tempo)) N.tempo.velocita = b.moto.tempo; N.tempo.pausa = !!b.moto.pausa; }
+    mettiTempo(N, b); if (b.moto) { if (isFinite(b.moto.tempo)) N.tempo.velocita = b.moto.tempo; N.tempo.pausa = !!b.moto.pausa; }
     let corpo = cosmo.radice, tipo = 'cosmo';
     if (v.galassia != null) { apriGalassia(v.galassia); corpo = G.nodo; tipo = 'galassia';
       if (v.stella != null) { if (!assiSistema) return false; apriSistema(v.stella);
@@ -387,7 +387,7 @@ export function creaUniverso(N, { via = null, livello = 'pianeta', bolla: bollaI
     cosmo, galassia: () => G, sistema: () => Sis, guardaDa, pronto: () => partito && !daAprire, apriGalassia, apriSistema,
     // LA BOLLA di adesso (un oggetto che si scrive con scriviBolla), e andare a un'altra
     bolla: () => bollaDi(N, ramiCosmo(via.cosmo)),
-    vaiAllaBolla(b) { daAprire = b; N.tempo.t = b.t || 0; N.cambia(); },
+    vaiAllaBolla(b) { daAprire = b; mettiTempo(N, b); N.cambia(); },
     // a che cosa è attaccata la camera, come «via» della mappa: { cosmo, galassia, stella, pianeta } fin dove si è dentro
     viaOra,
     // il volo verso una meta (vedi vaiA qui sopra); fermaVolo: lo si lascia dov'è

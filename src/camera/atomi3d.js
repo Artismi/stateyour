@@ -82,6 +82,7 @@
 
 import { sorgente } from './eventi.js';
 import { ZERO_CELSIUS } from './leggi.js'; // le costanti e le unità: un posto solo
+import { densitaSchermo } from '../tre/nucleo.js'; // (la densità di pixel delle tele 3D, col tetto delle impostazioni)
 
 // ---------- gli elementi: colori convenzionali (Corey-Pauling-Koltun, nella versione di Jmol) e raggi in ångström
 // [simbolo, nome, colore, raggio di van der Waals (Bondi 1964; Mantina e altri 2009), covalente (Cordero e altri 2008),
@@ -978,7 +979,7 @@ export function creaVista3D(tela, opzioni = {}) {
   ascolta(tela, 'webglcontextlost', (e) => { e.preventDefault(); perso = true; });
 
   function ridimensiona() {
-    const d = O.densita || Math.min(2, (typeof devicePixelRatio !== 'undefined' && devicePixelRatio) || 1), w = Math.max(1, Math.round((tela.clientWidth || tela.width) * d)), h = Math.max(1, Math.round((tela.clientHeight || tela.height) * d));
+    const d = O.densita || densitaSchermo(), w = Math.max(1, Math.round((tela.clientWidth || tela.width) * d)), h = Math.max(1, Math.round((tela.clientHeight || tela.height) * d));
     if (tela.width !== w || tela.height !== h) { tela.width = w; tela.height = h; if (scena && scritte.voci.length && Math.abs((scritte.dens || 1) - d) > 0.01) faiScritte(); }
     cambia();
   }
