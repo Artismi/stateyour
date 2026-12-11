@@ -62,6 +62,7 @@
 // NON TORNA: la schiuma è istantanea (nasce e muore con l'accelerazione delle onde: niente schiuma vecchia trascinata);
 // le bolle stanno solo sotto la schiuma; le onde non frangono davvero (il profilo resta quello lineare).
 
+import { vitaDelMare, luceMedia, gradinoVita } from '../vita/vita_mare.js';
 import { DATI, IONI, luogo, ondeNelPunto, campioneAcqua, densita, viscosita, coloreMare, stokes, pennacchio, costanti, muovi, scenaMolecolare, polvereSospesa } from './mare.js';
 import { vaporeSaturo, COSTANTI, MOLARE_ACQUA, ZERO_CELSIUS, R_GAS, GRADO } from './leggi.js';
 import { sorgente } from './eventi.js';
@@ -352,7 +353,7 @@ export function ondeEsatteGriglia(t, x0, y0, dx, dy, n, tempo, bande, E, XL) {
 // 5. LA FINESTRA: un quadrato di lato L attorno a (lon, lat), che scende di L sotto la superficie
 // ======================================================================================================================
 // opz: { latoM, Nmin (punti minimi per lato: 128), fondoM, P (il pianeta: per la durata del vento), sole: { dir: [est, nord, su], raggio (rad) } }
-export function finestraAcqua(stato, { lon = 0, lat = 0, latoM = 1, Nmin = 128, fondoM = null, P = null, sole = null, stagioni = null } = {}) {
+export function finestraAcqua(stato, { lon = 0, lat = 0, latoM = 1, Nmin = 128, fondoM = null, P = null, sole = null, stagioni = null, gradino = null } = {}) {
   const opz = { anno: P?.anno ?? null, stagioni: stagioni ?? (Array.isArray(stato?.stagioni) ? stato.stagioni.length : null) };
   const padre = padreMare(stato, lon, lat, { acqua: true, fondoM, ...opz }); if (!padre) return { asciutto: true, descrizione: 'Qui non c\'è acqua.' };
   const t = trattoDi(stato, lon, lat, opz), L = latoM;
@@ -360,7 +361,7 @@ export function finestraAcqua(stato, { lon = 0, lat = 0, latoM = 1, Nmin = 128, 
   const bf = Math.floor(Math.log2((ONDE.campioniPerOnda * L) / Nmin)), h = lambdaDi(bf) / ONDE.campioniPerOnda, [xc, yc] = nelTratto(t, lon, lat);
   const N = Math.max(8, Math.round(L / h)), x0 = Math.floor((xc - L / 2) / h) * h, y0 = Math.floor((yc - L / 2) / h) * h;
   const tutte = bandeDelTratto(t), bande = tutte.filter((B) => B.b >= bf);
-  const fin = { stato, tratto: t, padre, lon, lat, L: N * h, latoChiesto: L, N, h, x0, y0, bf, bande, sole: sole || soleDiMezzogiorno(lat), fondoM: padre.d };
+  const fin = { pianeta: P, gradino: gradino ?? gradinoVita(), stato, tratto: t, padre, lon, lat, L: N * h, latoChiesto: L, N, h, x0, y0, bf, bande, sole: sole || soleDiMezzogiorno(lat), fondoM: padre.d };
   // la pendenza sotto il punto: le ottave più corte di quella calcolata (k ≥ 4π/2^bf), più il disco della stella
   const kc = (2 * DUE_PI) / lambdaDi(bf), pe = t.sp ? t.sp.pendenze(kc, Math.max(kc * 1e4, 40 * t.sp.km)) : { xx: 0, yy: 0, xy: 0 }, ds = ((fin.sole.raggio || 0) ** 2) / 4;
   fin.sotto = { xx: pe.xx + ds, yy: pe.yy + ds, xy: pe.xy };
@@ -407,6 +408,14 @@ function popolazioni(fin) {
     if (cl.tipo === 'bolla') { out.bolle = { voce, cl, legge, n: nVis, dVis, ambiente: { T: Tq, S: Sq, g } }; continue; }
     genera(fin, voce, cl, legge, nVis, dVis, out.particelle, { T: Tq, S: Sq, g });
   }
+  // LA VITA DI QUEL PUNTO (vita_mare.js, dalla rete): ogni popolazione con la sua legge delle taglie, nelle stesse celle del tratto
+  const q = P.luogo || {}, vv = fin.gradino > 0 ? vitaDelMare({ T: q.T ?? P.T, w: q.w ?? 0, ghiaccio: q.ghiaccio ?? 0, fondoM: P.d, termoclino: stato.termoclino ?? 50, I: luceMedia(fin.pianeta, fin.lat), pianeta: stato.radice ?? 'pianeta', gradino: fin.gradino, pO2aria: ((stato.aria?.O2 ?? 0) * (stato.pressioneAria ?? 1e5)) / 1e5 }) : null;
+  out.vita = vv;
+  if (vv) for (const c of vv.classi) {
+    const legge = tabulata(`${c.nome}: d^${c.pendenza} fra ${lung(c.dMin)} e ${lung(c.dMax)}`, c.dMin, c.dMax, (d) => Math.pow(d, c.pendenza)), dVis = Math.max(h, legge.dMin), parteVis = legge.parteSopra(dVis), cl = { tipo: 'vivo', materiale: c.nome, forma: c.forma, colore: c.colore };
+    const voce = { tipo: 'vivo', materiale: c.nome, perM3: c.perM3, legge: legge.nome, perche: c.perche, diametroMedio: legge.medio, nellaFinestra: c.perM3 * L * L * L, visibili: c.perM3 * L * L * L * parteVis, sottoIlPunto: 1 - parteVis };
+    out.classi.push(voce); if (!(parteVis > 0) || legge.dMax < h) { out.velo.push(voce); continue; }
+    genera(fin, voce, cl, legge, c.perM3 * parteVis, dVis, out.particelle, { T: Tq, S: Sq, g }); }
   // la schiuma in superficie: una zattera di bolle (la stessa legge delle taglie, coprono tutta la schiuma)
   const lb = leggeBolle(fin, camp); if (lb && P.copertura > 0) { const Ab = lb.areaMedia, nA = 1 / Ab, dVis = Math.max(h, lb.dMin), part = lb.parteSopra(dVis); out.zattera = { legge: lb, perM2: nA, n: nA * part, dVis, visibile: part > 0 && lb.dMax >= h }; }
   return out;
@@ -450,7 +459,7 @@ function genera2D(fin, nA, dVis, legge, lista, cella = null) {
     for (let q = 0; q < quante; q++) { const x = (i + r()) * lato, y = (j + r()) * lato, d = legge.estrai(r(), dVis); if (x < fin.x0 || x >= fin.x0 + L || y < fin.y0 || y >= fin.y0 + L) continue;
       lista.push({ tipo: 'bolla', materiale: 'schiuma', forma: 'bolla', colore: COLORI.bolla, d, x: (x - fin.x0) / L, y: (y - fin.y0) / L, z: 0, angolo: 0, vz: 0, sottoSchiuma: true, zattera: true }); } }
 }
-const formaDi = (cl) => (cl.tipo === 'bolla' ? 'bolla' : cl.tipo === 'fiocco' || cl.materiale === 'aggregato' ? 'fiocco' : cl.materiale === 'argilla' || cl.materiale === 'colloide' ? 'lamella' : cl.materiale === 'salgemma' ? 'cubo' : cl.materiale === 'calcite' ? 'rombo' : cl.materiale === 'gesso' || cl.materiale === 'soda' ? 'ago' : cl.materiale === 'ghiaccio' ? 'esagono' : 'granello');
+const formaDi = (cl) => cl.forma ?? (cl.tipo === 'bolla' ? 'bolla' : cl.tipo === 'fiocco' || cl.materiale === 'aggregato' ? 'fiocco' : cl.materiale === 'argilla' || cl.materiale === 'colloide' ? 'lamella' : cl.materiale === 'salgemma' ? 'cubo' : cl.materiale === 'calcite' ? 'rombo' : cl.materiale === 'gesso' || cl.materiale === 'soda' ? 'ago' : cl.materiale === 'ghiaccio' ? 'esagono' : 'granello');
 const COLORI = { bolla: [226, 240, 250], schiuma: [246, 248, 250], sabbia: [214, 200, 172], limo: [176, 160, 136], argilla: [150, 124, 100], fiocco: [136, 116, 98], colloide: [160, 140, 120], polvere: [180, 150, 120], aggregato: [150, 125, 100] };
 
 // I GAS D'UNA BOLLA di raggio a a profondità z: dentro c'è il vapore alla pressione di saturazione dell'acqua di lì e il resto
@@ -593,13 +602,20 @@ function disegnaParticelle(fin, part, lin, pend, schiuma, tempo) {
     const o0 = j0 * N + i0; if (p.sottoSchiuma && !schiuma[o0]) continue; // (le bolle: sotto la schiuma, che passa)
     const prof = z * L, sh = prof * (1 - 1 / n), ci = limita(Math.round(i0 + (sh * pend[2 * o0]) / fin.h), 0, N - 1), cj = limita(Math.round(j0 - (sh * pend[2 * o0 + 1]) / fin.h), 0, N - 1);
     const att = [0, 1, 2].map((c) => Math.exp(-2 * K[c] * prof)), col = p.colore.map((v) => Math.pow(v / 255, 2.2) * 0.3), R = Math.max(0.5, rpx);
-    const Ri = Math.ceil(R * (p.forma === 'ago' ? 3 : 1.2)) + 1, co = Math.cos(p.angolo), si = Math.sin(p.angolo);
+    const Ri = Math.ceil(R * (p.forma === 'ago' ? 3 : p.forma === 'virus' ? 2.3 : p.forma === 'pellet' ? 1.9 : p.forma === 'copepode' || p.forma === 'creatura' ? 1.7 : 1.2)) + 1, co = Math.cos(p.angolo), si = Math.sin(p.angolo);
     for (let dy = -Ri; dy <= Ri; dy++) for (let dx = -Ri; dx <= Ri; dx++) { const X = dx * co + dy * si, Y = -dx * si + dy * co, dd = Math.hypot(dx, dy); let a = 0;
       if (p.forma === 'bolla') a = dd <= R ? (dd > 0.7 * R ? 0.85 : X < -0.25 * R && Y < -0.25 * R && dd < 0.55 * R ? 0.7 : 0.08) : 0;
       else if (p.forma === 'cubo') a = Math.max(Math.abs(X), Math.abs(Y)) <= R ? 1 : 0;
       else if (p.forma === 'rombo') a = Math.abs(X) + 0.7 * Math.abs(Y) <= R ? 1 : 0;
       else if (p.forma === 'ago') a = Math.abs(X) <= 3 * R && Math.abs(Y) <= Math.max(0.6, 0.3 * R) ? 1 : 0;
       else if (p.forma === 'esagono') a = Math.max(Math.abs(X), 0.5 * Math.abs(X) + 0.866 * Math.abs(Y)) <= R ? 0.75 : 0;
+      else if (p.forma === 'cellula') a = (X / R) ** 2 + (Y / (0.5 * R)) ** 2 <= 1 ? 1 : 0; // (le cellule della vita: bastoncelli e flagellati)
+      else if (p.forma === 'cocco') a = dd <= R ? (dd > 0.75 * R ? 1 : 0.8) : 0;
+      else if (p.forma === 'virus') a = Math.max(Math.abs(X), 0.5 * Math.abs(X) + 0.866 * Math.abs(Y)) <= R ? 1 : Math.abs(Y) < Math.max(0.5, 0.12 * R) && X > 0 && X < 2.2 * R ? 0.8 : 0;
+      else if (p.forma === 'diatomea') a = Math.abs(X) <= R && Math.abs(Y) <= 0.45 * R ? (Math.abs(Y) > 0.32 * R || Math.abs(X) > 0.9 * R ? 1 : 0.55) : 0; // (il frustulo: le valve e la cintura)
+      else if (p.forma === 'pellet') a = Math.abs(X) <= 1.8 * R && Math.abs(Y) <= 0.45 * R ? 1 : 0;
+      else if (p.forma === 'copepode') a = (X / R) ** 2 + (Y / (0.42 * R)) ** 2 <= 1 && X > -0.6 * R ? 1 : X < -0.55 * R && X > -1.2 * R && Math.abs(Y) < 0.12 * R ? 0.9 : X > 0.7 * R && Math.abs(Math.abs(Y) - (X - 0.7 * R) * 1.6) < Math.max(0.6, 0.06 * R) && X < 1.6 * R ? 0.8 : 0; // (corpo, coda e antenne)
+      else if (p.forma === 'creatura') a = (X / R) ** 2 + (Y / (0.55 * R)) ** 2 <= 1 ? (Math.hypot(X - 0.55 * R, Math.abs(Y) - 0.2 * R) < 0.09 * R ? 0.2 : 1) : X < -0.8 * R && X > -1.5 * R && Math.abs(Y) < 0.35 * R * (X + 1.5 * R) / (0.7 * R) ? 0.9 : 0; // (il corpo, gli occhi, la coda)
       else if (p.forma === 'lamella') a = (X / R) ** 2 + (Y / (0.55 * R)) ** 2 <= 1 ? 1 : 0;
       else if (p.forma === 'fiocco') a = dd <= R * (0.7 + 0.3 * Math.sin(5 * Math.atan2(dy, dx) + 7 * p.angolo)) && ((Math.round(X * 1.7) ^ Math.round(Y * 1.7)) & 1) === 0 ? 0.9 : 0;
       else a = dd <= R ? 1 : dd <= R + 1 ? R + 1 - dd : 0;
@@ -630,7 +646,8 @@ function descrivi(fin) {
   const sotto = pz.classi.filter((c) => c.nellaFinestra >= 1 && c.visibili < 0.5).map((c) => `${fmt(c.nellaFinestra)} ${c.materiale}`);
   if (sotto.length) parti.push(`più piccoli di un punto (sono il colore dell'acqua): ${sotto.join(', ')}`);
   const camp = pz.campione; if (camp && camp.ioni) { const io = Object.entries(camp.ioni).filter(([, x]) => x.nelCampione >= 1).sort((a, b) => b[1].nelCampione - a[1].nelCampione).slice(0, 3).map(([f, x]) => `${fmt(x.nelCampione)} ${f}`); if (io.length) parti.push(`sciolti: ${io.join(', ')} (e ${fmt(camp.acquaNelCampione)} molecole d'acqua)`); }
-  parti.push('plancton: nessuno — il modello non ha ancora la vita (PROGETTO.md, lavoro 10)');
+  const V = pz.vita; if (!V) parti.push(fin.gradino > 0 ? 'vita: nessuna qui (acqua troppo fredda o gelata)' : 'vita: nessuna (i rami della vita sono chiusi)');
+  else parti.push(`vita (rami aperti fino a «${['', 'abiogenesi', 'fotosintesi ossigenica', 'eucarioti', 'piante', 'animali'][V.gradino]}»): produzione ${fmt(V.NPP)} g C m⁻² l'anno, limitata da ${V.limite}; ossigeno ${fmt(V.pO2)} bar; per litro ${V.classi.map((c) => `${fmt(c.perM3 / 1e3)} ${c.nome}`).join(', ')}`);
   return `${parti.join('; ')}.`;
 }
 

@@ -10,7 +10,9 @@
 //     dell'abiogenesi di quel pianeta è stato deciso e vale 1 (vita.js): finché è ignoto, il campione è senza cellule e lo dice.
 //   - IL PRATO DI TERRA (contestoPrato): il luogo descritto a mano in microbioma.js (SUOLO_PRATO), con la vita.
 // Il campione ha la taglia dei suoi granelli: il lato è tre volte il d84 dei granelli (fra 0,2 e 3 mm), così che si vedano.
-import { padreSuolo, saturazione, SUOLO } from './suolo.js';
+import { padreSuolo, saturazione, SUOLO, registraVitaSuolo } from './suolo.js';
+import { ramiDel, gradinoVita } from '../vita/vita_mare.js';
+import { GILDE } from '../vita/microbioma.js';
 import { microbioma, microbiomaLuogo, SUOLO_PRATO } from '../vita/microbioma.js';
 import { reteDelMare } from '../vita/rete.js';
 import { profilo, RHO_TAPPETO, K_PAR_TAPPETO } from '../vita/profili.js';
@@ -223,3 +225,18 @@ export function vitaDelSuolo(P, padre, { pianeta, rami = {}, statoAcqua, theta, 
     crosta: { tipo, Tstella, I, spessore } }; // lo spessore del tappeto: biomassa / densità di carbonio [R: croste 1–10 mm, tappeti fino a cm]
   return { mb: microbioma(L), radice: false, aggregati: euc, crosta: true, NPP, I, tipo, eucarioti: euc, umido, pO2 };
 }
+
+// LA VITA NELLE FINESTRE DEL SUOLO (suolo.js finestraSuolo): il microbioma di questo punto del pianeta coi rami aperti fino al
+// gradino scelto nella pagina (vita_mare.js). Colori illustrativi delle gilde, gli stessi di strumenti/suolo3d.mjs.
+const COLORI_GILDE = [[61, 255, 139], [255, 210, 61], [255, 154, 42], [42, 215, 255], [255, 61, 154], [166, 77, 255], [255, 90, 61], [90, 125, 255], [255, 61, 240]];
+function vitaDellaFinestra(S, lon, lat, tessera) {
+  const g = gradinoVita(); if (g < 1) return null;
+  const C = contestoDelPianeta(S, lon, lat, { tessera, pianeta: S.k, rami: ramiDel(S.k, g) }), V = C?.vita, mb = V?.mb; if (!mb) return null;
+  const tot = mb.gilde.reduce((a, x) => a + x.perGrammo, 0) * (mb.rizosfera?.rapporto ?? 1); if (!(tot > 0)) return null;
+  const gilde = mb.gilde.map((x, i) => ({ nome: GILDE[i].nome, quota: x.perGrammo / (tot / (mb.rizosfera?.rapporto ?? 1)), colore: COLORI_GILDE[i] })).filter((x) => x.quota > 0);
+  const prima = [...gilde].sort((a, b) => b.quota - a.quota).slice(0, 3).map((x) => `${x.nome} ${(x.quota * 100).toFixed(0)}%`).join(', ');
+  return { perM3: tot * C.densita * 1e6, gilde, attivi: mb.dormienza?.attivi ?? 0.2,
+    frase: `${(tot * C.densita).toExponential(1)} batteri per cm³ (microbioma.js${V.vegetazione ? `, sotto ${V.vegetazione.nome}` : V.crosta ? ', una crosta fototrofa' : ''}), soprattutto ${prima}; in microcolonie sui granelli, si vedono sotto i 2 µm per punto` };
+}
+vitaDellaFinestra.chiave = () => `vita ${gradinoVita()}`;
+registraVitaSuolo(vitaDellaFinestra);

@@ -23,6 +23,8 @@ import { bellezzaImmagine } from './sezione.js';
 import { pesoDiscreto } from './eredita.js';
 import { cristallizza, cristallizzaChiusa, fioccoDiNeve, sedimento, immagine as immagineRoccia, GRANITO, BASALTO } from './rocce.js';
 import { superficiePianeta, immagineSuperficie, climaSuperficie, erosione, tessera, climaConIlMare } from './geologia.js';
+import { scegliGradino, gradinoVita } from '../vita/vita_mare.js';
+import './campione.js'; // (registra la vita dei pori in suolo.js)
 import { mare as mareDi, campioneAcqua, immagineAcqua, coloraMare, coloreMare, aspettoMare, luogo as luogoMare, scenaMolecolare } from './mare.js';
 import { luogoDelModello } from '../molecole_pdb/bagno_luogo.js';
 import { cellaDi } from '../molecole_pdb/minerali_celle.js';
@@ -682,6 +684,8 @@ const SFUMA = 400, FILI_FINESTRE = 2, filiF = [], richiesteF = new Map(), sceneP
 const conFili = () => typeof Worker !== 'undefined' && typeof document !== 'undefined' && !senzaFiliFinestre;
 let senzaFiliFinestre = false;
 export function quandoFinestraPronta(f) { avvisaFinestra = f; }
+// I RAMI DELLA VITA scelti nel pannello (vita_mare.js): le finestre del mare si rifanno, nella pagina e nei fili
+export function cambiaGradino(g) { scegliGradino(g); for (const f of filiF) f.w.postMessage({ tipo: 'gradino', g: gradinoVita() }); codaF = []; richiesteF.clear(); for (const f of filiF) f.libero = true; rocceFatte.clear(); }
 export const statoFinestre = { chieste: 0, arrivate: 0, msFilo: 0, scartate: 0, get inCoda() { return codaF.length; }, get inCorso() { return filiF.filter((f) => !f.libero).length; } };
 function filiPer(S) {
   if (baseF === S.k) return filiF;
@@ -691,7 +695,7 @@ function filiPer(S) {
       const w = new Worker(new URL('./finestre.worker.js', import.meta.url), { type: 'module' }), f = { w, libero: true, tessere: new Set() };
       w.onmessage = (e) => { f.libero = true; arrivataF(e.data); distribuisciF(); };
       w.onerror = (e) => { console.error('finestre.worker.js:', e.message); f.libero = true; distribuisciF(); };
-      w.postMessage({ tipo: 'base', k: S.k, v: JSON.parse(S.k), mare: S.mare, se: S.se, cl: S.cl, seme: S.seme }); filiF.push(f);
+      w.postMessage({ tipo: 'base', k: S.k, v: JSON.parse(S.k), mare: S.mare, se: S.se, cl: S.cl, seme: S.seme, gradino: gradinoVita() }); filiF.push(f);
     }
   } catch (err) { console.warn('le finestre restano sul filo principale:', err); senzaFiliFinestre = true; }
   return filiF;

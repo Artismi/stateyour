@@ -92,6 +92,10 @@ import { generatore, gaussiane, poisson, pesoTessera, scenaNano, tensioneSuperfi
 import { viscosita, gibbsSpecie, IONI } from './mare.js';
 import { NUVOLE, COSTANTI, MOLARE_ACQUA, RTERRA, ZERO_CELSIUS, R_GAS, ANNO, GRADO } from './leggi.js';
 import { cristallizza } from './rocce.js';
+// LA VITA DEI PORI: chi la calcola (campione.js, contestoDelPianeta: il microbioma del punto) si registra qui, perché campione.js
+// importa questo modulo. → null o { perM3 (cellule), gilde: [{ nome, quota, colore }], attivi, frase }
+let vitaDelPunto = null; const viteFatte = new Map();
+export function registraVitaSuolo(f) { vitaDelPunto = f; viteFatte.clear(); }
 
 const RAD = GRADO, DUE_PI = 2 * Math.PI, NA = COSTANTI.NA, RHO_W = 1000;
 const limita = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -448,6 +452,7 @@ export function finestraSuolo(S, { lon = 0, lat = 0, latoM = 1, N = 128, profond
   fin.curvaturaVista = bande.reduce((a, B) => a + B.curvatura, 0); fin.curvaturaSotto = tutte.filter((B) => B.b < bf).reduce((a, B) => a + B.curvatura, 0);
   Object.defineProperty(fin, 'campo', { get() { return this._campo || (this._campo = campoFinestra(this)); }, enumerable: false });
   fin.acquaPori = acquaDelPunto(P, fin.profonditaM);
+  if (vitaDelPunto) { const kv = `${t.chiave}|${vitaDelPunto.chiave?.() ?? ''}`; if (!viteFatte.has(kv)) { let v = null; try { v = vitaDelPunto(S, lon, lat, tt); } catch { v = null; } viteFatte.set(kv, v); if (viteFatte.size > 64) viteFatte.delete(viteFatte.keys().next().value); } fin.vita = viteFatte.get(kv); }
   fin.descrizione = descriviSuolo(fin);
   return fin;
 }
@@ -663,7 +668,31 @@ export function immagineSuolo(fin, { luce = true } = {}) {
     for (let q = 0; q < N * N; q++) { px[4 * q] = GAMMA(solido[3 * q] * g[0] + liquido[3 * q]); px[4 * q + 1] = GAMMA(solido[3 * q + 1] * g[1] + liquido[3 * q + 1]); px[4 * q + 2] = GAMMA(solido[3 * q + 2] * g[2] + liquido[3 * q + 2]); px[4 * q + 3] = 255; } }
   // (la somma delle due immagini, in luce lineare, pesate con la parte dei grani che si vede uno per uno)
   if (suolo1) for (let q = 0; q < N * N; q++) for (let k = 0; k < 3; k++) px[4 * q + k] = GAMMA(LIN(suolo1[4 * q + k]) * (1 - vede) + LIN(px[4 * q + k]) * vede);
+  if (fin.vita) disegnaCellule(fin, px, pieno, vuoto);
   return px;
+}
+// LE CELLULE DEI PORI: quante ne dice il microbioma del punto (per m³, contate nel cubo della finestra come le particelle
+// dell'acqua), in microcolonie clonali di taglia geometrica con media 6 [R: Grundmann 2004], sulle superfici bagnate dei
+// granelli (entro 3 µm da un granello, mai dentro) [R: Nunan et al. 2003]. Si disegnano solo se una cellula è almeno mezzo
+// punto. Le celle e il caso hanno l'indirizzo nel tratto: la stessa colonia in ogni finestra che la contiene.
+function disegnaCellule(fin, px, pieno, vuoto) {
+  const V = fin.vita, N = fin.N, h = fin.h, L = fin.L; if (!(1e-6 / h >= 0.5)) { fin.celluleViste = 0; return; }
+  const colonie = (V.perM3 * L * L * L) / 6, lato = Math.max(Math.cbrt(6 / V.perM3), L / 40), media = (V.perM3 / 6) * lato ** 3, t = fin.tratto; let n = 0;
+  const cum = []; { let a = 0; for (const g of V.gilde) { a += g.quota; cum.push(a); } }
+  const i0 = Math.floor(fin.x0 / lato), i1 = Math.floor((fin.x0 + L) / lato), j0 = Math.floor(fin.y0 / lato), j1 = Math.floor((fin.y0 + L) / lato), k1 = Math.max(0, Math.floor(L / lato) - 1);
+  if ((i1 - i0 + 1) * (j1 - j0 + 1) * (k1 + 1) > 200000 || !(colonie > 0)) { fin.celluleViste = 0; return; }
+  for (let kz = 0; kz <= k1; kz++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const r = generatore(t.caso.seme(`vita/colonie ${lato.toExponential(3)}/${i},${j},${kz}`)), quante = poisson(r, media);
+    for (let c = 0; c < quante; c++) { let x = (i + r()) * lato, y = (j + r()) * lato; const u = r() * cum[cum.length - 1], g = V.gilde[Math.max(0, cum.findIndex((a) => a >= u))], dorme = r() > V.attivi;
+      let m = 1; while (r() > 1 / 6 && m < 60) m++; const d = (dorme ? 0.4 : 0.6 + 0.6 * r()) * 1e-6, lu = d * (1 + 2 * r()), ang = r() * Math.PI;
+      for (let q = 0; q < m; q++) { if (q) { x += (r() - 0.5) * 2.2 * lu; y += (r() - 0.5) * 2.2 * lu; }
+        const cx = (x - fin.x0) / h, cy = (y - fin.y0) / h, ii = Math.floor(cx), jj = Math.floor(cy); if (ii < 0 || jj < 0 || ii >= N || jj >= N) continue;
+        const o = (N - 1 - jj) * N + ii; if (pieno[o] || !(vuoto[o] < 3e-6)) continue; n++;
+        const R = Math.max(0.5, lu / 2 / h), Rb = Math.max(0.5, d / 2 / h), ca = Math.cos(ang), sa = Math.sin(ang), Ri = Math.ceil(R) + 1, col = dorme ? g.colore.map((v) => 0.5 * v + 60) : g.colore;
+        for (let dy = -Ri; dy <= Ri; dy++) for (let dx = -Ri; dx <= Ri; dx++) { const X = dx * ca + dy * sa, Y = -dx * sa + dy * ca; if ((X / R) ** 2 + (Y / Rb) ** 2 > 1) continue;
+          const a2 = ii + dx, b2 = jj + dy; if (a2 < 0 || b2 < 0 || a2 >= N || b2 >= N) continue; const w = (N - 1 - b2) * N + a2; if (pieno[w]) continue;
+          for (let k = 0; k < 3; k++) px[4 * w + k] = col[k]; } } } }
+  fin.celluleViste = n;
 }
 // ======================================================================================================================
 // 8. CHE COSA C'È: la descrizione, coi numeri veri e la grana da cui vengono
@@ -681,7 +710,7 @@ export function descriviSuolo(fin) {
   parti.push(`la pioggia ${fmt(P.pioggia * 1000)} mm/anno, ne scende ${fmt(P.ricarica * 1000)}: la falda è a ${lung(col.falda)}${col.falda > 0 ? `, sopra i pori sono pieni al ${fmt(100 * su.theta)}%` : ''}; l'acqua resta ${tempo(col.residenza(fin.profonditaM))} a ${lung(fin.profonditaM)}, ${tempo(col.residenza(100))} a 100 m, ${tempo(col.residenza(1000))} a 1 km; ${fmt(col.temperatura(1000) - ZERO_CELSIUS)} °C a 1 km (${fmt(col.gradiente)} K/km)`);
   const io = Object.entries(A.ioni).filter(([f, x]) => x > 1e-9 && f !== 'H+' && f !== 'OH-').sort((a, b) => b[1] - a[1]).slice(0, 4).map(([f, x]) => `${f} ${fmt(x * 1000)} mmol/L`);
   parti.push(`l'acqua dei pori a ${lung(fin.profonditaM)}: pH ${fmt(A.pH)}, ${io.join(', ') || 'quasi pura'}, silice ${fmt(A.neutri.H4SiO4 * 1000)} mmol/L (CO₂ dell'aria ${fmt(P.pCO2 * 1e5)} Pa${A.aperto ? '' : ', chiusa sotto la falda'}); ${A.solidi.caolinite > 1e-9 ? `nasce caolinite` : 'nessuna argilla nata'}${A.solidi.calcite > 1e-9 ? ', calcite' : ''}`);
-  parti.push('vita: nessuna — il modello non ha ancora la vita (i microbi dei pori, la respirazione che alza la CO₂)');
+  parti.push(fin.vita ? `vita: ${fin.vita.frase}` : 'vita: nessuna qui (i rami della vita chiusi, o il luogo non la regge: acqua, temperatura, energia)');
   return `${parti.join('; ')}.`;
 }
 

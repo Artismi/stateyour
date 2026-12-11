@@ -21,6 +21,8 @@ import { chimicaDellaFinestra, luogoDellaCrosta, sistema as sistemaChimico, stor
 import { finestraSuolo, immagineSuolo } from './suolo.js';
 import { sorgente } from './eventi.js';
 import { ricorda } from './deposito.js';
+import './campione.js'; // (registra la vita dei pori in suolo.js)
+import { scegliGradino, gradinoVita } from '../vita/vita_mare.js';
 
 let B = null; const fatte = new Map(), tessere = new Map();
 const tieni = (id, x) => { fatte.set(id, x); if (fatte.size > 64) fatte.delete(fatte.keys().next().value); };
@@ -37,7 +39,7 @@ function finestraDi(id) {
 async function acqua(d) {
   const t0 = performance.now(), S = B, { lon, lat, lato, fondoM: profondo } = d; parametri.set(d.id, d); if (parametri.size > 256) parametri.delete(parametri.keys().next().value);
   // la finestra al tempo 0 (la sua prima immagine e la frase) è funzione dell'indirizzo: dal deposito, se c'è
-  const v = await ricorda('finestra acqua', d.id, () => { const A = finestraDi(d.id);
+  const v = await ricorda('finestra acqua', `${d.id}/vita ${gradinoVita()}`, () => { const A = finestraDi(d.id);
     return { N: A.N, px: immagine(A, 0), frase: `${A.fin.descrizione || A.camp.descrizione}${lato <= 2e-9 ? " Avvicinati ancora: sotto le molecole c'è l'evento vero che le attraversa (un decadimento, un raggio cosmico), con la sua attesa." : ''}` }; }, { codice: CODICE });
   let frase = v.frase;
   if (lato <= 1.0001e-6) { try { const ch = await ricorda('chimica acqua', `${d.id}`, () => { const c = chimicaDellaFinestra(S.mare, { lon, lat, latoM: lato, fondoM: profondo, pianeta: S.P }); return { riga: c.riga, ms: c.ms }; }, { codice: CODICE });
@@ -49,7 +51,7 @@ async function suolo(d) {
   let tt = d.tessera || null; if (tt) { if (tt.gia && !tt.rett) tt = tessere.get(tt.gia) || null; else { tessere.set(tt.gia, tt); if (tessere.size > 8) tessere.delete(tessere.keys().next().value); } }
   const t0 = performance.now(), S = B, Ssu = S.Ssu; let fin; const finDi = () => (fin !== undefined ? fin : (fin = finestraSuolo(Ssu, { lon: d.lon, lat: d.lat, uv: d.uv, latoM: d.lato, livello: d.livello, tessera: tt })));
   // l'immagine del suolo (statica: funzione dell'indirizzo) dal deposito, se c'è
-  const im = await ricorda('finestra suolo', d.id, () => { const f = finDi(); return !f || f.acqua ? { nulla: true } : { N: f.N, px: immagineSuolo(f) }; }, { codice: CODICE });
+  const im = await ricorda('finestra suolo', `${d.id}/vita ${gradinoVita()}`, () => { const f = finDi(); return !f || f.acqua ? { nulla: true } : { N: f.N, px: immagineSuolo(f) }; }, { codice: CODICE });
   if (im.nulla) { manda({ tipo: 'suolo', id: d.id, k: S.k, nulla: true, ms: performance.now() - t0 }); return; }
   let riga = null;
   if (d.chimica) { try { riga = await ricorda('chimica pori', `${d.id}`, () => { // la chimica dei pori a quella profondità: il luogo della crosta col padre del suolo
@@ -63,7 +65,8 @@ const CODICE = [import.meta.url, new URL('./superficie.worker.js', import.meta.u
 self.onmessage = async (e) => {
   const d = e.data;
   try {
-    if (d.tipo === 'base') { const Sis = sistema(d.v.cosmo, d.v.galassia, d.v.stella), P = Sis.pianeti[d.v.pianeta]; B = { k: d.k, P, stella: Sis.stella, mare: d.mare, Ssu: { k: d.k, P, se: d.se, cl: d.cl, seme: d.seme } }; fatte.clear(); tessere.clear(); parametri.clear(); return; }
+    if (d.tipo === 'base') { if (d.gradino != null) scegliGradino(d.gradino); const Sis = sistema(d.v.cosmo, d.v.galassia, d.v.stella), P = Sis.pianeti[d.v.pianeta]; B = { k: d.k, P, stella: Sis.stella, mare: d.mare, Ssu: { k: d.k, P, se: d.se, cl: d.cl, seme: d.seme } }; fatte.clear(); tessere.clear(); parametri.clear(); return; }
+    if (d.tipo === 'gradino') { scegliGradino(d.g); fatte.clear(); return; } // (i rami della vita scelti nella pagina: le finestre si rifanno)
     if (d.tipo === 'dimentica') { fatte.delete(d.id); return; }
     if (!B || d.k !== B.k) { manda({ tipo: d.tipo, id: d.id, k: d.k, errore: 'il pianeta non è questo' }); return; }
     if (d.tipo === 'acqua') return await acqua(d);

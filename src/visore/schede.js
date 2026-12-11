@@ -9,6 +9,13 @@ import { immagineSuperficie } from '../camera/geologia.js';
 import { scenaAtomi } from '../camera/mappa.js';
 import { stella as stellaDiSequenza } from '../camera/stelle.js';
 import { TORO_M } from '../camera/cosmo.js';
+import { GRADINI, gradinoVita } from '../vita/vita_mare.js';
+// LA VITA: i rami dell'indirizzo aperti fino a un gradino (vita_mare.js); qui si sceglie, e ogni finestra del mare e del suolo mostra chi vive lì
+function vitaScheda(frase = '') {
+  const g = gradinoVita(), v = frase ? (frase.match(/vita[^]*$/)?.[0] ?? '') : '';
+  return sezione('ramo', 'La vita', `rami aperti fino a: ${GRADINI[g]}`, nota("Se la vita nasce su un pianeta è un ramo del suo indirizzo: sceglilo. Poi scendi con la rotella fino ai millimetri e ai micron: nel mare e nel suolo di ogni punto si vede quanta vita ne regge l'energia (luce della stella, temperatura, acqua, risalita), dai virus e i batteri fino ai copepodi e alla creatura.")
+    + `<div class="v-gradini" style="display:flex;flex-wrap:wrap;gap:4px;margin:6px 0">${GRADINI.map((n, i) => `<button data-v-gradino="${i}" style="padding:3px 8px;border-radius:4px;border:1px solid currentColor;background:${i === g ? 'rgba(208,83,47,.6)' : 'transparent'};color:inherit;font:inherit;cursor:pointer">${n}</button>`).join('')}</div>` + (v ? nota(v) : ''));
+}
 
 const prova = (f, d = null) => { try { return f(); } catch { return d; } };
 const ANNI = 3.156e7, G0 = 9.81, B_TERRA = 5e-5;
@@ -125,10 +132,11 @@ function schedaPianeta(q, terreno = false) {
     { id: 'mare', ico: 'acqua', nome: 'Mare', html: () => marePianeta(d) },
     { id: 'interno', ico: 'interno', nome: 'Interno', html: () => internoPianeta(d) },
     { id: 'origine', ico: 'ramo', nome: 'Origine', html: () => originePianeta(d) },
+    { id: 'vita', ico: 'ramo', nome: 'Vita', html: () => vitaScheda() },
   ];
   // (sul suolo le linguette di ciò che sta sotto i piedi: il punto, il clima, il mare, l'aria)
-  if (terreno) lin.splice(0, lin.length, { id: 'qui', ico: 'terreno', nome: 'Qui', html: () => quiSulSuolo(q, d) }, lin[2], lin[3], lin[1]);
-  return { chiave: `${terreno ? 't' : 'p'}|${JSON.stringify(v)}|${!!d.Sx}|${!!d.Sx?.mare}`, liv: terreno ? 'terreno' : 'pianeta', nome: terreno ? 'Il suolo' : `Pianeta ${v.pianeta + 1}`,
+  if (terreno) lin.splice(0, lin.length, { id: 'qui', ico: 'terreno', nome: 'Qui', html: () => quiSulSuolo(q, d) }, lin[2], lin[3], lin[1], lin[6]);
+  return { chiave: `${terreno ? 't' : 'p'}|${JSON.stringify(v)}|g${gradinoVita()}|${!!d.Sx}|${!!d.Sx?.mare}`, liv: terreno ? 'terreno' : 'pianeta', nome: terreno ? 'Il suolo' : `Pianeta ${v.pianeta + 1}`,
     identita: terreno ? `del pianeta ${v.pianeta + 1}` : `${P.tipo}${P.bloccato ? ' · volge sempre la stessa faccia alla stella' : ` · un giorno di ${num(P.giorno / 3600)} ore`}`, linguette: lin, piede: () => piedePianeta(d) };
 }
 // =============================================================================================== IL SUOLO
@@ -223,9 +231,9 @@ function schedaCosmo(q) {
 function schedaMateria(q) {
   const d = datiMateria(); if (!d) return null; const { r } = d, pd = datiPianeta(q.via);
   const qui = () => sezione('materia', r.acqua ? "L'acqua" : r.suolo ? 'Il suolo' : 'La roccia', `una finestra larga ${lunghezza(r.larghezzaM)}`, nota(una(r.frase, 140)) + tessere([{ ico: 'schermo', v: lunghezza(r.larghezzaM), parola: 'il campione' }, r.punto?.profondo != null ? { ico: 'acqua', v: lunghezza(r.punto.profondo), parola: 'di profondità' } : null, pd ? { ico: 'clima', v: `${segnoMeno(Math.round(pd.T))} °C`, parola: 'in media' } : null].filter(Boolean)) + aperto('che cosa si vede, per esteso'));
-  const lin = [{ id: 'qui', ico: 'materia', nome: 'Materia', html: qui }];
+  const lin = [{ id: 'qui', ico: 'materia', nome: 'Materia', html: qui }, { id: 'vita', ico: 'ramo', nome: 'Vita', html: () => vitaScheda(r.frase) }];
   if (pd) lin.push({ id: 'mare', ico: 'acqua', nome: 'Mare', html: () => marePianeta(pd) }, { id: 'interno', ico: 'interno', nome: 'Interno', html: () => internoPianeta(pd) });
-  return { chiave: `m|${r.nome}|${r.larghezzaM}`, liv: 'materia', nome: r.nome.replace(/\s*\(.*$/, '').replace(/^./, (x) => x.toUpperCase()), identita: lunghezza(r.larghezzaM), linguette: lin, piede: () => '' };
+  return { chiave: `m|${r.nome}|${r.larghezzaM}|g${gradinoVita()}|${(r.frase || '').length}`, liv: 'materia', nome: r.nome.replace(/\s*\(.*$/, '').replace(/^./, (x) => x.toUpperCase()), identita: lunghezza(r.larghezzaM), linguette: lin, piede: () => '' };
 }
 function schedaAtomi(q) {
   const c = C(), sc = prova(() => scenaAtomi(c.camMappa)), dove = document.getElementById('dove')?.textContent || '';

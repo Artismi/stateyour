@@ -11,7 +11,7 @@
 // W S D, Spazio e C, Q ed E.
 import { metteSprite, ico } from './icone.js';
 import { C, ORDINE } from './dati.js';
-import { superficieInCalcolo } from '../camera/mappa.js';
+import { superficieInCalcolo, cambiaGradino } from '../camera/mappa.js';
 import { creaHud } from './hud.js';
 import { creaMenu } from './menu.js';
 import { schedaDi } from './schede.js';
@@ -189,6 +189,7 @@ function costruisci() {
     if (e.target.closest('.chiudi')) { scheda(false); return; }
     const t = e.target.closest('[data-v-linguetta]'); if (t) { const q = hud.q, s = schedaDi(q); st.linguetta[s?.liv || q.id] = t.dataset.vLinguetta; st.chiave = ''; disegnaScheda(); return; }
     const tc = e.target.closest('[data-v-taccuino]'); if (tc) { menu.taccuino(tc.dataset.vTaccuino); return; }
+    const gv = e.target.closest('[data-v-gradino]'); if (gv) { prova(() => cambiaGradino(+gv.dataset.vGradino)); st.chiave = ''; disegnaScheda(); hud.avvisa(`La vita: rami aperti fino a «${gv.textContent}»`); return; }
     const r = e.target.closest('[data-v-ramo]'); if (r) { $('pannello')?.querySelector(r.dataset.vRamo === '1' ? '[data-ramo-p]:not([data-ramo-p="|0"])' : '[data-ramo-p="|0"]')?.click(); hud.avvisa(r.dataset.vRamo === '1' ? 'Un pianeta parallelo: un solo evento è andato diversamente' : 'Di nuovo il cosmo di partenza'); return; }
     const vp = e.target.closest('[data-v-vola-pianeta]'), vg = e.target.closest('[data-v-vola-galassia]'), c = C(), v = hud.q.via;
     if (vp && c?.universo3d?.vaiA && v) { c.universo3d.vaiA({ galassia: v.galassia, stella: v.stella, pianeta: +vp.dataset.vVolaPianeta }, {}); return; }

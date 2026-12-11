@@ -15,6 +15,8 @@ import { immagineSuperficie } from './geologia.js';
 import { sistema as sistemaDi, galassia as galassiaDi } from './cosmo.js';
 import { Z5_ROCCIA, Z4_ROCCIA, disegnaMappa, mappaDopo, colpisciMappa, camSuRegione, volaVerso, percorso, rocciaDi, superficieDi, preparaSuperficie, quandoSuperficiePronta, quandoFinestraPronta, preparaVolo, cercaFinestra, scenaAtomi, finestraDelPunto, campoDelPunto, popolazioneDelPunto, finestreDelPunto, disegnaFinestre } from './mappa.js';
 import { PASSO, creaRotella, creaContatore, creaCatena } from './navigazione.js';
+import { cambiaGradino } from './mappa.js';
+import { GRADINI, gradinoVita } from '../vita/vita_mare.js';
 import { creaVistaPieno } from '../molecole_pdb/vista_pieno.js';
 import { creaNucleo } from '../tre/nucleo.js';
 import { pesoDiscreto } from './eredita.js';
@@ -747,6 +749,8 @@ function pannelloCosmo(h) {
           h.push(`<h2>il mare</h2><p class="nota">${M.storia || ''}</p><p class="nota">Salinità ${M.salinitaMedia.toFixed(1)} g per kg d'acqua, pH ${M.pH.toFixed(1)}. Sciolti (moli per kg): ${ioni.map(([f, x]) => `${f} ${x.toPrecision(2)}`).join(', ')}.${M.laghi?.length ? ` Laghi: ${M.laghi.length}${M.laghi.some((l) => l.pH > 9) ? ', alcuni di soda' : ''}.` : ''}${M.sorgentiCalde?.length ? ` Sorgenti calde sul fondo: ${M.sorgentiCalde.length}.` : ''} Avvicinati al mare fino in fondo: sotto il terreno più fine c'è un campione di quell'acqua, e dentro, di dieci in dieci, i granelli, i colloidi, gli ioni e le molecole di quel punto.</p>`);
         }
       }
+      // LA VITA (vita_mare.js, rete.js): i rami dell'indirizzo aperti fino a un gradino; scendendo nel mare con la rotella, ogni finestra mostra chi vive lì
+      if (Sx?.mare?.esiste) { const g = gradinoVita(); h.push(`<h2>la vita</h2><p class="nota">Se la vita nasce qui è un ramo dell'indirizzo (vita.js): sceglilo. Avvicinati al mare fino ai millimetri e ai micron: ogni finestra mostra quanto ne regge quel punto (temperatura, risalita, luce della stella), dai virus ai copepodi e alla creatura.</p><div class="riga-bottoni">${GRADINI.map((n, i) => `<button data-gradino="${i}"${i === g ? ' class="primo"' : ''}>${n}</button>`).join('')}</div>`); }
       const climaSim = Sx ? Sx.cl : null;
       if (cl.acqua === 'liquida' && climaSim && climaSim.ghiaccio < 0.97) {
         const sf = superficie(camMappa.via);
@@ -758,6 +762,7 @@ function pannelloCosmo(h) {
 pannello.addEventListener('click', (e) => {
   const t = e.target.closest('button'); if (!t) return;
   const d = t.dataset;
+  if ('gradino' in d) { cambiaGradino(+d.gradino); mostraPannello(); disegna(); dove(); return; }
   if ('finestraBella' in d) { const r = cercaFinestra(camMappa, tela.width, tela.height); if (r) { camMappa.cx = r.cx; camMappa.cy = r.cy; camMappa.z = r.z; disegna(); dove(); const s = $('finestraStato'); if (s) s.textContent = `Trovata tra 28 inquadrature (${r.bellezza.totale.toFixed(2)}): ${r.bellezza.simmetria > 0.35 ? 'ha una simmetria' : r.bellezza.ripetizione > 0.35 ? 'ripete un motivo' : 'il disegno più ricco qui attorno'}. Ancora 🎲 per cercare da qui.`; } return; }
   if (d.ramoP) { const k = d.ramoP.lastIndexOf('|'), ev = d.ramoP.slice(0, k), r = +d.ramoP.slice(k + 1); nelCosmo(ev ? cosmoRamo(camMappa.via.cosmo, ev, r) : cosmoBase(camMappa.via.cosmo)); }
 });
