@@ -178,7 +178,10 @@ fn coloreDolomia(p: vec3<f32>, base: vec3<f32>, fp: f32) -> vec3<f32> {
   if (P.foto < 0.5) { return base; }
   var c = base; let wv = smoothstep(P.sc, 1.8 * P.sc, pendenzaVersante(p.x, p.y)); // bancate, colature e cenge solo in parete
   // chiazze ocra e grigie a 120 e 35 m (rumore allungato in verticale: le macchie colano)
-  let o = rum(vec3<f32>(p.xy / 120.0, p.z / 300.0)) + 0.5 * rum(vec3<f32>(p.xy / 35.0, p.z / 90.0) + 3.3) * vis(35.0, fp);
+  // la parte grande resta a macchie (120 m); a scala di blocco (18 m) un blocco su cinque è una cicatrice di crollo recente,
+  // ocra-arancio a spigoli vivi (ossidi non ancora coperti dalla patina grigia) [a memoria, DEBOLE]
+  let bo = bloccoGiunti(p, 18.0); let cic = select(0.0, 1.0, h3(bo.id + vec3<i32>(4, 4, 4)) > 0.6) * vis(18.0, fp) + 0.2 * (1.0 - vis(18.0, fp));
+  let o = 0.7 * rum(vec3<f32>(p.xy / 120.0, p.z / 300.0)) + 1.2 * cic - 0.3;
   // patina della dolomia esposta: grigio-bruna calda, con chiazze arancio (ossidi di ferro dove la roccia è caduta da poco)
   // e grigio-azzurre (superfici vecchie); escursione ±20 % come nelle foto di Sella e Sassolungo [misurato a occhio, DEBOLE]
   c = c * vec3<f32>(1.0, 0.94, 0.84) * mix(vec3<f32>(0.78, 0.80, 0.85), vec3<f32>(1.18, 0.98, 0.76), smoothstep(-0.6, 1.2, o));
@@ -374,12 +377,20 @@ fn dettaglio(p: vec3<f32>, fp: f32) -> vec3<f32> {
   }
   if (fraRoccia(p) < 0.5) { return vec3<f32>(frattale(p, P.bS, fp), 1.0, 1.0); }  // suolo
   if (P.foto > 0.5) { // roccia: blocchi dei giunti a 6, 2,4 e 1 m, ognuno una faccia piana inclinata a sé; fessure in ombra
-    var D = frattale(p, P.bR, fp); var luce = 1.0; var s = 6.0;
+    // blocchi grandi (18 e 7 m): ognuno un piano a sé, sporgente o rientrante fino a ±3 m e inclinato: fra blocchi vicini
+    // restano gradini, spigoli e tettini in ombra, cioè le facce piane a spigoli vivi delle pareti vere (prima: solo normali)
+    var D = 0.4 * frattale(p, P.bR, fp); var luce = 1.0;
+    for (var o = 0; o < 2; o++) { let sb = select(7.0, 18.0, o == 0); if (sb < 2.0 * fp) { break; }
+      let w = smoothstep(2.0 * fp, 4.0 * fp, sb); let bl = bloccoGiunti(p + vec3<f32>(f32(o) * 83.0), sb);
+      let dir = normalize(vec3<f32>(h3(bl.id + vec3<i32>(2, 7, 1)), h3(bl.id + vec3<i32>(8, 1, 3)), 0.4 * h3(bl.id + vec3<i32>(6, 6, 2))) + vec3<f32>(0.001));
+      D += w * (0.17 * sb * h3(bl.id + vec3<i32>(1, 1, 1)) + 0.12 * dot(bl.r, dir));
+      luce = min(luce, 1.0 - 0.5 * w * (1.0 - smoothstep(0.0, 0.04 * sb, bl.dc))); }
+    var s = 6.0;
     for (var o = 0; o < 3; o++) { if (s < 2.0 * fp) { break; }
       let w = smoothstep(2.0 * fp, 4.0 * fp, s); let bl = bloccoGiunti(p + vec3<f32>(f32(o) * 31.0), s);
       let dir = normalize(vec3<f32>(h3(bl.id + vec3<i32>(3, 1, 4)), h3(bl.id + vec3<i32>(1, 5, 9)), 0.5 * h3(bl.id + vec3<i32>(2, 6, 5))) + vec3<f32>(0.001));
       let crk = 1.0 - smoothstep(0.0, 0.05 * s, bl.dc);
-      D += w * (0.10 * s * h3(bl.id) + 0.10 * dot(bl.r, dir) - 0.12 * s * crk);
+      D += w * (0.06 * s * h3(bl.id) + 0.06 * dot(bl.r, dir) - 0.08 * s * crk);
       luce = min(luce, 1.0 - 0.6 * crk * w); s *= 0.4; }
     return vec3<f32>(D, luce, 1.0);
   }

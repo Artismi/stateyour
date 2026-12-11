@@ -45,7 +45,7 @@ const ax = cam.guarda[0] - cam.occhio[0], ay = cam.guarda[1] - cam.occhio[1], al
 // patina degli affioramenti (licheni, ossidi, ombre dei pori): la riflettanza di laboratorio è della polvere fresca;
 // la parete esposta è più scura. Fattore 0,55 [a memoria, DEBOLE]: ~0,4 a 550 nm per la dolomia in parete
 const PATINA = Number(process.env.PATINA || 0.55);
-const micro = process.env.MICRO === '0' ? null : { A: 1.0, betaR: 3.5, betaS: 4.5, dir: 0.35, dMax: 3.6, sOmog: 2 };
+const micro = process.env.MICRO === '0' ? null : { A: 1.0, betaR: 3.5, betaS: 4.5, dir: 0.35, dMax: process.env.FOTO ? 9 : 3.6, sOmog: 2 };
 const px = await conGPU(async (a) => { const { rendi } = await import('/src/dinamica/resa.js'); return Array.from(await rendi(window.gpu, a)); }, {
   Z: V.Z, n, lato, ...cam, sole, W, H: Hh, esposizione: Number(process.env.ESPOSIZIONE || 0.2), sc: ROERING.Sc, roccia: LITOLOGIE.dolomia.colore.map((c) => c * PATINA), scalaMat: Math.max(2 * dx, 20), ...(gdD ? { gd: gdD } : {}), ...(process.env.VEG === '0' ? {} : { vegeta: { bosco: Number(process.env.BOSCO || 1950), prato: Number(process.env.PRATO || 2450) } }), ...(micro ? { micro } : {}), foto: Number(process.env.FOTO || 0), nuvole: Number(process.env.NUVOLE || 0), zNuvole: Number(process.env.ZNUVOLE || 4200), foschia: Number(process.env.FOSCHIA || 1) });
 const crc = (bb) => { let c, tt = []; for (let p = 0; p < 256; p++) { c = p; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; tt[p] = c >>> 0; } c = 0xffffffff; for (const x of bb) c = tt[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
