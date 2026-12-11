@@ -50,16 +50,42 @@ const sceglie = (u, pesi) => { const k = Object.keys(pesi), tot = k.reduce((s, x
 const gauss = (u1, u2) => Math.sqrt(-2 * Math.log(Math.max(u1, 1e-12))) * Math.cos(2 * Math.PI * u2);
 const BASE36 = (n) => (n >>> 0).toString(36).toUpperCase().slice(0, 4);
 
-/** Le specie di una gilda (chiave, cellule per grammo) all'indirizzo. → { S, specie[] (peso normalizzato, tratti) }. */
-export function specieDellaGilda(indirizzo, chiave, cellulePerGrammo, massimo = 4000) {
+// GLI ALTRI LUOGHI hanno i loro tassoni, per gilda (dove manca, quelli del suolo); «taglia» scala la forma [R: generi tipici]
+export const TASSONI_LUOGO = {
+  intestino: { // colon umano [R: Qin et al. 2010; Arumugam et al. 2011; Sender et al. 2016]
+    fermentatori: [{ nome: 'Bacteroidetes', generi: ['Bacteroides', 'Prevotella', 'Alistipes', 'Parabacteroides'], forme: { bastoncello: 1 }, q: 0.4 },
+      { nome: 'Firmicutes', generi: ['Faecalibacterium', 'Roseburia', 'Eubacterium', 'Blautia', 'Ruminococcus', 'Clostridium', 'Coprococcus'], forme: { bastoncello: 0.75, cocco: 0.25 }, q: 0.45, spore: 0.3 },
+      { nome: 'Actinobacteria', generi: ['Bifidobacterium', 'Collinsella'], forme: { bastoncello: 1 }, q: 0.08 }, { nome: 'Verrucomicrobia', generi: ['Akkermansia'], forme: { cocco: 1 }, q: 0.04 },
+      { nome: 'Proteobacteria', generi: ['Escherichia', 'Sutterella'], forme: { bastoncello: 1 }, q: 0.03 }],
+    solfato: [{ nome: 'Desulfobacterota', generi: ['Desulfovibrio', 'Bilophila'], forme: { vibrione: 0.6, bastoncello: 0.4 }, q: 1 }],
+    metanogeni: [{ nome: 'Euryarchaeota (archei)', generi: ['Methanobrevibacter', 'Methanosphaera'], forme: { cocco: 0.6, bastoncello: 0.4 }, q: 1 }],
+  },
+  sedimento: { // sedimento costiero [R: Hoshino et al. 2020; Dyksma et al. 2016]
+    aerobi: [{ nome: 'Gammaproteobacteria', generi: ['Woeseia', 'Sulfurovum', 'Marinobacter', 'Pseudoalteromonas'], forme: { bastoncello: 0.8, vibrione: 0.2 }, q: 0.5 },
+      { nome: 'Bacteroidetes', generi: ['Lutibacter', 'Maribacter', 'Robiginitalea'], forme: { bastoncello: 0.8, filamento: 0.2 }, q: 0.3 }, { nome: 'Planctomycetes', generi: ['Rhodopirellula', 'Blastopirellula'], forme: { cocco: 1 }, q: 0.2 }],
+    fermentatori: [{ nome: 'Bacteroidetes', generi: ['Marinilabilia', 'Prolixibacter'], forme: { bastoncello: 1 }, q: 0.4 }, { nome: 'Chloroflexi', generi: ['Dehalococcoides', 'Anaerolinea'], forme: { filamento: 0.6, cocco: 0.4 }, q: 0.35 },
+      { nome: 'Firmicutes', generi: ['Clostridium', 'Fusibacter'], forme: { bastoncello: 1 }, q: 0.25, spore: 0.8 }],
+    solfato: [{ nome: 'Desulfobacterota', generi: ['Desulfobulbus', 'Desulfosarcina', 'Desulfococcus', 'Desulfobacter'], forme: { cocco: 0.4, bastoncello: 0.4, vibrione: 0.2 }, q: 1 }],
+    nitrosanti: [{ nome: 'Thaumarchaeota (archei)', generi: ['Nitrosopumilus'], forme: { bastoncello: 1 }, q: 0.8, taglia: 0.5 }, { nome: 'Proteobacteria', generi: ['Nitrosococcus'], forme: { cocco: 1 }, q: 0.2 }],
+    metanogeni: [{ nome: 'Euryarchaeota (archei)', generi: ['Methanococcoides', 'Methanosarcina'], forme: { cocco: 0.5, sarcina: 0.5 }, q: 1 }],
+  },
+  mare: { // strato rimescolato [R: Giovannoni 2017; Sunagawa et al. 2015]
+    aerobi: [{ nome: 'Alphaproteobacteria', generi: ['Pelagibacter (SAR11)'], forme: { vibrione: 1 }, q: 0.35, taglia: 0.35 }, { nome: 'Alphaproteobacteria', generi: ['Ruegeria', 'Roseobacter'], forme: { bastoncello: 1 }, q: 0.15 },
+      { nome: 'Bacteroidetes', generi: ['Polaribacter', 'Flavobacterium'], forme: { bastoncello: 1 }, q: 0.2 }, { nome: 'Gammaproteobacteria', generi: ['SAR86', 'Alteromonas', 'Vibrio'], forme: { bastoncello: 0.6, vibrione: 0.4 }, q: 0.2 },
+      { nome: 'Cyanobacteria', generi: ['Prochlorococcus', 'Synechococcus'], forme: { cocco: 1 }, q: 0.1, taglia: 0.7 }],
+    nitrosanti: [{ nome: 'Thaumarchaeota (archei)', generi: ['Nitrosopumilus'], forme: { bastoncello: 1 }, q: 1, taglia: 0.5 }],
+  },
+};
+/** Le specie di una gilda (chiave, cellule per grammo) all'indirizzo (e, se c'è, il luogo dei suoi tassoni). → { S, specie[] (peso normalizzato, tratti) }. */
+export function specieDellaGilda(indirizzo, chiave, cellulePerGrammo, massimo = 4000, luogo = null) {
   const S = Math.max(1, Math.round(ALFA_FISHER * Math.log(1 + cellulePerGrammo / ALFA_FISHER)));
-  const seme = semeDi(indirizzo, `specie/${chiave}`), tassoni = TASSONI_GILDA[chiave] ?? FILI, n = Math.min(S, massimo);
+  const seme = semeDi(indirizzo, `specie/${chiave}`), tassoni = TASSONI_LUOGO[luogo]?.[chiave] ?? TASSONI_GILDA[chiave] ?? FILI, n = Math.min(S, massimo);
   const specie = [];
   for (let j = 0; j < n; j++) {
     const u = (k) => hashU(seme, j, k);
     const t = tassoni[Number(sceglie(u(1), Object.fromEntries(tassoni.map((x, i) => [i, x.q]))))];
     const genere = t.generi[Math.floor(u(2) * t.generi.length)], forma = sceglie(u(3), t.forme), f = FORME[forma];
-    const scala = Math.exp(f.s * gauss(u(4), u(5))), allung = Math.exp(0.2 * gauss(u(6), u(7)));
+    const scala = (t.taglia ?? 1) * Math.exp(f.s * gauss(u(4), u(5))), allung = Math.exp(0.2 * gauss(u(6), u(7)));
     specie.push({ indice: j, nome: `${genere} sp. ${BASE36(hashU(seme, j, 9) * 2 ** 32)}`, phylum: t.nome, genere, forma,
       L: Math.max(f.L * scala * allung, f.d * scala), d: f.d * scala, spora: u(8) < (t.spore ?? 0), peso: Math.exp(SIGMA_ABBONDANZA * gauss(u(10), u(11))), tinta: u(12) });
   }

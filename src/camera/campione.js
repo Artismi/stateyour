@@ -11,7 +11,7 @@
 //   - IL PRATO DI TERRA (contestoPrato): il luogo descritto a mano in microbioma.js (SUOLO_PRATO), con la vita.
 // Il campione ha la taglia dei suoi granelli: il lato è tre volte il d84 dei granelli (fra 0,2 e 3 mm), così che si vedano.
 import { padreSuolo, saturazione, SUOLO } from './suolo.js';
-import { microbioma, SUOLO_PRATO } from '../vita/microbioma.js';
+import { microbioma, microbiomaLuogo, SUOLO_PRATO } from '../vita/microbioma.js';
 import { profilo, RHO_TAPPETO, K_PAR_TAPPETO } from '../vita/profili.js';
 import { biomassaTappeto } from '../vita/tappeti.js';
 import { ossigenoSciolto } from '../vita/ecosistemi.js';
@@ -22,7 +22,7 @@ import { ossigenoDelPianeta, NOMINALI, TMOL_PER_BAR } from '../vita/atmosfera.js
 export const ASPETTO = {
   quarzo: ['#d9d3c4', 0], plagioclasio: ['#e6e2d8', 2], 'feldspato potassico': ['#e8b9a3', 2], feldspato: ['#e8b9a3', 2], albite: ['#ece8de', 2], anortite: ['#dcd8ce', 2], ortoclasio: ['#e8b9a3', 2],
   pirosseno: ['#5e5a48', 2], orneblenda: ['#3e4a3c', 2], olivina: ['#9aa84a', 0], biotite: ['#3a2a1a', 1], mica: ['#b9c9c2', 1], muscovite: ['#c9d2cc', 1],
-  calcite: ['#efe9dc', 3], dolomite: ['#e6dccb', 3], ematite: ['#7a2e22', 1], magnetite: ['#2a2a2e', 4], goethite: ['#8a4a1e', 0], 'ferro metallico': ['#9a9aa0', 0],
+  calcite: ['#efe9dc', 3], 'fibra vegetale': ['#9c7a45', 1], dolomite: ['#e6dccb', 3], ematite: ['#7a2e22', 1], magnetite: ['#2a2a2e', 4], goethite: ['#8a4a1e', 0], 'ferro metallico': ['#9a9aa0', 0],
   periclasio: ['#e0e0d8', 3], salgemma: ['#f2efe8', 3], gesso: ['#f4f1ea', 1], "ghiaccio d'acqua": ['#dfeefa', 2], caolinite: ['#e8e0ce', 1], illite: ['#cdbf9e', 1], smectite: ['#b9a37e', 1],
 };
 const hex = (c) => '#' + c.map((x) => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, '0')).join('');
@@ -39,6 +39,39 @@ export function contestoPrato(indirizzo = 'cosmo 1/terra/prato temperato/campion
     densita: L.densitaApparente, classi, minerali: MIN.map(([n]) => ({ nome: n, ...aspetto(n) })), acqua: { stato: 'liquida', rCap: rc, theta: L.acqua / L.porosita }, aria: { nome: "aria del suolo (N₂, O₂, CO₂)", pressione: 1e5 },
     vita: { mb, radice: true, aggregati: true }, lato: 200e-6,
     descrizione: `Un campione di suolo di prato (franco, ${Math.round(L.T - 273.15)} °C di media)` };
+}
+
+// GLI ALTRI LUOGHI di microbioma.js (LUOGHI): sedimento, intestino, mare, nella stessa forma del contesto di un suolo, perché
+// suolo3d.mjs li costruisca con le stesse regole. Le cellule per unità (cm³, g, mL) diventano per «grammo» del campione:
+// la densità del contesto è la massa per cm³ dell'unità (1 per cm³ e mL; 1,05 g/cm³ per il contenuto del colon [R]).
+// «liberi»: la quota delle cellule sospese nell'acqua invece che attaccate alle superfici.
+const SPECIE_LUOGO = { sedimento: 'sedimento', intestino: 'intestino', mare: 'mare' };
+export function contestoLuogo(nome, indirizzo = `cosmo 1/terra/${nome}/campione 1`) {
+  const m = microbiomaLuogo(nome), L = m.flussi; const acqua = { stato: 'liquida', rCap: Infinity, theta: 1 };
+  const mb = (densita) => ({ luogo: { frazioneRadici: 0 }, gilde: m.gilde.map((g) => ({ ...g, perGrammo: g.perUnita / densita })), dormienza: { attivi: m.gilde[0].attivi ?? null },
+    eucarioti: { funghi: { X: 0, ifeMetriPerGrammo: 0 }, protisti: [], protistiPerGrammo: 0, nematodi: { perGrammo: 0 } }, virus: { perGrammo: m.virus / densita }, specieLuogo: SPECIE_LUOGO[nome], luogoNome: nome });
+  const attivi = { sedimento: 0.15, intestino: 0.5, mare: 0.3 }[nome]; // quelli di LUOGHI
+  if (nome === 'sedimento') { // fango costiero: limo e sabbia fine di quarzo, feldspato, calcite (gusci) e mica; argilla nel rivestimento [R: Flemming e Delafontaine 2000]
+    const MIN = [['quarzo', 0.6], ['feldspato', 0.15], ['calcite', 0.15], ['mica', 0.1]], M = mb(1); M.dormienza.attivi = attivi;
+    return { indirizzo, nome: 'sedimento costiero', tipo: 'sedimento', T: 285, porosita: 0.7, densita: 1, // porosità dei fanghi in superficie [R: 0,6–0,8]
+      argilla: { quota: 0.3, nome: 'argilla (illite, smectite) e ossidi di ferro', colore: '#8f7a5a' },
+      classi: [{ nome: 'sabbia fine', quota: 0.3, dMin: 63e-6, dMax: 250e-6, minerali: MIN }, { nome: 'limo', quota: 0.7, dMin: 10e-6, dMax: 63e-6, minerali: MIN }],
+      minerali: MIN.map(([n]) => ({ nome: n, ...aspetto(n) })), acqua, aria: { nome: "acqua di mare nei pori (nessuna aria)", pressione: 1e5 }, vita: { mb: M, radice: false, aggregati: false, liberi: 0.05 }, // > 90% attaccate [R: Schmidt et al. 1998]
+      lato: 200e-6, descrizione: `Un campione di sedimento costiero (primi cm, saturo; l'ossigeno entra ${(m.penetrazione * 1e3).toFixed(1)} mm, ${Math.round(m.cellule).toExponential(1)} cellule per cm³)` };
+  }
+  if (nome === 'intestino') { // contenuto del colon: frammenti di pareti vegetali (fibra) nell'acqua, il 75% della massa [R: Rose et al. 2015]
+    const MIN = [['fibra vegetale', 1]], M = mb(1.05); M.dormienza.attivi = attivi;
+    return { indirizzo, nome: 'contenuto del colon', tipo: 'intestino', T: 310, porosita: 0.85, densita: 1.05, // solidi non batterici ≈ 15% del volume [R: Rose et al. 2015, sostanza secca 25%, metà batteri]
+      argilla: { quota: 0.001, nome: 'muco', colore: '#d8e6c8' }, classi: [{ nome: 'fibra', quota: 1, dMin: 10e-6, dMax: 300e-6, minerali: MIN }],
+      minerali: MIN.map(([n]) => ({ nome: n, ...aspetto(n) })), acqua, aria: { nome: 'gas del colon (CO₂, H₂, CH₄) in bolle, qui assenti', pressione: 1e5 }, vita: { mb: M, radice: false, aggregati: false, liberi: 0.6 }, // [L: metà o più nel liquido; R: Macfarlane e Macfarlane 2006, molti attaccati alle particelle]
+      lato: 200e-6, descrizione: `Un campione del contenuto del colon umano (37 °C, senza ossigeno, ${m.cellule.toExponential(1)} cellule per grammo, ${m.virus.toExponential(1)} virus)` };
+  }
+  if (nome === 'mare') { const M = mb(1); M.dormienza.attivi = attivi; // un mL d'acqua pesa un grammo
+    return { indirizzo, nome: "acqua dell'oceano aperto", tipo: 'mare', T: 288, porosita: 1, densita: 1, argilla: { quota: 0, nome: '—', colore: '#ffffff' }, classi: [], minerali: [], acqua,
+      aria: { nome: 'acqua di mare', pressione: 1e5 }, vita: { mb: M, radice: false, aggregati: false, liberi: 1 }, lato: 200e-6,
+      descrizione: `Un campione d'acqua dello strato rimescolato dell'oceano (${m.cellule.toExponential(1)} cellule per mL, ${m.virus.toExponential(1)} virus: in 200 µm ne cadono ${(m.cellule * 200 * 120 * 50 * 1e-12).toFixed(1)})` };
+  }
+  throw new Error(`luogo sconosciuto: ${nome}`);
 }
 
 /** Il campione in un punto di terra di un pianeta: S = { k, P, se, cl, seme }, lon e lat in gradi. → contesto, o null se è mare. */

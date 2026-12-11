@@ -209,6 +209,23 @@ Il visore del campione (`strumenti/suolo3d.mjs --luogo=prato|pianeta`) non sa pi
   - Una regola sbagliata, corretta: la prima stesura del test chiedeva prateria a 12 °C e 800 mm, ma per Holdridge (e in natura, Europa occidentale) è foresta. Il punto è diventato 18 °C e 600 mm (prateria, PET/P 1,77). La banda non è stata allargata: era sbagliato il punto.
   - Biotemperatura dalla media annua: senza stagioni un clima con inverni gelidi e estati calde sembra temperato.
 
+## 12. Gli altri luoghi in 3D (`contestoLuogo`, campione.js; `--luogo=sedimento|intestino|mare`)
+
+- **Stessa costruzione del suolo.** I LUOGHI di microbioma.js diventano contesti con granelli, acqua e vita, e suolo3d.mjs li costruisce con le stesse regole. Le cellule per unità (cm³, g, mL) diventano per «grammo» del contesto con la massa dell'unità (1; 1,05 g/cm³ il colon [R]).
+- **Sedimento costiero.** Fango saturo, porosità 0,7 [R: 0,6–0,8]; limo 10–63 µm e sabbia fine 63–250 µm di quarzo, feldspato, calcite (gusci) e mica; argilla nel rivestimento. 2,5·10⁹ cellule/cm³, quasi tutte attaccate (95% [R: Schmidt et al. 1998]). In 200 µm: 20 granelli, 2984 batteri.
+- **Contenuto del colon.** Frammenti di fibra vegetale 10–300 µm (il 15% del volume [R: Rose et al. 2015]) nel liquido; 9,2·10¹⁰ cellule/g, il 60% sospese [L], le altre sulle fibre; niente ossigeno, niente aerobi.
+- **Oceano.** Solo acqua: 6,2·10⁶ cellule/mL, in 200 µm ne cadono 7. Il mare a questa scala è quasi vuoto, e il campione lo mostra.
+- **I tassoni del luogo (`TASSONI_LUOGO`, specie.js).**
+  - Colon: Bacteroides, Prevotella, Alistipes, Faecalibacterium, Roseburia, Blautia, Bifidobacterium, Akkermansia; Desulfovibrio e Bilophila; Methanobrevibacter [R: Qin et al. 2010; Arumugam et al. 2011].
+  - Sedimento: Woeseia, Marinobacter, Lutibacter, Rhodopirellula; Desulfosarcina, Desulfobulbus; Dehalococcoides e Anaerolinea; Nitrosopumilus [R: Dyksma et al. 2016; Hoshino et al. 2020].
+  - Mare: Pelagibacter (SAR11, 0,1–0,25 µm: «taglia» 0,35), Roseobacter, Polaribacter, SAR86, Prochlorococcus e Synechococcus; Nitrosopumilus [R: Giovannoni 2017; Sunagawa et al. 2015].
+  - Dove un luogo non ha tassoni per una gilda restano quelli del suolo (per esempio i denitrificanti del sedimento).
+- **Prova:** `test/test_vita_luoghi3d.mjs` (regole fissate prima): saturi, conti coerenti, niente aerobi nel colon e solo generi del colon, Pelagibacter fra i primi 20 aerobi del mare e sotto 0,3 µm. Passa.
+- **Non torna.**
+  - Il campione di sedimento sta in superficie (ossigeno fino a 6,4 mm): la zona anossica sotto non è un campione suo.
+  - Nel colon mancano la parete (epitelio, muco), le bolle di gas, i protisti e i lieviti; nel sedimento i diatomee, i foraminiferi e la meiofauna; nel mare il fitoplancton eucariote e la neve marina.
+  - I virus si contano ma non si disegnano.
+
 ## 7. Prossimo
 
 - Dentro i grumi: impaccamento denso del limo e acqua al 30%.
