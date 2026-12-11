@@ -7,7 +7,7 @@ import { writeFileSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import * as I from '../src/vita/istologia.js';
 import { GILDE } from '../src/vita/microbioma.js';
-import { contestoPrato, contestoDelPianeta, contestoLuogo } from '../src/camera/campione.js';
+import { contestoPrato, contestoDelPianeta, contestoLuogo, contestoRiva } from '../src/camera/campione.js';
 import { poisson } from '../src/vita/gillespie.js';
 import { specieDellaGilda, cellulaDi, CODICE_FORMA } from '../src/vita/specie.js';
 
@@ -19,6 +19,7 @@ let C; if (luogo === 'pianeta') { const { mareColVento } = await import('../test
   const pi = `cosmo ${M.via.cosmo}/galassia ${M.via.galassia}/stella ${M.via.stella}/pianeta ${M.via.pianeta}`; // i rami dell'indirizzo: --rami=abiogenesi,eucarioti
   const rami = Object.fromEntries((process.argv.find((x) => x.startsWith('--rami='))?.slice(7).split(',').filter(Boolean) ?? []).map((r) => [`${pi}/vita/${r}`, 1]));
   C = contestoDelPianeta(S, PT.lon, PT.lat, { tessera: PT.tessera, pianeta: pi, rami, indirizzo: `${pi}${Object.keys(rami).length ? ' [rami: ' + Object.keys(rami).map((k) => k.split('/').pop()).join(', ') + ']' : ''}/terra ${PT.lon.toFixed(4)},${PT.lat.toFixed(4)}/campione 1` }); }
+else if (luogo === 'riva') C = contestoRiva(); // un solo campione: sabbia emersa, fondo sommerso, acqua di mare
 else if (['sedimento', 'intestino', 'mare', 'neve'].includes(luogo)) C = contestoLuogo(luogo); // gli altri luoghi di microbioma.js
 else C = contestoPrato();
 const FINESTRA = Number(process.argv.find((x) => x.startsWith('--finestra='))?.slice(11) ?? 0) || null; // m: una finestra dentro il campione, sugli stessi granelli
@@ -30,6 +31,12 @@ let nC = 0; const S0 = I.seme(ind, 'vita/suolo'), v = () => I.hashU(S0, nC++, 7)
 const BOX = [2000, 1200, 500]; // il lato del contesto; z ∈ [−BOX₂, 0], il taglio è z = 0
 let Vcm3 = (BOX[0] * BOX[1] * BOX[2]) / U ** 3 * 1e-12, grammi = Vcm3 * C.densita;
 const res = [];
+// LA RIVA (C.riva): z è la verticale (z = 0 il taglio, in alto); il fondo yb(x) < 0 sale verso sinistra, il mare arriva a ys. sopra(p) > 0 sopra il fondo.
+const RV = C.riva ?? null, RIVA = RV ? { ys: -RV.mare * 1e6 * U, yb: (x) => -(RV.y0 + RV.pendenza * (x - BOX[0] / 2) / (1e6 * U) + RV.onda.A * Math.sin((2 * Math.PI * x) / (RV.onda.L * 1e6 * U))) * 1e6 * U } : null;
+const sopra = (p) => (RIVA ? p[2] - RIVA.yb(p[0]) : -1e9);
+let fB = 1; if (RIVA) { let a = 0; for (let i = 0; i < 400; i++) a += Math.min(1, Math.max(0, (RIVA.yb((i + 0.5) * BOX[0] / 400) + BOX[2]) / BOX[2])); fB = a / 400; } // frazione della scatola sotto il fondo
+let fM = 0; if (RIVA) { let a = 0; for (let i = 0; i < 400; i++) { const yb = RIVA.yb((i + 0.5) * BOX[0] / 400); a += Math.max(0, RIVA.ys - Math.max(-BOX[2], yb)) / BOX[2]; } fM = a / 400; } // frazione d'acqua libera
+const grammiLetto = grammi * fB, grammiMare = Vcm3 * fM; // l'acqua di mare: un grammo per cm³
 
 // ---------------------------------------------------------------- la radice: la più vicina all'indirizzo
 // cilindro lungo x; il campione è preso sul suo fianco (rizoplano), perché c'è sempre una radice entro ≈ distanzaMedia
@@ -55,7 +62,7 @@ const forma = (min) => { const ab = MIN[min]?.abito ?? 0; return ab === 1 ? 0.3 
 const grani = [], volSolido = (1 - C.porosita) * (1 - C.argilla.quota); // l'argilla sta nei rivestimenti
 const estratti = []; const Vtot = BOX[0] * BOX[1] * BOX[2];
 const gaussV = () => Math.sqrt(-2 * Math.log(Math.max(v(), 1e-12))) * Math.cos(2 * Math.PI * v());
-for (const cl of C.classi) { let vol = 0; const obj = cl.quota * volSolido * Vtot * 3; // ×3: anche fuori dalla scatola
+for (const cl of C.classi) { let vol = 0; const obj = cl.quota * volSolido * Vtot * 3 * fB; // ×3: anche fuori dalla scatola
   for (let t = 0; vol < obj && t < 200000; t++) { const dm = cl.dMin ? cl.dMin * Math.pow(cl.dMax / cl.dMin, v()) : cl.d50 * Math.exp(cl.sigma * gaussV()); const d = Math.max(2e-6, dm) * 1e6 * U, V = (Math.PI / 6) * d ** 3;
     if (V > obj * 2 || d > 2.2 * BOX[0]) continue; estratti.push([d / 2, sceltaMin(cl.minerali)]); vol += V; } }
 estratti.sort((x, y) => y[0] - x[0]);
@@ -76,7 +83,7 @@ const piazza = ([r, min], centro) => { for (let t = 0; t < 200; t++) { const c =
     if (grandi.some((g) => Math.hypot(...c.map((x, i) => x - g.c[i])) < g.r + r) || vicini(c, r).some((g) => Math.hypot(...c.map((x, i) => x - g.c[i])) < g.r + r)) continue;
     const g = { c, r, min, a: forma(min), s: v() };
     grani.push(g); registra(g); return true; } return false; };
-const ovunque = (r) => () => [-r * 0.6 + (BOX[0] + 1.2 * r) * v(), -r * 0.6 + (BOX[1] + 1.2 * r) * v(), -BOX[2] - r * 0.6 + (BOX[2] + 1.2 * r) * v()];
+const ovunque = (r) => () => { let p; for (let t = 0; t < 60; t++) { p = [-r * 0.6 + (BOX[0] + 1.2 * r) * v(), -r * 0.6 + (BOX[1] + 1.2 * r) * v(), -BOX[2] - r * 0.6 + (BOX[2] + 1.2 * r) * v()]; if (!RIVA || sopra(p) < -0.2 * r) break; } return p; };
 const RLIMO = C.vita?.aggregati ? 25 * U : Infinity; // i grumi li tiene insieme la vita (ife, radici, mucillagini [R: Six et al. 2004]); senza vita niente grumi
 for (const e of estratti) if (e[0] > RLIMO || RLIMO === Infinity) piazza(e, ovunque(e[0])); // sabbia (o tutto)
 if (RLIMO < Infinity) { const volLimo = estratti.filter(([r]) => r <= RLIMO).reduce((a, [r]) => a + (4 / 3) * Math.PI * r ** 3, 0) / 3; // per la scatola (gli estratti sono ×3)
@@ -125,6 +132,8 @@ for (const ax of [0, 1, 2]) { const n = NW[ax], f = new Float64Array(n); const [
     for (let t = 0; t < n; t++) f[t] = D2[id(t)]; const d = passa1(f, n); for (let t = 0; t < n; t++) D2[id(t)] = d[t]; } }
 const acqua = new Float32Array(NWt); let nS = 0, nW = 0; const rc2 = rCap > 0 ? (rCap / GW) ** 2 : -1;
 for (let n = 0; n < NWt; n++) { if (dS[n] < 0) { nS++; continue; } if (rCap >= 1e9 || (rc2 >= 0 && D2[n] > rc2)) { acqua[n] = 1; nW++; } } // saturo: ogni poro è pieno
+if (RIVA) for (let k = 0; k < NW[2]; k++) for (let j = 0; j < NW[1]; j++) for (let i = 0; i < NW[0]; i++) { const n = iw(i, j, k), p = [(i + 0.5) * GW, (j + 0.5) * GW, -(k + 0.5) * GW]; // sopra il mare e sopra il fondo: aria
+  if (acqua[n] && p[2] > RIVA.ys && p[2] > RIVA.yb(p[0])) { acqua[n] = 0; nW--; } }
 const fS = nS / NWt, fW = nW / NWt;
 res.push(`granelli ${grani.length} (solido ${(fS * 100).toFixed(0)}%, porosità del luogo ${(C.porosita * 100).toFixed(0)}%), ${statoAcqua === 'ghiaccio' ? 'ghiaccio' : 'acqua'} ${(fW * 100).toFixed(0)}% del volume (luogo ${(C.porosita * C.acqua.theta * 100).toFixed(0)}%; raggio capillare ${rCap >= 1e9 ? '∞' : (rCap / U).toFixed(1)} µm)`);
 // spessore del rivestimento d'argilla: volume d'argilla / superficie dei granelli
@@ -137,9 +146,9 @@ if (grani.length) res.push(`rivestimento di ${C.argilla.nome} ${(tArg / U).toFix
 // [R: la sostanza organica particolata va da 53 µm in su, la frazione fine fin sotto i µm; Christensen 2001]
 const PC = C.puntiCaldi ?? L.puntiCaldi; // i punti caldi: la lettiera del suolo, il detrito del sedimento
 const pom = []; if (mb && (L.frazioneRadici > 0 || C.puntiCaldi)) { const ottave = []; for (let sz = 30; sz <= 1500; sz *= 2) ottave.push(sz);
-  for (const [k, sz0] of ottave.entries()) { const n = poisson((PC.volume * Vtot) / ottave.length / (sz0 * 1.5) ** 3 / (0.8 * 0.3 * 8), ind, `vita/suolo/frammenti ${k}`);
+  for (const [k, sz0] of ottave.entries()) { const n = poisson((PC.volume * Vtot * fB) / ottave.length / (sz0 * 1.5) ** 3 / (0.8 * 0.3 * 8), ind, `vita/suolo/frammenti ${k}`);
     for (let i = 0, t = 0; i < n && t < 20 * n + 100; t++) { const sz = sz0 * (1 + v()), c = [BOX[0] * v(), BOX[1] * v(), -BOX[2] * v()], dim = [sz, sz * (0.6 + 0.4 * v()), sz * (0.2 + 0.2 * v())];
-      if (campo(c)[0] < -dim[2] * 0.5) continue; pom.push({ c, dim, s: v() }); i++; } } }
+      if (campo(c)[0] < -dim[2] * 0.5 || sopra(c) > 0) continue; pom.push({ c, dim, s: v() }); i++; } } }
 if (mb && (L.frazioneRadici > 0 || C.puntiCaldi)) res.push(`frammenti organici ${pom.length}`);
 const dPom = (p) => Math.min(1e9, ...pom.map((f) => Math.hypot(...p.map((x, i) => x - f.c[i])) - Math.min(...f.dim)));
 // GLI OGGETTI del luogo (C.oggetti): diatomee, frustuli, picoalghe, lieviti, amido, grasso, cellule sfaldate, gel, bolle, pellet.
@@ -168,39 +177,42 @@ const occupato = (c, di) => { const b = c.map((x) => Math.floor(x / HC)); for (l
 const acquaDi = (p) => { const x = p[0] / GW - 0.5, y = p[1] / GW - 0.5, z = -p[2] / GW - 0.5, i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); let s = 0;
   for (let a = 0; a < 2; a++) for (let b2 = 0; b2 < 2; b2++) for (let c = 0; c < 2; c++) { const ii = Math.min(Math.max(i + a, 0), NW[0] - 1), jj = Math.min(Math.max(j + b2, 0), NW[1] - 1), kk = Math.min(Math.max(k + c, 0), NW[2] - 1);
     s += acqua[iw(ii, jj, kk)] * (a ? x - i : 1 - x + i) * (b2 ? y - j : 1 - y + j) * (c ? z - k : 1 - z + k); } return (0.5 - s) * 2 * GW; }; // < 0 in acqua, in unità
-const distAria = (p) => { const i = Math.min(NW[0] - 1, Math.max(0, Math.floor(p[0] / GW))), j = Math.min(NW[1] - 1, Math.max(0, Math.floor(p[1] / GW))), k = Math.min(NW[2] - 1, Math.max(0, Math.floor(-p[2] / GW))); return Math.sqrt(D2[iw(i, j, k)]) - rCap / GW; };
+const distAria = (p) => RIVA ? (RIVA.yb(p[0]) - p[2]) / 4 : distAria0(p);
+const distAria0 = (p) => { const i = Math.min(NW[0] - 1, Math.max(0, Math.floor(p[0] / GW))), j = Math.min(NW[1] - 1, Math.max(0, Math.floor(p[1] / GW))), k = Math.min(NW[2] - 1, Math.max(0, Math.floor(-p[2] / GW))); return Math.sqrt(D2[iw(i, j, k)]) - rCap / GW; };
 const contiOggetti = [];
 for (const [io, og] of (C.oggetti ?? []).entries()) { const semi = SEMI[og.k][og.forma ?? 0], dMin = og.d[0] * 1e6 * U, dMax = og.d[1] * 1e6 * U;
   const taglia = () => dMin * Math.pow(dMax / dMin, v()) / 2, volEll = (r) => (4 / 3) * Math.PI * r ** 3 * semi[0] * semi[1] * semi[2];
-  let n = og.perGrammo != null ? poisson(og.perGrammo * grammi, ind, `vita/luogo/oggetti ${io}`) : Infinity, volObj = og.volume != null ? og.volume * Vtot : Infinity, vol = 0, fatti = 0;
+  const gz = og.zona === 'colonna' ? grammiMare : og.zona === 'letto' ? grammiLetto : grammi;
+  let n = og.perGrammo != null ? poisson(og.perGrammo * gz, ind, `vita/luogo/oggetti ${io}`) : Infinity, volObj = og.volume != null ? og.volume * Vtot : Infinity, vol = 0, fatti = 0;
   for (let t = 0; fatti < n && vol < volObj && t < 4000; t++) { const r = taglia(), spess = r * Math.min(...semi); let c = [BOX[0] * v(), BOX[1] * v(), -BOX[2] * v()], sd = v();
     if (og.dove === 'superficie') { for (let k = 0; k < 30; k++) { const s0 = solido(c); if (Math.abs(s0) < 2) break; const g = norma(grad(solido, c)); c = c.map((x, i) => x - g[i] * s0); }
       const nn = norma(grad(solido, c)); c = c.map((x, i) => x + nn[i] * (spess + 1)); // adagiato: l'asse più corto lungo la normale
       const asse = semi.indexOf(Math.min(...semi)); for (let q = 0; q < 300; q++) { const R = ruota(sd); if (Math.abs(R[asse].reduce((a, x, i) => a + x * nn[i], 0)) > 0.9) break; sd = v(); } }
     if (c[2] > -spess || c[2] < -BOX[2] - r || solido(c) < spess || acquaDi(c) > 0 || nelMuco(c)) continue;
+    if (og.zona === 'letto' && sopra(c) > spess) continue; if (og.zona === 'colonna' && (sopra(c) < spess || c[2] > RIVA.ys - r)) continue;
     const o = { c, r, k: og.k, forma: og.forma ?? 0, sd, semi, R: ruota(sd), solido: og.k !== 10 && og.k !== 5 };
     if (oggetti.some((q) => Math.hypot(...q.c.map((x, i) => x - c[i])) < (q.r + r) * 0.7)) continue;
     oggetti.push(o); fatti++; vol += volEll(r); if (o.solido) { const lo = c.map((x) => Math.floor((x - r) / GO)), hi = c.map((x) => Math.floor((x + r) / GO));
       for (let i = lo[0]; i <= hi[0]; i++) for (let j = lo[1]; j <= hi[1]; j++) for (let k = lo[2]; k <= hi[2]; k++) { const kk = `${i},${j},${k}`; (grigliaO.get(kk) ?? grigliaO.set(kk, []).get(kk)).push(o); } } }
-  contiOggetti.push({ ...og, n: fatti, attesi: og.perGrammo != null ? og.perGrammo * grammi : null }); }
+  contiOggetti.push({ ...og, n: fatti, attesi: og.perGrammo != null ? og.perGrammo * gz : null }); }
 if (contiOggetti.length) res.push(`oggetti: ${contiOggetti.map((o) => `${o.nome} ${o.n}${o.attesi != null ? ` (attesi ${o.attesi < 10 ? o.attesi.toFixed(2) : o.attesi.toFixed(0)})` : ''}`).join(', ')}`);
 // le cellule libere (C.vita.liberi: nel liquido del colon, nell'acqua del mare) stanno sospese, lontane dalle superfici
-let libera = false; const LIBERI = C.vita?.liberi ?? 0;
+let libera = false, LIBERI = C.vita?.liberi ?? 0, ZONA = null; // ZONA: 'letto' o 'colonna' nella riva
 const sullaSuperficie = (anaerobio) => { let best = null, bv = -1e9; libera = false;
-  if (LIBERI > 0 && v() < LIBERI) { for (let t = 0; t < 50; t++) { const p = [BOX[0] * v(), BOX[1] * v(), -8 - (BOX[2] - 16) * v()]; if (solido(p) > 8 && acquaDi(p) < -4 && !nelMuco(p)) { libera = true; return p; } } return null; }
+  if (LIBERI > 0 && v() < LIBERI) { for (let t = 0; t < 50; t++) { const p = [BOX[0] * v(), BOX[1] * v(), -8 - (BOX[2] - 16) * v()]; if (solido(p) > 8 && acquaDi(p) < -4 && !nelMuco(p) && (ZONA !== 'letto' || sopra(p) < -4) && (ZONA !== 'colonna' || sopra(p) > 8)) { libera = true; return p; } } return null; }
   for (let t = 0; t < (anaerobio ? 60 : 3); t++) { let p = [BOX[0] * v(), BOX[1] * v(), -BOX[2] * v()], s;
     if (pom.length && v() < PC.respirazione) { const f = pom[Math.floor(v() * pom.length)]; p = f.c.map((x, i) => x + (v() - 0.5) * f.dim[i] * 2.4); }
     for (let k = 0; k < 30; k++) { s = solido(p); if (Math.abs(s) < 2) break; const n = norma(grad(solido, p)); p = p.map((x, i) => x - n[i] * s); }
-    if (Math.abs(s) > 4 || p[2] > -8 || p[2] < -BOX[2] || nelMuco(p)) continue; const w = acquaDi(p.map((x, i) => x + norma(grad(solido, p))[i] * 8)); if (w > -2) continue; // deve stare in acqua
+    if (Math.abs(s) > 4 || p[2] > -8 || p[2] < -BOX[2] || nelMuco(p) || (ZONA === 'letto' && sopra(p) > 4)) continue; const w = acquaDi(p.map((x, i) => x + norma(grad(solido, p))[i] * 8)); if (w > -2) continue; // deve stare in acqua
     const val = anaerobio ? distAria(p) : -distAria(p); if (val > bv) { bv = val; best = p; } } return best; };
 // le specie: ogni colonia è un clone di una specie, scelta per abbondanza; ogni cellula dorme o cresce (specie.js)
 const tutteSpecie = [], specieNelCampione = new Map();
-const attesiTot = mb ? mb.gilde.reduce((a, g) => a + g.perGrammo, 0) * fattoreRiz * grammi + (mb.fototrofi ? mb.fototrofi.perGrammoStrato * grammi * Math.min(1, mb.fototrofi.spessore * 1e6 * U / BOX[2]) : 0) : 0;
+const attesiTot = mb ? mb.gilde.reduce((a, g) => a + g.perGrammo, 0) * fattoreRiz * (RIVA ? grammiLetto : grammi) + (mb.fototrofi ? mb.fototrofi.perGrammoStrato * grammi * Math.min(1, mb.fototrofi.spessore * 1e6 * U / BOX[2]) : 0) : 0;
 const disegnaCellule = attesiTot < 300000; // oltre, le cellule non si disegnano a questa scala: si guardano in una finestra più piccola (--lato)
 if (mb && !disegnaCellule) res.push(`cellule attese ${attesiTot.toExponential(1)}: troppe per questa scala, si vedono con --lato=2e-4`);
-if (mb && disegnaCellule) for (const [gi, g] of GILDE.entries()) { const gm = mb.gilde[gi], n = poisson(gm.perGrammo * fattoreRiz * grammi, ind, `vita/suolo/gilda ${gi}`);
+const popola = (mb, grammi, ind, coda) => { for (const [gi, g] of GILDE.entries()) { const gm = mb.gilde[gi], n = poisson(gm.perGrammo * fattoreRiz * grammi, ind, `vita/suolo/gilda ${gi}${coda}`);
   const pool = specieDellaGilda(ind, gm.chiave, gm.perGrammo, 4000, mb.specieLuogo ?? null), base = tutteSpecie.length; for (const sp of pool.specie) tutteSpecie.push({ ...sp, gilda: gi });
-  g.specieNelGrammo = pool.S; const cum = []; { let a = 0; for (const sp of pool.specie) { a += sp.peso; cum.push(a); } }
+  if (!coda) g.specieNelGrammo = pool.S; const cum = []; { let a = 0; for (const sp of pool.specie) { a += sp.peso; cum.push(a); } }
   const pesca = (u) => { let lo = 0, hi = cum.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < u) lo = m + 1; else hi = m; } return lo; };
   const anaer = g.ambito === 'anossico', attivi = mb.dormienza.attivi; let fatte = 0;
   let falliti = 0; while (fatte < n && falliti < 20000) { const p0 = sullaSuperficie(anaer); if (!p0) { falliti++; continue; } let q = p0, nCol = 1; const sospesa = libera; if (!sospesa) while (v() > 1 / 6) nCol++; // geometrica, media 6; le sospese sono sole (o in catena, sotto)
@@ -218,7 +230,11 @@ if (mb && disegnaCellule) for (const [gi, g] of GILDE.entries()) { const gm = mb
         : o.q.map((x, i) => x + side[i] * (o.di + 1) * (v() < 0.5 ? 1 : -1) + o.t[i] * (v() - 0.5) * 2 * o.lu);
       for (let k = 0; k < 20; k++) { const s = solido(q2); if (Math.abs(s) < 1) break; const n2 = norma(grad(solido, q2)); q2 = q2.map((x, i) => x - n2[i] * s); } q = q2; }
     if (!ultimo) falliti++; }
-  g.nelCampione = fatte; }
+  g.nelCampione = (g.nelCampione ?? 0) + fatte; if (coda) g.nelMare = (g.nelMare ?? 0) + fatte; } };
+if (mb && disegnaCellule) { GILDE.forEach((g) => { g.nelCampione = 0; });
+  if (RIVA) { ZONA = 'letto'; popola(mb, grammiLetto, ind, ''); const MM = RV.acqua.vita.mb; ZONA = 'colonna'; LIBERI = 1; popola(MM, grammiMare, `${ind}/acqua`, ' mare'); ZONA = null; LIBERI = C.vita.liberi;
+    res.push(`nell'acqua sopra il fondo ${GILDE.reduce((a, g) => a + (g.nelMare ?? 0), 0)} cellule libere (attese ${(MM.gilde.reduce((a, g) => a + g.perGrammo, 0) * grammiMare).toFixed(1)} in ${(grammiMare * 1e3).toFixed(4)} µL)`); }
+  else popola(mb, grammi, ind, ''); }
 // la crosta fototrofa (suoli senza piante): alla superficie (z = 0 è il suolo), fino allo spessore del tappeto, sulle superfici in luce
 const FOTO = mb?.fototrofi; if (FOTO && disegnaCellule) { const chiave = FOTO.tipo === 'ossigenico' ? 'fototrofi_ossigenici' : 'fototrofi_anossigenici', zf = FOTO.spessore * 1e6 * U;
   const n = poisson(FOTO.perGrammoStrato * grammi * Math.min(1, zf / BOX[2]), ind, 'vita/suolo/fototrofi'), pool = specieDellaGilda(ind, chiave, FOTO.perGrammoStrato), base = tutteSpecie.length;
@@ -243,10 +259,15 @@ if (mb && disegnaCellule) res.push(`batteri ${cellule.length} (${GILDE.map((g) =
 // ---------------------------------------------------------------- virus: Poisson nel campione, sospesi nell'acqua
 // capside di 50–90 nm (icosaedro), con la coda per la quota «coda» dei fagi [R: Ackermann 2007]; nel muco del colon più fitti
 const VIR = C.virus ?? (mb?.virus?.perGrammo ? { perGrammo: mb.virus.perGrammo, coda: 0.5 } : null), virus = [];
-if (VIR && disegnaCellule) { const n = poisson(VIR.perGrammo * grammi, ind, 'vita/luogo/virus'), fm = VIR.muco ?? 1, qm = PAR ? (PAR.m / BOX[1]) * fm / ((PAR.m / BOX[1]) * fm + 1 - PAR.m / BOX[1]) : 0;
+if (VIR && disegnaCellule && !RIVA) { const n = poisson(VIR.perGrammo * grammi, ind, 'vita/luogo/virus'), fm = VIR.muco ?? 1, qm = PAR ? (PAR.m / BOX[1]) * fm / ((PAR.m / BOX[1]) * fm + 1 - PAR.m / BOX[1]) : 0;
   for (let i = 0, t = 0; i < n && t < n * 20; t++) { const muco = v() < qm, p = [BOX[0] * v(), muco ? PAR.y + (PAR.m - PAR.y) * v() : (PAR ? PAR.m : 0) + (BOX[1] - (PAR ? PAR.m : 0)) * v(), -2 - (BOX[2] - 4) * v()];
     const r = (0.025 + 0.02 * v()) * U; if (solido(p) < r * 3 || acquaDi(p) > -r) continue; virus.push({ p, r, coda: v() < VIR.coda ? 1 : 0, sd: v() }); i++; }
   res.push(`virus ${virus.length} (attesi ${(VIR.perGrammo * grammi).toFixed(0)}${fm > 1 ? `, ${fm}× più fitti nel muco` : ''})`); }
+// nella riva: i virus del sedimento nei pori del letto, quelli del mare nell'acqua sopra
+if (RIVA && disegnaCellule) for (const [zona, V, gz] of [['letto', VIR, grammiLetto], ['colonna', VIR.mare, grammiMare]]) { const n = poisson(V.perGrammo * gz, ind, `vita/luogo/virus ${zona}`); let k = 0;
+  for (let i = 0, t = 0; i < n && t < n * 60 + 100; t++) { const p = [BOX[0] * v(), BOX[1] * v(), -2 - (BOX[2] - 4) * v()], r = (0.025 + 0.02 * v()) * U, so = sopra(p);
+    if (zona === 'letto' ? so > 0 : so < r * 3 || p[2] > RIVA.ys - r) continue; if (solido(p) < r * 3 || acquaDi(p) > -r) continue; virus.push({ p, r, coda: v() < V.coda ? 1 : 0, sd: v() }); i++; k++; }
+  res.push(`virus ${zona === 'letto' ? 'nel letto' : "nell'acqua"} ${k} (attesi ${(V.perGrammo * gz).toFixed(0)})`); }
 // ---------------------------------------------------------------- ife: lunghezza dalla densità, cammino persistente nei pori d'aria
 // ogni ifa è di una specie (diametro lognormale 2–8 µm [R: Bärlocher 2003]); ramifica ogni unità di crescita ≈ 60 µm
 // [R: Trinci 1974]; dove una punta finisce nell'aria porta una catena di conidi [R: Penicillium, Aspergillus]
@@ -326,7 +347,7 @@ if (!process.argv.includes('--niente-immagini')) {
   const require = createRequire(import.meta.url), { chromium } = require('playwright');
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const sole = process.argv.find((x) => x.startsWith('--vista='))?.slice(8);
-  const NUM = { sedimento: 52, intestino: 54, mare: 56, neve: 58 }[luogo];
+  const NUM = { sedimento: 52, intestino: 54, mare: 56, neve: 58, riva: 60 }[luogo];
   const IMMAGINI = NUM ? [['paesaggio', `${NUM}_${luogo}_campione.png`], ['colonie', `${NUM + 1}_${luogo}_vicino.png`]] : luogo === 'pianeta' && conRadice ? (FINESTRA ? [['paesaggio', '50_pianeta_piante_finestra.png'], ['colonie', '51_pianeta_piante_vicino.png']] : [['paesaggio', '48_pianeta_piante.png'], ['radice', '49_pianeta_piante_radice.png']]) : luogo === 'pianeta' && FINESTRA ? [['paesaggio', '46_pianeta_crosta_finestra.png'], ['colonie', '47_pianeta_crosta_vicino.png']] : luogo === 'pianeta' ? [['paesaggio', '44_campione_pianeta.png'], ['colonie', '45_campione_pianeta_vicino.png']] : [['paesaggio', '41_suolo_campione.png'], ['colonie', '42_suolo_colonie.png'], ['radice', '43_suolo_radice.png']];
   for (const [vista, nome] of IMMAGINI) {
     if (sole && sole !== vista) continue;

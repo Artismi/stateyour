@@ -110,6 +110,20 @@ export function contestoLuogo(nome, indirizzo = `cosmo 1/terra/${nome}/campione 
   throw new Error(`luogo sconosciuto: ${nome}`);
 }
 
+/** La riva: un solo campione dove la sabbia del fondo emerge dal mare. A sinistra la sabbia bagnata sotto l'aria, a destra
+ * il fondo sommerso con l'acqua di mare sopra; nel letto la comunità del sedimento (microbiomaLuogo('sedimento')), nell'acqua
+ * quella del mare (dalla rete, reteDelMare). Geometria [L]: il fondo (profondo 52 µm sotto il taglio al centro) sale verso
+ * sinistra con pendenza 0,16 e increspature di 6 µm su 150 µm; il pelo del mare a 40 µm sotto il taglio. I pori della sabbia emersa restano pieni: la frangia capillare di una sabbia fine
+ * è alta decimetri [R: Lu e Likos 2004], e qui siamo a decimi di mm sopra il pelo dell'acqua. */
+export function contestoRiva(indirizzo = 'cosmo 1/terra/riva/campione 1') {
+  const sed = contestoLuogo('sedimento', indirizzo), mare = contestoLuogo('mare', `${indirizzo}/acqua`);
+  const m = microbiomaLuogo('sedimento');
+  return { ...sed, indirizzo, nome: 'la riva: sabbia, aria e acqua di mare', tipo: 'riva', lato: 400e-6,
+    vita: { ...sed.vita, liberi: 0.05 }, oggetti: [...sed.oggetti.map((o) => ({ ...o, zona: 'letto' })), ...mare.oggetti.map((o) => ({ ...o, zona: 'colonna' }))], virus: { ...sed.virus, mare: mare.virus },
+    riva: { y0: 52e-6, pendenza: 0.16, onda: { A: 6e-6, L: 150e-6 }, mare: 40e-6, acqua: mare },
+    descrizione: `La riva di un mare: un solo campione dove il fondo emerge. Nel letto saturo vive la comunità del sedimento costiero (${m.cellule.toExponential(1)} cellule per cm³, l'ossigeno entra ${(m.penetrazione * 1e3).toFixed(1)} mm: qui tutto il letto è ossico, gli anaerobi stanno nei frammenti organici); nell'acqua sopra, quella del mare aperto (${mare.vita.mb.gilde.reduce((a, g) => a + g.perGrammo, 0).toExponential(1)} cellule per mL)` };
+}
+
 /** Il campione in un punto di terra di un pianeta: S = { k, P, se, cl, seme }, lon e lat in gradi. → contesto, o null se è mare. */
 export function contestoDelPianeta(S, lon, lat, { tessera = null, indirizzo = null, pianeta = null, rami = {} } = {}) {
   const p = padreSuolo(S, lon, lat, tessera ? { tessera } : {}); if (!p) return null;
