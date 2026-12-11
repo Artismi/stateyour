@@ -31,6 +31,9 @@ export const FORMAZIONE = {
   'H2O(l)': [-237.13, -285.83], 'H2(g)': [0, 0], 'O2(g)': [0, 0], 'CO2(g)': [-394.36, -393.51], 'CH4(g)': [-50.72, -74.81],
   'H2(aq)': [17.72, -4.2], 'CO2(aq)': [-385.98, -413.8], 'CH4(aq)': [-34.33, -89.04], 'O2(aq)': [16.4, -11.7],
   'CH3COO-(aq)': [-369.31, -486.01], 'HS-(aq)': [12.08, -17.6], 'SO4(2-)(aq)': [-744.53, -909.27], 'H+(aq)': [0, 0],
+  // per il microbioma del suolo (microbioma.js): stesse tavole NBS [R]; il glucosio in soluzione da Wagman 1982 [R, da rileggere]
+  'HCO3-(aq)': [-586.77, -691.99], 'NH4+(aq)': [-79.31, -132.51], 'NO2-(aq)': [-32.2, -104.6], 'NO3-(aq)': [-108.74, -205.0],
+  'N2(g)': [0, 0], 'Fe2+(aq)': [-78.9, -89.1], 'Fe(OH)3(s)': [-696.5, -823.0], 'C6H12O6(aq)': [-917.22, -1263.78],
 };
 // le reazioni catabolitiche (per mole di reazione), quelle dei primi metabolismi a idrogeno (Weiss et al. 2016) e la respirazione d'H₂
 export const CATABOLISMI = {
