@@ -31,6 +31,7 @@ struct Par {
   npila: f32, periodo: f32, suolo: f32, r2: f32, // pila delle formazioni (dossier 18): unità, periodo (m), suolo = frazione del colore della roccia madre
   mA: f32, bR: f32, bS: f32, dirG: f32, // microrilievo (dossier 16 §9): ampiezza (m) dell'ottava sotto la cella fine, β roccia, β suolo, azimut dei giunti
   dMax: f32, sOmog: f32, bosco: f32, prato: f32, // spostamento massimo (m); lato dei blocchi senza banchi (m); limite del bosco e del prato (m, 0 = niente vegetazione)
+  nuvole: f32, zNuvole: f32, foschia: f32, foto: f32, // copertura dei cumuli (0–1), quota della loro base (m), aerosol × β_M, 1 = tessiture fotografiche (dossier 24)
 };
 @group(0) @binding(0) var<uniform> P: Par;
 @group(0) @binding(1) var<storage, read> Z: array<f32>;
@@ -86,7 +87,7 @@ fn ottico(z: f32, d: vec3<f32>) -> vec2<f32> {
   for (var k = 0; k < N; k++) { let p = o + d * (f32(k) + 0.5) * ds; let h = length(p) - RT; s += vec2<f32>(exp(-h / HR), exp(-h / HM)) * ds; }
   return s;
 }
-fn trasm(t: vec2<f32>) -> vec3<f32> { return exp(-(BR * t.x + vec3<f32>(1.1 * BM * t.y))); }
+fn trasm(t: vec2<f32>) -> vec3<f32> { return exp(-(BR * t.x + vec3<f32>(1.1 * BM * P.foschia * t.y))); }
 // luce diffusa lungo un raggio da quota z0, direzione d, per lunghezza L (L < 0: fino al bordo dell'atmosfera)
 fn diffusa(z0: f32, d: vec3<f32>, Lmax: f32) -> vec3<f32> {
   let o = vec3<f32>(0.0, 0.0, RT + max(z0, 0.0)); var L = sfera(o, d, RA); if (Lmax > 0.0) { L = min(L, Lmax); }
@@ -98,7 +99,7 @@ fn diffusa(z0: f32, d: vec3<f32>, Lmax: f32) -> vec3<f32> {
     let ts = ottico(h, P.sole); if (ts.x >= 1e9) { continue; }
     let T = trasm(t + ts); r += T * dr; m += T * dm;
   }
-  return 20.0 * (r * BR * fr + m * BM * fm);
+  return 20.0 * (2.5 * r * BR * fr + m * BM * P.foschia * fm); // ×2,5 sul Rayleigh: la diffusione multipla che la singola non ha (Bruneton e Neyret) più quanto serve perché il cielo abbia in resa il tono delle foto di riferimento (tarato a occhio, DEBOLE)
 }
 
 fn normale(x: f32, y: f32) -> vec3<f32> { let e = P.lato / P.n; return normalize(vec3<f32>(quota(x - e, y) - quota(x + e, y), quota(x, y - e) - quota(x, y + e), 2.0 * e)); }
@@ -117,7 +118,129 @@ fn vegetazione(p: vec3<f32>, alb: vec3<f32>, fr: f32) -> vec3<f32> {
   // sopra il prato il suolo non è terra bruna ma detrito della roccia madre (frazione P.suolo del suo colore, DEBOLE)
   let a0 = mix(alb, P.roccia * P.suolo, (1.0 - fr) * (1.0 - v));
   let b = (1.0 - fr) * smoothstep(P.bosco + 80.0, P.bosco - 80.0, p.z + r) * smoothstep(0.95, 0.75, pend);
+  if (P.foto > 0.5) { let fp = max(0.01, length(p - P.occhio) * 2.0 * tan(P.fov * 0.5) / P.H); let pr = colorePrato(p, fp);
+    let dens = smoothstep(0.0, 0.6, b + 0.3 * rum(vec3<f32>(p.xy / 150.0, 6.0)) * b);
+    return mix(mix(a0, pr, v), coloreBosco(p, dens, fp, pr), smoothstep(0.05, 0.3, b)); }
   return mix(mix(a0, vec3<f32>(0.08, 0.12, 0.05), v), vec3<f32>(0.03, 0.045, 0.025), b);
+}
+// ---------- TESSITURE FOTOGRAFICHE (dossier 24) ----------
+// Confronto con foto di Sassolungo, Sella e Tre Cime: anche il terreno VERO (LiDAR 5 m) col vecchio shader sembrava finto.
+// Ciò che le foto hanno e la resa no, ognuno filtrato sull'impronta del pixel (sotto 2 impronte resta la media):
+//  · dolomia: grigio caldo con chiazze ocra (ossidi sulle superfici fresche), colature nere verticali lungo la linea di
+//    massima pendenza (cianobatteri dove scorre l'acqua), bancate orizzontali di 1–5 m, scanalature verticali (canali e
+//    costole di 4–20 m) nella normale;
+//  · ghiaioni: falde chiare sotto le pareti (pendenza 0,45–Sc con una parete a monte entro ~400 m);
+//  · prato giallo-verde e bruno a chiazze; bosco come chiome distinte di 3–4 m a densità variabile;
+//  · cumuli con la loro ombra sul terreno, foschia estiva.
+// Riflettanze e scale [a memoria, DEBOLI], tarate a occhio sulle foto (strumenti/misure/foto_riferimento.md).
+fn h2(i: vec2<i32>) -> f32 { return h3(vec3<i32>(i, 77)); }
+fn gradL(x: f32, y: f32, e: f32) -> vec2<f32> { return vec2<f32>(quota(x + e, y) - quota(x - e, y), quota(x, y + e) - quota(x, y - e)) / (2.0 * e); }
+// peso di una scala s vista con impronta fp: 0 sotto 2 impronte, 1 sopra 4
+fn vis(s: f32, fp: f32) -> f32 { return smoothstep(0.8 * fp, 2.0 * fp, s); } // fino al pixel: con 4 campioni per pixel il resto lo media l'antialias
+// coordinata lungo le isoipse (per colature e scanalature che seguono la linea di massima pendenza)
+fn lungoIso(p: vec3<f32>) -> f32 { let g = gradL(p.x, p.y, 15.0); let l = length(g); var t = vec2<f32>(1.0, 0.0); if (l > 1e-3) { t = vec2<f32>(-g.y, g.x) / l; } return dot(p.xy, t); }
+fn coloreDolomia(p: vec3<f32>, base: vec3<f32>, fp: f32) -> vec3<f32> {
+  if (P.foto < 0.5) { return base; }
+  var c = base; let wv = smoothstep(P.sc, 1.8 * P.sc, pendenzaVersante(p.x, p.y)); // bancate, colature e cenge solo in parete
+  // chiazze ocra e grigie a 120 e 35 m (rumore allungato in verticale: le macchie colano)
+  let o = rum(vec3<f32>(p.xy / 120.0, p.z / 300.0)) + 0.5 * rum(vec3<f32>(p.xy / 35.0, p.z / 90.0) + 3.3) * vis(35.0, fp);
+  c = c * mix(vec3<f32>(0.95, 0.96, 0.99), vec3<f32>(1.08, 0.98, 0.86), smoothstep(-0.4, 1.4, o));
+  // bancate: spessore 2–6 m, ±8 %
+  let zb = p.z / 4.0 + 0.8 * rum(p / 40.0); let hb = h2(vec2<i32>(i32(floor(zb)), 5));
+  c = c * (1.0 + 0.08 * wv * hb * vis(4.0, fp));
+  // colature nere: rumore 3D stirato × 40 in verticale, strette (3–12 m) e lunghe; ~20 % della parete
+  let s1 = rum(vec3<f32>(p.xy / 3.0, p.z / 120.0) + 1.7); let s2 = rum(vec3<f32>(p.xy / 12.0, p.z / 300.0) + 9.1);
+  let w1 = vis(3.0, fp); let w2 = vis(12.0, fp);
+  let righe = smoothstep(0.8, 1.4, s1) * w1 + smoothstep(0.9, 1.6, s2) * w2;
+  let media = 0.12 * (1.0 - w1) + 0.08 * (1.0 - w2);                        // sotto l'impronta: la copertura media
+  c = c * (1.0 - 0.45 * wv * clamp(righe + media, 0.0, 1.0));
+  // blocchi e fessure (Voronoi 3D a 7 e 2,5 m): tinta del blocco ±12 %, fessura scura
+  for (var o = 0; o < 2; o++) { let sb = select(2.5, 7.0, o == 0); let w = vis(sb, fp); if (w <= 0.0) { continue; }
+    let v = voronoi(vec3<f32>(p.xy, p.z * 0.7) / sb + vec3<f32>(f32(o) * 13.0)); let crk = 1.0 - smoothstep(0.0, 0.08, 0.5 * (v.f2 - v.f1));
+    c = c * mix(1.0, (1.0 + 0.12 * h3(v.id)) * (1.0 - 0.45 * crk), w * mix(0.5, 1.0, wv)); }
+  // cenge: ogni 25–60 m una fascia di 2–4 m più chiara (detrito e neve sui ripiani)
+  let zc = p.z / 40.0 + 0.6 * rum(vec3<f32>(p.xy / 200.0, 3.0)); let fc = fract(zc); let lc = smoothstep(0.0, 0.03, fc) * smoothstep(0.09, 0.05, fc);
+  c = c * (1.0 + wv * (0.25 * lc * vis(3.0, fp) + 0.025 * (1.0 - vis(3.0, fp))));
+  return c;
+}
+// scanalature verticali (canali e costole di 4–30 m): gradiente orizzontale di uno spostamento stirato in verticale
+fn spostScan(p: vec3<f32>, fp: f32) -> f32 {
+  var d = 0.0;
+  for (var o = 0; o < 3; o++) { let s = 30.0 / pow(2.0, f32(o)); let w = vis(s, fp); if (w <= 0.0) { break; }
+    d += w * 0.10 * s * rum(vec3<f32>(p.xy / s, p.z / (5.0 * s)) + f32(o) * 5.1); }
+  return d;
+}
+fn scanalature(p: vec3<f32>, fp: f32) -> vec2<f32> {
+  if (P.foto < 0.5) { return vec2<f32>(0.0); }
+  let e = max(1.0, fp); let d0 = spostScan(p, fp);
+  return vec2<f32>(spostScan(p + vec3<f32>(e, 0.0, 0.0), fp) - d0, spostScan(p + vec3<f32>(0.0, e, 0.0), fp) - d0) / e;
+}
+// falda di ghiaione: pendio fra 0,45 e Sc con una parete a monte entro ~400 m
+fn ghiaione(p: vec3<f32>) -> f32 {
+  if (P.foto < 0.5) { return 0.0; }
+  let g0 = gradL(p.x, p.y, 10.0); let s0 = length(g0);
+  let w0 = smoothstep(0.3, 0.55, s0) * smoothstep(1.2 * P.sc, 0.95 * P.sc, s0); if (w0 <= 0.0) { return 0.0; }
+  var q = p.xy; var g = g0; var a = 0.0;
+  for (var k = 0; k < 14; k++) { let l = max(length(g), 0.05); q += g / l * 30.0; g = gradL(q.x, q.y, 10.0);
+    a = max(a, smoothstep(1.0 * P.sc, 1.3 * P.sc, length(g)) * (1.0 - 0.5 * f32(k) / 14.0)); }
+  // conoidi sotto i canali: modulazione lungo le isoipse a ~90 m [DEBOLE]
+  let cono = smoothstep(-0.4, 0.6, rum(vec3<f32>(p.xy / 90.0, 11.0)));
+  return w0 * a * mix(0.35, 1.0, cono);
+}
+fn colorePrato(p: vec3<f32>, fp: f32) -> vec3<f32> {
+  let a = rum(vec3<f32>(p.xy / 120.0, 1.0)) + 0.6 * rum(vec3<f32>(p.xy / 35.0, 2.0)) * vis(35.0, fp) + 0.4 * rum(vec3<f32>(p.xy / 8.0, 3.0)) * vis(8.0, fp);
+  return mix(vec3<f32>(0.075, 0.105, 0.040), vec3<f32>(0.115, 0.105, 0.060), smoothstep(-0.8, 1.2, a));
+}
+// bosco: chiome di ~3,5 m su una griglia di Voronoi 2D, scure; fra le chiome sottobosco. Ritorna (albedo, frazione di chiome)
+fn coloreBosco(p: vec3<f32>, densita: f32, fp: f32, sotto: vec3<f32>) -> vec3<f32> {
+  let chioma = vec3<f32>(0.025, 0.038, 0.022); let r = 3.5;
+  let dm = densita * (0.75 + 0.25 * rum(vec3<f32>(p.xy / 60.0, 4.0)));
+  let mediaC = mix(sotto * 0.6, chioma, dm);
+  let w = vis(r, fp); if (w <= 0.0) { return mediaC; }
+  let q = p.xy / r; let i = vec2<i32>(floor(q)); var f1 = 9.0; var idv = i;
+  for (var a = -1; a <= 1; a++) { for (var b = -1; b <= 1; b++) { let j = i + vec2<i32>(a, b); let c = vec2<f32>(j) + 0.5 + 0.4 * vec2<f32>(h2(j), h2(j + vec2<i32>(3, 7))); let d = length(q - c); if (d < f1) { f1 = d; idv = j; } } }
+  let c = select(sotto * 0.6, chioma * (0.8 + 0.4 * (0.5 + 0.5 * h2(idv + vec2<i32>(9, 1)))), 0.5 + 0.5 * h2(idv) < dm && f1 < 0.55);
+  return mix(mediaC, c, w);
+}
+// cumuli: copertura del cielo sopra il punto (x, y) alla quota della base
+fn copertura(x: f32, y: f32) -> f32 {
+  if (P.nuvole <= 0.0) { return 0.0; }
+  let q = vec3<f32>(x, y, 0.0) / 1800.0; var f = 0.0; var a = 0.55; var k = 1.0;
+  for (var o = 0; o < 6; o++) { f += a * rum(q * k + vec3<f32>(f32(o) * 1.7)); a *= 0.5; k *= 2.03; }
+  return smoothstep(1.0 - 2.0 * P.nuvole, 1.5 - 2.0 * P.nuvole, f);
+}
+// densità dei cumuli (m⁻¹) in uno strato di 1500 m sopra la base: base piatta, cime a cavolfiore [a memoria, DEBOLE]
+fn densNuvola(q: vec3<f32>) -> f32 {
+  let h = (q.z - P.zNuvole) / 1500.0; if (h < 0.0 || h > 1.0) { return 0.0; }
+  let c = copertura(q.x, q.y); if (c <= 0.0) { return 0.0; }
+  let det = 0.5 * rum(q / 350.0) + 0.25 * rum(q / 150.0 + 3.0) + 0.12 * rum(q / 70.0 + 7.0);
+  let v = c - 1.6 * h + 0.5 * det - 0.2;
+  return 0.008 * smoothstep(0.0, 0.25, v) * smoothstep(0.0, 0.05, h);
+}
+// radianza dei cumuli lungo d dall'occhio (rgb) e trasmittanza (a)
+fn nuvoleLungo(o: vec3<f32>, d: vec3<f32>, tmax: f32) -> vec4<f32> {
+  if (P.nuvole <= 0.0 || d.z <= 0.01 || o.z > P.zNuvole) { return vec4<f32>(0.0, 0.0, 0.0, 1.0); }
+  let ta = (P.zNuvole - o.z) / d.z; var tb = (P.zNuvole + 1500.0 - o.z) / d.z; tb = min(tb, ta + 5000.0);
+  if (ta > min(tmax, 60000.0)) { return vec4<f32>(0.0, 0.0, 0.0, 1.0); }
+  let Lsn = sole_su_terreno(P.zNuvole + 700.0); let amb = diffusa(P.zNuvole + 700.0, vec3<f32>(0.0, 0.0, 1.0), -1.0) * PI;
+  let mu = dot(d, P.sole); let g = 0.6; let hg = (1.0 - g * g) / (4.0 * PI * pow(1.0 + g * g - 2.0 * g * mu, 1.5));
+  let fase = 0.5 * hg + 0.5 / (4.0 * PI);
+  var T = 1.0; var L = vec3<f32>(0.0); let N = 48; let ds = (tb - ta) / f32(N); let jit = 0.5 * (h3(vec3<i32>(d * 1.0e5)) + 1.0);
+  for (var k = 0; k < N; k++) {
+    let q = o + d * (ta + (f32(k) + jit) * ds); let sg = densNuvola(q); if (sg <= 0.0) { continue; }
+    var od = 0.0; for (var j = 1; j <= 3; j++) { od += densNuvola(q + P.sole * f32(j) * 180.0) * 180.0; }
+    let Ts = exp(-od) + 0.5 * exp(-0.15 * od);                               // diffusione multipla approssimata (DEBOLE)
+    let hq = (q.z - P.zNuvole) / 1500.0;
+    L += T * sg * ds * (Lsn * fase * Ts * 6.0 + amb / (4.0 * PI) * (0.5 + 0.5 * hq) * 4.0);
+    T *= exp(-sg * ds); if (T < 0.02) { break; }
+  }
+  // prospettiva aerea fino alle nuvole
+  let Tv = trasm(vec2<f32>(ta * exp(-0.5 * P.zNuvole / HR), ta * exp(-0.5 * P.zNuvole / HM)));
+  return vec4<f32>(L * Tv, T);
+}
+fn ombraNuvole(p: vec3<f32>) -> f32 {
+  if (P.nuvole <= 0.0 || P.sole.z <= 0.02) { return 1.0; }
+  let t = (P.zNuvole - p.z) / P.sole.z; if (t < 0.0) { return 1.0; } let q = p + P.sole * t; let c = copertura(q.x, q.y); return 1.0 - 0.8 * smoothstep(0.1, 0.6, c); // solo la copertura liscia: il dettaglio a 70 m faceva macchie a leopardo
 }
 fn ombra(p: vec3<f32>) -> f32 {
   var t = P.lato / P.n; for (var k = 0; k < 400; k++) { let q = p + P.sole * t; if (!dentro(q) || q.z > 3000.0) { return 1.0; } let dz = q.z - quota(q.x, q.y); if (dz < 0.0) { return 0.0; } t += max(dz * 0.5, P.lato / P.n * 0.5); }
@@ -238,7 +361,8 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
   // strisce): bisezione fra l'ultimo punto sopra e il primo sotto
   if (colpo == 1) { var a = t0; var b = t; for (var q = 0; q < 16; q++) { let m = 0.5 * (a + b); let pm = P.occhio + d * m; if (sdist(pm, m * kp) < 0.3 * m * kp + 0.01) { b = m; } else { a = m; } } t = b; p = P.occhio + d * t; }
   if (colpo == 0) {
-    if (d.z > 0.0) { col = diffusa(P.occhio.z, d, -1.0); let s = dot(d, P.sole); if (s > 0.99996) { col += sole_su_terreno(P.occhio.z) * 50.0; } }
+    if (d.z > 0.0) { col = diffusa(P.occhio.z, d, -1.0); let s = dot(d, P.sole); if (s > 0.99996) { col += sole_su_terreno(P.occhio.z) * 50.0; }
+      let nv = nuvoleLungo(P.occhio, d, 1e9); col = col * nv.w + nv.xyz; }
     else { // oltre il bordo: mare aperto
       let tt = -P.occhio.z / d.z; p = P.occhio + d * tt; colpo = 2; t = tt; }
   }
@@ -247,7 +371,9 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
     if (zt > 0.0 && colpo == 1) {
       var nn = normale(p.x, p.y); let pend = pendenzaVersante(p.x, p.y);
       var alb = vec3<f32>(0.128, 0.097, 0.063);                               // suolo (USGS)
-      let fr = fraRoccia(p); alb = mix(alb, P.roccia, fr);                    // roccia nuda oltre Sc, a fascia (vedi fraRoccia)
+      let fr = fraRoccia(p); let fpx = t * kp; alb = mix(alb, coloreDolomia(p, P.roccia, fpx), fr); // roccia nuda oltre Sc, a fascia (vedi fraRoccia)
+      if (P.foto > 0.5 && fr > 0.3) { let gs = scanalature(p, fpx); let gh3 = vec3<f32>(gs, 0.0); nn = normalize(nn - fr * (gh3 - dot(gh3, nn) * nn)); }
+      let gh = ghiaione(p); if (gh > 0.0) { let cl = rum(p / 6.0) * vis(6.0, fpx); alb = mix(alb, P.roccia * (1.05 + 0.08 * cl) * vec3<f32>(0.98, 1.0, 1.04), gh * (1.0 - fr)); }
       let gdv = campo(p.x, p.y);
       if (gdv.y > 0.0 && gdv.x <= 0.0) { alb = P.roccia * mix(1.0, 0.75, smoothstep(0.0, 3.0, gdv.y)); } // ghiaione: la stessa roccia in blocchi; più scura per le ombre fra i clasti (0,75, DEBOLE)
       // formazioni (dossier 18): roccia e ghiaione col colore dell'unità alla quota del punto; il suolo arido eredita il colore
@@ -264,7 +390,7 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
           alb = mix(pulito, sporco, clamp(gdv.y / P.hstella, 0.0, 1.0));
         }
       }
-      if (gdv.x <= 0.0 && gdv.y <= 0.5) { alb = vegetazione(p, alb, fr); }
+      if (gdv.x <= 0.0 && gdv.y <= 0.5) { alb = vegetazione(p, alb, max(fr, 0.85 * ghiaione(p))); }
       if (zt < P.hs && pend < P.sc) { alb = vec3<f32>(0.271, 0.244, 0.181); } // battigia (sabbia secca, USGS)
       if (zt < 0.5 * P.hs && pend < P.sc) { alb = vec3<f32>(0.142, 0.123, 0.073); } // sabbia bagnata (USGS)
       // superficie spostata (§10): normale dal gradiente della distanza, luce nelle fessure, tinta del blocco
@@ -276,8 +402,13 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
         nn = normalize(nn - (gr - dot(gr, nn) * nn));                          // normale liscia meno la parte tangente
         let dv = dettaglio(p, fp); luceF = dv.y; alb = alb * dv.z;
       }
-      let diretta = Ls * max(dot(nn, P.sole), 0.0) * ombra(p + normale(p.x, p.y) * (1.5 * P.lato / P.n)) * ombraVicina(p + nn * 0.05, t * kp) * luceF;
-      col = alb / PI * (diretta + luceIndiretta(p + normale(p.x, p.y) * (1.5 * P.lato / P.n), nn, cielo) * luceF);
+      let diretta = Ls * ombraNuvole(p) * max(dot(nn, P.sole), 0.0) * ombra(p + normale(p.x, p.y) * (1.5 * P.lato / P.n)) * ombraVicina(p + nn * 0.05, t * kp) * luceF;
+      // rugosità sotto il pixel sulla roccia (dossier 24): ombre proprie dei blocchi che non si vedono una per una. A luce
+      // radente la faccia illuminata si oscura prima (il terminatore diventa netto, come in foto); il cielo vede meno dentro
+      // le fessure. Fattori [a memoria, DEBOLI]
+      var mDir = 1.0; var mInd = 1.0;
+      if (P.foto > 0.5) { let cs = max(dot(nn, P.sole), 0.0); mDir = mix(1.0, smoothstep(0.0, 0.45, cs), 0.8 * fr); mInd = mix(1.0, 0.65, fr); }
+      col = alb / PI * (diretta * mDir + luceIndiretta(p + normale(p.x, p.y) * (1.5 * P.lato / P.n), nn, cielo) * luceF * mInd);
     } else { // acqua
       let sl = pendenzaMare(p.x, p.y); let nn = normalize(vec3<f32>(-sl.x, -sl.y, 1.0)); let c = max(dot(-d, nn), 0.0); let F = 0.02 + 0.98 * pow(1.0 - c, 5.0);
       var rd = reflect(d, nn); rd.z = abs(rd.z); let rifl = diffusa(0.0, rd, -1.0);
@@ -314,11 +445,11 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
 }`;
 
 // crea e lancia una resa; ritorna i pixel RGBA (Uint8Array) — da chiamare dove c'è un GPUDevice
-export async function rendi(device, { Z, n, lato, occhio, guarda, sole, fov = 0.9, W = 960, H = 540, esposizione = 1, sc = 1.25, onde = null, Lo = 1, Mo = 0, hs = 0, roccia = [0.145, 0.129, 0.103], scalaMat = 0, gd = null, ela = 1e9, hstella = 0.066, pila = null, periodo = 1, scost = null, suolo = 0.85, suoli = null, rocce = null, micro = null, vegeta = null }) {
+export async function rendi(device, { Z, n, lato, occhio, guarda, sole, fov = 0.9, W = 960, H = 540, esposizione = 1, sc = 1.25, onde = null, Lo = 1, Mo = 0, hs = 0, roccia = [0.145, 0.129, 0.103], scalaMat = 0, gd = null, ela = 1e9, hstella = 0.066, pila = null, periodo = 1, scost = null, suolo = 0.85, suoli = null, rocce = null, micro = null, vegeta = null, nuvole = 0, zNuvole = 4000, foschia = 1, foto = 0 }) {
   const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
   const croce = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const av = norm(guarda.map((g, i) => g - occhio[i])), de = norm(croce(av, [0, 0, 1])), su = croce(de, av), so = norm(sole);
-  const par = new Float32Array([...occhio, lato, ...av, n, ...de, fov, ...su, esposizione, ...so, sc, ...roccia, scalaMat, W, H, Lo, onde ? Mo : 0, hs, ela, hstella, gd ? 1 : 0, pila ? pila.length / 4 : 0, periodo, suolo, suoli ? 1 : 0, ...(micro ? [micro.A, micro.betaR, micro.betaS, micro.dir, micro.dMax, micro.sOmog] : [0, 3.5, 4.5, 0, 0, 1]), vegeta ? vegeta.bosco : 0, vegeta ? vegeta.prato : 0]);
+  const par = new Float32Array([...occhio, lato, ...av, n, ...de, fov, ...su, esposizione, ...so, sc, ...roccia, scalaMat, W, H, Lo, onde ? Mo : 0, hs, ela, hstella, gd ? 1 : 0, pila ? pila.length / 4 : 0, periodo, suolo, suoli ? 1 : 0, ...(micro ? [micro.A, micro.betaR, micro.betaS, micro.dir, micro.dMax, micro.sOmog] : [0, 3.5, 4.5, 0, 0, 1]), vegeta ? vegeta.bosco : 0, vegeta ? vegeta.prato : 0, nuvole, zNuvole, foschia, foto]);
   const ub = device.createBuffer({ size: par.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   device.queue.writeBuffer(ub, 0, par);
   const zb = device.createBuffer({ size: Z.length * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });

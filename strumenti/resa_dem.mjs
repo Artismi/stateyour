@@ -29,14 +29,14 @@ let cx = lato / 2, cy = lato / 2, ox, oy; const off = Number(process.env.OFFSET 
 if (process.env.CAMERA === 'auto') { const ord = [...V.Z].sort((a, b) => a - b), q98 = ord[Math.floor(0.98 * ord.length)]; let sx = 0, sy = 0, c = 0; V.Z.forEach((z, k) => { if (z >= q98) { sx += (k % n) * dx; sy += Math.floor(k / n) * dx; c++; } }); cx = sx / c; cy = sy / c;
   let best = 1e9; for (let a = 0; a < 36; a++) { const x = cx + off * Math.cos((a * Math.PI) / 18), y = cy + off * Math.sin((a * Math.PI) / 18); if (x < 0 || y < 0 || x > lato || y > lato) continue; if (q(x, y) < best) { best = q(x, y); ox = x; oy = y; } } }
 else { ox = cx - off; oy = cy - off; }
-const zg = process.env.GUARDA_Z ? Number(process.env.GUARDA_Z) : 2700, cam = { occhio: [ox, oy, q(ox, oy) + 300], guarda: [cx, cy, zg], fov: 0.8 };
+const zg = process.env.GUARDA_Z ? Number(process.env.GUARDA_Z) : 2700, cam = { occhio: [ox, oy, q(ox, oy) + Number(process.env.ALZO || 300)], guarda: [cx, cy, zg], fov: 0.8 };
 const ax = cam.guarda[0] - cam.occhio[0], ay = cam.guarda[1] - cam.occhio[1], al = Math.hypot(ax, ay), ca = Math.cos(0.7), sa = Math.sin(0.7), sx0 = -ax / al, sy0 = -ay / al, sole = [sx0 * ca - sy0 * sa, sx0 * sa + sy0 * ca, Math.tan(0.5)];
 // patina degli affioramenti (licheni, ossidi, ombre dei pori): la riflettanza di laboratorio è della polvere fresca;
 // la parete esposta è più scura. Fattore 0,55 [a memoria, DEBOLE]: ~0,4 a 550 nm per la dolomia in parete
 const PATINA = Number(process.env.PATINA || 0.55);
 const micro = process.env.MICRO === '0' ? null : { A: 1.0, betaR: 3.5, betaS: 4.5, dir: 0.35, dMax: 3.6, sOmog: 2 };
 const px = await conGPU(async (a) => { const { rendi } = await import('/src/dinamica/resa.js'); return Array.from(await rendi(window.gpu, a)); }, {
-  Z: V.Z, n, lato, ...cam, sole, W, H: Hh, esposizione: Number(process.env.ESPOSIZIONE || 0.2), sc: ROERING.Sc, roccia: LITOLOGIE.dolomia.colore.map((c) => c * PATINA), scalaMat: Math.max(2 * dx, 20), ...(gdD ? { gd: gdD } : {}), ...(process.env.VEG === '0' ? {} : { vegeta: { bosco: Number(process.env.BOSCO || 1950), prato: Number(process.env.PRATO || 2450) } }), ...(micro ? { micro } : {}) });
+  Z: V.Z, n, lato, ...cam, sole, W, H: Hh, esposizione: Number(process.env.ESPOSIZIONE || 0.2), sc: ROERING.Sc, roccia: LITOLOGIE.dolomia.colore.map((c) => c * PATINA), scalaMat: Math.max(2 * dx, 20), ...(gdD ? { gd: gdD } : {}), ...(process.env.VEG === '0' ? {} : { vegeta: { bosco: Number(process.env.BOSCO || 1950), prato: Number(process.env.PRATO || 2450) } }), ...(micro ? { micro } : {}), foto: Number(process.env.FOTO || 0), nuvole: Number(process.env.NUVOLE || 0), zNuvole: Number(process.env.ZNUVOLE || 4200), foschia: Number(process.env.FOSCHIA || 1) });
 const crc = (bb) => { let c, tt = []; for (let p = 0; p < 256; p++) { c = p; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; tt[p] = c >>> 0; } c = 0xffffffff; for (const x of bb) c = tt[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
 const blocco = (tipo, dati) => { const l = Buffer.alloc(4); l.writeUInt32BE(dati.length); const td = Buffer.concat([Buffer.from(tipo), dati]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
 const ih = Buffer.alloc(13); ih.writeUInt32BE(W, 0); ih.writeUInt32BE(Hh, 4); ih[8] = 8; ih[9] = 6;
