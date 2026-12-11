@@ -139,7 +139,9 @@ export function stratoDi(h, k, nx, dx, strati) {
 // Le pareti nude arretrano e il ghiaione si posa a 32°; dove il ghiaione copre la roccia (d > nudo) valgono le sue
 // proprietà: K dello strato più tenero e Sc = riposo. Fiumi e versanti tolgono o posano ghiaione (prima il ghiaione, poi la
 // roccia: d = max(0, d + Δh)).
-export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti = null, coste = null, Ac = 0, G = 0, strati = null, ghiaione = null, fissi = null, uscite = null, apporto = null, suolo = null, dinf = false, scVar = null, giunti = null, kw = 0, frane = false }) {
+const SONDA = typeof process !== 'undefined' && process.env && process.env.DEBUG_MIN === '1';
+function sonda(nome, h, nx, ny) { if (!SONDA) return; let m = 1e9, km = 0; for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const k = j * nx + i; if (h[k] < m) { m = h[k]; km = k; } } console.error('  ' + nome.padEnd(10), m.toFixed(1), km % nx, Math.floor(km / nx)); }
+export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti = null, coste = null, Ac = 0, G = 0, strati = null, ghiaione = null, fissi = null, uscite = null, apporto = null, suolo = null, dinf = false, scVar = null, giunti = null, kw = 0, frane = false, snellezza = 0, durezza = null }) {
   // suolo = { s: spessore (m), dep: deposito cumulato (m), clima: moltiplicatore della produzione } (suoli.js, dossier 18 §3)
   // fissi: celle a quota imposta (bordo di una finestra ritagliata da un paesaggio più grande: §14)
   const N = nx * ny, uu = (k) => (typeof U === 'number' ? U : U[k]);
@@ -161,8 +163,17 @@ export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti 
   // SOGLIA DISTRIBUITA (dossier 20 §2): Sc di ogni cella × exp(σ·g), g un campo liscio a media 0 e varianza 1 (rumore di
   // valore su una griglia di passo scVar.scala, con seme): la resistenza dell'ammasso varia nello spazio (fratture,
   // alterazione, acqua) e l'istogramma delle pendenze non si ammassa più su un tetto rigido. σ e scala DEBOLI.
-  const J = giunti ? campoGiunti(nx, ny, dx, giunti) : null;
-  if (J) { if (!Kc) { Kc = new Float64Array(N).fill(K); ScC = new Float64Array(N).fill(versanti ? versanti.Sc : 1.25); } for (let k = 0; k < N; k++) { if (strati && strati.tipo && strati.tipo[stratoDi(h, k, nx, dx, strati)] !== 'blocchi') continue; Kc[k] *= J[k]; ScC[k] /= 1 + (J[k] - 1) / 2; } } // solo la roccia a blocchi: le tenere sono già fratturate ovunque
+  const J0 = giunti ? campoGiunti(nx, ny, dx, giunti) : null;
+  // DUREZZA (dossier 23): ogni banco (spessore tb, contato dalla quota di riferimento z0) ha una durezza propria, lognormale
+  // σ_b, e il banco cambia lateralmente (lenti a scala 'scala', σ_l): D = exp(σ_b·g_banco + σ_l·G). Il banco più duro
+  // incide e arretra 1/D volte, e tiene pendenze D^¼ volte più ripide [forma e valori DEBOLI]. Da qui cenge, gradini e torri
+  // diverse fra loro; insieme ai giunti (la fibra verticale) decide dove la roccia cede.
+  let Dz = null;
+  if (durezza) { const { tb = 10, sigma = 0.5, sigmaLat = 0.3, scala = 1000, seme = 5, z0 = 0 } = durezza, Gl = campoLiscio(nx, ny, dx, scala, seme + 101);
+    const hb = (n) => { let v = (Math.imul(n | 0, 2654435761) ^ Math.imul(seme, 40503)) >>> 0; v ^= v >>> 15; v = Math.imul(v, 0x2c1b3c6d) >>> 0; v ^= v >>> 12; v = Math.imul(v, 0x297a2d39) >>> 0; v ^= v >>> 15; const u = (v + 0.5) / 4294967296, w = (Math.imul(v, 0x9e3779b1) >>> 0) / 4294967296 + 1e-9; return Math.sqrt(-2 * Math.log(w)) * Math.cos(2 * Math.PI * u); };
+    const solD = SOLLEVATO.get(h); Dz = new Float64Array(N); for (let k = 0; k < N; k++) { const z = h[k] - (solD ? solD[k] : 0) - z0, n = Math.floor(z / tb), f = z / tb - n, a = hb(n), c = hb(n + 1), g = a + (c - a) * Math.max(0, Math.min(1, (f - 0.9) / 0.1)); Dz[k] = Math.exp(sigma * g + sigmaLat * Gl[k]); } }
+  const J = J0 || Dz ? new Float64Array(N).map((_, k) => (J0 ? J0[k] : 1) / (Dz ? Dz[k] : 1)) : null; // moltiplicatore dell'arretramento
+  if (J0 || Dz) { if (!Kc) { Kc = new Float64Array(N).fill(K); ScC = new Float64Array(N).fill(versanti ? versanti.Sc : 1.25); } for (let k = 0; k < N; k++) { if (Dz) { Kc[k] /= Dz[k]; ScC[k] *= Math.pow(Dz[k], 0.25); } if (!J0 || (strati && strati.tipo && strati.tipo[stratoDi(h, k, nx, dx, strati)] !== 'blocchi')) continue; Kc[k] *= J0[k]; ScC[k] /= 1 + (J0[k] - 1) / 2; } } // solo la roccia a blocchi: le tenere sono già fratturate ovunque
   if (scVar && ScC) { const G = campoLiscio(nx, ny, dx, scVar.scala, scVar.seme ?? 1); for (let k = 0; k < N; k++) ScC[k] *= Math.exp(scVar.sigma * G[k]); }
   const { ric, dist, ordine, A } = drenaggio(h, nx, ny, dx, uscite, apporto, dinf);
   const Fk = new Float64Array(N);
@@ -182,6 +193,7 @@ export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti 
     }
     if (cambio < 1e-9 && it > 0) break;
   }
+  sonda('fiumi', h, nx, ny);
   if (coste) costa(h, nx, ny, dx, dt, coste);
   if (versanti) {
     const fisso = new Uint8Array(N); for (let k = 0; k < N; k++) if (h[k] < 0 || (fissi && fissi[k])) fisso[k] = 1;
@@ -195,6 +207,7 @@ export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti 
   // basso ha già il valore finale). Il materiale franato va al fiume, che lo porta via (colate che alimentano il canale):
   // massa NON conservata, dichiarato. Senza questo, a 10 m le argilliti restano muri (l'arretramento delle pareti, 0,1
   // mm/anno, è più lento del sollevamento).
+  sonda('versanti', h, nx, ny);
   if (frane && ScC) {
     const B = new Uint8Array(N); if (strati && strati.tipo) for (let k = 0; k < N; k++) if (strati.tipo[stratoDi(h, k, nx, dx, strati)] === 'blocchi' && !(ghiaione && ghiaione.d[k] > (ghiaione.nudo ?? 0.5))) B[k] = 1;
     const ord = Array.from({ length: N }, (_, k) => k).sort((p, q) => h[p] - h[q]), D2 = Math.SQRT2 * dx;
@@ -204,13 +217,15 @@ export function passoPaesaggio(h, nx, ny, dx, dt, { K, m = 0.5, U = 0, versanti 
         if (h[k] > lim + 1e-6) { if (ghiaione) ghiaione.d[k] = Math.max(0, ghiaione.d[k] - (h[k] - lim)); h[k] = lim; cambi++; } }
       if (!cambi) break; }
   }
+  sonda('frane', h, nx, ny);
   if (suolo) for (let k = 0; k < N; k++) { const dh = h[k] - hPrimaS[k]; if (h[k] < 0) { suolo.s[k] = 0; continue; } suolo.s[k] = Math.max(0, suolo.s[k] + dh); if (dh > 0) suolo.dep[k] += dh; }
   if (ghiaione) {
     const dd = ghiaione.d; for (let k = 0; k < N; k++) dd[k] = h[k] < 0 ? 0 : Math.max(0, dd[k] + h[k] - hPrima[k]);
     const fisso = new Uint8Array(N); for (let k = 0; k < N; k++) if (h[k] < 0) fisso[k] = 1;
     // roccia a blocchi: arretramento parallelo (pareti.js §15) con l'accumulatore nello stato del ghiaione
     let par = null; if (strati && strati.tipo && ghiaione.parallelo !== false) { par = new Uint8Array(N); for (let k = 0; k < N; k++) if (h[k] > 0 && strati.tipo[stratoDi(h, k, nx, dx, strati)] === 'blocchi') par[k] = 1; ghiaione.A ??= new Float64Array(N); }
-    if (ghiaione.crolli !== false) crolli(h, dd, nx, ny, dx, dt, { ...ghiaione, fisso, parallelo: par, A: par ? ghiaione.A : null, eMolt: J }); // false: le pareti le fa blocchi.js
+    if (ghiaione.crolli !== false) crolli(h, dd, nx, ny, dx, dt, { ...ghiaione, fisso, parallelo: par, A: par ? ghiaione.A : null, eMolt: J, snellezza }); // false: le pareti le fa blocchi.js
   }
+  sonda('pareti', h, nx, ny);
   return h;
 }

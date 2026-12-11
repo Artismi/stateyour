@@ -49,8 +49,25 @@ const SU = { s: new Float64Array(N).fill(0.3), dep: new Float64Array(N), clima: 
 const VERS = { ...ROERING, K: ROERING.K * Number(process.env.DV || 1), implicito: true, diagonali: true }, dt = 2e4, T0 = Date.now();
 const Hg = new Float64Array(N); let ELAg = 1e9;
 const salva = (t) => { writeFileSync(new URL(`misure/${out}_${t}.json`, import.meta.url), JSON.stringify({ nx, ny, dx, t, strati: { ...ST, facies: undefined }, faciesUsata: !!fac, ELA: ELAg, U: Number(process.env.CANYON_U || (DOL || CER ? 1e-3 : 3e-4)), H: Array.from(Hg, (v) => +v.toFixed(1)), arido: PAES === 'canyon', s: Array.from(SU.s, (v) => +v.toFixed(3)), dep: Array.from(SU.dep, (v) => +v.toFixed(2)), u: Array.from({ length: N }, (_, k) => (h[k] < 0 ? -1 : stratoDi(h, k, nx, dx, ST))), b: Array.from(h, (v) => +v.toFixed(2)), d: Array.from(dG, (v) => +v.toFixed(2)) })); };
+function faseGlaciale(tt) {
+  const f = Number(process.env.GLAC_F || 4), nc = Math.floor(nx / f), mc = Math.floor(ny / f), Nc = nc * mc, T1 = Date.now();
+  const bc = new Float64Array(Nc), dc = new Float64Array(Nc), Hc = new Float64Array(Nc);
+  for (let J = 0; J < mc; J++) for (let I = 0; I < nc; I++) { let sb = 0, sd = 0; for (let b = 0; b < f; b++) for (let a = 0; a < f; a++) { const k = (J * f + b) * nx + I * f + a; sb += h[k]; sd += dG[k]; } bc[J * nc + I] = sb / (f * f); dc[J * nc + I] = sd / (f * f); }
+  const b0 = Float64Array.from(bc), d0 = Float64Array.from(dc); let zn = 1e9, zm = -1e9; for (const v of bc) { zn = Math.min(zn, v); zm = Math.max(zm, v); }
+  const ELA = zn + Number(process.env.GLAC_ELA || 0.5) * (zm - zn); ELAg = ELA;
+  glaciazione({ b: bc, H: Hc, d: dc }, nc, mc, dx * f, { ELA, anni: Number(process.env.GLAC_FASE || 2e4), ciclo: 1000, anniGhiaccio: Number(process.env.GLAC_AG || 200), dt: 1, pozzo: true });
+  let ghi = 0, scavo = 0; for (let k = 0; k < Nc; k++) { if (Hc[k] > 1) ghi++; scavo = Math.min(scavo, bc[k] - b0[k]); }
+  const at = (A, x, y) => { const i0 = Math.max(0, Math.min(nc - 2, Math.floor(x))), j0 = Math.max(0, Math.min(mc - 2, Math.floor(y))), fx = Math.max(0, Math.min(1, x - i0)), fy = Math.max(0, Math.min(1, y - j0)); return (A(j0 * nc + i0) * (1 - fx) + A(j0 * nc + i0 + 1) * fx) * (1 - fy) + (A((j0 + 1) * nc + i0) * (1 - fx) + A((j0 + 1) * nc + i0 + 1) * fx) * fy; };
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (usc[k]) continue; const x = (i + 0.5) / f - 0.5, y = (j + 0.5) / f - 0.5;
+    const db = at((q) => bc[q] - b0[q], x, y), dd = at((q) => dc[q] - d0[q], x, y); h[k] += db; if (dd > 0) { h[k] += dd; dG[k] += dd; } }
+  console.error(`  fase glaciale a ${(tt / 1e6).toFixed(2)} Ma: ELA ${ELA.toFixed(0)} m, ${(100 * ghi / Nc).toFixed(0)} % sotto il ghiaccio, scavo massimo ${(-scavo).toFixed(0)} m (${((Date.now() - T1) / 1000).toFixed(0)} s)`);
+}
 for (let t = 0, p = 1; t < anni; t += dt, p++) {
-  passoPaesaggio(h, nx, ny, dx, dt, { K: Number(process.env.CANYON_K || (DOL || CER ? 5e-6 : 2e-7)), m: 0.5, U, versanti: VERS, Ac: Number(process.env.AC ?? 5e4), G: Number(process.env.CANYON_G || 0), strati: ST, ghiaione: { d: dG, e: DOL ? 1e-4 : 5e-4 }, uscite: usc, ...(process.env.BASE ? { fissi: usc } : {}), apporto: app, suolo: SU, dinf: process.env.DINF === '1', scVar: process.env.SCVAR ? { sigma: Number(process.env.SCVAR), scala: 500, seme: 3 } : null, kw: Number(process.env.KW || 0), frane: process.env.FRANE === '1', giunti: process.env.GIUNTI ? { passo: Number(process.env.GIUNTI), fattore: Number(process.env.GIUNTI_F || 3) } : null });
+  passoPaesaggio(h, nx, ny, dx, dt, { K: Number(process.env.CANYON_K || (DOL || CER ? 5e-6 : 2e-7)), m: 0.5, U, versanti: VERS, Ac: Number(process.env.AC ?? 5e4), G: Number(process.env.CANYON_G || 0), strati: ST, ghiaione: { d: dG, e: DOL ? 1e-4 : 5e-4 }, uscite: usc, ...(process.env.BASE ? { fissi: usc } : {}), apporto: app, suolo: SU, dinf: process.env.DINF === '1', scVar: process.env.SCVAR ? { sigma: Number(process.env.SCVAR), scala: 500, seme: 3 } : null, kw: Number(process.env.KW || 0), frane: process.env.FRANE === '1', snellezza: Number(process.env.SNELL || 0), durezza: process.env.DUREZZA ? { tb: 10, sigma: Number(process.env.DUREZZA), sigmaLat: 0.3, scala: 1000 } : null, giunti: process.env.GIUNTI ? { passo: Number(process.env.GIUNTI), fattore: Number(process.env.GIUNTI_F || 3) } : null });
+  // CICLI GLACIALI (dossier 23): negli ultimi CICLI_GLAC anni, ogni 100 ka una fase glaciale di GLAC_FASE anni (default 2e4)
+  // con glaciazione.js (ghiaccio SIA, scivolamento, erosione K_G·u_s^l, pareti, detriti) su una griglia GLAC_F volte più grossa;
+  // la variazione del letto torna sulla griglia fine (bilineare). ELA = minimo + GLAC_ELA·(massimo − minimo) (default 0,5).
+  if (process.env.CICLI_GLAC && t + dt > anni - Number(process.env.CICLI_GLAC) && Math.round((t + dt) / dt) % Math.round(1e5 / dt) === 0) faseGlaciale(t + dt);
   if (p % 10 === 0) { let zm = -1e9, zn = 1e9; for (let k = 0; k < N; k++) if (!usc[k]) { zm = Math.max(zm, h[k]); zn = Math.min(zn, h[k]); } console.error(`t ${(t + dt) / 1e6} Ma (${((Date.now() - T0) / 1000).toFixed(0)} s): quote ${zn.toFixed(0)}–${zm.toFixed(0)} m`); }
   if (p % ogni === 0) salva(t + dt);
 }

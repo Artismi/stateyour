@@ -31,3 +31,15 @@ if (!ok) process.exit(1);
   console.log(`K2p caduto ${(vol * dx * dx / 1e6).toFixed(3)} milioni di m³, variazione ${e.toExponential(2)}, scarto della cima ${scarto} m, celle dell'altopiano rimaste ${resta} ${ok ? 'PASSA' : 'FALLISCE (dichiarato: criterio mal posto, vedi K2p′)'}`);
   if (e >= 1e-9 || !(vol > 0)) process.exit(1);
 }
+
+// K4 (dossier 23): snellezza λ = 4. Ago 10 m × 300 m crolla (≤ 120 m, piede 100 + riposo); torre 50 × 180 m resta (280);
+// altopiano 500 × 250 m alto 300 resta intero (1250 celle). Soglie fissate prima della prova.
+{
+  const n = 60, dx = 10, N = n * n, h = new Float64Array(N).fill(100), d = new Float64Array(N), par = new Uint8Array(N).fill(1);
+  for (let j = 30; j < 55; j++) for (let i = 5; i < 55; i++) h[j * n + i] = 400;
+  h[15 * n + 20] = 400; for (let j = 10; j < 15; j++) for (let i = 40; i < 45; i++) h[j * n + i] = 280;
+  crolli(h, d, n, n, dx, 1, { e: 0, riposo: 0.62, parallelo: par, A: new Float64Array(N), snellezza: 4 });
+  let alt = 0; for (let j = 30; j < 55; j++) for (let i = 5; i < 55; i++) if (h[j * n + i] >= 399) alt++;
+  const ok = h[15 * n + 20] <= 120 && Math.abs(h[12 * n + 42] - 280) < 1e-9 && alt === 1250;
+  console.log(`K4 snellezza: ago ${h[15 * n + 20].toFixed(0)} m, torre ${h[12 * n + 42].toFixed(0)} m, altopiano ${alt}/1250 ${ok ? 'PASSA' : 'FALLISCE'}`);
+}

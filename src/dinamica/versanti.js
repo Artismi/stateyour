@@ -127,8 +127,8 @@ export function passoVersantiImplicito(h, nx, ny, dx, dt, { K, Sc, U = 0, fisso 
   // la diffusione non crea minimi locali: la retta di Newton vicino a Sc può scavalcare (misurato, dossier 23: buche di 17 m
   // sotto il bordo fisso in un passo a 10 m). Una cella libera che scende non va sotto il più basso dei suoi vicini.
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (!libero(k) || x[k] >= h[k]) continue;
-    let mn = Infinity; if (i > 0) mn = Math.min(mn, x[k - 1]); if (i + 1 < nx) mn = Math.min(mn, x[k + 1]); if (j > 0) mn = Math.min(mn, x[k - nx]); if (j + 1 < ny) mn = Math.min(mn, x[k + nx]);
-    if (x[k] < mn) x[k] = Math.min(h[k], mn); }
+    let mn = h[k]; if (i > 0) mn = Math.min(mn, h[k - 1]); if (i + 1 < nx) mn = Math.min(mn, h[k + 1]); if (j > 0) mn = Math.min(mn, h[k - nx]); if (j + 1 < ny) mn = Math.min(mn, h[k + nx]);
+    if (x[k] < mn) x[k] = mn; } // principio del massimo sui valori del passo prima (non sui nuovi: scenderebbero insieme)
   h.set(x);
   return frane(h, nx, ny, dx, Sc, fisso, diagonali);
 }
