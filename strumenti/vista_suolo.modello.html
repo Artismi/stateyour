@@ -18,10 +18,10 @@ float acqua(vec3 p){ vec3 x=vec3(p.x,p.y,-p.z)/uNW.w-.5; ivec3 i=ivec3(floor(x))
 vec2 vor2(vec2 q, float sd){ vec2 i=floor(q), f=fract(q); float d1=9., d2=9.; for(int a=-1;a<=1;a++) for(int b=-1;b<=1;b++){ vec2 o=vec2(a,b); vec2 h=vec2(hf(vec3(i+o,sd)),hf(vec3(i+o,sd+7.)));
   float d=length(o+.15+.7*h-f); if(d<d1){d2=d1;d1=d;} else if(d<d2) d2=d; } return vec2(d1,d2); }
 // la radice: epidermide (cellule allungate 150×18 µm che sporgono un poco) e corteccia (cellule ≈ 30 µm), pareti come bordi di Voronoi
-float radice(vec3 p, out float m){ vec2 c=vec2(p.y-uRad.x,p.z-uRad.y); float rr=length(c), s=atan(c.y,c.x)*uRad.z, prof=uRad.z-rr; m=6.;
-  vec2 e=vor2(vec2(p.x/1500.,s/180.),3.); float bordo=(e.y-e.x); float d=-prof-6.*smoothstep(0.,.25,bordo)+1.5*(vn(p*.05)-.5);
-  if(prof>-2.){ float strato=floor(max(prof-150.,0.)/300.); vec2 cc=prof<150.?e:vor2(vec2(p.x/1000.,s/300.+strato*.37),11.+strato); float w=(cc.y-cc.x)*(prof<150.?180.:300.);
-    float lw=prof<150.?abs(prof-150.):abs(mod(prof-150.,300.)-150.)-130.; lw=prof<150.?min(lw,prof+2.):max(-lw+20.-20.,abs(mod(prof-150.,300.))); /* pareti fra gli strati della corteccia */
+float radice(vec3 p, out float m){ float k=uRad.w>0.?uRad.w:1.; /* k = U/10: le misure sotto sono in unità del prato (10 per µm) */
+  vec2 c=vec2(p.y-uRad.x,p.z-uRad.y); float rr=length(c), s=atan(c.y,c.x)*uRad.z/k, prof=(uRad.z-rr)/k; vec3 q=p/k; m=6.;
+  vec2 e=vor2(vec2(q.x/1500.,s/180.),3.); float bordo=(e.y-e.x); float d=(-prof-6.*smoothstep(0.,.25,bordo)+1.5*(vn(q*.05)-.5))*k;
+  if(prof>-2.){ float strato=floor(max(prof-150.,0.)/300.); vec2 cc=prof<150.?e:vor2(vec2(q.x/1000.,s/300.+strato*.37),11.+strato); float w=(cc.y-cc.x)*(prof<150.?180.:300.);
     float wl=min(w,min(abs(prof-150.),abs(mod(prof-150.,300.)))); m=wl<6.?6.:7.; }
   return d; }
 float mappa(vec3 p){
@@ -30,7 +30,7 @@ float mappa(vec3 p){
   vec3 lo=q-(vec3(c)+.5)*uBox.w, bb=uBox.w*.5-abs(lo); float bd=ESATTO?1e9:min(min(bb.x,bb.y),bb.z)+.5;
   float mr; float dr=max(radice(p,mr),p.z), d=dr, w=dr; MAT=mr; float dc=1e9; float mc=0.;
   int h=c.x+uNG.x*(c.y+uNG.y*c.z); vec4 H=texelFetch(uCel,ivec2(h%256,h/256),0); int e0=int(H.x), ne=int(H.y);
-  for(int t=0;t<96;t++){ if(t>=ne) break; int e=2*(e0+t); vec4 A=texelFetch(uMol,ivec2(e%1024,e/1024),0), B=texelFetch(uMol,ivec2((e+1)%1024,(e+1)/1024),0);
+  for(int t=0;t<192;t++){ if(t>=ne) break; int e=2*(e0+t); vec4 A=texelFetch(uMol,ivec2(e%1024,e/1024),0), B=texelFetch(uMol,ivec2((e+1)%1024,(e+1)/1024),0);
     int ty=int(A.w+.5)%10; vec3 u=p-A.xyz;
     if(ty==1){ mat3 R=rot(vec3(B.z,fract(B.z*7.3),fract(B.z*13.1))); vec3 v=transpose(R)*u; float r=B.x; int mi=int(B.w+.5); float ab=uHab[mi];
       float dg; // abito: 0 granulo, 1 lamina, 2 prisma, 3 cubo o romboedro, 4 ottaedro; spigoli smussati dal trasporto
@@ -57,7 +57,7 @@ float mappa(vec3 p){
       if(fo!=8) db+=.35*(vn(u*.6+spc)-.5);
       if(db<dc){ dc=db; mc=20.+float(gil); SPC=spc; FO=float(fo+16*dor); } }
     else if(ty==3||ty==4){ vec3 dv=B.xyz-A.xyz; float hh=clamp(dot(u,dv)/max(dot(dv,dv),1e-3),0.,1.); float dd=length(u-dv*hh)-B.w+.6*(vn(u*.3)-.5);
-      if(ty==4){ dd=smin(dd,dr,30.); } dd=max(dd,p.z); if(dd<d){ d=dd; MAT=ty==3?9.:8.; } }
+      if(ty==4){ dd=smin(dd,dr,30.*(uRad.w>0.?uRad.w:1.)); } dd=max(dd,p.z); if(dd<d){ d=dd; MAT=ty==3?9.:8.; } }
     else if(ty==7){ float dd=max(length(u)-B.x+.5*(vn(u*.4)-.5),p.z); if(dd<d){ d=dd; MAT=15.; } } // conidio
     else if(ty==5){ mat3 R=rot(vec3(B.w,fract(B.w*5.1),fract(B.w*9.7))); vec3 v=transpose(R)*u; float rm=min(B.x,min(B.y,B.z))*.8; vec3 qb=abs(v)-B.xyz+rm; float df=length(max(qb,0.))+min(max(qb.x,max(qb.y,qb.z)),0.)-rm+rm*.6*(vn(v/rm*1.2+B.w*9.)-.5)+rm*.15*(vn(v/rm*4.)-.5); /* frammento: smussato e irregolare */
       vec2 cl=vor2(v.xy/vec2(90.,40.),5.); df=max(df,-(abs(v.z)-B.z*.6+20.*smoothstep(.0,.15,cl.y-cl.x)-20.)); /* tessuto vegetale morto: cellule vuote, pareti */

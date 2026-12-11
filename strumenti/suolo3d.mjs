@@ -222,7 +222,7 @@ if (mb) res.push(`ife ${(ife.length * 20 / U).toFixed(0)} µm, conidi ${conidi.l
 const peli = []; if (conRadice) { const area = (BOX[0] / U) * (2 * Math.PI * RR / U) * 1e-6, n = poisson(area * 60, ind, 'vita/suolo/peli'); // 60 peli/mm² [R: graminacee 20–100] su tutta la radice; restano quelli nel campione
   for (let i = 0; i < n; i++) { const x = BOX[0] * v(), th = 2 * Math.PI * v(), base = [x, RAD[0] + RR * Math.cos(th), RAD[1] + RR * Math.sin(th)], dir = [0.15 * (v() - 0.5), Math.cos(th), Math.sin(th)];
     if (base[1] < 0 || base[1] > BOX[1] || base[2] > 0 || base[2] < -BOX[2]) continue;
-    let p = base; for (let k = 0; k < 60; k++) { const q = p.map((y, j) => y + dir[j] * 25); if ((solido(q) < 50 && k > 2) || q[2] > 0) break; peli.push([p, q]); p = q; } } }
+    let p = base; const kp = U / 10; for (let k = 0; k < 60; k++) { const q = p.map((y, j) => y + dir[j] * 25 * kp); if ((solido(q) < 50 * kp && k > 2) || q[2] > 0) break; peli.push([p, q]); p = q; } } }
 if (conRadice) res.push(`peli radicali ${peli.length ? 'sì' : 'nessuno nel campione'}`);
 // ---------------------------------------------------------------- protisti e nematodi: Poisson nel campione
 const protisti = []; if (mb) for (const [k, t] of mb.eucarioti.protisti.entries()) { const n = poisson(t.perGrammo * grammi, ind, `vita/suolo/protisti ${k}`);
@@ -241,11 +241,11 @@ for (const c of cellule) { const e = c.r + 4; const ex = c.fo === 3 ? c.r * 2.6 
   metti(c.a.map((x, i) => Math.min(x, c.b[i]) - ex), c.a.map((x, i) => Math.max(x, c.b[i]) + ex), [...c.a, 2 + 10 * c.sp, ...c.b, c.g * 16384 + c.fo * 1024 + c.dorm * 512 + Math.min(511, Math.round(c.r * 4))]); }
 for (const [a, b, r] of ife) { const e = r + 5; metti(a.map((x, i) => Math.min(x, b[i]) - e), a.map((x, i) => Math.max(x, b[i]) + e), [...a, 3, ...b, r]); }
 for (const [c, r] of conidi) { const e = r + 4; metti(c.map((x) => x - e), c.map((x) => x + e), [...c, 7, r, 0, 0, 0]); }
-for (const [a, b] of peli) { const e = 60; metti(a.map((x, i) => Math.min(x, b[i]) - e), a.map((x, i) => Math.max(x, b[i]) + e), [...a, 4, ...b, 50]); }
+for (const [a, b] of peli) { const e = 60 * U / 10; metti(a.map((x, i) => Math.min(x, b[i]) - e), a.map((x, i) => Math.max(x, b[i]) + e), [...a, 4, ...b, 5 * U]); } // pelo Ø 10 µm [R: 5–20]
 for (const f of pom) { const e = Math.hypot(...f.dim) + 10; metti(f.c.map((x) => x - e), f.c.map((x) => x + e), [...f.c, 5, ...f.dim, f.s]); }
 for (const q of protisti) { const e = q.r * 1.6; metti(q.p.map((x) => x - e), q.p.map((x) => x + e), [...q.p, 6, q.r, q.k, v(), 0]); }
 const testa = [], voci = []; let piuPiena = 0; liste.forEach((l) => { testa.push(voci.length, l.length, 0, 0); piuPiena = Math.max(piuPiena, l.length); for (const x of l) voci.push(x); });
-if (piuPiena > 96) throw new Error(`cella con ${piuPiena} voci: il visore ne legge 96`);
+if (piuPiena > 192) { const l = liste.find((x) => x.length === piuPiena), n = {}; for (const x of l) { const t = Math.round(x[3]) % 10; n[t] = (n[t] ?? 0) + 1; } throw new Error(`cella con ${piuPiena} voci (per tipo ${JSON.stringify(n)}): il visore ne legge 192`); } // i biofilm del rizoplano sono fitti: fino a ~150 cocci in 2 µm³
 
 // la vista sulle colonie guarda dove i batteri sono più fitti vicino al taglio
 let fuoco = [BOX[0] / 2, BOX[1] / 2, -BOX[2] / 5], fv = -1; { const passo = Math.max(1, Math.floor(cellule.length / 400)), cam = cellule.filter((_, i) => i % Math.max(1, Math.floor(cellule.length / 5000)) === 0); // campionato: con 10⁵ cellule il confronto di tutte con tutte non finisce
@@ -262,9 +262,9 @@ const vivo = mb && !disegnaCellule ? ` La vita c'è (${C.vita.crosta ? 'crosta f
 const acquaTesto = statoAcqua === 'liquida' ? `l'acqua (azzurra, trasparente) riempie i pori più stretti di ${rCap >= 1e9 ? 'ogni taglia (saturo)' : (rCap / U).toFixed(0) + ' µm'}; il resto è ${C.aria.nome}.` : statoAcqua === 'ghiaccio' ? `i pori sono pieni di ghiaccio (bianco azzurro); il resto è ${C.aria.nome}.` : `nei pori c'è solo ${C.aria.nome}.`;
 const dati = { K: [...STRUTTURE.map((x) => (x ? h(x[1]) : [0.5, 0.5, 0.5])), ...Array.from({ length: 16 }, (_, i) => h(MIN[i]?.colore ?? '#808080'))], C: [...COL_GILDE.map(h), ...Array(15).fill([0.5, 0.5, 0.5])], S: Array(24).fill([1, 1, 1, 0]),
   hab: Array.from({ length: 16 }, (_, i) => MIN[i]?.abito ?? 0), statoAcqua: statoAcqua === 'ghiaccio' ? 1 : 0,
-  box: [...BOX, CL], ng: [...NG, 0], nw: [...NW, GW], acqua: Array.from(acqua), rad: [RAD[0], RAD[1], RR, 0], acq: [KM, tArg, 0, 0], seme: I.seme(ind, 'vita/suolo/visore'),
+  box: [...BOX, CL], ng: [...NG, 0], nw: [...NW, GW], acqua: Array.from(acqua), rad: [RAD[0], RAD[1], RR, U / 10], acq: [KM, tArg, 0, 0], seme: I.seme(ind, 'vita/suolo/visore'),
   titolo: `Un campione: ${C.nome}`,
-  testo: `${C.descrizione}, di ${(BOX[0] / U).toFixed(0)}×${(BOX[1] / U).toFixed(0)}×${(BOX[2] / U).toFixed(0)} µm, all'indirizzo ${ind}, tagliato a z = 0. Granelli di ${[...usate].map((i) => MIN[i].nome).join(', ')} con il rivestimento di ${C.argilla.nome}${aggregati.length ? '; i granelli fini stanno nei microaggregati, fra questi e la sabbia i macropori' : ''}; ${acquaTesto}${vivo} Colori illustrativi.`,
+  testo: `${C.descrizione}, di ${(BOX[0] / U).toFixed(0)}×${(BOX[1] / U).toFixed(0)}×${(BOX[2] / U).toFixed(0)} µm, all'indirizzo ${ind}, tagliato a z = 0. ${usate.size ? `Granelli di ${[...usate].map((i) => MIN[i].nome).join(', ')} con il rivestimento di ${C.argilla.nome}` : `Nessun granello in questa finestra${conRadice ? ': è sul fianco della radice' : ''}`}${aggregati.length ? '; i granelli fini stanno nei microaggregati, fra questi e la sabbia i macropori' : ''}; ${acquaTesto}${vivo} Colori illustrativi.`,
   leg: [...(FOTO ? [[`fototrofi della crosta (${FOTO.genere}): ${FOTO.nelCampione ?? 0} cellule`, COL_GILDE[9]]] : []), ...(mb && disegnaCellule ? GILDE.filter((g) => g.nelCampione > 0).map((g) => [`${g.nome}: ${g.nelCampione} cellule, ${[...specieNelCampione.keys()].filter((k) => tutteSpecie[k].gilda === GILDE.indexOf(g)).length} specie`, COL_GILDE[GILDE.indexOf(g)]]) : []), ...[...usate].map((i) => [MIN[i].nome, MIN[i].colore]), ...legStrutture], griglia: { testa, voci: voci.flat().map((x) => Math.round(x * 100) / 100) } };
 const sc = BOX[0] / 2000; // le viste sono scritte per il lato di 200 µm
 writeFileSync(new URL('./vista_suolo.html', import.meta.url), assembla(readFileSync(new URL('./vista_suolo.modello.html', import.meta.url), 'utf8')).replace('__DATI__', JSON.stringify(dati))
