@@ -27,7 +27,7 @@ import * as A from './alfabeto.js';
 import { grigliaDa, riempiDaCampo, riquadroTriangoli, riempiDaTriangoli, riquadroDaCampo } from './griglia.js';
 
 export const OPZIONI = Object.freeze({
-  celle: 40,          // celle sul lato più lungo della forma: la grana della lettura
+  celle: 40,          // celle sul lato più lungo della forma: la grana della lettura (il bersaglio ne ha FINEZZA volte tante)
   regolati: 4,        // quanti candidati, i migliori prima della regolazione, si regolano
   passiRegola: 40,    // passi di Nelder e Mead per numero regolato (con un tetto)
   tettoRegola: 500,
@@ -71,7 +71,8 @@ function scartoMorbido(G, t, f) {
   return s;
 }
 
-// la griglia a celle doppie, col bersaglio come frazione piena di ognuna (per regolare in fretta)
+// la griglia a celle doppie, col bersaglio come frazione piena di ognuna (per leggere e regolare in fretta); occ può
+// essere già una frazione
 function dimezza(G, occ) {
   const dim = G.dim.map((d) => Math.ceil(d / 2)), h = 2 * G.h, o = G.o.map((x) => x + G.h / 2);
   const N = dim[0] * dim[1] * dim[2], X = new Float64Array(N), Y = new Float64Array(N), Z = new Float64Array(N), t = new Float64Array(N);
@@ -113,8 +114,8 @@ const PERM = { z: [0, 1, 2], x: [1, 2, 0], y: [0, 2, 1] };
 function fette(G, occ, asse) {
   const [pu, pv, pk] = PERM[asse], [nu, nv, nk] = [G.dim[pu], G.dim[pv], G.dim[pk]];
   const passo = [1, G.dim[0], G.dim[0] * G.dim[1]];
-  const fetta = (k) => {
-    const m = new Uint8Array(nu * nv);
+  const fetta = (k, Tipo = Uint8Array) => {
+    const m = new Tipo(nu * nv);
     for (let v = 0; v < nv; v++) for (let u = 0; u < nu; u++) m[u + nu * v] = occ[u * passo[pu] + v * passo[pv] + k * passo[pk]];
     return m;
   };
@@ -202,11 +203,18 @@ function semplifica(p, tol) {
   return [...semplifica(p.slice(0, iMax + 1), tol).slice(0, -1), ...semplifica(p.slice(iMax), tol)];
 }
 
-function tornio(G, occ, asse) {
+// t: la frazione piena di ogni cella (se c'è): il raggio di una fetta viene dall'area vera, non dalle celle intere,
+// e le fette a cavallo di un gradino non inventano raggi di mezzo
+function tornio(G, occ, asse, t = null) {
   const F = fette(G, occ, asse), [k0, k1] = intervallo(F); if (k0 < 0) return [];
   const h = G.h, L = (k1 - k0 + 1) * h;
   const lette = []; let su = 0, sv = 0, sw = 0;
-  for (let k = k0; k <= k1; k++) { const B = buchi(F.fetta(k), F.nu, F.nv); lette.push(B); su += B.cu * B.riempita; sv += B.cv * B.riempita; sw += B.riempita; }
+  const Ft = t ? fette(G, t, asse) : null;
+  for (let k = k0; k <= k1; k++) {
+    const B = buchi(F.fetta(k), F.nu, F.nv);
+    if (Ft) { let a = 0; for (const x of Ft.fetta(k, Float64Array)) a += x; B.area = a + B.buchi.reduce((s, b) => s + b.area, 0); } else B.area = B.riempita;
+    lette.push(B); su += B.cu * B.riempita; sv += B.cv * B.riempita; sw += B.riempita;
+  }
   const cu = su / sw, cv = sv / sw;
   // il foro assiale di una fetta: un solo buco, col centro entro metà del suo raggio dall'asse
   const foro = (B) => {
@@ -217,7 +225,7 @@ function tornio(G, occ, asse) {
   const zk = (k) => F.mondo(F.pk, k);
   const fuori = [], dentro = [];
   lette.forEach((B, i) => {
-    const k = k0 + i, r = Math.sqrt(B.riempita / Math.PI) * h, ri = foro(B);
+    const k = k0 + i, r = Math.sqrt(B.area / Math.PI) * h, ri = foro(B);
     fuori.push([r, zk(k) - h / 2], [r, zk(k) + h / 2]);
     dentro.push([ri, zk(k) - h / 2], [ri, zk(k) + h / 2]);
   });
@@ -328,41 +336,77 @@ function regola(albero, D, O) {
 }
 
 // ---------- 4. tutto insieme
+// Il bersaglio arriva a celle FINI (FINEZZA volte la grana della lettura). Si legge a celle doppie, e si giudica a celle
+// fini: una curva letta a celle diventa una scaletta, e una scaletta di box la rifà esatta alla grana a cui è stata letta,
+// ma sbaglia lungo tutto il bordo a una grana più fine; la curva vera no. Giudicare alla grana della lettura premierebbe
+// la scaletta: i cerchi non si troverebbero mai.
+export const FINEZZA = 2;
+
 export function decodificaGriglia(G, occ, opzioni = {}) {
   const O = { ...OPZIONI, ...opzioni };
-  // la grana dei numeri: quella decimale della cella, o dieci volte più fine; sceglie la descrizione più corta
-  const grane = [A.granaDi(G.h), A.granaDi(G.h) / 10];
+  // la lettura: celle doppie, piene se lo è almeno metà
+  const D = dimezza(G, occ), L = D.G2, occL = new Uint8Array(L.N);
+  for (let i = 0; i < L.N; i++) occL[i] = D.t[i] >= 0.5 ? 1 : 0;
+  // la grana dei numeri: quella decimale della cella di lettura, o dieci volte più fine; sceglie la descrizione più corta
+  const grane = [A.granaDi(L.h), A.granaDi(L.h) / 10];
   let pieni = 0; for (let i = 0; i < G.N; i++) pieni += occ[i];
   const nudo = bitInsieme(pieni, G.N);
   const candidati = [];
-  for (const asse of A.ASSI) candidati.push(...piastra(G, occ, asse), ...tornio(G, occ, asse), ...blocchi(G, occ, asse, O));
+  for (const asse of A.ASSI) candidati.push(...piastra(L, occL, asse), ...tornio(G, occ, asse), ...blocchi(L, occL, asse, O));
   const migliore = (albero) => grane.map((q) => ({ q, ...valuta(albero, G, occ, q) })).sort((a, b) => a.bit.totale - b.bit.totale)[0];
-  const prima = candidati.map((c) => ({ ...c, ...migliore(c.albero) })).sort((a, b) => a.bit.totale - b.bit.totale);
+  // la stima, alla grana della lettura: le celle fini sbagliate sono circa FINEZZA³ volte lo scarto sfumato contro la
+  // frazione piena di ogni cella di lettura. Serve solo a scegliere chi giudicare per davvero.
+  const stima = (albero) => grane.map((q) => {
+    const n = canonico(A.quantizzaAlbero(albero, q)), E = Math.min(G.N, Math.round(FINEZZA ** 3 * scartoMorbido(L, D.t, A.compila(n))));
+    const indirizzo = A.peso(n, q);
+    return { q, albero: n, stimata: true, bit: { indirizzo, residuo: bitInsieme(E, G.N), totale: indirizzo + bitInsieme(E, G.N) } };
+  }).sort((a, b) => a.bit.totale - b.bit.totale)[0];
+  // la potatura dei profili: un punto di un revolve se ne va se senza di lui la descrizione stimata si accorcia
+  // (le fette a metà in fondo e sui gradini lasciano punti che la forma non ha)
+  const pota = (albero) => {
+    let n = A.copia(albero), best = stima(n).bit.totale;
+    const profili = []; (function giro(m) { if (m.t === 'revolve') profili.push(m); for (const k of ['a', 'b']) if (m[k]) giro(m[k]); })(n);
+    for (const P of profili) for (let cambia = true; cambia && P.p.length > 2;) {
+      cambia = false;
+      for (let i = 0; i < P.p.length && P.p.length > 2; i++) {
+        const tolto = P.p.splice(i, 1)[0], b = stima(n).bit.totale;
+        if (b < best) { best = b; cambia = true; i--; } else P.p.splice(i, 0, tolto);
+      }
+    }
+    return n;
+  };
+  for (const c of candidati) if (c.famiglia === 'tornio') c.albero = pota(c.albero);
+  const prima = candidati.map((c) => ({ ...c, ...stima(c.albero) })).sort((a, b) => a.bit.totale - b.bit.totale);
   const scelti = prima.slice(0, O.regolati);
   // il migliore di ogni famiglia entra comunque nella regolazione
   for (const fam of ['piastra', 'tornio', 'blocchi']) { const b = prima.find((c) => c.famiglia === fam); if (b && !scelti.includes(b)) scelti.push(b); }
-  const D = dimezza(G, occ);
-  const regolati = scelti.map((c) => ({ famiglia: c.famiglia, asse: c.asse, ...migliore(regola(c.albero, D, O)) }));
-  const tutti = [...prima, ...regolati].sort((a, b) => a.bit.totale - b.bit.totale);
+  // si regola a celle quattro volte quelle del bersaglio: la frazione piena porta il dettaglio che le celle perdono
+  const D4 = dimezza(L, D.t);
+  const regolati = scelti.map((c) => ({ famiglia: c.famiglia, asse: c.asse, ...migliore(regola(c.albero, D4, O)) }));
+  // i migliori della stima, giudicati anche loro a celle fini (non sempre la regolazione migliora)
+  const giudicati = prima.slice(0, O.regolati).map((c) => ({ famiglia: c.famiglia, asse: c.asse, ...migliore(c.albero) }));
+  const tutti = [...giudicati, ...regolati].sort((a, b) => a.bit.totale - b.bit.totale);
   const m = tutti[0];
   return {
     testo: A.scrivi(m.albero, { q: m.q }),
     albero: m.albero, famiglia: m.famiglia, asse: m.asse,
     iou: m.iou, errori: m.errori,
     bit: { ...m.bit, nudo, rapporto: m.bit.totale / nudo },
-    grana: m.q, griglia: { dim: G.dim, h: G.h, celle: G.N, piene: pieni },
+    grana: m.q, griglia: { dim: G.dim, h: G.h, celle: G.N, piene: pieni, lettura: L.h },
     candidati: tutti.slice(0, 8).map((c) => ({ famiglia: c.famiglia, asse: c.asse, iou: c.iou, bit: Math.round(c.bit.totale), testo: A.scrivi(c.albero, { q: c.q }) })),
     opzioni: O,
   };
 }
 
+// la griglia del bersaglio: FINEZZA volte più fine della lettura
+export const grigliaBersaglio = (min, max, celle = OPZIONI.celle) => grigliaDa(min, max, FINEZZA * celle);
+
 export function decodificaSTL(dati, opzioni = {}) {
   const O = { ...OPZIONI, ...opzioni };
   if (!(dati instanceof Float64Array)) throw new Error('decodificaSTL: servono i triangoli (griglia.js, leggiSTL)');
-  const tri = dati;
-  const { min, max } = riquadroTriangoli(tri);
-  const G = grigliaDa(min, max, O.celle);
-  return decodificaGriglia(G, riempiDaTriangoli(G, tri), O);
+  const { min, max } = riquadroTriangoli(dati);
+  const G = grigliaBersaglio(min, max, O.celle);
+  return decodificaGriglia(G, riempiDaTriangoli(G, dati), O);
 }
 
 // un bersaglio dato come indirizzo (testo o albero): per le prove e per vedere quanto si torna indietro
@@ -370,6 +414,6 @@ export function decodificaIndirizzo(indirizzo, opzioni = {}) {
   const O = { ...OPZIONI, ...opzioni };
   const albero = typeof indirizzo === 'string' ? A.leggi(indirizzo) : indirizzo, f = A.compila(albero);
   const { min, max } = riquadroDaCampo(f, opzioni.raggio ?? 10);
-  const G = grigliaDa(min, max, O.celle);
+  const G = grigliaBersaglio(min, max, O.celle);
   return decodificaGriglia(G, riempiDaCampo(G, f), O);
 }

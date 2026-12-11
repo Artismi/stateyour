@@ -80,10 +80,11 @@ export function compila(n) {
         }
         return best;
       };
+      // oltre le estremità conta anche il raggio: la distanza dal disco dell'estremità più vicina
       return (x, y, z) => {
-        const dz = Math.max(z0 - z, z - z1);
-        if (dz > 0) return dz;
-        return Math.max(Math.sqrt(x * x + y * y) - R(z), dz);
+        const dz = Math.max(z0 - z, z - z1), rr = Math.sqrt(x * x + y * y) - R(z < z0 ? z0 : z > z1 ? z1 : z);
+        if (dz > 0) return rr > 0 ? Math.sqrt(rr * rr + dz * dz) : dz;
+        return Math.max(rr, dz);
       };
     }
     case 'at': {

@@ -5,7 +5,8 @@
 //   C. la griglia da una mesh: STL binario e testuale, la parità dei raggi; il volume di un cilindro fatto a triangoli
 //      torna entro l'errore della cella;
 //   D. la decodifica ritrova l'indirizzo di forme note, una per famiglia: la flangia forata (piastra, 5 fori in due
-//      liste), l'albero a gradini (tornio), la staffa a L (blocchi), un cilindro forato steso lungo x e dato come .stl;
+//      liste), l'albero a gradini (tornio), la staffa a L (blocchi), un cilindro forato steso lungo x e dato come .stl,
+//      un disco forato: i tondi non diventano scalette di box;
 //   E. Borges (biblioteca.js): celle a caso non hanno un indirizzo più corto di loro; la decodifica non comprime;
 //   F. lo stesso bersaglio dà lo stesso indirizzo.
 import assert from 'node:assert/strict';
@@ -130,8 +131,17 @@ prova('cilindro forato lungo x, da .stl → l\'asse x', () => {
   const tri = new Float64Array([...giraX(fuori), ...inverti(giraX(dentro))]);
   const r = decodificaSTL(leggiSTL(scriviSTL(tri))); casi.push(['tubo .stl', r]);
   assert.equal(r.asse, 'x'); assert.ok(r.iou >= 0.95, `iou ${r.iou}`);
+  assert.notEqual(r.famiglia, 'blocchi', `un tondo letto come scaletta di box:\n${r.testo}`);
   assert.ok(/cut\(/.test(r.testo), `il foro manca:\n${r.testo}`);
   assert.ok(r.bit.rapporto < 0.15, `rapporto ${r.bit.rapporto}`);
+});
+
+prova('i cerchi: un disco forato torna cyl con i fori in una lista, non una scaletta di box', () => {
+  // giudicato alla grana della lettura, una scaletta di box rifà esatto un cerchio letto a celle (FORME.md, «i cerchi»)
+  const r = decodificaIndirizzo('disco = cyl(1, 0.3) | cut(cyl(0.15, 1), at=[(0.6, 0, 0), (-0.6, 0, 0), (0, 0.6, 0), (0, -0.6, 0)])'); casi.push(['disco forato', r]);
+  assert.ok(/^forma = cyl\(/.test(r.testo), r.testo);
+  assert.equal((r.testo.match(/cut\(cyl/g) || []).length, 1, r.testo);
+  assert.ok(r.iou >= 0.99, `iou ${r.iou}`);
 });
 
 console.log('E. Borges: il caso non si comprime');

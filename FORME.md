@@ -61,7 +61,14 @@ Il **peso** è la lunghezza dell'indirizzo in bit, come `peso()` di `src/camera/
 3. **Regolazione.** I numeri dei candidati migliori si regolano con Nelder e Mead su una griglia a celle doppie. Il
    bersaglio è sfumato (la frazione piena di ogni cella) e la forma ha bordi morbidi, così che uno spostamento piccolo
    conti.
-4. **Scelta, per lunghezza minima di descrizione (Rissanen).** Vince il totale più basso tra:
+4. **Due grane: si legge a celle doppie, si giudica a celle fini.** Il bersaglio arriva a celle `FINEZZA` = 2 volte più
+   fini della lettura. Il motivo sono i cerchi. Una curva letta a celle diventa una scaletta, e una scaletta di box la
+   rifà esatta alla grana a cui è stata letta. A una grana più fine invece sbaglia lungo tutto il bordo, mentre la
+   curva vera no. Giudicando alla grana della lettura vinceva la scaletta: un tubo tornava come 10 box. I candidati si
+   stimano in fretta sulla griglia di lettura, con la frazione piena di ogni cella, e i migliori si giudicano a celle
+   fini. I profili del tornio si leggono a celle fini, e un punto del profilo si toglie se senza di lui la descrizione
+   si accorcia.
+5. **Scelta, per lunghezza minima di descrizione (Rissanen).** Vince il totale più basso tra:
    - i bit dell'indirizzo;
    - i bit per dire quali celle sbaglia: log₂ del binomiale, più il γ del conto.
 
@@ -83,22 +90,21 @@ Sono in `OPZIONI` e vengono scritti nel risultato:
 
 ## Risultati delle prove
 
-Risultati di `test/test_forme_decodifica.mjs` (node 22, 40 celle):
+Risultati di `test/test_forme_decodifica.mjs` (node 22, lettura a 40 celle, giudizio a 80):
 
 | forma | famiglia | IoU | bit (indirizzo + scarto) | forma nuda | rapporto |
 |---|---|---:|---:|---:|---:|
-| flangia con 5 fori | piastra/z | 0,994 | 456 (268 + 188) | 10.245 | 0,045 |
-| albero a gradini | tornio/z | 0,989 | 528 (170 + 358) | 13.021 | 0,041 |
-| staffa a L | blocchi/y | 1,000 | 155 (154 + 1) | 11.117 | 0,014 |
-| tubo lungo x, da `.stl` | piastra/x | 0,981 | 1.138 (77 + 1.061) | 17.726 | 0,064 |
-| celle a caso | — | — | 10.260 | 10.262 | 1,000 |
+| flangia con 5 fori | piastra/z | 0,993 | 1.469 (266 + 1.203) | 54.281 | 0,027 |
+| albero a gradini | tornio/z | 1,000 | 249 (248 + 1) | 92.956 | 0,003 |
+| staffa a L | blocchi/x | 1,000 | 157 (156 + 1) | 103.698 | 0,002 |
+| tubo lungo x, da `.stl` | tornio/x | 0,996 | 2.331 (126 + 2.205) | 114.445 | 0,020 |
+| disco con 4 fori | piastra/z | 1,000 | 150 | — | 0,001 |
+| celle a caso | — | — | 10.173 | 10.262 | 0,991 |
 
-La flangia torna così (il bersaglio era scritto in cima a questa pagina):
+L'albero a gradini torna uguale a come era scritto:
 
 ```text
-forma = box(4.06, 1.93, 0.41)
-  | cut(cyl(0.25, 0.99), at=[(-1.41, -0.5, -0.04), (1.4, -0.5, -0.02), (-1.41, 0.5, -0.01), (1.4, 0.5, 0.01)])
-  | cut(cyl(0.52, 0.84))
+forma = revolve([(0.6, -0.014), (0.6, 0.995), (0.394, 0.995), (0.394, 2.509), (0.251, 2.509), (0.251, 3.182)])
 ```
 
 ## Uso

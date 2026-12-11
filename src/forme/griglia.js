@@ -35,16 +35,20 @@ export function riempiDaCampo(G, f) {
   return occ;
 }
 
-// il riquadro di un campo, cercato su una griglia larga e poi ristretto (per i bersagli dati come indirizzo)
+// il riquadro di un campo, cercato su una griglia larga e poi ristretto (per i bersagli dati come indirizzo). Una cella
+// conta se il campo al suo centro è sotto la sua mezza diagonale: così una parte più sottile della cella non sfugge.
 export function riquadroDaCampo(f, raggio, n = 64) {
-  const G = grigliaDa([-raggio, -raggio, -raggio], [raggio, raggio, raggio], n);
-  const occ = riempiDaCampo(G, f);
-  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < G.N; i++) if (occ[i]) {
-    const p = [G.X[i], G.Y[i], G.Z[i]];
-    for (let d = 0; d < 3; d++) { min[d] = Math.min(min[d], p[d] - G.h); max[d] = Math.max(max[d], p[d] + G.h); }
+  let min = [-raggio, -raggio, -raggio], max = [raggio, raggio, raggio];
+  for (let giro = 0; giro < 2; giro++) {
+    const G = grigliaDa(min, max, n), tocca = G.h * Math.sqrt(3) / 2;
+    const a = [Infinity, Infinity, Infinity], b = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < G.N; i++) if (f(G.X[i], G.Y[i], G.Z[i]) < tocca) {
+      const p = [G.X[i], G.Y[i], G.Z[i]];
+      for (let d = 0; d < 3; d++) { a[d] = Math.min(a[d], p[d] - G.h); b[d] = Math.max(b[d], p[d] + G.h); }
+    }
+    if (a[0] === Infinity) throw new Error('griglia: il campo è vuoto in quel raggio');
+    min = a; max = b;
   }
-  if (min[0] === Infinity) throw new Error('griglia: il campo è vuoto in quel raggio');
   return { min, max };
 }
 
