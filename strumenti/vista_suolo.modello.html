@@ -21,7 +21,8 @@ vec2 vor2(vec2 q, float sd){ vec2 i=floor(q), f=fract(q); float d1=9., d2=9.; fo
 float radice(vec3 p, out float m){ vec2 c=vec2(p.y-uRad.x,p.z-uRad.y); float rr=length(c), s=atan(c.y,c.x)*uRad.z, prof=uRad.z-rr; m=6.;
   vec2 e=vor2(vec2(p.x/1500.,s/180.),3.); float bordo=(e.y-e.x); float d=-prof-6.*smoothstep(0.,.25,bordo)+1.5*(vn(p*.05)-.5);
   if(prof>-2.){ float strato=floor(max(prof-150.,0.)/300.); vec2 cc=prof<150.?e:vor2(vec2(p.x/1000.,s/300.+strato*.37),11.+strato); float w=(cc.y-cc.x)*(prof<150.?180.:300.);
-    m=w<6.?6.:7.; if(prof<150.&&prof>140.) m=6.; }
+    float lw=prof<150.?abs(prof-150.):abs(mod(prof-150.,300.)-150.)-130.; lw=prof<150.?min(lw,prof+2.):max(-lw+20.-20.,abs(mod(prof-150.,300.))); /* pareti fra gli strati della corteccia */
+    float wl=min(w,min(abs(prof-150.),abs(mod(prof-150.,300.)))); m=wl<6.?6.:7.; }
   return d; }
 float mappa(vec3 p){
   MAT=0.; ACQ=1e9; if(p.z>30.) return p.z-28.;
@@ -33,7 +34,7 @@ float mappa(vec3 p){
     int ty=int(A.w+.5); vec3 u=p-A.xyz;
     if(ty==1){ mat3 R=rot(vec3(B.z,fract(B.z*7.3),fract(B.z*13.1))); vec3 v=transpose(R)*u; float r=B.x;
       float dg=sdEll(v,r*vec3(1.,B.y,mix(1.,.85,fract(B.z*3.7))))+r*.05*(vn(v/r*3.+B.z*50.)-.5)+r*.02*(vn(v/r*9.)-.5); // granello spigoloso
-      float da=dg-uAcq.y*(.6+.8*vn(u*.35+B.z*20.)); w=smin(w,da,uAcq.x);
+      float da=dg-uAcq.y*(.7+.6*vn(u*.08+B.z*20.))-1.5*(vn(u*.5)-.5); /* argilla: velo di scaglie, non pelo */ w=smin(w,da,uAcq.x);
       float ds=max(da,p.z); if(ds<d){ d=ds; MAT=dg<0.?1.+B.w:4.; } }
     else if(ty==2){ vec3 dv=B.xyz-A.xyz; float hh=clamp(dot(u,dv)/max(dot(dv,dv),1e-3),0.,1.); float rb=mod(B.w,100.); vec3 cen=A.xyz+dv*.5;
       if(cen.z>-rb) continue; /* intere o assenti */ float db=length(u-dv*hh)-rb+.4*(vn(u*.6)-.5); if(db<dc){ dc=db; mc=20.+floor(B.w/100.); } }
@@ -69,9 +70,9 @@ void main(){
   vec3 p; bool hit=false; for(int i=0;i<600;i++){ p=uEye+rd*t; float h=mappa(p); if(h<.03*(1.+t*.002)){ hit=true; break; } t+=max(h,.6); if(p.z<-uBox.z-40.||t>9000.) break; }
   vec3 c=vec3(.05,.07,.09); float m=MAT;
   if(hit){ ESATTO=true; vec3 n=normale(p); vec3 base=tinta(m,p); float o=ao(p,n); vec3 L1=normalize(vec3(-.45,.5,.75));
-    float dif=clamp(dot(n,L1),0.,1.), up=.5+.5*n.z; ESATTO=false; float om=1.; { float ts=3.; for(int i=0;i<40;i++){ float hh=mappa(p+n*1.5+L1*ts); om=min(om,6.*hh/ts); ts+=clamp(hh,1.,25.); if(om<.02||ts>500.) break; } om=clamp(om,0.,1.); }
+    float dif=clamp(dot(n,L1),0.,1.), up=.5+.5*n.z; float om=1.; /* ombra con le distanze esatte: il limite della cella disegnava la griglia sulle facce tagliate */ { float ts=3.; for(int i=0;i<40;i++){ float hh=mappa(p+n*1.5+L1*ts); om=min(om,6.*hh/ts); ts+=clamp(hh,1.,25.); if(om<.02||ts>500.) break; } om=clamp(om,0.,1.); }
     float sp=pow(clamp(dot(reflect(rd,n),L1),0.,1.),24.)*(m<3.5?.6:.15);
-    c=base*(vec3(1.,.86,.66)*2.*dif*(.3+.7*om)+vec3(.45,.62,.8)*.9*up*o+.12*o)+sp*om; c*=exp(min(p.z,0.)/900.); }
+    c=base*(vec3(1.,.86,.66)*1.25*dif*(.35+.65*om)+vec3(.45,.62,.8)*.6*up*o+.1*o)+sp*om*.5; c*=exp(min(p.z,0.)/900.); }
   // l'acqua: si attraversa (trasparente), tinge d'azzurro per quanto spessore ha il raggio dentro; riflesso sul menisco
   { float tf=hit?t:t0+3000., dl=(tf-t0)/40., spess=0., prima=-1.; ESATTO=false;
     for(int i=0;i<40;i++){ vec3 q=uEye+rd*(t0+(float(i)+.5)*dl); if(q.z>0.) continue; mappa(q); if(ACQ<0.){ spess+=dl; if(prima<0.) prima=float(i); } }
@@ -97,7 +98,7 @@ gl.uniform1ui(U('uSeed'),D.seme>>>0); gl.uniform4fv(U('uBox'),D.box); gl.uniform
 function tessitura(u,larg,dati,unita){ const alt=Math.ceil(dati.length/4/larg), a=new Float32Array(larg*alt*4); a.set(dati); const t=gl.createTexture(); gl.activeTexture(gl.TEXTURE0+unita); gl.bindTexture(gl.TEXTURE_2D,t);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,larg,alt,0,gl.RGBA,gl.FLOAT,a); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST); gl.uniform1i(U(u),unita); }
 tessitura('uCel',256,D.griglia.testa,0); tessitura('uMol',1024,D.griglia.voci,1); tessitura('uAq',1024,D.acqua,2); gl.uniform4fv(U('uNW'),D.nw);
-const VISTE={ paesaggio:{ta:[1000,600,-150],d:1900,az:-1.5708,el:1.2,zoom:1.6},
+const VISTE={ paesaggio:{ta:[1000,620,-120],d:1500,az:-1.5708,el:1.3,zoom:1.6},
   colonie:{ta:[__CX__,__CY__,__CZ__],d:260,az:-1.4,el:1.05,zoom:1.6},
   radice:{ta:[1000,250,-200],d:900,az:-1.2,el:.75,zoom:1.6} };
 @@comune:h@@
