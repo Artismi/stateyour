@@ -99,6 +99,11 @@ fn diffusa(z0: f32, d: vec3<f32>, Lmax: f32) -> vec3<f32> {
     let ts = ottico(h, P.sole); if (ts.x >= 1e9) { continue; }
     let T = trasm(t + ts); r += T * dr; m += T * dm;
   }
+  // diffusione multipla approssimata come termine isotropo (fase 1/4π) proporzionale alla singola, più forte dove il cammino
+  // è lungo: schiarisce e sbianca l'orizzonte e la foschia sui monti lontani (Bruneton e Neyret 2008, ordine 2 [a memoria];
+  // coefficienti 1,6 e 1,2 tarati sulle foto di riferimento, DEBOLI)
+  let iso = 1.0 / (4.0 * PI);
+  if (P.foto > 0.5) { return 20.0 * (1.6 * r * BR * (fr + 0.6 * iso) + m * BM * P.foschia * (fm + 1.2 * iso)); }
   return 20.0 * (2.5 * r * BR * fr + m * BM * P.foschia * fm); // ×2,5 sul Rayleigh: la diffusione multipla che la singola non ha (Bruneton e Neyret) più quanto serve perché il cielo abbia in resa il tono delle foto di riferimento (tarato a occhio, DEBOLE)
 }
 
@@ -118,7 +123,17 @@ fn vegetazione(p: vec3<f32>, alb: vec3<f32>, fr: f32) -> vec3<f32> {
   // sopra il prato il suolo non è terra bruna ma detrito della roccia madre (frazione P.suolo del suo colore, DEBOLE)
   let a0 = mix(alb, P.roccia * P.suolo, (1.0 - fr) * (1.0 - v));
   let b = (1.0 - fr) * smoothstep(P.bosco + 80.0, P.bosco - 80.0, p.z + r) * smoothstep(0.95, 0.75, pend);
-  if (P.foto > 0.5) { let fp = max(0.01, length(p - P.occhio) * 2.0 * tan(P.fov * 0.5) / P.H); let pr = colorePrato(p, fp);
+  if (P.foto > 0.5) { let fp = max(0.01, length(p - P.occhio) * 2.0 * tan(P.fov * 0.5) / P.H); var pr = colorePrato(p, fp);
+    // umidità del suolo dalla forma (dossier 24): conche e impluvi (curvatura concava a 30 m) verdi e grassi, dossi e versanti
+    // a sud secchi, giallo-bruni a fine estate (nardeto, seslerieto) [a memoria, DEBOLE]
+    let e = 30.0; let lap = (quota(p.x + e, p.y) + quota(p.x - e, p.y) + quota(p.x, p.y + e) + quota(p.x, p.y - e) - 4.0 * quota(p.x, p.y)) / (e * e);
+    let nn = normale(p.x, p.y); let sud = max(0.0, -nn.y) / max(0.2, length(nn.xy)) * smoothstep(0.05, 0.3, length(nn.xy));
+    let secco = clamp(0.5 - 25.0 * lap + 0.5 * sud + 0.3 * rum(vec3<f32>(p.xy / 70.0, 8.0)), 0.0, 1.0);
+    pr = pr * mix(vec3<f32>(0.80, 1.05, 0.80), vec3<f32>(1.35, 1.05, 0.75), secco);
+    // mughi (Pinus mugo): macchie scure di 3–15 m fra bosco e prato, su pendii ripidi e ghiaioni consolidati
+    let mz = smoothstep(P.bosco - 150.0, P.bosco, p.z + r) * smoothstep(P.prato + 300.0, P.prato, p.z + r) * smoothstep(0.6, 0.9, pend);
+    let mc = smoothstep(0.6, 0.85, rum(vec3<f32>(p.xy / 12.0, 9.0)) + 0.5 * rum(vec3<f32>(p.xy / 4.0, 10.0)) * vis(4.0, fp)) * mz;
+    pr = mix(pr, vec3<f32>(0.022, 0.034, 0.018), mc);
     let dens = smoothstep(0.0, 0.6, b + 0.3 * rum(vec3<f32>(p.xy / 150.0, 6.0)) * b);
     return mix(mix(a0, pr, v), coloreBosco(p, dens, fp, pr), smoothstep(0.05, 0.3, b)); }
   return mix(mix(a0, vec3<f32>(0.08, 0.12, 0.05), v), vec3<f32>(0.03, 0.045, 0.025), b);
@@ -405,6 +420,15 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
   if (colpo == 1) { var a = t0; var b = t; for (var q = 0; q < 16; q++) { let m = 0.5 * (a + b); let pm = P.occhio + d * m; if (sdist(pm, m * kp) < 0.3 * m * kp + 0.01) { b = m; } else { a = m; } } t = b; p = P.occhio + d * t; }
   if (colpo == 0) {
     if (d.z > 0.0) { col = diffusa(P.occhio.z, d, -1.0); let s = dot(d, P.sole); if (s > 0.99996) { col += sole_su_terreno(P.occhio.z) * 50.0; }
+      // cirri (dossier 24): velo di cristalli a ~8,5 km, fibre stirate 10:1 lungo il vento, sottili (τ ≲ 0,3), bianchi in
+      // controluce [a memoria, DEBOLE]. Solo con FOTO=2: la prova (dossier 24) dà righe dure, non fibre: da rifare
+      if (P.foto > 1.5 && P.nuvole > 0.0) { let tc = (8500.0 - P.occhio.z) / max(d.z, 0.02); let qc = P.occhio.xy + d.xy * tc;
+        let wv = vec2<f32>(0.8, 0.6); let u = dot(qc, wv); let v = dot(qc, vec2<f32>(-wv.y, wv.x));
+        let fib = rum(vec3<f32>(u / 4000.0, v / 180.0, 1.0)) + 0.5 * rum(vec3<f32>(u / 1500.0, v / 60.0, 2.0)) + 0.25 * rum(vec3<f32>(u / 500.0, v / 20.0, 3.0));
+        let banco = smoothstep(1.0, 1.6, rum(vec3<f32>(qc / 25000.0, 4.0)) + 0.5 * rum(vec3<f32>(qc / 8000.0, 5.0)));  // a banchi, non ovunque
+        let cop = smoothstep(0.5, 1.4, fib) * banco * smoothstep(0.02, 0.12, d.z);
+        let mu = dot(d, P.sole); let fase = 0.6 + 2.0 * pow(max(mu, 0.0), 8.0);
+        col = col + (col * 0.6 + sole_su_terreno(8500.0) * 0.012 * fase) * 0.5 * cop; }
       let nv = nuvoleLungo(P.occhio, d, 1e9); col = col * nv.w + nv.xyz; }
     else { // oltre il bordo: mare aperto
       let tt = -P.occhio.z / d.z; p = P.occhio + d * tt; colpo = 2; t = tt; }
