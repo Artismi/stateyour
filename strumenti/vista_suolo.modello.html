@@ -5,7 +5,7 @@
 <div id="leg"></div><div id="scala"></div>
 <div id="viste"><button data-v="paesaggio">Il campione</button><button data-v="colonie">Le colonie</button><button data-v="radice">La radice</button><button id="pausa">Pausa</button></div>
 @@comune:b@@
-uniform vec4 uS[24]; uniform vec3 uC[24]; uniform vec3 uK[32]; uniform float uHab[16]; uniform float uGhiaccio;
+uniform vec4 uS[24]; uniform vec3 uC[24]; uniform vec3 uK[48]; uniform vec4 uPar; uniform float uHab[16]; uniform float uGhiaccio; // uPar: la parete del colon (y dell'epitelio, y del muco interno, passo e raggio delle cripte)
 @@comune:glsl@@
 // IL SUOLO (unità: 0,1 µm). Griglia non periodica: uBox (lati, cella), uNG (celle). Voci: A.w tipo
 // 1 granello (B: raggio, schiacciamento, seme, minerale) 2 batterio (B: estremo, gilda·100 + raggio) 3 ifa 4 pelo radicale
@@ -29,6 +29,8 @@ float mappa(vec3 p){
   vec3 q=vec3(p.x,p.y,p.z+uBox.z); ivec3 c=ivec3(floor(q/uBox.w)); if(any(lessThan(c,ivec3(0)))||any(greaterThanEqual(c,uNG.xyz))){ vec3 b=abs(q-uBox.xyz*.5)-uBox.xyz*.5; return max(length(max(b,0.)),2.); }
   vec3 lo=q-(vec3(c)+.5)*uBox.w, bb=uBox.w*.5-abs(lo); float bd=ESATTO?1e9:min(min(bb.x,bb.y),bb.z)+.5;
   float mr; float dr=max(radice(p,mr),p.z), d=dr, w=dr; MAT=mr; float dc=1e9; float mc=0.;
+  if(uPar.z>0.){ vec2 cc=(floor(p.xz/uPar.z)+.5)*uPar.z; vec2 ce=vor2(p.xz/70.,21.); /* cellule dell'epitelio, ≈ 7 µm */
+    float dw=max(p.y-uPar.x+3.*smoothstep(0.,.2,ce.y-ce.x)-3.+1.2*(vn(p*.4)-.5),uPar.w-length(p.xz-cc)); dw=max(dw,p.z); if(dw<d){ d=dw; MAT=40.; } w=min(w,dw); }
   int h=c.x+uNG.x*(c.y+uNG.y*c.z); vec4 H=texelFetch(uCel,ivec2(h%256,h/256),0); int e0=int(H.x), ne=int(H.y);
   for(int t=0;t<192;t++){ if(t>=ne) break; int e=2*(e0+t); vec4 A=texelFetch(uMol,ivec2(e%1024,e/1024),0), B=texelFetch(uMol,ivec2((e+1)%1024,(e+1)/1024),0);
     int ty=int(A.w+.5)%10; vec3 u=p-A.xyz;
@@ -55,13 +57,28 @@ float mappa(vec3 p){
       if(fo==8){ db=sdEll(u-cen,vec3(rb*1.45,rb,rb)*(ln>.1?1.:1.)); } // spora: ellisse liscia
       if(fo==5){ float hs=clamp(dot(u,-tg),0.,rb*7.); db=min(db,length(u+tg*hs)-max(rb*.14,.5)); } // peduncolo
       if(fo!=8) db+=.35*(vn(u*.6+spc)-.5);
-      if(db<dc){ dc=db; mc=20.+float(gil); SPC=spc; FO=float(fo+16*dor); } }
+      if(db<dc){ dc=db; mc=100.+float(gil); SPC=spc; FO=float(fo+16*dor); } }
     else if(ty==3||ty==4){ vec3 dv=B.xyz-A.xyz; float hh=clamp(dot(u,dv)/max(dot(dv,dv),1e-3),0.,1.); float dd=length(u-dv*hh)-B.w+.6*(vn(u*.3)-.5);
       if(ty==4){ dd=smin(dd,dr,30.*(uRad.w>0.?uRad.w:1.)); } dd=max(dd,p.z); if(dd<d){ d=dd; MAT=ty==3?9.:8.; } }
     else if(ty==7){ float dd=max(length(u)-B.x+.5*(vn(u*.4)-.5),p.z); if(dd<d){ d=dd; MAT=15.; } } // conidio
     else if(ty==5){ mat3 R=rot(vec3(B.w,fract(B.w*5.1),fract(B.w*9.7))); vec3 v=transpose(R)*u; float rm=min(B.x,min(B.y,B.z))*.8; vec3 qb=abs(v)-B.xyz+rm; float df=length(max(qb,0.))+min(max(qb.x,max(qb.y,qb.z)),0.)-rm+rm*.6*(vn(v/rm*1.2+B.w*9.)-.5)+rm*.15*(vn(v/rm*4.)-.5); /* frammento: smussato e irregolare */
       vec2 cl=vor2(v.xy/vec2(90.,40.),5.); df=max(df,-(abs(v.z)-B.z*.6+20.*smoothstep(.0,.15,cl.y-cl.x)-20.)); /* tessuto vegetale morto: cellule vuote, pareti */
       w=smin(w,df,uAcq.x); df=max(df,p.z); if(df<d){ d=df; MAT=5.; } }
+    else if(ty==8){ mat3 R=rot(vec3(B.z,fract(B.z*7.3),fract(B.z*13.1))); vec3 v=transpose(R)*u; float r=B.x; /* virus: capside icosaedrico e, se c'è, la coda */
+      float dv=max(length(v)-r,(abs(v.x)+abs(v.y)+abs(v.z))*.577-r*.86);
+      if(B.y>.5){ float hc=clamp(-v.x,r,r*3.2); dv=min(dv,length(v+vec3(hc,0,0))-r*.22); float hb=-v.x-r*3.2; if(hb>0.&&hb<r*.5) dv=min(dv,max(abs(-v.x-r*3.3)-r*.12,length(v.yz)-r*.9)); }
+      dv=max(dv,p.z); if(dv<d){ d=dv; MAT=33.; } }
+    else if(ty==9){ mat3 R=rot(vec3(B.z,fract(B.z*7.3),fract(B.z*13.1))); vec3 v=transpose(R)*u; float r=B.x; int k=int(B.y+.5), fo=int(A.w+.5)/10; float dd;
+      if(k==1||k==12){ if(fo==0){ dd=sdEll(v,r*vec3(1.,.28,.18)); dd+=r*.004*sin(v.x/r*90.)*step(abs(v.y),r*.24); dd=max(dd,-(abs(v.y)-r*.012)+ (abs(v.z)<r*.17?-1e3:0.)); } /* pennata: strie e rafe */
+        else { vec2 q=vec2(abs(v.x)-r*.32,length(v.yz)-r*.92); dd=min(max(q.x,q.y),0.)+length(max(q,0.))-r*.08; vec2 ar=vor2(v.yz/(r*.09),3.); dd+=r*.012*smoothstep(.0,.3,ar.y-ar.x); } /* centrica: valve ad areole */
+        if(k==12) dd=max(dd,-(dd+r*.035)); }  /* frustulo vuoto: solo il guscio */
+      else if(k==9){ vec3 w2=v; w2.z+=r*.12*sin(v.x/r*2.3+B.z*30.)+r*.08*sin(v.y/r*3.1); dd=sdEll(w2,r*vec3(1.,.8,.05))+r*.03*(vn(v/r*3.)-.5); } /* TEP: lamina di gel ondulata */
+      else if(k==3) dd=sdEll(v,r*vec3(1.,.45,.45))+r*.06*(vn(v/r*4.)-.5);
+      else if(k==4) dd=sdEll(v,r*vec3(1.,.85,.7))+r*.01*sin(length(v-vec3(r*.3,0,0))/r*40.); /* amido: anelli di crescita attorno all'ilo */
+      else if(k==6) dd=sdEll(v,r*vec3(1.,.75,.35))+r*.05*(vn(v/r*2.)-.5);
+      else if(k==13) dd=min(sdEll(v,r*vec3(1.,.85,.85)),length(v-vec3(r*1.05,0,0))-r*.45); /* lievito con la gemma */
+      else dd=length(v)-r; /* grasso, bolle, picoalghe */
+      dd=max(dd,p.z); if(k==9) w=smin(w,dd,uAcq.x); if(dd<d){ d=dd; MAT=33.+float(k); } }
     else if(ty==6){ float r=B.x; if(A.z>-r) continue; float dp; int k=int(B.y+.5);
       if(k==0) dp=sdEll(u,r*vec3(1.,.6,.6))+.5*(vn(u*.2)-.5); // flagellato
       else if(k==1) dp=length(u)-r*(.75+.35*vn(u/r*2.+B.z*9.)); // ameba con pseudopodi
@@ -75,12 +92,14 @@ float mappa(vec3 p){
 vec3 normale(vec3 p){ vec2 e=vec2(.15,-.15); return normalize(e.xyy*mappa(p+e.xyy)+e.yyx*mappa(p+e.yyx)+e.yxy*mappa(p+e.yxy)+e.xxx*mappa(p+e.xxx)); }
 float ao(vec3 p, vec3 n){ float o=0., w=1.; for(int i=1;i<=5;i++){ float h=1.5*float(i*i); o+=w*(h-mappa(p+n*h)); w*=.55; } return clamp(1.-.25*o/1.5,0.,1.); }
 vec3 tinta(float m, vec3 p){
-  if(m>=20.){ int s=int(m-20.); vec3 c=uC[s]; vec3 h=fract(SPC*vec3(.1234,.4321,.7777)+vec3(.1,.5,.9)); // ogni specie una tinta vicina a quella della gilda
+  if(m>=99.5){ int s=int(m-100.+.5); vec3 c=uC[s]; vec3 h=fract(SPC*vec3(.1234,.4321,.7777)+vec3(.1,.5,.9)); // ogni specie una tinta vicina a quella della gilda
     c=clamp(c*(.55+.9*h),0.,1.); c*=.85+.3*vn(p*.4); float fo=mod(FO,16.);
     if(FO>=16.) c=mix(c,vec3(dot(c,vec3(.33))),.55)*.75; // dorme: spenta
     if(fo>7.5) c=mix(c,vec3(1.,.96,.82),.65); // spora: rifrangente
     return c; }
-  int k=clamp(int(m+.5)-1,0,31); vec3 c=uK[k];
+  int k=clamp(int(m+.5)-1,0,47); vec3 c=uK[k];
+  if(abs(m-34.)<.5) c*=.8+.4*vn(p*.25); /* diatomea: plastidi bruni sotto la silice */ if(abs(m-41.)<.5||abs(m-42.)<.5) c*=.9+.2*vn(p*.05);
+  if(abs(m-40.)<.5) c*=.75+.35*vn(p*.12); /* epitelio: cellule e calici */
   if(m>16.5) c*=.85+.3*vn(p*.08)+.08*vn(p*.6); // minerale: macchie e grana
   if(abs(m-4.)<.5) c*=.7+.5*vn(p*.3); // argilla e ossidi a scaglie
   if(abs(m-5.)<.5) c*=.7+.6*vn(p*.05);
@@ -90,7 +109,7 @@ void main(){
   vec2 uv=(2.*gl_FragCoord.xy-uRes)/uRes.y;
   vec3 ww=normalize(uTa-uEye), uu=normalize(cross(ww,vec3(0,1,0))), vv=cross(uu,ww), rd=normalize(uv.x*uu+uv.y*vv+uZoom*ww);
   float t=0.; if(uEye.z>0. && rd.z<0.) t=max(0.,(uEye.z-1.)/-rd.z); float t0=t;
-  vec3 p; bool hit=false; for(int i=0;i<600;i++){ p=uEye+rd*t; float h=mappa(p); if(h<.03*(1.+t*.002)){ hit=true; break; } t+=max(h,.6); if(p.z<-uBox.z-40.||t>uBox.x*4.5) break; }
+  vec3 p; bool hit=false; for(int i=0;i<600;i++){ p=uEye+rd*t; float h=mappa(p); if(h<.03*(1.+t*.002)){ hit=true; break; } t+=max(h,.15+.0004*t); if(p.z<-uBox.z-40.||t>uBox.x*4.5) break; }
   vec3 c=vec3(.05,.07,.09); float m=MAT, spc=SPC, fo0=FO;
   if(hit){ ESATTO=true; vec3 n=normale(p); SPC=spc; FO=fo0; vec3 base=tinta(m,p); float o=ao(p,n); vec3 L1=normalize(vec3(-.45,.5,.75));
     float dif=clamp(dot(n,L1),0.,1.), up=.5+.5*n.z; float om=1.; /* ombra con le distanze esatte: il limite della cella disegnava la griglia sulle facce tagliate */ { float ts=3.; for(int i=0;i<40;i++){ float hh=mappa(p+n*1.5+L1*ts); om=min(om,6.*hh/ts); ts+=clamp(hh,1.,25.); if(om<.02||ts>500.) break; } om=clamp(om,0.,1.); }
@@ -98,7 +117,8 @@ void main(){
     c=base*(vec3(1.,.86,.66)*1.25*dif*(.35+.65*om)+vec3(.45,.62,.8)*.6*up*o+.1*o)+sp*om*.5; c*=exp(min(p.z,0.)/(uBox.z*1.8)); }
   // l'acqua: si attraversa (trasparente), tinge d'azzurro per quanto spessore ha il raggio dentro; riflesso sul menisco
   { float tf=hit?t:t0+uBox.x*1.5, dl=(tf-t0)/40., spess=0., prima=-1.; ESATTO=false;
-    for(int i=0;i<40;i++){ vec3 q=uEye+rd*(t0+(float(i)+.5)*dl); if(q.z>0.) continue; mappa(q); if(ACQ<0.){ spess+=dl; if(prima<0.) prima=float(i); } }
+    float spm=0.; for(int i=0;i<40;i++){ vec3 q=uEye+rd*(t0+(float(i)+.5)*dl); if(q.z>0.) continue; mappa(q); if(ACQ<0.){ spess+=dl; if(prima<0.) prima=float(i); if(uPar.z>0.&&q.y<uPar.y&&q.y>uPar.x-40.) spm+=dl; } }
+    if(spm>0.) c=mix(c,c*.6+uK[40]*.45,1.-exp(-spm/350.)); /* il muco interno: un gel denso, verdino */
     vec3 acqua=uGhiaccio>.5?vec3(.85,.93,1.):vec3(.25,.6,.85); c=mix(c, uGhiaccio>.5?mix(c,acqua*.9,.6):c*acqua*1.1+acqua*.08, 1.-exp(-spess/(uGhiaccio>.5?120.:260.))); // il ghiaccio diffonde: bianco azzurro, meno trasparente
     if(prima>=0.) c+=vec3(.06,.1,.14)*exp(-prima*.1); }
   c=pow(max(c,0.)*1.15,vec3(1./2.2)); { float L=dot(c,vec3(.299,.587,.114)); c=mix(vec3(L),c,1.15); }
@@ -117,7 +137,7 @@ if(!gl.getProgramParameter(pr,gl.LINK_STATUS)) console.log(gl.getProgramInfoLog(
 const b=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,b); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
 const U=(n)=>gl.getUniformLocation(pr,n);
 gl.uniform4fv(U('uS'),new Float32Array(D.S.flat())); gl.uniform3fv(U('uC'),new Float32Array(D.C.flat())); gl.uniform3fv(U('uK'),new Float32Array(D.K.flat())); gl.uniform1fv(U('uHab'),new Float32Array(D.hab)); gl.uniform1f(U('uGhiaccio'),D.statoAcqua); document.querySelector('#tit h1').textContent=D.titolo;
-gl.uniform1ui(U('uSeed'),D.seme>>>0); gl.uniform4fv(U('uBox'),D.box); gl.uniform4iv(U('uNG'),new Int32Array(D.ng)); gl.uniform4fv(U('uRad'),D.rad); gl.uniform4fv(U('uAcq'),D.acq);
+gl.uniform1ui(U('uSeed'),D.seme>>>0); gl.uniform4fv(U('uBox'),D.box); gl.uniform4iv(U('uNG'),new Int32Array(D.ng)); gl.uniform4fv(U('uRad'),D.rad); gl.uniform4fv(U('uAcq'),D.acq); gl.uniform4fv(U('uPar'),D.par);
 function tessitura(u,larg,dati,unita){ const alt=Math.ceil(dati.length/4/larg), a=new Float32Array(larg*alt*4); a.set(dati); const t=gl.createTexture(); gl.activeTexture(gl.TEXTURE0+unita); gl.bindTexture(gl.TEXTURE_2D,t);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,larg,alt,0,gl.RGBA,gl.FLOAT,a); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST); gl.uniform1i(U(u),unita); }
 tessitura('uCel',256,D.griglia.testa,0); tessitura('uMol',1024,D.griglia.voci,1); tessitura('uAq',1024,D.acqua,2); gl.uniform4fv(U('uNW'),D.nw);

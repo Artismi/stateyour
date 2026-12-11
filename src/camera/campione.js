@@ -45,18 +45,22 @@ export function contestoPrato(indirizzo = 'cosmo 1/terra/prato temperato/campion
 // suolo3d.mjs li costruisca con le stesse regole. Le cellule per unità (cm³, g, mL) diventano per «grammo» del campione:
 // la densità del contesto è la massa per cm³ dell'unità (1 per cm³ e mL; 1,05 g/cm³ per il contenuto del colon [R]).
 // «liberi»: la quota delle cellule sospese nell'acqua invece che attaccate alle superfici.
-const SPECIE_LUOGO = { sedimento: 'sedimento', intestino: 'intestino', mare: 'mare' };
+const SPECIE_LUOGO = { sedimento: 'sedimento', intestino: 'intestino', mare: 'mare', neve: 'mare' };
 export function contestoLuogo(nome, indirizzo = `cosmo 1/terra/${nome}/campione 1`) {
-  const m = microbiomaLuogo(nome), L = m.flussi; const acqua = { stato: 'liquida', rCap: Infinity, theta: 1 };
+  const m = microbiomaLuogo(nome === 'neve' ? 'mare' : nome), L = m.flussi; const acqua = { stato: 'liquida', rCap: Infinity, theta: 1 };
   const mb = (densita) => ({ luogo: { frazioneRadici: 0 }, gilde: m.gilde.map((g) => ({ ...g, perGrammo: g.perUnita / densita })), dormienza: { attivi: m.gilde[0].attivi ?? null },
     eucarioti: { funghi: { X: 0, ifeMetriPerGrammo: 0 }, protisti: [], protistiPerGrammo: 0, nematodi: { perGrammo: 0 } }, virus: { perGrammo: m.virus / densita }, specieLuogo: SPECIE_LUOGO[nome], luogoNome: nome });
-  const attivi = { sedimento: 0.15, intestino: 0.5, mare: 0.3 }[nome]; // quelli di LUOGHI
+  const attivi = { sedimento: 0.15, intestino: 0.5, mare: 0.3, neve: 0.6 }[nome]; // quelli di LUOGHI
   if (nome === 'sedimento') { // fango costiero: limo e sabbia fine di quarzo, feldspato, calcite (gusci) e mica; argilla nel rivestimento [R: Flemming e Delafontaine 2000]
     const MIN = [['quarzo', 0.6], ['feldspato', 0.15], ['calcite', 0.15], ['mica', 0.1]], M = mb(1); M.dormienza.attivi = attivi;
     return { indirizzo, nome: 'sedimento costiero', tipo: 'sedimento', T: 285, porosita: 0.7, densita: 1, // porosità dei fanghi in superficie [R: 0,6–0,8]
       argilla: { quota: 0.3, nome: 'argilla (illite, smectite) e ossidi di ferro', colore: '#8f7a5a' },
       classi: [{ nome: 'sabbia fine', quota: 0.3, dMin: 63e-6, dMax: 250e-6, minerali: MIN }, { nome: 'limo', quota: 0.7, dMin: 10e-6, dMax: 63e-6, minerali: MIN }],
       minerali: MIN.map(([n]) => ({ nome: n, ...aspetto(n) })), acqua, aria: { nome: "acqua di mare nei pori (nessuna aria)", pressione: 1e5 }, vita: { mb: M, radice: false, aggregati: false, liberi: 0.05 }, // > 90% attaccate [R: Schmidt et al. 1998]
+      puntiCaldi: { volume: 0.03, respirazione: 0.3 }, // detrito organico: 1–3% di C organico in massa [R: Burdige 2007] ≈ 3% del volume
+      oggetti: [{ k: 1, forma: 0, perGrammo: 1e6, d: [10e-6, 60e-6], dove: 'superficie', nome: 'diatomee pennate (Navicula, Nitzschia)' }, // microfitobenthos [R: MacIntyre et al. 1996, 10⁵–10⁷ per cm³ nel primo mm]
+        { k: 12, forma: 0, perGrammo: 3e5, d: [10e-6, 60e-6], dove: 'superficie', nome: 'frustuli vuoti' }], // [L: un terzo dei vivi; le valve si accumulano]
+      virus: { perGrammo: m.virus, coda: 0.5 }, // [R: Danovaro et al. 2008, 10⁸–10¹⁰ per cm³]
       lato: 200e-6, descrizione: `Un campione di sedimento costiero (primi cm, saturo; l'ossigeno entra ${(m.penetrazione * 1e3).toFixed(1)} mm, ${Math.round(m.cellule).toExponential(1)} cellule per cm³)` };
   }
   if (nome === 'intestino') { // contenuto del colon: frammenti di pareti vegetali (fibra) nell'acqua, il 75% della massa [R: Rose et al. 2015]
@@ -64,12 +68,40 @@ export function contestoLuogo(nome, indirizzo = `cosmo 1/terra/${nome}/campione 
     return { indirizzo, nome: 'contenuto del colon', tipo: 'intestino', T: 310, porosita: 0.85, densita: 1.05, // solidi non batterici ≈ 15% del volume [R: Rose et al. 2015, sostanza secca 25%, metà batteri]
       argilla: { quota: 0.001, nome: 'muco', colore: '#d8e6c8' }, classi: [{ nome: 'fibra', quota: 1, dMin: 10e-6, dMax: 300e-6, minerali: MIN }],
       minerali: MIN.map(([n]) => ({ nome: n, ...aspetto(n) })), acqua, aria: { nome: 'gas del colon (CO₂, H₂, CH₄) in bolle, qui assenti', pressione: 1e5 }, vita: { mb: M, radice: false, aggregati: false, liberi: 0.6 }, // [L: metà o più nel liquido; R: Macfarlane e Macfarlane 2006, molti attaccati alle particelle]
+      // la parete: epitelio a y = 10 µm con le bocche delle cripte (Ø ≈ 50 µm ogni 80 µm [R: Potten 1998]), sopra il muco interno
+      // che i batteri non attraversano (50 µm [R: Johansson et al. 2008, nel topo; più spesso nell'uomo]), poi il muco esterno e il lume
+      parete: { y: 10e-6, muco: 50e-6, cripta: 25e-6, passo: 80e-6 },
+      oggetti: [{ k: 4, volume: 0.01, d: [5e-6, 25e-6], dove: 'acqua', nome: "granuli d'amido resistente" }, // 3–10 g al giorno al colon [R: Cummings et al. 1996]
+        { k: 5, volume: 0.005, d: [1e-6, 8e-6], dove: 'acqua', nome: 'gocce di grasso' }, // < 7 g di grasso fecale al giorno [R]
+        { k: 6, perGrammo: 1e5, d: [15e-6, 25e-6], dove: 'acqua', nome: 'cellule epiteliali sfaldate' }, // [L: se ne sfaldano ~10¹⁰ al giorno, quasi tutte lisate]
+        { k: 13, perGrammo: 1e5, d: [3e-6, 6e-6], dove: 'acqua', nome: 'lieviti (Candida, Saccharomyces)' }, // [R: Hallen-Adams e Suhr 2017, 10³–10⁶ per g]
+        { k: 10, volume: 0.02, d: [20e-6, 60e-6], dove: 'acqua', nome: 'bolle di gas (H₂, CO₂, CH₄)' }], // [L: 100–200 mL di gas nel colon]
+      virus: { perGrammo: m.virus, coda: 0.9, muco: 4 }, // fagi con la coda [R: Shkoporov e Hill 2019]; 4× più fitti nel muco [R: Barr et al. 2013]
       lato: 200e-6, descrizione: `Un campione del contenuto del colon umano (37 °C, senza ossigeno, ${m.cellule.toExponential(1)} cellule per grammo, ${m.virus.toExponential(1)} virus)` };
   }
   if (nome === 'mare') { const M = mb(1); M.dormienza.attivi = attivi; // un mL d'acqua pesa un grammo
     return { indirizzo, nome: "acqua dell'oceano aperto", tipo: 'mare', T: 288, porosita: 1, densita: 1, argilla: { quota: 0, nome: '—', colore: '#ffffff' }, classi: [], minerali: [], acqua,
       aria: { nome: 'acqua di mare', pressione: 1e5 }, vita: { mb: M, radice: false, aggregati: false, liberi: 1 }, lato: 200e-6,
+      oggetti: [{ k: 11, perGrammo: 1e4, d: [0.8e-6, 1.2e-6], dove: 'acqua', nome: 'Synechococcus' }, { k: 2, perGrammo: 3e3, d: [1e-6, 3e-6], dove: 'acqua', nome: 'picoeucarioti (Micromonas, Ostreococcus)' }, // [R: Partensky et al. 1999; Vaulot et al. 2008]
+        { k: 1, forma: 1, perGrammo: 10, d: [10e-6, 50e-6], dove: 'acqua', nome: 'diatomee centriche (Thalassiosira)' }], // fuori dalle fioriture [R: 1–10³ per mL]
+      virus: { perGrammo: m.virus, coda: 0.3 }, // [R: Suttle 2005]
       descrizione: `Un campione d'acqua dello strato rimescolato dell'oceano (${m.cellule.toExponential(1)} cellule per mL, ${m.virus.toExponential(1)} virus: in 200 µm ne cadono ${(m.cellule * 200 * 120 * 50 * 1e-12).toFixed(1)})` };
+  }
+  if (nome === 'neve') { // un fiocco di neve marina: il campione è preso dentro l'aggregato (come la finestra sul rizoplano), non a caso nel mare.
+    // Gel di polisaccaridi (TEP), diatomee di una fioritura e i loro frustuli, porosità > 99% [R: Alldredge e Silver 1988; Passow 2002];
+    // batteri 10⁸–10⁹ per mL di aggregato [R: Simon et al. 2002], i generi del mare; flagellati 10⁴–10⁵ [R: Caron et al. 1986]; virus 10¹⁰ [R: Proctor e Fuhrman 1991]
+    const fattore = 1e9 / m.cellule, M = mb(1 / fattore); M.dormienza.attivi = 0.6; M.specieLuogo = 'mare'; // nel fiocco i batteri sono attivi [R: Simon et al. 2002]
+    M.eucarioti.protisti = [{ nome: 'flagellato', d: 4, perGrammo: 5e4 }, { nome: 'ameba', d: 12, perGrammo: 0 }, { nome: 'ciliato', d: 30, perGrammo: 1e3 }]; M.eucarioti.protistiPerGrammo = 5.1e4;
+    return { indirizzo: 'cosmo 1/terra/mare/neve marina 1/campione 1', nome: 'un fiocco di neve marina', tipo: 'mare', T: 288, porosita: 0.99, densita: 1, argilla: { quota: 0, nome: '—', colore: '#ffffff' }, classi: [], minerali: [], acqua,
+      aria: { nome: 'acqua di mare', pressione: 1e5 }, vita: { mb: M, radice: false, aggregati: false, liberi: 0.3 }, lato: 200e-6,
+      oggetti: [{ k: 9, perGrammo: 3e7, d: [15e-6, 70e-6], dove: 'acqua', nome: 'TEP: gel di polisaccaridi', solido: true }, // [L: la matrice del fiocco, lamine di 15–70 µm; R: Passow 2002, TEP 3–100 µm]
+        { k: 1, forma: 0, perGrammo: 1.5e6, d: [20e-6, 80e-6], dove: 'acqua', nome: 'diatomee pennate (Pseudo-nitzschia)', solido: true },
+        { k: 1, forma: 1, perGrammo: 1.5e6, d: [15e-6, 50e-6], dove: 'acqua', nome: 'diatomee centriche (Chaetoceros, Thalassiosira)', solido: true }, // [R: Alldredge e Gotschalk 1989, 10³–10⁴ cellule per fiocco di mm]
+        { k: 12, forma: 1, perGrammo: 1e6, d: [15e-6, 50e-6], dove: 'acqua', nome: 'frustuli vuoti', solido: true },
+        { k: 3, perGrammo: 3e4, d: [40e-6, 100e-6], dove: 'acqua', nome: 'pellet fecali di copepodi', solido: true }, // [L]
+        { k: 11, perGrammo: 1e6, d: [0.8e-6, 1.2e-6], dove: 'superficie', nome: 'Synechococcus' }],
+      virus: { perGrammo: 1e10, coda: 0.3 },
+      descrizione: `Un campione dentro un fiocco di neve marina (porosità 99%, ${(1e9).toExponential(0)} batteri per mL, ${fattore.toFixed(0)} volte l'acqua intorno)` };
   }
   throw new Error(`luogo sconosciuto: ${nome}`);
 }
