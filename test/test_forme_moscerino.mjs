@@ -11,7 +11,10 @@
 //      dell'indirizzo; in 3D, per un disco, la sfera batte la lastra che di fronte è uguale; il moscerino impara anche
 //      con il giudice in 3D;
 //   G. la lettura (lettura.js) e l'insegnamento: la casa si legge come un blocco con un tetto sopra, il castello con
-//      pezzi a specchio, l'albero (una cosa nata) con una palla; scritta nelle sinapsi, l'istinto la ripete.
+//      pezzi a specchio, l'albero (una cosa nata) con una palla; scritta nelle sinapsi, l'istinto la ripete;
+//   H. parole mai viste: richiamare una forma intera costa meno che mescolare i numeri; guardare tra i ricordi e
+//      collassare batte la forma vuota e il ricordo da cui parte; lo sguardo riletto rifà la stessa forma; anche
+//      l'insegnamento pulito fa ripetere la lettura.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { sagomaPezzi, sagomaAlbero, alberoDaPezzi, quantizzaPezzi, voto, bersaglio, testoPezzi } from '../src/forme/sagoma.js';
@@ -158,6 +161,32 @@ prova('casa, castello, albero letti in pezzi; l\'istinto li ripete', () => {
   M.insegna(s, ins, L, { giri: 200 });
   const letti = L.reduce((a, l) => a + l.bit, 0) / L.length, istinto = M.bitMedi(s, ins);
   console.log(`      lettura ${letti.toFixed(0)} bit, istinto dopo l'insegnamento ${istinto.toFixed(0)} bit`);
+  assert.ok(istinto < 1.05 * letti, `${letti} → ${istinto}`);
+});
+
+console.log('H. le parole mai viste');
+prova('richiamare batte mescolare; guardare batte il vuoto; lo sguardo si rilegge', () => {
+  const s = M.nasci('moscerino', null, { giudice: 'solido' }), ins = M.prepara(s, dati, DIECI);
+  M.insegna(s, ins, ins.map((w) => M.leggi(s, w)), { giri: 200 });
+  assert.equal(s.ricordi.length, DIECI.length);
+  const nuove = M.prepara(s, dati, ['lampione', 'panchina', 'palma', 'letto']), media = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  const vuoto = media(nuove.map((w) => voto3d([], w.V, M.CUBI, w.n).bit));
+  const mescola = media(nuove.map((w) => M.di(s, w).bit)), richiama = media(nuove.map((w) => M.richiama(s, w).bit));
+  const sguardi = nuove.map((w) => M.guarda(s, w)), guarda = media(sguardi.map((g) => g.bit));
+  console.log(`      mai viste: vuoto ${vuoto.toFixed(0)}, istinto che mescola ${mescola.toFixed(0)}, che richiama ${richiama.toFixed(0)}, sguardo ${guarda.toFixed(0)} bit`);
+  assert.ok(richiama < mescola, `${richiama} ≥ ${mescola}`);
+  assert.ok(guarda < vuoto, `${guarda} ≥ ${vuoto}`);
+  sguardi.forEach((g, i) => {
+    assert.ok(g.bit <= g.bitRicordo, `${g.parola}: lo sguardo peggiora il ricordo`);
+    assert.equal(M.riguarda(s, nuove[i], g.ricordo, g.pensiero).bit, g.bit);
+  });
+});
+prova('l\'insegnamento pulito fa ripetere la lettura', () => {
+  const s = M.nasci('prova pulita', null, { giudice: 'solido' }), ins = M.prepara(s, dati, ['casa', 'castello', 'albero', 'candela']);
+  const L = ins.map((w) => M.leggi(s, w));
+  M.insegna(s, ins, L, { giri: 200, pulita: true });
+  const letti = L.reduce((a, l) => a + l.bit, 0) / L.length, istinto = M.bitMedi(s, ins);
+  console.log(`      lettura ${letti.toFixed(0)} bit, istinto dopo l'insegnamento pulito ${istinto.toFixed(0)} bit`);
   assert.ok(istinto < 1.05 * letti, `${letti} → ${istinto}`);
 });
 

@@ -276,14 +276,102 @@ export function leggi(m, w) {
   return leggiDisegno(w.T, w.n, { giudice, pezzi: PEZZI });
 }
 
-export function insegna(m, insieme, letture, { giri = 30 } = {}) {
-  const bersagli = letture.map((l) => uscitePer(l.pezzi)), out = new Float32Array(USCITE);
+// Con `pulita` si insegna senza bersagli finti:
+// - i pezzi vanno in un ordine fisso (prima gli aggiunti, poi per tipo, dal basso), così il tetto di una parola e quello
+//   di un'altra cadono nello stesso posto;
+// - in un posto vuoto conta solo il «c'è» (che deve dire no): il tipo e i numeri di un pezzo che non c'è non si
+//   insegnano;
+// - impara anche la soglia, che è di tutte le parole.
+// È la regola del delta normalizzata (Nagumo e Noda 1967): l'ingresso è (s,…,s,1) con |x|² = A·s² + 1 = 2, e il passo ½
+// diviso |x|² dà ¼ alle sinapsi; la soglia ne prende un N-esimo, perché la condividono N parole.
+// In ogni caso il moscerino si ricorda quello che gli è stato insegnato (`ricorda`).
+export const ordinaPezzi = (pezzi) => [...pezzi].sort((a, b) => (!!a.tolto - !!b.tolto) || TIPI_PEZZO.indexOf(a.tipo) - TIPI_PEZZO.indexOf(b.tipo) || a.cz - b.cz || a.cx - b.cx);
+export function insegna(m, insieme, letture, { giri = 30, pulita = false } = {}) {
+  const pezzi = letture.map((l) => (pulita ? ordinaPezzi(l.pezzi) : l.pezzi));
+  const bersagli = pezzi.map((p) => uscitePer(p)), out = new Float32Array(USCITE);
+  const conta = pezzi.map((p) => { const k = new Uint8Array(USCITE).fill(1); if (pulita) for (let q = p.length; q < PEZZI; q++) for (let i = 1; i < PER_PEZZO; i++) k[q * PER_PEZZO + i] = 0; return k; });
   for (let g = 0; g < giri; g++) {
     insieme.forEach((w, i) => {
       uscite(m, w.accese, m.W, m.b, out);
       const s = 1 / Math.sqrt(Math.max(1, w.accese.length));
-      // l'errore diviso le cellule accese: ognuna ne corregge la sua parte (passo ½: metà dell'errore per volta)
-      for (const k of w.accese) { const r = k * USCITE; for (let u = 0; u < USCITE; u++) m.W[r + u] += 0.5 * (bersagli[i][u] - out[u]) * s; }
+      if (!pulita) {
+        // l'errore diviso le cellule accese: ognuna ne corregge la sua parte (passo ½: metà dell'errore per volta)
+        for (const k of w.accese) { const r = k * USCITE; for (let u = 0; u < USCITE; u++) m.W[r + u] += 0.5 * (bersagli[i][u] - out[u]) * s; }
+        return;
+      }
+      for (let u = 0; u < USCITE; u++) {
+        if (!conta[i][u]) continue;
+        const e = 0.25 * (bersagli[i][u] - out[u]);
+        for (const k of w.accese) m.W[k * USCITE + u] += e * s;
+        m.b[u] += e / insieme.length;
+      }
     });
   }
+  ricorda(m, insieme, letture);
+}
+
+// ---------- la memoria delle forme, l'istinto che sceglie, lo sguardo tra i ricordi
+// Il confronto su parole mai viste (ricerca/esperimenti) ha detto tre cose:
+// - l'odore (i synset hashati nei glomeruli) non predice la forma: la correlazione di rango tra somiglianza d'odore e
+//   somiglianza dei disegni è zero;
+// - l'istinto che MESCOLA i numeri di forme diverse fa una forma che non è nessuna, peggio della forma vuota; RICHIAMARE
+//   una forma intera fa meglio;
+// - a generalizzare è l'occhio: guardare il disegno tra le forme ricordate e poi collassare costa meno della metà.
+// La memoria è una cellula d'uscita per ogni cosa imparata, che tiene le cellule di Kenyon che l'hanno accesa (Hebb: un
+// colpo solo) e la forma che l'occhio ci aveva letto.
+export function ricorda(m, insieme, letture) {
+  m.ricordi ??= [];
+  insieme.forEach((w, i) => {
+    const r = { parola: w.parola, accese: Int32Array.from(w.accese), pezzi: letture[i].pezzi.map((p) => ({ ...p })) };
+    const j = m.ricordi.findIndex((x) => x.parola === w.parola);
+    if (j < 0) m.ricordi.push(r); else m.ricordi[j] = r;
+  });
+}
+
+// l'istinto che sceglie: vince il ricordo con più cellule accese in comune con la parola (a parità, il primo ricordato)
+export function richiama(m, w) {
+  if (!m.ricordi?.length) return null;
+  const mie = new Set(w.accese);
+  let meglio = null, quante = -1;
+  for (const r of m.ricordi) { let c = 0; for (const k of r.accese) if (mie.has(k)) c++; if (c > quante) { quante = c; meglio = r; } }
+  const v = giudizio(m, w, meglio.pezzi);
+  return { parola: w.parola, ...v, ricordo: meglio.parola, comuni: quante, lingua: lingua(v.pezzi, nomeDi(w.parola)), testo: testoPezzi(v.pezzi, w.n, nomeDi(w.parola)) };
+}
+const giudizio = (m, w, pezzi) => (m.giudice === 'solido' ? voto3d(pezzi, w.V, CUBI, w.n) : voto(pezzi, w.T, w.n));
+
+// Lo sguardo: il moscerino guarda il disegno e sceglie, tra le forme che ricorda, quella che il giudice preferisce
+// (dire quale costa log₂ dei ricordi). Poi collassa nelle 84 uscite partendo da lì: una strategia (1+1) con la regola
+// di 1/5, una scossa per ramo della sorgente (`sguardo/<parola>`), come `collassa` ma nelle uscite, dove la scossa
+// tocca la forma e non le sinapsi. Il pensiero (i rami tenuti) si rilegge con `riguarda`.
+export function guarda(m, w, { prove = 250, sigma = OPZIONI.sigma * 2 } = {}) {
+  if (!m.ricordi?.length) throw new Error('moscerino: non ricorda ancora nessuna forma (prima insegna)');
+  let meglio = null;
+  m.ricordi.forEach((r, i) => { const b = giudizio(m, w, r.pezzi).bit; if (!meglio || b < meglio.bit) meglio = { i, bit: b }; });
+  const scelta = Math.log2(m.ricordi.length), inizio = uscitePer(m.ricordi[meglio.i].pezzi);
+  const fonte = m.fonte.sotto(`sguardo/${w.parola}`), prova = new Float32Array(USCITE), passi = [];
+  let ora = Float32Array.from(inizio), bit = giudizio(m, w, pezziDa(ora)).bit, s = sigma, ultimo = -1, bitPensiero = 0;
+  for (let k = 0; k < prove; k++) {
+    const u = fonte.serie(`ramo ${k}`);
+    for (let j = 0; j < USCITE; j++) prova[j] = ora[j] + s * normale(u, j);
+    const b = giudizio(m, w, pezziDa(prova)).bit;
+    if (b < bit) { ora = Float32Array.from(prova); bit = b; passi.push(k); bitPensiero += 2 * Math.floor(Math.log2(k - ultimo)) + 1; ultimo = k; s *= 1.5; }
+    else s *= 1.5 ** -0.25;
+  }
+  bitPensiero += 2 * Math.floor(Math.log2(passi.length + 1)) + 1;
+  const v = giudizio(m, w, pezziDa(ora));
+  return { parola: w.parola, ...v, ricordo: m.ricordi[meglio.i].parola, bitRicordo: meglio.bit, scelta, pensiero: passi, bitPensiero,
+    bitDetto: scelta + bitPensiero + v.residuo, uscite: ora, lingua: lingua(v.pezzi, nomeDi(w.parola)), testo: testoPezzi(v.pezzi, w.n, nomeDi(w.parola)) };
+}
+
+// lo sguardo riletto: dal ricordo scelto e dai rami tenuti, la stessa forma
+export function riguarda(m, w, ricordo, pensiero, { sigma = OPZIONI.sigma * 2 } = {}) {
+  const r = m.ricordi.find((x) => x.parola === ricordo);
+  const fonte = m.fonte.sotto(`sguardo/${w.parola}`), tenuti = new Set(pensiero), ora = uscitePer(r.pezzi);
+  let s = sigma;
+  const fine = pensiero.length ? Math.max(...pensiero) : -1;
+  for (let k = 0; k <= fine; k++) {
+    if (tenuti.has(k)) { const u = fonte.serie(`ramo ${k}`); for (let j = 0; j < USCITE; j++) ora[j] += s * normale(u, j); s *= 1.5; }
+    else s *= 1.5 ** -0.25;
+  }
+  return { parola: w.parola, ...giudizio(m, w, pezziDa(ora)) };
 }

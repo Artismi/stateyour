@@ -6,6 +6,7 @@ Le letture delle 84 parole che hanno odori sono in `letture.json`, fatte una vol
 | file | cosa fa |
 |---|---|
 | `esperimento.mjs` | il confronto di Claude: 56 parole viste e 28 mai viste, con la divisione scelta dalla sorgente; riferimenti (lettura, vuoto, una forma per tutte, una per categoria, il vicino per odore); odori piatti o idf; insegnamento attuale o pulito; poi 30 generazioni di ES o di node perturbation; 3 cervelli. Uscita: `risultati-claude.txt` |
+| `esperimento2.mjs` | le tre strade: un istinto che sceglie, un odore che porti la forma, l'occhio che generalizza. Uscita: `risultati-strade.txt`. Il lessico lo legge dalla copia di artista-osservatore accanto a stateyour |
 | `esperimento_forme.mjs` | lo script di Gemini, com'è, con i soli percorsi cambiati: 70 viste e 20 mai viste. Uscita: `risultati-gemini.txt` |
 
 ## I risultati
@@ -36,3 +37,16 @@ Sulla divisione di Gemini il vuoto vale 2449 bit e la lettura 765. L'istinto fa 
 4. **Parole simili non condividono le cellule.** Le cellule accese in comune sono poche: Jaccard faro/lampione 0,10, casa/castello 0,08, contro faro/albero 0,05. Con l'idf scendono ancora, a 0,05. Gli odori fatti di id di synset hashati in 51 glomeruli non portano la somiglianza di forma.
 5. **L'istinto è peggio del vicino.** Il vicino prende una forma intera e coerente; l'istinto mescola i numeri di forme diverse e ne esce una forma che non è nessuna delle due.
 6. **Funziona solo guardare.** Il collasso, che vede il disegno, dimezza i bit sulle parole mai viste.
+
+## Le tre strade (`esperimento2.mjs`)
+
+- **Un odore che porti la forma.** Non c'è: tra somiglianza d'odore e somiglianza dei disegni la correlazione di rango è
+  zero, sia con gli odori attuali sia con quelli più stretti (solo il senso della categoria, gli iperonimi vicini e le
+  parti ereditate).
+- **Un istinto che sceglie.** Richiamare una forma intera (2389–2460 bit) costa meno che mescolare (2933–3011), ma resta
+  peggio del vuoto.
+- **L'occhio che generalizza.** Guardare il disegno tra i ricordi costa 1166 bit; guardare e poi collassare nelle uscite
+  ne costa 1001, contro i 1337 del collasso nei pesi.
+
+Nel motore (`src/forme/moscerino.js`) sono entrati `ricorda`, `richiama`, `guarda`, `riguarda` e l'opzione `pulita` di
+`insegna`. Le prove sono `test/test_forme_moscerino.mjs`, parte H.

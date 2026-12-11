@@ -1,0 +1,23 @@
+B. l'odore predice la forma? (Spearman tra somiglianza d'odore e IoU del disegno tipico, su tutte le coppie)
+   odori attuali  glomeruli ρ=-0.026  cellule di Kenyon ρ=-0.092  (voci per parola: 18.1)
+   odori vicini   glomeruli ρ=-0.024  cellule di Kenyon ρ=-0.001  (voci per parola: 9.5)
+
+mai viste: 28 parole; lettura del maestro 714 bit; media su 3 cervelli
+[attuali] vuoto                                       2125 bit  IoU 0.04
+[attuali] A0 istinto che mescola (oggi)               2933 bit  IoU 0.26
+[attuali] A1 istinto che richiama una forma intera    2460 bit  IoU 0.34
+[attuali] A2 istinto a pezzi interi (agganciati)      2509 bit  IoU 0.35
+[attuali] C0 collasso nei pesi (collassa di oggi)     1337 bit  IoU 0.52
+[attuali] C1 collasso nelle uscite, dall'istinto      1340 bit  IoU 0.50
+[attuali] C2 collasso nelle uscite, dalla forma richiamata  1294 bit  IoU 0.56
+[attuali] C3 guarda i ricordi (sceglie col disegno)   1166 bit  IoU 0.62
+[attuali] C4 guarda i ricordi, poi collassa           1001 bit  IoU 0.68
+[vicini] vuoto                                        2125 bit  IoU 0.04
+[vicini] A0 istinto che mescola (oggi)                3011 bit  IoU 0.24
+[vicini] A1 istinto che richiama una forma intera     2389 bit  IoU 0.37
+[vicini] A2 istinto a pezzi interi (agganciati)       2655 bit  IoU 0.35
+[vicini] C0 collasso nei pesi (collassa di oggi)      1338 bit  IoU 0.50
+[vicini] C1 collasso nelle uscite, dall'istinto       1353 bit  IoU 0.50
+[vicini] C2 collasso nelle uscite, dalla forma richiamata  1250 bit  IoU 0.59
+[vicini] C3 guarda i ricordi (sceglie col disegno)    1166 bit  IoU 0.62
+[vicini] C4 guarda i ricordi, poi collassa            1001 bit  IoU 0.68

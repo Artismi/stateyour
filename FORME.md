@@ -287,7 +287,48 @@ a fungo: la dopamina cambia solo le sinapsi delle cellule accese. Dopo 200 ripas
 parole, 669 bit medi contro i 665 della lettura. Le scosse che vengono dopo sono prudenti: un passo si tiene solo se il
 cervello migliora.
 
+### Le parole mai viste: la forma non si indovina, si riconosce
+
+Il confronto è in `ricerca/esperimenti/` (vedi `LEGGIMI.md`): gira sul motore vero, con 56 parole viste e 28 mai viste,
+divise dalla sorgente, e la media su tre cervelli. Le misure sono i bit del giudice in 3D sulle parole mai viste.
+
+**Dalla sola parola la forma non si indovina.** La correlazione di rango tra la somiglianza d'odore di due parole e la
+somiglianza dei loro disegni è zero:
+- ρ = −0,03 sui glomeruli e −0,09 sulle cellule di Kenyon con gli odori attuali;
+- ρ ≈ 0 anche con un odore più stretto: solo il senso della categoria, gli iperonimi vicini e le parti ereditate.
+
+Le parti di WordNet sono stanze e cucine, non tetti e gambe. Per questo nessuna correzione dell'apprendimento basta:
+- l'istinto resta peggio della forma vuota (2125 bit);
+- gli odori pesati per rarità non aiutano;
+- l'insegnamento pulito aiuta poco (3008 → 2933 bit);
+- dopo l'insegnamento, né le scosse (ES) né il node perturbation spostano nulla.
+
+**L'istinto deve scegliere, non mescolare.** I numeri mescolati di forme diverse fanno una forma che non è nessuna,
+2933 bit. Richiamare il ricordo con più cellule accese in comune dà una forma intera e costa meno, 2389–2460 bit. Resta
+comunque peggio del vuoto, perché l'odore non porta la forma.
+
+**A generalizzare è l'occhio.** Il moscerino ricorda ciò che gli è stato insegnato (`ricorda`): una cellula per cosa, con
+le sue cellule di Kenyon e la forma che l'occhio ci aveva letto. Guardando il disegno, `guarda`:
+1. sceglie tra i ricordi la forma che il giudice preferisce, e dire quale costa log₂ dei ricordi;
+2. collassa nelle 84 uscite, con la regola di 1/5 e i rami della sorgente; il pensiero si rilegge con `riguarda`.
+
+| sulle parole mai viste | bit | IoU |
+|---|---:|---:|
+| lettura dell'occhio (procedurale, da zero) | 714 | 0,82 |
+| forma vuota | 2125 | 0,04 |
+| istinto che mescola (prima) | 2933 | 0,26 |
+| istinto che richiama una forma intera | 2389–2460 | 0,34–0,37 |
+| collasso nei pesi, 250 prove (`collassa`) | 1337 | 0,52 |
+| guardare i ricordi | 1166 | 0,62 |
+| guardare i ricordi, poi collassare (`guarda`) | **1001** | **0,68** |
+
+Quindi l'idea dell'indirizzo indovinato dalla parola regge solo per le cose già viste. Per le altre la parola non
+basta: serve guardare, e il moscerino riconosce. Sono possibili tre strade:
+- un odore che porti davvero la forma, cioè parti visive invece di parti semantiche;
+- più ricordi;
+- ricordi a pezzi, invece che a forme intere.
+
 ```bash
-node strumenti/nodo.cjs test/test_forme_moscerino.mjs   # 11 prove, circa 22 s
+node strumenti/nodo.cjs test/test_forme_moscerino.mjs   # 13 prove, circa 28 s
 node strumenti/estrai_parole.mjs ../artismi/artista-osservatore/app/public   # rifà parole.json
 ```
