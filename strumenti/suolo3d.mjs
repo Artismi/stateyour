@@ -38,15 +38,34 @@ const G = 60, griglia = new Map(), chiave = (i, j, k) => `${i},${j},${k}`;
 const vicini = (p, r) => { const out = []; const n = Math.ceil(r / G) + 1, [i0, j0, k0] = p.map((x) => Math.floor(x / G)); const visti = new Set();
   for (let i = i0 - n; i <= i0 + n; i++) for (let j = j0 - n; j <= j0 + n; j++) for (let k = k0 - n; k <= k0 + n; k++) for (const g of griglia.get(chiave(i, j, k)) ?? []) if (!visti.has(g)) { visti.add(g); out.push(g); } return out; };
 const grandi = [];
+const norma = (x) => { const n = Math.hypot(...x) || 1; return x.map((y) => y / n); };
 const registra = (g) => { if (g.r > 300) { grandi.push(g); return; } const lo = g.c.map((x) => Math.floor((x - g.r) / G)), hi = g.c.map((x) => Math.floor((x + g.r) / G));
   for (let i = lo[0]; i <= hi[0]; i++) for (let j = lo[1]; j <= hi[1]; j++) for (let k = lo[2]; k <= hi[2]; k++) { const c = chiave(i, j, k); (griglia.get(c) ?? griglia.set(c, []).get(c)).push(g); } };
-let solidoDentro = 0;
-for (const r of estratti) { // il centro in una scatola allargata del raggio: i granelli grandi entrano a metà
-  for (let t = 0; t < 40; t++) { const c = [-r * 0.6 + (BOX[0] + 1.2 * r) * v(), -r * 0.6 + (BOX[1] + 1.2 * r) * v(), -BOX[2] - r * 0.6 + (BOX[2] + 1.2 * r) * v()];
+// MICROAGGREGATI: il limo e l'argilla stanno legati in grumi (53–250 µm [R: Six et al. 2004]) con porosità interna φᵢ;
+// fra i grumi e i granelli di sabbia restano i macropori, che a −10 kPa drenano e si riempiono d'aria. Volume dei grumi =
+// volume del limo / (1 − φᵢ). Prima la sabbia, poi i grumi (inserimento casuale senza sovrapporsi), poi il limo dentro.
+const PHI_INTRA = 0.35; // [R: porosità dei microaggregati 0,3–0,4, Horn e Smucker 2005]
+const aggregati = [];
+const piazza = (r, centro) => { for (let t = 0; t < 200; t++) { const c = centro();
     if (dRadice(c) < r) continue; // non dentro la radice
     if (grandi.some((g) => Math.hypot(...c.map((x, i) => x - g.c[i])) < g.r + r) || vicini(c, r).some((g) => Math.hypot(...c.map((x, i) => x - g.c[i])) < g.r + r)) continue;
     const u = v(), min = u < 0.6 ? 0 : u < 0.85 ? 1 : 2, g = { c, r, min, a: min === 2 ? 0.3 : 0.75 + 0.25 * v(), s: v() };
-    grani.push(g); registra(g); break; } }
+    grani.push(g); registra(g); return true; } return false; };
+const ovunque = (r) => () => [-r * 0.6 + (BOX[0] + 1.2 * r) * v(), -r * 0.6 + (BOX[1] + 1.2 * r) * v(), -BOX[2] - r * 0.6 + (BOX[2] + 1.2 * r) * v()];
+const RLIMO = 25 * U;
+for (const r of estratti) if (r > RLIMO) piazza(r, ovunque(r)); // sabbia
+{ const volLimo = estratti.filter((r) => r <= RLIMO).reduce((a, r) => a + (4 / 3) * Math.PI * r ** 3, 0) / 3; // per la scatola (gli estratti sono ×3)
+  let volAgg = 0; const obj = volLimo / (1 - PHI_INTRA);
+  for (let t = 0; t < 5000 && volAgg < obj; t++) { const R = 265 * Math.pow(1250 / 265, v()), c = [BOX[0] * v(), BOX[1] * v(), -BOX[2] * v()];
+    if (dRadice(c) < R * 0.8 || grani.some((g) => Math.hypot(...c.map((x, i) => x - g.c[i])) < g.r + R * 0.8) || aggregati.some((a) => Math.hypot(...c.map((x, i) => x - a.c[i])) < a.R + R * 0.8)) continue; // si toccano un poco
+    aggregati.push({ c, R }); // volume dentro la scatola (stima con la sfera tagliata dai lati, Monte Carlo)
+    let n = 0; for (let k = 0; k < 200; k++) { const d = norma([v() - 0.5, v() - 0.5, v() - 0.5]), q = c.map((x, i) => x + d[i] * R * Math.cbrt(v())); if (q[0] >= 0 && q[0] <= BOX[0] && q[1] >= 0 && q[1] <= BOX[1] && q[2] <= 0 && q[2] >= -BOX[2]) n++; }
+    volAgg += (n / 200) * (4 / 3) * Math.PI * R ** 3; } }
+const pesiAgg = aggregati.map((a) => a.R ** 3), sommaAgg = pesiAgg.reduce((a, b) => a + b, 0);
+const dentroAggregato = (r) => () => { let u = v() * sommaAgg, k = 0; while (k < aggregati.length - 1 && u > pesiAgg[k]) { u -= pesiAgg[k]; k++; } const a = aggregati[k], d = norma([v() - 0.5, v() - 0.5, v() - 0.5]);
+  return a.c.map((x, i) => x + d[i] * Math.max(0, a.R - r) * Math.cbrt(v())); };
+for (const r of estratti) if (r <= RLIMO && aggregati.length) piazza(r, dentroAggregato(r));
+res.push(`microaggregati ${aggregati.length} (Ø ${aggregati.map((a) => (2 * a.R / U).toFixed(0)).join(', ')} µm)`);
 // solido dentro la scatola (Monte Carlo) e acqua: il menisco riempie i pori più stretti del raggio capillare 2σ/|ψ|
 const rCap = (2 * 0.072) / Math.abs(L.potenzialeMatrico) * 1e6 * U; // unità
 const dGrano = (p, g) => Math.hypot(...p.map((x, i) => x - g.c[i])) - g.r;
@@ -84,31 +103,39 @@ res.push(`frammenti organici ${pom.length}`);
 const dPom = (p) => Math.min(1e9, ...pom.map((f) => Math.hypot(...p.map((x, i) => x - f.c[i])) - Math.min(...f.dim)));
 const solido = (p) => Math.min(campo(p)[0], dPom(p));
 const grad = (f, p) => { const e = 1; return [0, 1, 2].map((i) => { const a = [...p], b = [...p]; a[i] += e; b[i] -= e; return (f(a) - f(b)) / 2; }); };
-const norma = (x) => { const n = Math.hypot(...x) || 1; return x.map((y) => y / n); };
 
 // ---------------------------------------------------------------- batteri: conteggi delle gilde, microcolonie in acqua sulle superfici
 // cellule nel campione = (cellule per grammo sul rizoplano) × grammi; per gilda in proporzione; microcolonie di taglia
 // geometrica con media 6 [R: Grundmann 2004; Raynaud e Nunan 2014: soprattutto cellule isolate e colonie < 10];
 // gli aerobi dove l'acqua è sottile (vicino all'aria), gli anaerobi nelle sacche d'acqua più profonde e nei frammenti.
 const fattoreRiz = mb.rizosfera.rapporto, cellule = [];
+const HC = 10, posti = new Map(), kc = (p) => p.map((x) => Math.floor(x / HC)).join(',');
+const segna = (c) => { const k = kc(c); (posti.get(k) ?? posti.set(k, []).get(k)).push(c); };
+const occupato = (c, di) => { const b = c.map((x) => Math.floor(x / HC)); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++)
+  for (const o of posti.get(`${b[0] + i},${b[1] + j},${b[2] + k}`) ?? []) if (Math.hypot(o[0] - c[0], o[1] - c[1], o[2] - c[2]) < di) return true; return false; };
 const acquaDi = (p) => { const x = p[0] / GW - 0.5, y = p[1] / GW - 0.5, z = -p[2] / GW - 0.5, i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); let s = 0;
   for (let a = 0; a < 2; a++) for (let b2 = 0; b2 < 2; b2++) for (let c = 0; c < 2; c++) { const ii = Math.min(Math.max(i + a, 0), NW[0] - 1), jj = Math.min(Math.max(j + b2, 0), NW[1] - 1), kk = Math.min(Math.max(k + c, 0), NW[2] - 1);
     s += acqua[iw(ii, jj, kk)] * (a ? x - i : 1 - x + i) * (b2 ? y - j : 1 - y + j) * (c ? z - k : 1 - z + k); } return (0.5 - s) * 2 * GW; }; // < 0 in acqua, in unità
 const distAria = (p) => { const i = Math.min(NW[0] - 1, Math.max(0, Math.floor(p[0] / GW))), j = Math.min(NW[1] - 1, Math.max(0, Math.floor(p[1] / GW))), k = Math.min(NW[2] - 1, Math.max(0, Math.floor(-p[2] / GW))); return Math.sqrt(D2[iw(i, j, k)]) - rCap / GW; };
 const sullaSuperficie = (anaerobio) => { let best = null, bv = -1e9;
-  for (let t = 0; t < (anaerobio ? 60 : 12); t++) { let p = [BOX[0] * v(), BOX[1] * v(), -BOX[2] * v()], s;
+  for (let t = 0; t < (anaerobio ? 60 : 3); t++) { let p = [BOX[0] * v(), BOX[1] * v(), -BOX[2] * v()], s;
     if (pom.length && v() < L.puntiCaldi.respirazione) { const f = pom[Math.floor(v() * pom.length)]; p = f.c.map((x, i) => x + (v() - 0.5) * f.dim[i] * 2.4); }
     for (let k = 0; k < 30; k++) { s = solido(p); if (Math.abs(s) < 2) break; const n = norma(grad(solido, p)); p = p.map((x, i) => x - n[i] * s); }
     if (Math.abs(s) > 4 || p[2] > -8 || p[2] < -BOX[2]) continue; const w = acquaDi(p.map((x, i) => x + norma(grad(solido, p))[i] * 8)); if (w > -2) continue; // deve stare in acqua
     const val = anaerobio ? distAria(p) : -distAria(p); if (val > bv) { bv = val; best = p; } } return best; };
 for (const [gi, g] of GILDE.entries()) { const gm = mb.gilde[gi], n = poisson(gm.perGrammo * fattoreRiz * grammi, ind, `vita/suolo/gilda ${gi}`);
   const [lu, di] = g.forma.map((x) => x * U), anaer = g.ambito === 'anossico'; let fatte = 0;
-  let falliti = 0; while (fatte < n && falliti < 200) { const p0 = sullaSuperficie(anaer); if (!p0) { falliti++; continue; } let q = p0, nCol = 1; while (v() > 1 / 6) nCol++; // geometrica, media 6
-    for (let c = 0; c < nCol && fatte < n; c++) { const nn = norma(grad(solido, q)), a = norma([v() - 0.5, v() - 0.5, v() - 0.5]); let t = norma(a.map((x, i) => x - nn[i] * a.reduce((s, y, j) => s + y * nn[j], 0)));
+  let falliti = 0; while (fatte < n && falliti < 20000) { const p0 = sullaSuperficie(anaer); if (!p0) { falliti++; continue; } let q = p0, nCol = 1; while (v() > 1 / 6) nCol++; // geometrica, media 6
+    let ultimo = null; // la colonia cresce di fianco all'ultima cellula; se il posto è preso prova un altro lato
+    for (let c = 0, prove = 0; c < nCol && fatte < n && prove < 8; ) { const nn = norma(grad(solido, q)), a = norma([v() - 0.5, v() - 0.5, v() - 0.5]); const t = norma(a.map((x, i) => x - nn[i] * a.reduce((s, y, j) => s + y * nn[j], 0)));
       const cen = q.map((x, i) => x + nn[i] * (di / 2 + 0.5)), half = Math.max(lu - di, 0) / 2;
-      cellule.push({ a: cen.map((x, i) => x - t[i] * half), b: cen.map((x, i) => x + t[i] * half), r: di / 2, g: gi }); fatte++;
-      const side = norma([t[1] * nn[2] - t[2] * nn[1], t[2] * nn[0] - t[0] * nn[2], t[0] * nn[1] - t[1] * nn[0]]); let q2 = q.map((x, i) => x + side[i] * (di + 1) * (v() < 0.5 ? 1 : -1) + t[i] * (v() - 0.5) * lu);
-      for (let k = 0; k < 20; k++) { const s = solido(q2); if (Math.abs(s) < 1) break; const n2 = norma(grad(solido, q2)); q2 = q2.map((x, i) => x - n2[i] * s); } q = q2; } }
+      const libero = !occupato(cen, di) && acquaDi(cen) < 0; // non si compenetrano e stanno in acqua
+      if (libero) { cellule.push({ a: cen.map((x, i) => x - t[i] * half), b: cen.map((x, i) => x + t[i] * half), r: di / 2, g: gi }); segna(cen); fatte++; c++; prove = 0; ultimo = { q, t, nn }; }
+      else { prove++; if (!ultimo) break; }
+      const o = ultimo, side = norma([o.t[1] * o.nn[2] - o.t[2] * o.nn[1], o.t[2] * o.nn[0] - o.t[0] * o.nn[2], o.t[0] * o.nn[1] - o.t[1] * o.nn[0]]);
+      let q2 = o.q.map((x, i) => x + side[i] * (di + 1) * (v() < 0.5 ? 1 : -1) + o.t[i] * (v() - 0.5) * 2 * lu);
+      for (let k = 0; k < 20; k++) { const s = solido(q2); if (Math.abs(s) < 1) break; const n2 = norma(grad(solido, q2)); q2 = q2.map((x, i) => x - n2[i] * s); } q = q2; }
+    if (!ultimo) falliti++; }
   g.nelCampione = fatte; }
 res.push(`batteri ${cellule.length} (${GILDE.map((g) => `${g.nome.split(' ')[0]} ${g.nelCampione}`).join(', ')})`);
 
@@ -133,10 +160,10 @@ const nNem = poisson(mb.eucarioti.nematodi.perGrammo * grammi, ind, 'vita/suolo/
 res.push(`protisti ${protisti.length} (attesi ${(mb.eucarioti.protistiPerGrammo * grammi).toFixed(2)}), nematodi ${nNem} (attesi ${(mb.eucarioti.nematodi.perGrammo * grammi).toFixed(4)})`);
 
 // ---------------------------------------------------------------- griglia del visore
-const CL = 40, NG = BOX.map((x) => Math.ceil(x / CL)), NCEL = NG[0] * NG[1] * NG[2], liste = Array.from({ length: NCEL }, () => []);
+const CL = 20, NG = BOX.map((x) => Math.ceil(x / CL)), NCEL = NG[0] * NG[1] * NG[2], liste = Array.from({ length: NCEL }, () => []);
 const metti = (lo, hi, voce) => { const a = lo.map((x, i) => Math.max(0, Math.floor((i === 2 ? x + BOX[2] : x) / CL))), b = hi.map((x, i) => Math.min(NG[i] - 1, Math.floor((i === 2 ? x + BOX[2] : x) / CL)));
   for (let i = a[0]; i <= b[0]; i++) for (let j = a[1]; j <= b[1]; j++) for (let k = a[2]; k <= b[2]; k++) liste[i + NG[0] * (j + NG[1] * k)].push(voce); };
-const M = KM + 20;
+const M = 12; // l'acqua viene dalla tessitura uAq, non dal raccordo: basta il rivestimento e il rumore
 for (const g of grani) { const e = g.r + tArg + M; if (g.c[0] + e < 0 || g.c[0] - e > BOX[0] || g.c[1] + e < 0 || g.c[1] - e > BOX[1] || g.c[2] - e > 0 || g.c[2] + e < -BOX[2]) continue;
   metti(g.c.map((x) => x - e), g.c.map((x) => x + e), [...g.c, 1, g.r, g.a, g.s, g.min]); }
 for (const c of cellule) { const e = c.r + 4; metti(c.a.map((x, i) => Math.min(x, c.b[i]) - e), c.a.map((x, i) => Math.max(x, c.b[i]) + e), [...c.a, 2, ...c.b, c.g * 100 + c.r]); }
@@ -154,7 +181,7 @@ const STRUTTURE = [['quarzo', '#d9d3c4'], ['feldspato', '#e8b9a3'], ['mica', '#b
   ['radice: pareti cellulari', '#e9f2c8'], ['radice: citoplasma e vacuolo', '#8fbf6a'], ['pelo radicale', '#cfe8a8'], ['ifa di fungo', '#f4f1ea'], ['flagellato', '#7fe0ff'], ['ameba', '#c79bff'], ['ciliato', '#ffb3d9']];
 const dati = { K: [...STRUTTURE.map(([, c]) => h(c)), ...Array(5).fill([0.5, 0.5, 0.5])].slice(0, 17), C: [...COL_GILDE.map(h), ...Array(15).fill([0.5, 0.5, 0.5])], S: Array(24).fill([1, 1, 1, 0]),
   box: [...BOX, CL], ng: [...NG, 0], nw: [...NW, GW], acqua: Array.from(acqua), rad: [RAD[0], RAD[1], RR, 0], acq: [KM, tArg, 0, 0], seme: I.seme(ind, 'vita/suolo/visore'),
-  testo: `Un campione di suolo di prato (franco, ${Math.round(L.T - 273.15)} °C di media) di ${BOX[0] / U}×${BOX[1] / U}×${BOX[2] / U} µm, preso sulla radice più vicina all'indirizzo e tagliato a z = 0. Granelli di limo e sabbia (quarzo, feldspato, mica) con il rivestimento d'argilla; l'acqua (azzurra, trasparente) riempie i pori più stretti di ${(rCap / U).toFixed(0)} µm; il resto è aria. ${cellule.length} batteri di ${GILDE.filter((g) => g.nelCampione).length} gilde: quanti ne regge l'energia del luogo (microbioma.js), in microcolonie sulle superfici bagnate. Colori illustrativi.`,
+  testo: `Un campione di suolo di prato (franco, ${Math.round(L.T - 273.15)} °C di media) di ${BOX[0] / U}×${BOX[1] / U}×${BOX[2] / U} µm, preso sulla radice più vicina all'indirizzo e tagliato a z = 0. Granelli di limo e sabbia (quarzo, feldspato, mica) con il rivestimento d'argilla; i granelli di limo stanno nei microaggregati, fra questi e la sabbia i macropori pieni d'aria; l'acqua (azzurra, trasparente) riempie i pori più stretti di ${(rCap / U).toFixed(0)} µm; il resto è aria. ${cellule.length} batteri di ${GILDE.filter((g) => g.nelCampione).length} gilde: quanti ne regge l'energia del luogo (microbioma.js), in microcolonie sulle superfici bagnate. Colori illustrativi.`,
   leg: [...GILDE.map((g, i) => [`${g.nome} (${g.nelCampione})`, COL_GILDE[i]]), ...STRUTTURE], griglia: { testa, voci: voci.flat().map((x) => Math.round(x * 100) / 100) } };
 writeFileSync(new URL('./vista_suolo.html', import.meta.url), assembla(readFileSync(new URL('./vista_suolo.modello.html', import.meta.url), 'utf8')).replace('__DATI__', JSON.stringify(dati))
   .replace('`campo ≈ ${largo.toFixed(0)} nm`', '`campo ≈ ${(largo/10).toFixed(0)} µm`')

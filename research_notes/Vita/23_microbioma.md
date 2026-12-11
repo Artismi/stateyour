@@ -78,11 +78,46 @@ Altri risultati:
    - Peli radicali con Poisson a 60 per mm².
 7. **Protisti e nematodi.** Il numero è Poisson dall'atteso: 1,06 protisti e 0,0003 nematodi; in questo campione ne sono usciti 0 e 0. Il frammento organico è uscito 0 su 2,7 attesi (probabilità 7%).
 
-## 5. Prossimo
+## 5. Dormienza, essudati, virus, aggregati, altri luoghi
 
-- Dormienza.
-- Mucillagine e pool veloce degli essudati.
-- Aggregati e macropori, per avere l'aria.
-- Virus (10⁸–10⁹ per g).
-- Altri luoghi: mare, sedimento, intestino, foglia.
+Bande fissate nel test prima di scrivere il codice (commit separato).
+
+1. **Dormienza.** La cellula è attiva per una frazione a del tempo [R: Lennon e Jones 2011, a ≈ 0,15 nel suolo]. Nel resto del tempo paga solo la sopravvivenza s·m, con s = 0,01 [R: Price e Sowers 2004]. Il bilancio di Heijnen diventa X = P/(a·(m + ricambio·D) + (1 − a)·s·m). La mortalità che nutre protisti, nematodi e virus è solo quella delle cellule attive.
+   - Risultato: batteri 4,8·10⁹/g e biomassa 228 µg C/g, contro la banda 100–2000 (prima erano 7,4·10⁸ e 75).
+2. **Essudati in tre parti.**
+   - Pozza veloce: 60% del diffusibile, emivita 15 min [R: Jones et al. 2009]; larghezza 0,3 mm.
+   - Pozza lenta: emivita 2 h; larghezza 0,8 mm.
+   - Mucillagine: 40% degli essudati [R/L]; non diffonde e si consuma in uno strato di 30 µm [R: McCully 1999; Carminati 2010].
+   - Sul rizoplano le cellule sono attive per a = 0,4 [R].
+   - Risultato: rizoplano/suolo 4,3, contro la banda 2–20 (prima 1,3).
+3. **Virus.** Virioni liberi = lisi × scoppio ÷ decadimento. La lisi è la quota della mortalità non mangiata (0,3 nel suolo). Scoppio 30 e emivita 2 giorni [R: Williamson et al. 2017].
+   - Suolo: 9·10⁸ per g, 0,2 per batterio (banda 10⁷–10¹⁰).
+4. **Scala redox comune** (`scalaRedox`). Il nitrato per i denitrificanti nasce dai nitrificanti nella parte ossica e si ripartisce col volume anossico: Nmin·(1 − f)·f. Prima era Nmin·f, che contava come nitrato anche l'azoto che nell'anossico non si nitrifica.
+5. **Altri luoghi** (`microbiomaLuogo(nome)`, `LUOGHI`). Stessa fisica, unità del luogo.
+
+| luogo | cellule | banda [R] | virus | banda [R] | gilda prima |
+|---|---|---|---|---|---|
+| mare, strato rimescolato | 6,2·10⁶/mL | 10⁵–10⁷ | 8,4·10⁶ (1,4 per cellula) | 10⁶–10⁸ | aerobi |
+| sedimento costiero | 2,7·10⁹/cm³ | 10⁸–10¹⁰ | 8,7·10⁸ | 10⁸–10¹⁰ | aerobi; poi fermentatori, ferro, denitrificanti, solfato |
+| colon umano | 9,2·10¹⁰/g | 10¹⁰–10¹² | 6,8·10¹⁰ | 10⁸–10¹¹ | fermentatori |
+| foglia di fagiolo | **2,7·10⁷/cm²** | 10⁴–10⁷ | 1,2·10⁶ | 10³–10⁷ | aerobi |
+
+   - **Sedimento.** L'ossigeno entra per z = √(2·D·Cₛ/M) = 6,4 mm. La sostanza organica decade come e^(−z/λ) con λ = 2 cm, quindi il 72% della mineralizzazione è anossica. Il solfato dell'acqua di mare è in eccesso, e i metanogeni restano a zero perché il solfato viene prima nella scala.
+   - **Intestino.** È tutto anossico. Il 95% degli acidi grassi va all'ospite. Il lavaggio (transito di 1,5 giorni) toglie cellule e virus.
+
+## 6. Ciò che ancora non torna
+
+- **Foglia: 2,7·10⁷ cellule per cm², fuori banda.** Il test fallisce e la banda non si allarga. L'ingresso di zucchero, 0,08 µg cm⁻² al giorno, è libero: 2,5 µg per foglia [R: Mercier e Lindow 2000], supposti rinnovati ogni giorno [L]. Probabilmente è troppo, oppure manca che la foglia sia asciutta e lo zucchero irraggiungibile per la gran parte del tempo. Servono misure di flusso, non di scorta.
+- **Sedimento.** Gli aerobi superano i solfato-riduttori in cellule (1,8·10⁹ contro 8·10⁷), perché a parità di carbonio la respirazione aerobica regge più biomassa. Nei sedimenti costieri la riduzione del solfato fa circa metà della mineralizzazione [R: Jørgensen 1982]. I conteggi però sono di cellule, non di flussi: va confrontato con le misure FISH.
+- **Campione 3D.**
+  - Con i microaggregati compare l'aria. L'acqua scende al 14% contro il 30% del luogo: prima era 49%, ora è troppo poca.
+  - I grumi sono piccoli (Ø 55–90 µm, 5 nel campione) perché il campione è spesso solo 50 µm. Il limo inserito a caso nei grumi non arriva a riempirli, quindi il solido è 46% e non 50%.
+  - Serve un impaccamento più denso dentro i grumi, o un campione più spesso.
+- **Batteri nel campione: 31.539** (prima 1378), tutti piazzati senza compenetrarsi. Le colonie crescono di fianco all'ultima cellula e restano in acqua. L'85% dorme, ma nel visore dormienti e attivi sono uguali.
+
+## 7. Prossimo
+
+- Dentro i grumi: impaccamento denso del limo e acqua al 30%.
+- Foglia: flusso di zuccheri misurato, umettazione.
+- Campioni 3D degli altri luoghi (mare, sedimento, intestino, foglia).
 - Dal campione alle molecole: ogni batterio porta al visore molecolare del batterio, la radice al visore della cellula vegetale.
