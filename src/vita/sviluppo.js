@@ -29,7 +29,7 @@ export const RHO_SVILUPPO = Object.freeze({ muscolo: LEGGI.rhoMuscolo, grasso: 9
 
 export const BANDE_SVILUPPO = Object.freeze({
   lunghezza: [0.005, 0.5], // m, asse principale (log-uniforme, scelta del modello: due decenni attorno al centimetro)
-  PROFONDITA: 3, MAX_GEMME: 120, SITI: 5, ANGOLI: 6, SEGMENTI: [1, 8], // tetti di calcolo
+  PROFONDITA: 3, MAX_GEMME: 120, MAX_SEGMENTI: 40, SITI: 5, ANGOLI: 6, SEGMENTI: [1, 8], // tetti di calcolo
 });
 
 const NI = 9, NH = 12, NO = 21;
@@ -49,6 +49,8 @@ function rete(gen, x) {
   for (let r = 0; r < NO; r++) { let t = 0; for (let j = 0; j < NH; j++) t += gen[o + r * NH + j] * h[j]; y[r] = Math.tanh(t); }
   return y;
 }
+/** Lo strato nascosto della rete in un punto del corpo: è l'«indirizzo» che ogni altro tessuto (occhi, udito…) può leggere per decidere dove nascere. */
+export function strato(gen, x) { const h = new Float64Array(NH); for (let j = 0; j < NH; j++) { let t = 0; for (let i = 0; i < NI; i++) t += gen[j * NI + i] * x[i]; h[j] = Math.tanh(t); } return h; }
 // Uscite: 0 presenza  1 verso (>0 fuori, <0 dentro)  2 lunghezza  3 raggio  4 rastremazione  5 appiattimento  6 elevazione
 // 7 curvatura  8 quantità di duro  9–13 scelta del materiale (osso, cartilagine, chitina, cheratina, carbonato: il massimo)
 // 14 duro dentro (<0) o fuori (>0)  15 muscolo  16 grasso  17 segmenti  18 siti di gemme lungo di sé  19 torsione  20 punta
@@ -77,13 +79,21 @@ export function sviluppa(gen) {
   const L0 = Math.exp(Math.log(B.lunghezza[0]) + Math.log(B.lunghezza[1] / B.lunghezza[0]) * sig(gen[nG]));
   const gemme = [];
   // la gemma radice: l'asse principale, nato da un punto con direzione −x (convenzione di riferimento, non di forma)
-  const coda = [{ padre: null, livello: 0, base: [0, 0, 0], d: [-1, 0, 0], su: [0, 0, 1], r0: L0 * 0.08 * Math.exp(0.8 * Math.tanh(gen[nG + 1])), lung: L0, x: [0, 1, 0, 0, 0, 1, 0, 0, 1], verso: 1, chir: 1, tau: 0 }];
+  const coda = [{ padre: null, livello: 0, base: [0, 0, 0], d: [-1, 0, 0], su: [0, 0, 1], r0: L0 * 0.08 * Math.exp(0.8 * Math.tanh(gen[nG + 1])), lung: L0, x: [0, 1, 0, 0, 0, 1, 0, 0, 1], verso: 1, chir: 1, tau: 0, forza: 1, interna: false }];
   // CHIRALITÀ: lo specchio di una gemma ha chiralità opposta. Il riferimento angolare (u2) e la torsione la portano, così che
-  // un genoma che ignora il segno di sin θ dia un corpo esattamente speculare. Il tetto di gemme si applica a LIVELLI interi
-  // (un livello che non entra tutto non cresce): troncare a metà livello romperebbe la simmetria. La torsione è chirale: una
+  // un genoma che ignora il segno di sin θ dia un corpo esattamente speculare. Il tetto di calcolo non spezza mai una coppia speculare. La torsione è chirale: una
   // gemma sul piano mediano (e la sua discendenza sul piano) non ne ha (tau = 0); un genoma senza segno non fa eliche.
-  let livello = coda;
-  while (livello.length && gemme.length + livello.length <= B.MAX_GEMME) { const prossimo = []; for (const g of livello) {
+  // TETTO PER FORZA (sostituisce il taglio a livelli interi, che toglieva tutti gli arti insieme): in ogni livello crescono
+  // prima le gemme con la presenza più forte; gemme di forza pari (gli speculari) entrano tutte o nessuna. Il tetto conta i
+  // segmenti che la fisica simula: il corpo sviluppato è ESATTAMENTE quello simulato, niente arti che raccolgono cibo gratis.
+  let livello = coda, nSeg = 0;
+  const segmentiDi = (g) => Math.round(B.SEGMENTI[0] + (B.SEGMENTI[1] - B.SEGMENTI[0]) * sig(2 * rete(gen, g.x)[17]));
+  const ammetti = (lista) => { const ord = lista.map((g, i) => ({ g, i })).sort((a, b) => (Math.abs(a.g.forza - b.g.forza) < 1e-9 ? a.i - b.i : b.g.forza - a.g.forza)), ok = []; let ng = gemme.length;
+    for (let i = 0; i < ord.length;) { let j = i; while (j < ord.length && Math.abs(ord[j].g.forza - ord[i].g.forza) < 1e-9) j++;
+      const gr = ord.slice(i, j), s = gr.reduce((t, o) => t + (o.g.verso > 0 && !o.g.interna ? segmentiDi(o.g) : 0), 0);
+      if (ng + gr.length <= B.MAX_GEMME && nSeg + s <= B.MAX_SEGMENTI) { ok.push(...gr); ng += gr.length; nSeg += s; } i = j; }
+    return ok.sort((a, b) => a.i - b.i).map((o) => o.g); };
+  while ((livello = ammetti(livello)).length) { const prossimo = []; for (const g of livello) {
     const y = rete(gen, g.x), id = gemme.length;
     const lung = g.livello === 0 ? g.lung : Math.min(g.lmax ?? Infinity, g.lung * (0.5 + 4 * sig(2 * y[2]))), r0 = g.livello === 0 ? g.r0 : g.r0 * (0.15 + 0.85 * sig(2 * y[3]));
     const rast = sig(2 * y[4]), pl = Math.exp(1.6 * pos(y[5])), curv = 0.8 * y[7], tors = 0.8 * y[19];
@@ -96,7 +106,7 @@ export function sviluppa(gen) {
       if (k < m) { const lato = nrm(crs(d, su)); d = nrm(ruota(d, lato, curv / m)); su = nrm(ruota(su, lato, curv / m)); su = nrm(ruota(su, d, (g.tau * tors) / m)); c = add(c, sc(d, lung / m)); }
     }
     const scelta = DURI[[9, 10, 11, 12, 13].reduce((b, i) => (y[i] > y[b] ? i : b), 9) - 9];
-    const gemma = { id, padre: g.padre, livello: g.livello, verso: g.verso, st, d: g.d, segmenti: m, punta: pos(y[20]),
+    const gemma = { id, forza: g.forza, chir: g.chir, padre: g.padre, interna: g.interna, tau: g.tau, livello: g.livello, verso: g.verso, st, d: g.d, segmenti: m, punta: pos(y[20]),
       duro: y[8] > 0 ? { mat: scelta, frac: 0.6 * sig(3 * y[8]), fuori: y[14] > 0 } : null,
       muscolo: g.verso > 0 ? 0.1 + 0.6 * sig(2 * y[15]) : 0, grasso: g.verso > 0 ? 0.3 * pos(y[16]) : 0 };
     gemme.push(gemma);
@@ -115,14 +125,14 @@ export function sviluppa(gen) {
         const el = 1.2 * yg[6], dir = nrm(add(sc(normale, verso * Math.cos(el)), sc(dd, Math.sin(el))));
         const base = add(cc, add(sc(u1, ct * ra), sc(u2, sn * rb))); // sulla superficie dell'involucro (u = direzione del semiasse a)
         // una gemma verso dentro resta dentro il genitore: non più lunga del suo diametro minore (dichiarato)
-        coda.push({ padre: id, livello: g.livello + 1, base, d: dir, su: suDi(dir), r0: Math.min(ra, rb), lung: Math.min(ra, rb) * 2, lmax: verso < 0 ? 1.8 * Math.min(ra, rb) : Infinity, x, verso, ...((piano) => { const chir = piano ? g.chir : sn > 0 ? g.chir : -g.chir; return { chir, tau: piano && g.tau === 0 ? 0 : chir }; })(j === 0 || 2 * j === B.ANGOLI) });
+        coda.push({ forza: yg[0], interna: g.interna || g.verso < 0, padre: id, livello: g.livello + 1, base, d: dir, su: suDi(dir), r0: Math.min(ra, rb), lung: Math.min(ra, rb) * 2, lmax: verso < 0 ? 1.8 * Math.min(ra, rb) : Infinity, x, verso, ...((piano) => { const chir = piano ? g.chir : sn > 0 ? g.chir : -g.chir; return { chir, tau: piano && g.tau === 0 ? 0 : chir }; })(j === 0 || 2 * j === B.ANGOLI) });
       }
     }
     // SITO DI PUNTA: la gemma può continuare dalla punta, verso fuori (prolungamento, testa, coda) o verso dentro, lungo l'asse
     // all'indietro (bocca → intestino, sifone, cloaca). Ingressi: q = 1 e angolo nullo (cos = sin = 0, mai usato dai siti laterali).
     { const x = [1, 0, 0, 0, (g.livello + 1) / B.PROFONDITA, g.verso, gemma.duro ? 1 : 0, (g.livello + 1) / B.PROFONDITA, 1], yg = rete(gen, x);
       if (yg[0] > 0) { const Z = st[m], dd = nrm(sub(Z.c, st[m - 1].c)), verso = yg[1] >= 0 ? 1 : -1, r = Math.min(Z.a, Z.b);
-        coda.push({ padre: id, livello: g.livello + 1, base: Z.c, d: sc(dd, verso), su: Z.u, r0: r, lung: verso > 0 ? lung : lung * 0.5, lmax: verso < 0 ? 0.95 * lung : Infinity, x, verso, chir: g.chir, tau: g.tau }); } }
+        coda.push({ forza: yg[0], interna: g.interna || g.verso < 0, padre: id, livello: g.livello + 1, base: Z.c, d: sc(dd, verso), su: Z.u, r0: r, lung: verso > 0 ? lung : lung * 0.5, lmax: verso < 0 ? 0.95 * lung : Infinity, x, verso, chir: g.chir, tau: g.tau }); } }
   } livello = prossimo; }
   return { gemme, ...massaSviluppo(gemme) };
 }
@@ -156,6 +166,7 @@ export function massaSviluppo(gemme) {
 export function primitiveSviluppo(sv) {
   const out = [];
   for (const g of sv.gemme) for (let i = 1; i < g.st.length; i++) {
+    if (g.interna && g.verso > 0) continue; // pieghe dentro un lume: non si vedono e non fanno impronta
     const A = g.st[i - 1], B = g.st[i], asp = Math.max(A.a / A.b, B.a / B.b), n = Math.min(5, Math.max(1, Math.round(asp)));
     const s = g.verso < 0 ? 3 : g.duro?.fuori ? 0 : g.muscolo > 0.4 ? 1 : 2;
     for (let j = 0; j < n; j++) { const f = n === 1 ? 0 : (2 * j) / (n - 1) - 1;

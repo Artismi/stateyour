@@ -1,0 +1,5 @@
+import {M} from './motore.mjs';import * as A from './animale.js';import {pellicola} from './pelle.js';import {spazio} from './spazio.js';import fs from 'node:fs';
+const g=Float64Array.from(JSON.parse(fs.readFileSync(process.argv[2])).gen),p=A.prepara(M,g);let t=Date.now();const m=pellicola(p);console.log('vertici',m.nv,'triangoli',m.i.length/3,Date.now()-t,'ms','NaN',m.v.some(x=>!Number.isFinite(x)),'est',p.est.length);
+// chiusa? ogni spigolo in due triangoli, opposto
+const E=new Map();for(let i=0;i<m.i.length;i+=3)for(let a=0;a<3;a++){const x=m.i[i+a],y=m.i[i+(a+1)%3];E.set(x+','+y,(E.get(x+','+y)||0)+1)}let ap=0;for(const k of E.keys()){const[x,y]=k.split(',');if(!E.has(y+','+x))ap++}console.log('spigoli aperti',ap,'di',E.size);
+let V=0;for(let i=0;i<m.i.length;i+=3){const P=j=>[0,1,2].map(d=>m.v[19*m.i[i+j]+d]),[a,b,c]=[P(0),P(1),P(2)];V+=(a[0]*(b[1]*c[2]-b[2]*c[1])-a[1]*(b[0]*c[2]-b[2]*c[0])+a[2]*(b[0]*c[1]-b[1]*c[0]))/6}console.log('volume pelle',V.toExponential(2),'corpo',p.volume.toExponential(2));

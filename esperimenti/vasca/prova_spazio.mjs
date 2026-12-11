@@ -1,0 +1,5 @@
+import {M} from './motore.mjs'; import {spazio,conteso} from './spazio.js'; const {serie}=await import('file:///C:/Users/Acer/Documents/stateyour-metodo/src/camera/eredita.js');
+const gauss=(u,k)=>Math.sqrt(-2*Math.log(1-u(2*k)))*Math.cos(2*Math.PI*u(2*k+1));let a=0,b=0,n=0,ga=0,gb=0,sim=0,es=0;
+for(let k=0;k<60;k++){const u=serie(`cosmo 1/vasca/${k}`,'vita/sviluppo/fondatore'),g=Float64Array.from({length:M.NGEN_MOTO_SV},(_,i)=>gauss(u,i));const prima=M.sviluppa(g);for(let j=0;j<12;j++)g[j*9+3]=0;const sv=M.sviluppa(g),d=spazio(M,sv);const e=x=>x.gemme.filter(q=>q.verso>0&&!q.interna);if(e(sv).length<3)continue;n++;a+=conteso(prima,30);b+=conteso(d,30);ga+=e(sv).length;gb+=e(d).length;
+ const T=e(d).flatMap(q=>q.st.map(s=>s.c)),m=Math.max(...T.map(p=>Math.min(...T.map(q=>Math.hypot(p[0]-q[0],p[1]+q[1],p[2]-q[2])))));if(m<1e-9)sim++;if(e(d).length>=3)es++}
+console.log('corpi',n,'volume conteso prima',(100*a/n).toFixed(1)+'%','dopo',(100*b/n).toFixed(1)+'%','gemme esterne',(ga/n).toFixed(1),'→',(gb/n).toFixed(1),'simmetrici',sim,'con almeno 2 appendici',es);

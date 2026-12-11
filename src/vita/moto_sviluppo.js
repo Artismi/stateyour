@@ -19,10 +19,10 @@
 // CONTROLLO (provvisorio, come 20b): un oscillatore per muscolo; fase e ampiezza da una rete posizionale nel genoma.
 // TETTO DI CALCOLO: al più MAX_SEGMENTI segmenti in tutto il corpo, presi per livello (dichiarato).
 import { LEGGI, corpo, ambiente, passo, baricentro } from './corpi.js';
-import { MATERIALI, NGEN_SVILUPPO } from './sviluppo.js';
+import { MATERIALI, NGEN_SVILUPPO, BANDE_SVILUPPO } from './sviluppo.js';
 
 export const BANDA_F = [0.5, 8]; // Hz (come locomozione.js, scelta dichiarata)
-export const MAX_SEGMENTI = 24;
+export const MAX_SEGMENTI = BANDE_SVILUPPO.MAX_SEGMENTI; // lo stesso tetto dello sviluppo: ogni gemma esterna è simulata
 const NI = 8, NH = 8, NC = 3;
 export const NGEN_MOTO_SV = NGEN_SVILUPPO + NH * NI + NC * NH + 1;
 const sig = (x) => 1 / (1 + Math.exp(-x));
@@ -50,9 +50,9 @@ export function corpoSviluppo(gen, sv) {
     for (const ax of assi) { let best = null;
       for (const i of prima) for (const j of dopo) { const L = dist(P[i], add(P[J], ruota(sub(P[j], P[J]), nrm(ax), TH))), g = L - dist(P[i], P[j]); if (!best || g > best.g) best = { i, j, L, g }; }
       if (best && best.g > 0) legami.push({ i: best.i, j: best.j, E: LEGGI.Etendine, A, L0: best.L, legamento: true }); } };
-  const fuori = sv.gemme.filter((g) => g.verso > 0), segDi = new Map(); let nseg = 0;
+  const fuori = sv.gemme.filter((g) => g.verso > 0 && !g.interna), segDi = new Map(); let nseg = 0;
   for (const g of fuori) {
-    if (nseg + g.segmenti > MAX_SEGMENTI) break; nseg += g.segmenti;
+    nseg += g.segmenti;
     const E = g.duro ? MATERIALI[g.duro.mat].E : LEGGI.Emolle, segs = [];
     // primo punto d'asse: sulla superficie del genitore, legato al segmento più vicino del genitore
     let prec = null, J = punto(g.st[0].c, Math.min(g.st[0].a, g.st[0].b), g.id);
@@ -90,13 +90,18 @@ export function corpoSviluppo(gen, sv) {
 }
 
 /** Vive per T secondi (stesso ciclo di locomozione.vivi). → { v, frames, n, f, lavoro, finito, ... } */
-export function viviSviluppo(gen, sv, { T = 3, dt = 5e-5, iter = 10, fluido = 'acqua', ogniFrame = 1 / 30, muscoli = true } = {}) {
-  const K = corpoSviluppo(gen, sv), A = ambiente({ fluido }), B = corpo(K.c); B.schermoMedio = true; B.ogniIdro = Math.round(0.5 / dt);
+export function viviSviluppo(gen, sv, { T = 3, dt = 5e-5, iter = 10, fluido = 'acqua', ogniFrame = 1 / 30, muscoli = true, cicli = 0 } = {}) {
+  const K = corpoSviluppo(gen, sv);
+  // CICLI INTERI (cicli = c): un battito di avviamento più c battiti misurati; v = spostamento netto del baricentro sui soli c
+  // battiti. Con una finestra fissa di 0,5 s (poco più di un battito) si misurava la bracciata avanti e indietro, non il
+  // nuoto: 14–28 mm/s contro 3–4 su 2 s.
+  if (cicli) { T = (1 + cicli) / K.f; ogniFrame = 1 / (20 * K.f); }
+  const A = ambiente({ fluido }), B = corpo(K.c); B.schermoMedio = true; B.ogniIdro = Math.round(0.5 / dt);
   let zmin = Infinity; for (let i = 0; i < B.n; i++) zmin = Math.min(zmin, B.x[3 * i + 2] - B.s[i]);
   for (let i = 0; i < B.n; i++) B.x[3 * i + 2] += -zmin + 1e-4;
   const frames = [], cs = [], passi = Math.round(T / dt), ogni = Math.max(1, Math.round(ogniFrame / dt));
-  const fine = (finito, extra = {}) => { const i0 = Math.floor(cs.length / 4), c0 = cs[i0], c1 = cs.at(-1), tt = (cs.length - 1 - i0) * ogni * dt;
-    return { v: finito ? Math.hypot(c1[0] - c0[0], c1[1] - c0[1]) / tt : NaN, frames, cs, n: B.n, f: K.f, x0: K.c.x, muscoli: K.muscoli.length, segmenti: K.segmenti, lavoro: B.lavoro, finito, ...extra }; };
+  const fine = (finito, extra = {}) => { const i0 = cicli ? Math.max(0, cs.length - 1 - 20 * cicli) : Math.floor(cs.length / 4), c0 = cs[i0], c1 = cs.at(-1), tt = (cs.length - 1 - i0) * ogni * dt;
+    return { v: finito ? Math.hypot(c1[0] - c0[0], c1[1] - c0[1]) / tt : NaN, frames, cs, n: B.n, f: K.f, x0: K.c.x, muscoli: K.muscoli.length, segmenti: K.segmenti, T, dtFrame: ogni * dt, lavoro: B.lavoro, finito, ...extra }; };
   for (let k = 0; k <= passi; k++) {
     const t = k * dt;
     for (const m of K.muscoli) B.legami[m.legame].att = !muscoli ? 0 : m.amp * Math.max(0, Math.sin(2 * Math.PI * K.f * t + m.fase));

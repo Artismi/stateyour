@@ -28,7 +28,11 @@ export const LEGGI = Object.freeze({
 });
 
 /** Interruttori diagnostici (tutti spenti di norma): servono a trovare una sorgente d'energia spegnendo un pezzo di fisica alla volta. */
-export const DIAG = { noIdrodinamica: false, noAttrito: false, noViscosita: false, noContattoInterno: false, noFacce: false, noPassivo: false, noAnelastico: true, spintaSomma: false, noAppoggio: false };
+export const DIAG = { noIdrodinamica: false, noAttrito: false, noViscosita: false, noContattoInterno: false, noFacce: false, noPassivo: false, noAnelastico: true, spintaSomma: false, noAppoggio: false,
+  // FLUIDO INERZIALE (spento di norma; vedi passo() e forzeInerzialiFaccia): massa aggiunta delle sfere e delle facce, portanza
+  // di Kutta sulle facce. CK: coefficiente di portanza, BANDA DICHIARATA 0–1: 0 nel flusso di Stokes (Re ≪ 1, nessuna
+  // circolazione), ~1 a Re ~ 10³ (Andersen, Pesavento e Wang 2005, C_T ≈ 1,2; MuJoCo, fluid.rst, C_K = 1,0 di default)
+  fluidoInerziale: false, CK: 1 };
 
 /** Viscosità e densità del fluido. fluido: 'acqua' | 'aria' | 'vuoto'; T (K), p (Pa). */
 export function fluido(nome, T = 298.15, p = 101325) {
@@ -89,21 +93,60 @@ export function schermo(B, mu) {
 /** Forza normale (N) su una faccia d'area A (m²) che si muove con velocità normale vn (m/s) nel fluido F. */
 export const forzaFaccia = (F, area, vn) => -(16 * F.mu * Math.sqrt(area / Math.PI) + 0.5 * F.rho * LEGGI.Cn * area * Math.abs(vn)) * vn;
 
+/**
+ * FORZE INERZIALI DEL FLUIDO SU UNA FACCIA (DIAG.fluidoInerziale), aggiunte a forzaFaccia: la faccia è un disco sottile di
+ * pari area (raggio a), normale n̂, velocità del centro v (fluido fermo), velocità di rotazione della normale ṅ.
+ *  · MASSA AGGIUNTA, termine giroscopico: un disco che si muove lungo la normale trascina m_A = (8/3)·ρ·a³ di fluido (Lamb
+ *    1932, §108); quando ruota, l'impulso del fluido ρ·m_A·(n̂·v)·n̂ dà la forza p × ω con ω = n̂ × ṅ, cioè
+ *    −ρ·m_A·(n̂·v)·ṅ (Lamb 1932, cap. 6; MuJoCo engine_passive.c, mj_addedMassForces). Il termine in accelerazione
+ *    (−m_A·dv/dt) è omesso, come in MuJoCo; per le sfere la massa aggiunta entra invece nell'inerzia, in passo(). Con la
+ *    forza va la sua COPPIA p × v = ρ·m_A·(n̂·v)·(n̂ × v): nelle equazioni di Kirchhoff le due insieme non fanno lavoro
+ *    (F·v + τ·ω = 0); la sola forza crea energia (lo mostrava un «rotolante» a 3,3 volte la legge dei copepodi).
+ *  · PORTANZA DI KUTTA–JOUKOWSKI (Andersen, Pesavento e Wang 2005, generalizzata in MuJoCo mj_viscousForces): circolazione
+ *    C_K·ρ·cosα·A·(n̂×v) e forza Γ × v; per un disco sottile vale C_K·ρ·A·(c/U)·(c·v − U²·n̂), con c = n̂·v e U = |v|:
+ *    perpendicolare a v, ∝ sin 2α.
+ * → { f: [fx, fy, fz] (N), forza totale; t: [tx, ty, tz] (N·m), coppia attorno al centro della faccia }.
+ */
+export function forzeInerzialiFaccia(F, area, nh, v, nd) {
+  const c = nh[0] * v[0] + nh[1] * v[1] + nh[2] * v[2], U2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2], U = Math.sqrt(U2);
+  const a = Math.sqrt(area / Math.PI), mA = (8 / 3) * F.rho * a * a * a, k = U > 0 ? (DIAG.CK * F.rho * area * c) / U : 0;
+  return { f: [0, 1, 2].map((d) => -mA * c * nd[d] + k * (c * v[d] - U2 * nh[d])), t: [mA * c * (nh[1] * v[2] - nh[2] * v[1]), mA * c * (nh[2] * v[0] - nh[0] * v[2]), mA * c * (nh[0] * v[1] - nh[1] * v[0])] };
+}
+/** Una coppia τ su tre punti come forze a somma nulla: f_q = w × r_q con J·w = τ, J = Σ(|r|²·I − r·rᵀ) dal centro. */
+function coppiaSuiVertici(X, ids, t, f) {
+  const cx = [0, 1, 2].map((d) => (X[3 * ids[0] + d] + X[3 * ids[1] + d] + X[3 * ids[2] + d]) / 3), r = ids.map((q) => [0, 1, 2].map((d) => X[3 * q + d] - cx[d]));
+  const J = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]; for (const u of r) { const u2 = u[0] * u[0] + u[1] * u[1] + u[2] * u[2]; for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) J[a][b] += (a === b ? u2 : 0) - u[a] * u[b]; }
+  const det = (M) => M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) + M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]), D = det(J); if (!(Math.abs(D) > 0)) return;
+  const w = [0, 1, 2].map((col) => det(J.map((riga, a) => riga.map((x, b) => (b === col ? t[a] : x)))) / D); // Cramer
+  ids.forEach((q, m) => { const u = r[m]; f[3 * q] += w[1] * u[2] - w[2] * u[1]; f[3 * q + 1] += w[2] * u[0] - w[0] * u[2]; f[3 * q + 2] += w[0] * u[1] - w[1] * u[0]; });
+}
+
 /** Un passo dt per tutti i corpi. iter: iterazioni dei vincoli. */
 export function passo(A, corpi, dt, iter = 8) {
   const F = A.F, L = LEGGI;
   for (const B of corpi) {
-    const n = B.n, f = new Float64Array(3 * n);
+    const n = B.n, f = new Float64Array(3 * n), fi = DIAG.fluidoInerziale && F.rho > 0;
+    // MASSA AGGIUNTA DELLE SFERE: una sfera che accelera nel fluido trascina ½·ρ·V (Lamb 1932, §92; vale anche a basso Re,
+    // Maxey e Riley 1983). Entra nell'INERZIA (velocità, vincoli, proiezioni di conservazione), non nel peso. Spento o nel
+    // vuoto mI è B.m stesso: nulla cambia. (contatti() fra corpi diversi usa ancora B.m: dichiarato.)
+    const mI = fi ? Float64Array.from(B.m, (m, i) => m + 0.5 * F.rho * ((4 * Math.PI * B.s[i] ** 3) / 3)) : B.m;
     // pressione sulle facce (pinne, ali): lungo la normale, esplicita
     if (F.rho > 0 && !DIAG.noFacce) for (const [i, j, k] of B.facce) {
-      const p = (q, d) => B.x[3 * q + d], e1 = [0, 1, 2].map((d) => p(j, d) - p(i, d)), e2 = [0, 1, 2].map((d) => p(k, d) - p(i, d));
-      const nn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], a2 = Math.hypot(...nn); if (!(a2 > 0)) continue;
-      const nh = nn.map((u) => u / a2), area = a2 / 2, vc = [0, 1, 2].map((d) => (B.v[3 * i + d] + B.v[3 * j + d] + B.v[3 * k + d]) / 3), vn = vc[0] * nh[0] + vc[1] * nh[1] + vc[2] * nh[2];
+      const X = B.x, V = B.v, e10 = X[3 * j] - X[3 * i], e11 = X[3 * j + 1] - X[3 * i + 1], e12 = X[3 * j + 2] - X[3 * i + 2], e20 = X[3 * k] - X[3 * i], e21 = X[3 * k + 1] - X[3 * i + 1], e22 = X[3 * k + 2] - X[3 * i + 2];
+      const n0 = e11 * e22 - e12 * e21, n1 = e12 * e20 - e10 * e22, n2 = e10 * e21 - e11 * e20, a2 = Math.hypot(n0, n1, n2); if (!(a2 > 0)) continue;
+      const nh = [n0 / a2, n1 / a2, n2 / a2], area = a2 / 2, vn = ((V[3 * i] + V[3 * j] + V[3 * k]) / 3) * nh[0] + ((V[3 * i + 1] + V[3 * j + 1] + V[3 * k + 1]) / 3) * nh[1] + ((V[3 * i + 2] + V[3 * j + 2] + V[3 * k + 2]) / 3) * nh[2];
       // resistenza della faccia lungo la normale: termine viscoso esatto di un disco di piatto in flusso di Stokes, 16·μ·a·U
       // (Oberbeck 1876; Lamb 1932, §339), con a il raggio del disco di pari area, più il termine quadratico (Hoerner): la
       // somma dei due asintoti, come il C_D di una sfera in Kiørboe et al. 2010 (eq. 2.5). Senza il termine viscoso le pinne a
       // Re ≈ 1–30 spingevano ~10 volte meno dei copepodi veri (crociera v = 10^0,38·L^0,93 mm/s, Kiørboe et al. 2010, fig. 5).
-      const Fn = forzaFaccia(F, area, vn); for (const q of [i, j, k]) for (let d = 0; d < 3; d++) f[3 * q + d] += (Fn * nh[d]) / 3;
+      const Fn = forzaFaccia(F, area, vn); for (let d = 0; d < 3; d++) { const g = (Fn * nh[d]) / 3; f[3 * i + d] += g; f[3 * j + d] += g; f[3 * k + d] += g; }
+      if (fi) { // ṅ dalla derivata di N = e1 × e2 con le velocità dei vertici, tolta la parte lungo n̂ (senza stato)
+        const u10 = V[3 * j] - V[3 * i], u11 = V[3 * j + 1] - V[3 * i + 1], u12 = V[3 * j + 2] - V[3 * i + 2], u20 = V[3 * k] - V[3 * i], u21 = V[3 * k + 1] - V[3 * i + 1], u22 = V[3 * k + 2] - V[3 * i + 2];
+        const N0 = u11 * e22 - u12 * e21 + e11 * u22 - e12 * u21, N1 = u12 * e20 - u10 * e22 + e12 * u20 - e10 * u22, N2 = u10 * e21 - u11 * e20 + e10 * u21 - e11 * u20, Nn = N0 * nh[0] + N1 * nh[1] + N2 * nh[2];
+        const nd = [(N0 - Nn * nh[0]) / a2, (N1 - Nn * nh[1]) / a2, (N2 - Nn * nh[2]) / a2], vc = [0, 1, 2].map((d) => (V[3 * i + d] + V[3 * j + d] + V[3 * k + d]) / 3);
+        const Fi = forzeInerzialiFaccia(F, area, nh, vc, nd); for (let d = 0; d < 3; d++) { const g = Fi.f[d] / 3; f[3 * i + d] += g; f[3 * j + d] += g; f[3 * k + d] += g; }
+        coppiaSuiVertici(X, [i, j, k], Fi.t, f);
+      }
     }
     // SCHERMO IDRODINAMICO FRA LE SFERE (Rotne e Prager 1969; Yamakawa 1970). Le sfere vicine si schermano: un corpo di N sfere
     // non paga N volte la resistenza di una sola (doppietto a contatto lungo l'asse: 0,645 della sfera isolata, Stimson e
@@ -122,7 +165,7 @@ export function passo(A, corpi, dt, iter = 8) {
     for (let i = 0; i < n; i++) {
       const V = B.vol ? B.vol[i] : (4 * Math.PI * B.s[i] ** 3) / 3, vi = Math.hypot(B.v[3 * i], B.v[3 * i + 1], B.v[3 * i + 2]), c = resistenzaSfera(F, B.s[i], vi) * (B.lamIdro && B.lamIdro.length === n && !DIAG.noIdrodinamica ? B.lamIdro[i] : 1);
       f[3 * i + 2] += -B.m[i] * A.g + F.rho * V * A.g; // peso e spinta di Archimede
-      for (let d = 0; d < 3; d++) B.v[3 * i + d] = (B.v[3 * i + d] + (dt * f[3 * i + d]) / B.m[i]) / (1 + (dt * c) / B.m[i]);
+      for (let d = 0; d < 3; d++) B.v[3 * i + d] = (B.v[3 * i + d] + (dt * f[3 * i + d]) / mI[i]) / (1 + (dt * c) / mI[i]);
     }
     // appoggio: un elemento già sul suolo non può scendere (la reazione normale regge il peso): niente affondamento e
     // niente proiezione a ogni passo, cioè niente tremolio numerico che l'attrito o il fluido trasformerebbero in moto
@@ -138,14 +181,14 @@ export function passo(A, corpi, dt, iter = 8) {
     // spostano il corpo): l'errore resta all'ordine dell'ulp e non si accumula.
     // (bersagli dalla quantità di moto dopo le forze esterne, pE, e dal baricentro d'inizio passo, non da posizioni già arrotondate)
     let M = 0; const cPred = [0, 0, 0], pE = [0, 0, 0], est = [0, 0, 0];
-    for (let i = 0; i < n; i++) { M += B.m[i]; for (let k = 0; k < 3; k++) { cPred[k] += B.m[i] * x0[3 * i + k]; pE[k] += B.m[i] * B.v[3 * i + k]; } }
+    for (let i = 0; i < n; i++) { M += mI[i]; for (let k = 0; k < 3; k++) { cPred[k] += mI[i] * x0[3 * i + k]; pE[k] += mI[i] * B.v[3 * i + k]; } }
     for (let k = 0; k < 3; k++) cPred[k] += dt * pE[k];
     for (const l of B.legami) { l.lam = 0; l.lamA = 0; // la lunghezza a riposo attiva segue il comando alla velocità massima di Hill
       if (l.muscolo) { const bers = l.L0 * (1 - L.contrazione * Math.max(0, Math.min(1, l.att))), lr = l.Lr ?? l.L0, mx = L.vMaxMuscolo * l.L0 * dt; l.Lr = lr + Math.max(-mx, Math.min(mx, bers - lr)); } }
     for (let it = 0; it < iter; it++) {
       for (const l of B.legami) {
         // parte passiva: molla del tessuto con lunghezza a riposo fissa L0 (spinge e tira)
-        const { i, j } = l, wi = 1 / B.m[i], wj = 1 / B.m[j], Ar = (l.A ?? Math.PI * Math.min(B.s[i], B.s[j]) ** 2);
+        const { i, j } = l, wi = 1 / mI[i], wj = 1 / mI[j], Ar = (l.A ?? Math.PI * Math.min(B.s[i], B.s[j]) ** 2);
         // (senza allocazioni nel ciclo caldo: stessi valori e stesso ordine delle operazioni di prima, bit per bit)
         let d0 = xp[3 * i] - xp[3 * j], d1 = xp[3 * i + 1] - xp[3 * j + 1], d2 = xp[3 * i + 2] - xp[3 * j + 2], r = Math.hypot(d0, d1, d2); if (!(r > 0)) continue;
         const at = l.L0 / (l.E * Ar) / (dt * dt); let dl = (-(r - l.L0) - at * l.lam) / (wi + wj + at);
@@ -166,15 +209,20 @@ export function passo(A, corpi, dt, iter = 8) {
       }
       // gli elementi sono sfere solide: nessuna compenetrazione anche dentro lo stesso corpo (con i legami e il suolo, a ogni iterazione)
       if (!DIAG.noContattoInterno && B.contattoInterno !== false) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-        const d = [xp[3 * i] - xp[3 * j], xp[3 * i + 1] - xp[3 * j + 1], xp[3 * i + 2] - xp[3 * j + 2]], r = Math.hypot(d[0], d[1], d[2]), sm = B.s[i] + B.s[j]; if (!(r < sm && r > 0)) continue;
-        const wi = 1 / B.m[i], wj = 1 / B.m[j], c = (sm - r) / (wi + wj); for (let k = 0; k < 3; k++) { xp[3 * i + k] += (wi * c * d[k]) / r; xp[3 * j + k] -= (wj * c * d[k]) / r; }
+        // (prestazioni, senza cambiare un bit: hypot ≥ la componente più grande, quindi se una componente arriva già a sm la
+        // coppia non si tocca, esattamente come col test completo)
+        const d0 = xp[3 * i] - xp[3 * j], sm = B.s[i] + B.s[j]; if (!(Math.abs(d0) < sm)) continue;
+        const d1 = xp[3 * i + 1] - xp[3 * j + 1]; if (!(Math.abs(d1) < sm)) continue;
+        const d2 = xp[3 * i + 2] - xp[3 * j + 2]; if (!(Math.abs(d2) < sm)) continue;
+        const r = Math.hypot(d0, d1, d2); if (!(r < sm && r > 0)) continue;
+        const wi = 1 / mI[i], wj = 1 / mI[j], c = (sm - r) / (wi + wj); xp[3 * i] += (wi * c * d0) / r; xp[3 * j] -= (wj * c * d0) / r; xp[3 * i + 1] += (wi * c * d1) / r; xp[3 * j + 1] -= (wj * c * d1) / r; xp[3 * i + 2] += (wi * c * d2) / r; xp[3 * j + 2] -= (wj * c * d2) / r;
       }
-      if (A.suolo) for (let i = 0; i < n; i++) { const pen = B.s[i] - xp[3 * i + 2]; if (pen > 0) { est[2] += B.m[i] * pen; xp[3 * i + 2] = B.s[i]; spinta[i] = DIAG.spintaSomma ? spinta[i] + pen : Math.max(spinta[i], pen); } }
+      if (A.suolo) for (let i = 0; i < n; i++) { const pen = B.s[i] - xp[3 * i + 2]; if (pen > 0) { est[2] += mI[i] * pen; xp[3 * i + 2] = B.s[i]; spinta[i] = DIAG.spintaSomma ? spinta[i] + pen : Math.max(spinta[i], pen); } }
     }
-    { const c = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) c[k] += B.m[i] * xp[3 * i + k];
+    { const c = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) c[k] += mI[i] * xp[3 * i + k];
       const dc = [0, 1, 2].map((k) => (c[k] - (cPred[k] + est[k])) / M); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) xp[3 * i + k] -= dc[k]; }
     for (let q = 0; q < 3 * n; q++) B.v[q] = (xp[q] - x0[q]) / dt;
-    { const p = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) p[k] += B.m[i] * B.v[3 * i + k];
+    { const p = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) p[k] += mI[i] * B.v[3 * i + k];
       const dv = [0, 1, 2].map((k) => (p[k] - (pE[k] + est[k] / dt)) / M); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) B.v[3 * i + k] -= dv[k]; }
     // contatto anelastico col suolo: la spinta di proiezione corregge la posizione ma non diventa velocità (niente rimbalzo
     // numerico, che a ogni passo iniettava energia); un elemento appoggiato non può avere velocità verso il basso
@@ -190,14 +238,14 @@ export function passo(A, corpi, dt, iter = 8) {
     // proiezione corregge la posizione, non crea rimbalzo); vale solo per gli elementi corretti dal suolo in questo passo
     if (A.suolo && !DIAG.noAnelastico) for (let i = 0; i < n; i++) if (spinta[i] > 0) B.v[3 * i + 2] = Math.min(B.v[3 * i + 2], Math.max(0, vzPrima[i]));
     // viscosità del tessuto (Kelvin–Voigt): smorza la velocità relativa lungo ogni legame, implicita, conserva la quantità di moto
-    const pPrima = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pPrima[k] += B.m[i] * B.v[3 * i + k];
+    const pPrima = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pPrima[k] += mI[i] * B.v[3 * i + k];
     if (!DIAG.noViscosita) for (const l of B.legami) {
       const { i, j } = l, e0 = xp[3 * i] - xp[3 * j], e1 = xp[3 * i + 1] - xp[3 * j + 1], e2 = xp[3 * i + 2] - xp[3 * j + 2], r = Math.hypot(e0, e1, e2); if (!(r > 0) || (l.legamento && r < l.L0)) continue;
-      const n0 = e0 / r, n1 = e1 / r, n2 = e2 / r, wi = 1 / B.m[i], wj = 1 / B.m[j], c = (L.etaTessuto * (l.A ?? Math.PI * Math.min(B.s[i], B.s[j]) ** 2)) / l.L0;
+      const n0 = e0 / r, n1 = e1 / r, n2 = e2 / r, wi = 1 / mI[i], wj = 1 / mI[j], c = (L.etaTessuto * (l.A ?? Math.PI * Math.min(B.s[i], B.s[j]) ** 2)) / l.L0;
       const vr = 0 + (B.v[3 * i] - B.v[3 * j]) * n0 + (B.v[3 * i + 1] - B.v[3 * j + 1]) * n1 + (B.v[3 * i + 2] - B.v[3 * j + 2]) * n2, f = (dt * c * (wi + wj)) / (1 + dt * c * (wi + wj)), D = vr * f / (wi + wj);
       B.v[3 * i] -= wi * D * n0; B.v[3 * j] += wj * D * n0; B.v[3 * i + 1] -= wi * D * n1; B.v[3 * j + 1] += wj * D * n1; B.v[3 * i + 2] -= wi * D * n2; B.v[3 * j + 2] += wj * D * n2;
     }
-    { const p = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) p[k] += B.m[i] * B.v[3 * i + k];
+    { const p = [0, 0, 0]; for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) p[k] += mI[i] * B.v[3 * i + k];
       const dv = [0, 1, 2].map((k) => (p[k] - pPrima[k]) / M); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) B.v[3 * i + k] -= dv[k]; }
     // FORZA DEI LEGAMI DAL MOLTIPLICATORE (Macklin, Müller e Chentanez 2016: f = λ/Δt²), non dalla lunghezza: con poche
     // iterazioni un legame molto rigido resta stirato più di quanto la forza dica (residuo dei vincoli). Chi misura sforzi

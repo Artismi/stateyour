@@ -442,3 +442,43 @@ Indirizzo `cosmo 1/controlli/acqua/seme 0…4`; 12,5 minuti in tutto. Ultima gen
 
 - **La velocità è selezionata**: circa 3 volte la deriva, |t| appena sopra 2 con 5 semi, quindi da confermare con più semi o più generazioni.
 - **Denti, osso, taglia e catture non si distinguono dalla deriva** in 6 generazioni. Le tendenze su denti e osso viste finora (12, 15) non vanno quindi lette come adattamenti finché un confronto più lungo non le separa.
+
+- **Cicli caldi senza vettori temporanei (stesso giorno).** In `corpi.js` (legami, contatti interni, facce, viscosità, schermo) e nella GRN di `evoluzione.js` le operazioni sono le stesse, nello stesso ordine, ma a scalari. Ai contatti interni si aggiunge un filtro: se |Δx|, |Δy| o |Δz| ≥ somma dei raggi la coppia si salta, perché `hypot` non è mai minore della componente più grande.
+  - **Identità:** 32 prestazioni (16 in acqua, 16 in aria, stato del corpo compreso) danno lo stesso JSON, byte per byte, prima e dopo.
+  - **Misura:** una prestazione da 24 elementi passa da 5,97 a 3,06 s. La generazione in serie da 54,7 a 24,3 s; con 7 worker 14,9 s. In tutto 54,7 → 14,9 s, ×3,7. Restano calde le chiamate a `Math.hypot`, che non si toccano senza cambiare i bit.
+  - **Prove:** worker, evoluzione, corpi, nervi, tessuti e rimodella_corpi verdi. `test_vita_rimodella` ha 5 rossi (R1, R2, R4, R5, R4 crescita), **identici sul codice di prima**: preesistenti, non nati qui.
+
+## Fluido inerziale: massa aggiunta e portanza (8 dicembre; dietro `DIAG.fluidoInerziale`, spento di norma)
+
+- **Fonti:** MuJoCo, `doc/computation/fluid.rst` e `engine_passive.c` (`mj_addedMassForces`, `mj_viscousForces`; Apache-2.0); Lamb 1932 (§92 sfera ½ρV, §108 disco (8/3)ρa³); Andersen, Pesavento e Wang 2005 (portanza); Maxey e Riley 1983 (massa aggiunta anche a basso Re). BAAIWorm (`Worm.cpp` 859–1004) **scartato**: usa una tabella C_L(α) scritta a mano e taglia le forze a 10³ N.
+- **Che cosa fa (`corpi.js`):**
+  - sfere: m + ½ρV nell'inerzia (velocità, vincoli, proiezioni di conservazione), non nel peso;
+  - facce (disco di pari area): forza giroscopica −ρ·m_A·(n̂·v)·ṅ **con la sua coppia** ρ·m_A·(n̂·v)·(n̂×v), distribuita sui vertici a somma nulla; ṅ dalle velocità dei vertici, senza stato;
+  - portanza C_K·ρ·A·(c/U)·(c·v − U²·n̂), perpendicolare a v. **C_K: banda 0–1** (0 a Re ≪ 1; ~1 a Re ~ 10³).
+  - Il termine in accelerazione delle facce (−m_A·dv/dt) è omesso, come in MuJoCo. `contatti()` fra corpi usa ancora la massa nuda.
+- **Prova** (`test/test_vita_fluido.mjs`, soglie fissate prima, verde): accelerazione iniziale della sfera = (ρV−m)g/(m+½ρV) entro 10⁻⁶ (scarto 2·10⁻⁷); nel vuoto acceso e spento identici bit per bit, baricentro fermo (8·10⁻¹⁵ m); portanza ⊥ v; corpo passivo che non crea energia. Spento, 32 prestazioni identiche byte per byte a prima.
+- **Errore trovato e corretto.** La prima versione aveva la forza giroscopica senza la coppia: in Kirchhoff le due insieme non fanno lavoro, la forza da sola crea energia. Ne uscivano «rotolanti» a 3,3 volte la legge.
+- **Misura** (`strumenti/vita/nuotatori_fluido.mjs`, 6 generazioni, `cosmo 1/seguito 3/acqua`, worker; rapporto con v = 10^0,38·L^0,93 mm/s, L = 2R, ultima generazione):
+
+  | fluido | mediano | migliori |
+  |---|---|---|
+  | spento | 0,06 | 0,90; 0,81; 0,74 (nuoto) |
+  | acceso, C_K = 0 | 0,05 | **1,68** (L 6,0 mm, 21 mm/s); 1,15; 0,77 (nuoto) |
+  | acceso, C_K = 1 | 0,01 | 3,29; 3,27; 2,75 (rotolamento); 1,25 (nuoto) |
+
+  - Con la sola massa aggiunta il migliore nuotatore sale da 0,90 a 1,68 della legge.
+  - A C_K = 1 vincono di nuovo i rotolanti a 38 mm/s (Re delle facce ~50). Il corpo passivo non crea energia, ma **il bilancio energetico dei rotolanti va controllato** prima di crederci: C_K = 1 è l'estremo alto della banda a quel Re.
+  - Il fluido acceso costa ~2,5 volte in tempo (100 s contro 40 per 6 generazioni).
+
+## Chemiotassi (9 dicembre; opzione `o.chemiotassi`, spenta di norma)
+
+- **Fonti:** Berg e Brown 1972 (il senso è temporale, d(ln C)/dt); Block, Segall e Berg 1982 (memoria del confronto 1–4 s: **τ_c = 1 s, dichiarato**); Berg 1993 (campo di una sorgente sul fondo, C = Q/(2πD·r)); Clark e Evans 1954 (distanza media dal vicino 1/(2√N)).
+- **Che cosa fa (`evoluzione.js`):**
+  - un ingresso in più alla GRN, τ_c·d(ln C)/dt per elemento: in ln C, Q e D si elidono, quindi nessun numero del cibo entra nel segnale. I genomi diventano lunghi NG·(NI+1). I neuroni lo ricevono solo attraverso i geni che la GRN regola (spinta tonica e gli altri): **un ingresso diretto ai neuroni richiede un gene nuovo, non fatto**;
+  - nella finestra di `prestazione()` la sorgente sta al centro del mondo (convenzione: il punto di partenza viene già dalla serie). Si misura la deriva sul piano v_c e il **controllo nullo** v_c,0: la stessa distanza percorsa in direzione a caso, media esatta su 360 direzioni. Andando dritti a caso ci si allontana in media (|r₀ + d| ≥ r₀);
+  - nel bilancio di `evolvi()`, accanto a 2R·v·n, c'è l'incontro diretto 2·max(0, v_c − v_c,0)·√(n·q): l'apporto diventa a·n + b·√n + cadute, risolto in forma chiusa in √n.
+- **Prova** (`test/test_vita_chemiotassi.mjs`, verde): spenta, genomi di NGEN2 e storia senza grandezze nuove; prestazioni ed `evolvi` identici byte per byte a prima. Accesa, il bilancio si chiude entro 10⁻⁹ (2·10⁻¹⁶).
+- **Misura** (`strumenti/vita/chemiotassi.mjs`, 8 generazioni, `cosmo 1/seguito 3/acqua`, 76 s con i worker):
+  - la deriva grezza è negativa (fino a −1,2 mm/s), ma il nullo la spiega quasi tutta;
+  - **la deriva oltre il caso vale in media da −0,03 a +0,09 mm/s, senza tendenza.** Il massimo individuale sale a 1,6 mm/s, ma è una sola traiettoria: può essere caso.
+  - **Nessuna prova, per ora, che la chemiotassi emerga.** Servono più generazioni, più semi e il nullo per individuo su più partenze (o una finestra più lunga).

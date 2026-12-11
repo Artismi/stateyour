@@ -105,6 +105,8 @@ Dopo la prima consegna il lavoro è ripreso su richiesta dell'utente, con l'obie
 3. **Terra.** Capire se l'estinzione è un risultato o un limite (popolazione, fondatori, flusso di cibo sul suolo, disidratazione non modellata).
 4. **Velocità di calcolo.** Popolazioni più grandi, worker paralleli e griglia di vicinato: sono la condizione per transizioni evolutive (pluricellulari che si riproducono, scheletri, corazze).
    - **Worker paralleli: fatti (8 dicembre).** `await evolvi(o, { …, worker: true })`; risultati identici bit per bit alla serie (`test/test_vita_worker.mjs`, soglia 0). Su questa macchina (4 core fisici) 54,7 → 30,6 s per generazione, ×1,79. Dossier 12, «Worker paralleli». Restano popolazioni più grandi e griglia di vicinato.
+   - **Cicli caldi a scalari (8 dicembre), stessi bit:** generazione 54,7 → 24,3 s in serie, 14,9 s con i worker.
+   - **Fluido inerziale (dietro `DIAG.fluidoInerziale`) e chemiotassi (`o.chemiotassi`), spenti di norma.** Dossier 12. Con la massa aggiunta il migliore nuotatore va da 0,90 a 1,68 della legge dei copepodi; con C_K = 1 vincono rotolanti a 3,3, da verificare. La chemiotassi non emerge in 8 generazioni (deriva oltre il caso ≈ 0).
 5. **Fonti da leggere.** Sono valori oggi dichiarati come scelte e non ancora letti:
    - costanti numeriche della teoria metabolica (Hemmingsen 1960; Gillooly 2001: i valori stanno nei grafici, non nel testo);
    - viscosità dei tessuti;
@@ -357,3 +359,20 @@ sono della chat «vita» chiusa oggi: vedi la sezione precedente.
 ### Agganci per la chat principale (invariati più uno)
 Vedi «Agganci da cablare» in alto. Nuovo: la vista degli individui di `fauna.individuo` come sprite da regole a parti,
 funzione pura di indirizzo e zoom (dossier 18).
+
+### Stato delle prove (9 dicembre, tutte le 28 `test_vita_*`, motore dell'app, dopo l'unione con `fd9be25`)
+Verdi: vita 15, animali 5, atmosfera 8, attivati 5, catena 5, cellula 4, ciclo 6, corpi 13, ecosistemi 5, evoluzione 13,
+fauna 6, forma_animali 5, forme 6, moduli 7, **nervi 10**, organismi 10, polimeri 8, profili 8, rimodella_corpi 1, scambio 4,
+tappeti 8, tessuti 15, trasporto 9, worker 3.
+Rossi già dichiarati, non toccati da questo lavoro: nessuno dei loro file importa `evoluzione` o `nervi`.
+- giunti J2, J3 (4)
+- ossigeno_forme O3, O3b
+- osso: flessione e trazione
+- rimodella R1, R2, R4, R5, R4 crescita
+- protocellule: 2 «NOTO» (CMC ×2,08, pendenza CH₂)
+
+## 11 dicembre — rami uniti in `claude/vita-anatomia`
+
+Uniti `claude/vita`, `claude/vita-fluido`, `claude/brave-franklin-vuvr94`. Non unito `claude/vita-chemiotassi-bozza`: superato da `vita-fluido`. Conflitti in `corpi.js`, `evoluzione.js` e dossier 12, risolti tenendo entrambe le parti. Dossier 22 ha due file con lo stesso numero: `22_culla.md` e `22_cellule_specializzate.md`.
+
+Prove della vita con il motore dell'app: 44 file. Rossi `moduli`, `ossigeno_forme`, `osso`, `giunti`, `rimodella`: le stesse righe rosse ci sono anche prima dell'unione (confrontate con 6a03c88). `trasporto` non era finita quando è stata scritta questa nota.

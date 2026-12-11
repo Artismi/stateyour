@@ -1,0 +1,8 @@
+import fs from 'node:fs';import {domandaMuscolo,progettoMuscolo} from '../../src/vita/istologia.js';import {VITA} from '../../src/vita/creatura.js';
+const S='0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_',L=f=>fs.readFileSync(f,'utf8'),c=A=>A.map(x=>S[Math.max(0,Math.min(63,Math.round(x*.63)))]).join('').replace(/0{6,}/g,m=>'~'+m.length+'~');
+const [dir='creature',out='creature_vive.html']=process.argv.slice(2);
+const d=fs.readdirSync(dir).filter(f=>f.endsWith('.json')).map(f=>JSON.parse(L(dir+'/'+f))).map(b=>{const[X,Y,Z]=b.n,e=[X,0,0,0,Z,0];b.d.forEach((v,q)=>{if(v<50)return;const i=q%X,j=(q/X|0)%Y,k=q/(X*Y)|0;e[0]=Math.min(e[0],i);e[1]=Math.max(e[1],i);e[3]=Math.max(e[3],j+1);e[4]=Math.min(e[4],k);e[5]=Math.max(e[5],k)});const m=x=>+(x*b.h*1e3).toFixed(1);
+const{storia,fase,...r}=b;const kg=2*b.h**3*1060*b.d.reduce((a,v)=>a+v/100,0),pr=progettoMuscolo({domanda:domandaMuscolo({M:kg,termia:'ectotermo',potenza:b.attivo*b.Hz*VITA.sigma0*VITA.eps0/1060})}),muscoloCellule={mito:Math.round(pr.VvMito*100),cap:Math.round(1e6/Math.sqrt(pr.densitaCapillari))};return{...r,muscoloCellule,largo:X/3.2,mm:[m(e[1]-e[0]+1),m(2*e[3]),m(e[5]-e[4]+1)],d:c(b.d),P:b.P.map(c),titolo:`${{mobile:'Creatura',prova:'Prova',fine:'Creatura piccola',sei:'Creatura grande',caccia:'Cacciatrice',sangue:'Creatura con sangue',forte:'Sangue più efficace',preda:'Prede più veloci'}[b.nome]??b.nome}, stirpe ${+b.s+1}`}});
+fs.writeFileSync(out,L('creature.html').replace('/*DATI*/',()=>JSON.stringify(d)).replace('/*VISTA*/',()=>L('creature.js')).replace('/*CELLULE*/',()=>L('cellule.js').replace('/*FOTO*/',()=>L('cellule.json'))));console.log('corpi',d.length,'kB',fs.statSync(out).size/1e3|0);
+
+d.forEach(b=>console.log(b.titolo,b.mm,JSON.stringify(b.muscoloCellule)));
