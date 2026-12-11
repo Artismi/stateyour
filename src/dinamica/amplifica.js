@@ -84,3 +84,111 @@ export function amplifica({ Z, n, dx, esemplari, scalaBassa = 600, scalaMassicci
   const out = new Float32Array(n * n); for (let k = 0; k < out.length; k++) out[k] = B[k] + D[k];
   return { Z: out, bassa: B, dettaglio: D, scelte };
 }
+
+// MASSICCI A PARETI VERTICALI (dossier 24). La simulazione dice dove affiora la roccia dura (dolomia, a blocchi): il suo
+// bordo è una parete. A 100 m la simulazione lo tratta come una rampa di qualche cella; qui si separano due superfici lisce,
+// - dura: l'altopiano, esteso oltre il bordo con la sola media delle celle dure (convoluzione normalizzata);
+// - tenera: il basamento, esteso sotto il massiccio con la media delle celle tenere;
+// le si amplifica a parte, e il bordo (contorno 0,5 dell'indicatore di roccia dura, frastagliato da un rumore stirato lungo le
+// due famiglie di giunti: torri, speroni, canali) diventa un salto verticale. Al piede una falda di ghiaione a 35° alta una
+// frazione della parete, più alta sotto i canali [a memoria: falde dolomitiche 30–38°, alte 1/4–1/2 della parete; DEBOLE].
+export function separaMassiccio({ Z, duro, n, dx, sigma = 150 }) {
+  const s = sigma / dx, M = Float32Array.from(duro), ZM = new Float32Array(n * n), ZT = new Float32Array(n * n), T = new Float32Array(n * n);
+  for (let k = 0; k < n * n; k++) { ZM[k] = Z[k] * M[k]; T[k] = 1 - M[k]; ZT[k] = Z[k] * T[k]; }
+  const a = sfoca(ZM, n, s), b = sfoca(M, n, s), c = sfoca(ZT, n, 2 * s), d = sfoca(T, n, 2 * s), e = sfoca(T, n, 6 * s), f = sfoca(ZT, n, 6 * s);
+  const Zd = new Float32Array(n * n), Zt = new Float32Array(n * n), ind = sfoca(M, n, 0.5 * s);
+  for (let k = 0; k < n * n; k++) {
+    Zd[k] = b[k] > 1e-3 ? a[k] / b[k] : Z[k];
+    // sotto il centro di un massiccio largo il basamento vicino non c'è: si prende quello su 6σ
+    Zt[k] = d[k] > 0.02 ? c[k] / d[k] : (e[k] > 1e-3 ? f[k] / e[k] : Z[k]);
+    if (M[k] < 0.5 && Zd[k] < Zt[k]) Zd[k] = Zt[k];
+  }
+  return { Zd, Zt, ind };
+}
+const rumore2 = (x, y, s) => { const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const h = (a, b) => hash(a, b, s) * 2 - 1; return (h(i, j) * (1 - ux) + h(i + 1, j) * ux) * (1 - uy) + (h(i, j + 1) * (1 - ux) + h(i + 1, j + 1) * ux) * uy; };
+export function componiMassiccio({ Zd, Zt, ind, n, dx, seme = 1, giunti = 0.35, frastaglio = 120, falda = 0.35, tanFalda = Math.tan(35 * Math.PI / 180) }) {
+  // indicatore → distanza con segno approssimata (m) dal contorno 0,5: (ind − 0,5) · larghezza della rampa
+  const sd = new Float32Array(n * n), c1 = Math.cos(giunti), s1 = Math.sin(giunti), c2 = Math.cos(giunti + Math.PI / 2), s2 = Math.sin(giunti + Math.PI / 2);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, x = i * dx, y = j * dx;
+    // rumore frattale stirato lungo i giunti: lungo una famiglia varia lento, attraverso veloce (lame e canali)
+    let r = 0, A = 1, L = 400;
+    for (let o = 0; o < 5; o++) { const u1 = (x * c1 + y * s1) / L, v1 = (x * c2 + y * s2) / L;
+      r += A * (0.6 * rumore2(u1 * 0.35, v1 * 1.6, seme + o) + 0.4 * rumore2(u1 * 1.6, v1 * 0.35, seme + 17 + o)); A *= 0.55; L *= 0.5; }
+    sd[k] = (ind[k] - 0.5) * 600 + frastaglio * r; }
+  const Zo = new Float32Array(n * n), dentro = new Uint8Array(n * n);
+  for (let k = 0; k < n * n; k++) dentro[k] = sd[k] > 0 && Zd[k] > Zt[k] + 20 ? 1 : 0;
+  // distanza (m) dalla parete per la falda: trasformata a due passate (chamfer 3-4)
+  const D = new Float32Array(n * n).fill(1e9), H = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i; if (!dentro[k]) continue;
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const q = (j + b) * n + i + a; if (i + a < 0 || j + b < 0 || i + a >= n || j + b >= n || dentro[q]) continue; D[q] = 0; H[q] = Math.max(H[q], Zd[k] - Zt[q]); } }
+  const passa = (dir) => { const [j0, j1, st] = dir > 0 ? [0, n, 1] : [n - 1, -1, -1];
+    for (let j = j0; j !== j1; j += st) for (let i = dir > 0 ? 0 : n - 1; dir > 0 ? i < n : i >= 0; i += st) { const k = j * n + i; if (dentro[k]) continue;
+      for (const [a, b, w] of [[-st, 0, 1], [0, -st, 1], [-st, -st, 1.414], [st, -st, 1.414]]) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue; const q = jj * n + ii;
+        if (D[q] + w * dx < D[k]) { D[k] = D[q] + w * dx; H[k] = H[q]; } } } };
+  passa(1); passa(-1);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i;
+    if (dentro[k]) { Zo[k] = Zd[k]; continue; }
+    // falda: alta falda·H al piede, più alta sotto i canali (modulazione lungo la parete a ~150 m), giù a 35°
+    const cono = 0.6 + 0.8 * Math.max(0, rumore2(i * dx / 150, j * dx / 150, seme + 99));
+    const top = Zt[k] + falda * H[k] * cono - tanFalda * D[k];
+    Zo[k] = Math.max(Zt[k], top); }
+  return { Z: Zo, dentro };
+}
+
+// STRATI A GRADONI (dossier 24): nella piattaforma gli strati sono orizzontali e alternano roccia dura (dolomia, a blocchi)
+// e tenera (argilliti, marne). Il profilo vero (Sella, Sassolungo) è a gradoni: pendii dolci nel tenero, pareti quasi
+// verticali nel duro, cenge dove uno strato tenero sottile separa due dure. A 100 m la simulazione non risolve le pareti;
+// qui la quota liscia (sopra scalaFine) passa per una funzione monotona F(z) che per ogni banda dura [zb, zt] comprime
+// l'intervallo [zm − δ, zm + δ] (zm = metà banda, δ = frazione·spessore) sull'intera banda: la superficie attraversa lo
+// strato duro in poca distanza (parete), il tenero si distende. La banda più alta presente si ferma al massimo locale (la
+// cima non viene appiattita sullo strato sotto). Il dettaglio fine (sotto scalaFine) si risomma, ridotto di «fine».
+// La quota media e le quote dei confini fra strati restano quelle della simulazione: cambia solo dove la si raggiunge.
+export function gradoniStrati({ Z, n, dx, bande, piattaforma, delta = 0.08, scalaFine = 150, fine = 1, raggioMax = 600, giunti = 0.35, ampDente = 25, passi = [150, 90], seme = 1 }) {
+  const L = sfoca(Z, n, scalaFine / (2 * dx));
+  // bordo spezzato lungo i giunti: la quota d'ingresso è L letta in un punto spostato in orizzontale da onde triangolari
+  // orientate come le due famiglie di giunti (tratti dritti, angoli vivi), fase mossa da un rumore lento; pendenza dello
+  // spostamento < 1 perché le isoipse non si ripieghino. (Provati e tolti, dossier 24: rumore stirato nella quota → tratteggio;
+  // quota per blocchi di giunti → gradini su tutti i pendii.)
+  const tri = (t) => 2 * Math.abs(t - Math.floor(t + 0.5)) - 0.5, Lj = new Float32Array(n * n);
+  const bil = (x, y) => { const fx0 = Math.min(n - 1.001, Math.max(0, x / dx)), fy0 = Math.min(n - 1.001, Math.max(0, y / dx)), i0 = Math.floor(fx0), j0 = Math.floor(fy0), fx = fx0 - i0, fy = fy0 - j0, k = j0 * n + i0;
+    return (L[k] * (1 - fx) + L[k + 1] * fx) * (1 - fy) + (L[k + n] * (1 - fx) + L[k + n + 1] * fx) * fy; };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = i * dx, y = j * dx; let wx = 0, wy = 0;
+    passi.forEach((lam, f) => { const a = giunti + f * Math.PI / 2, cx = Math.cos(a), cy = Math.sin(a), u = x * cx + y * cy, v = -x * cy + y * cx;
+      const t = tri(v / (2.7 * lam) + 0.6 * rumore2(u / 400, v / 400, seme + f)); // dente lungo la famiglia f, spostamento lungo la sua normale
+      const w = ampDente * tri(u / lam + 0.5 * rumore2(v / 300, u / 300, seme + 7 + f)) * (0.6 + 0.4 * t);
+      wx += w * cx; wy += w * cy; });
+    Lj[j * n + i] = bil(x + wx, y + wy); }
+  // massimo locale della quota liscia (dilatazione separabile su raggioMax)
+  const r = Math.round(raggioMax / dx), T = new Float32Array(n * n), Mx = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let m = -1e9; for (let q = Math.max(0, i - r); q <= Math.min(n - 1, i + r); q += 2) m = Math.max(m, L[j * n + q]); T[j * n + i] = m; }
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let m = -1e9; for (let q = Math.max(0, j - r); q <= Math.min(n - 1, j + r); q += 2) m = Math.max(m, T[q * n + i]); Mx[j * n + i] = m; }
+  const bs = bande.slice().sort((a, b) => a[0] - b[0]), out = new Float32Array(n * n);
+  for (let k = 0; k < n * n; k++) {
+    const z = Lj[k], w = piattaforma ? piattaforma[k] : 1; if (w <= 0) { out[k] = Z[k]; continue; }
+    // nodi (ingresso → uscita): identità a metà di ogni intervallo tenero fra due bande dure (e 150 m fuori dalle estreme);
+    // ogni banda dura [zb, zt] riceve l'ingresso [zm − δ, zm + δ]
+    const nodi = []; let prec = null;
+    for (const [zb, zt0] of bs) { const zt = Math.min(zt0, Mx[k]); if (zt <= zb + 5) continue;
+      const mid = prec === null ? zb - 150 : 0.5 * (prec + zb); nodi.push([mid, mid]);
+      const zm = 0.5 * (zb + zt), d = delta * (zt - zb); nodi.push([zm - d, zb], [zm + d, zt]); prec = zt; }
+    if (prec !== null) nodi.push([prec + 150, prec + 150]);
+    let F = z;
+    if (nodi.length && z > nodi[0][0] && z < nodi[nodi.length - 1][0]) for (let q = 1; q < nodi.length; q++) if (z <= nodi[q][0]) { const [x0, y0] = nodi[q - 1], [x1, y1] = nodi[q]; F = y0 + (z - x0) * (y1 - y0) / Math.max(1e-3, x1 - x0); break; }
+    out[k] = Z[k] + w * (F - L[k]) - w * (1 - fine) * (Z[k] - L[k]);
+  }
+  return out;
+}
+// FALDE DI DETRITO AL PIEDE DELLE PARETI (dossier 24). Ogni cella di parete (pendenza > 60°) cede un volume di roccia
+// proporzionale al suo salto (crollo: c·salto·dx², c [DEBOLE] tarato perché la falda arrivi a ~1/4–1/3 della parete, come
+// nelle falde dolomitiche [a memoria]); la roccia si toglie dalla parete (massa conservata) e il detrito si assesta all'angolo
+// di riposo con rilassa() di pareti.js (lo stesso della simulazione). Ritorna quote e spessore del detrito.
+export function faldeDetrito({ Z, n, dx, c = 0.25, riposo = Math.tan(34 * Math.PI / 180), rilassa }) {
+  const h = Float64Array.from(Z), d = new Float64Array(n * n), t60 = Math.tan(Math.PI / 3);
+  for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) { const k = j * n + i; let sm = 0, salto = 0;
+    for (const q of [k - 1, k + 1, k - n, k + n]) { const s = (Z[k] - Z[q]) / dx; if (s > sm) { sm = s; salto = Z[k] - Z[q]; } }
+    if (sm > t60) { const v = c * salto; h[k] -= v; d[k] += v; } }
+  for (let k = 0; k < n * n; k++) h[k] += d[k];       // il detrito parte sopra la cella che l'ha ceduto, poi scivola
+  rilassa(h, d, n, n, dx, riposo);
+  return { Z: h, D: d };
+}
