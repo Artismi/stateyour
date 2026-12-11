@@ -204,7 +204,10 @@ Il visore del campione (`strumenti/suolo3d.mjs --luogo=prato|pianeta`) non sa pi
 - **Immagini.** `immagini/48_pianeta_piante.png` e `49_pianeta_piante_radice.png` (campione da 3 mm: radice, peli, ife), `50_pianeta_piante_finestra.png` e `51_pianeta_piante_vicino.png` (finestra di 200 µm sul rizoplano: 22566 batteri, 1499 specie, il film sulla radice).
 - **Non torna.**
   - Miami è tarato sulla Terra: non vede la CO₂, lo spettro della stella, la gravità. Il limite della luce è l'unico aggancio al pianeta.
-  - Radici e lettiera prese dal prato: una sola vegetazione (erbacea) per ogni clima. Mancano foresta, arbusti, la scelta della forma dal clima.
+- **La forma dal clima (`formaVegetazione`).** Holdridge (1967): biotemperatura Tb (la media annua, sotto zero conta zero) e PET = 58,93·Tb mm. Tb < 3 °C tundra; PET/P < 1 foresta (conifere sotto 6 °C); 1–2 prateria; 2–4 arbusteto; ≥ 4 deserto. Ogni forma ha la sua quota di radici, lignina, C:N della lettiera e pH [R: Gill e Jackson 2000; McGroddy et al. 2004].
+  - Pianeta 2: foresta di latifoglie (PET/P 0,33), lettiera C:N 55, radici 17 cm/cm³, rizosfera ×3,7, batteri 3,1·10⁹/g.
+  - Una regola sbagliata, corretta: la prima stesura del test chiedeva prateria a 12 °C e 800 mm, ma per Holdridge (e in natura, Europa occidentale) è foresta. Il punto è diventato 18 °C e 600 mm (prateria, PET/P 1,77). La banda non è stata allargata: era sbagliato il punto.
+  - Biotemperatura dalla media annua: senza stagioni un clima con inverni gelidi e estati calde sembra temperato.
 
 ## 7. Prossimo
 

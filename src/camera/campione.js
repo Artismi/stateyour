@@ -99,6 +99,23 @@ export function nppPiante({ T, pioggia, I }) {
   const clima = 0.475 * Math.min(dT, dP), g = Math.min(clima, luce);
   return { gC: g, limite: g === luce ? 'luce' : dT < dP ? 'temperatura' : 'pioggia' };
 }
+// LA FORMA DELLA VEGETAZIONE dal clima, secondo Holdridge (1967) [R]: la biotemperatura Tb (qui la media annua, sotto zero
+// conta zero: senza il ciclo delle stagioni, [L]) e il rapporto fra evapotraspirazione potenziale PET = 58,93·Tb mm e
+// pioggia. Tb < 3 °C: tundra; PET/P < 1: foresta (sotto 6 °C di conifere); 1–2: prateria; 2–4: arbusteto; ≥ 4: deserto.
+// Ogni forma porta la sua lettiera e le sue radici:
+const FORME_VEG = {
+  tundra: { nome: 'tundra (muschi, carici, arbusti nani)', frazioneRadici: 0.6, lignocellulosa: 0.5, CNlettiera: 50, pH: 5 }, // [R: radici ≈ 60% della NPP, Gill e Jackson 2000; C:N 40–60]
+  conifere: { nome: 'foresta di conifere', frazioneRadici: 0.4, lignocellulosa: 0.75, CNlettiera: 80, pH: 4.5 }, // [R: aghi C:N ≈ 80, McGroddy et al. 2004; acidi]
+  foresta: { nome: 'foresta di latifoglie', frazioneRadici: 0.3, lignocellulosa: 0.65, CNlettiera: 55, pH: 5.5 }, // [R: C:N 50–60, McGroddy et al. 2004; radici fini 30% della NPP, Gill e Jackson 2000]
+  prateria: { nome: 'prateria', frazioneRadici: 0.5, lignocellulosa: 0.5, CNlettiera: 25, pH: 6.5 }, // quella del prato (microbioma.js)
+  arbusteto: { nome: 'arbusteto', frazioneRadici: 0.6, lignocellulosa: 0.6, CNlettiera: 40, pH: 7.5 }, // [R: radici profonde; C:N 30–50]
+  deserto: { nome: 'deserto (arbusti radi)', frazioneRadici: 0.6, lignocellulosa: 0.6, CNlettiera: 40, pH: 8 }, // [R: suoli alcalini, carbonati]
+};
+export function formaVegetazione({ T, pioggia }) {
+  const Tb = Math.max(0, Math.min(30, T - 273.15)), P = Math.max(1, pioggia * 1000), rapporto = (58.93 * Tb) / P;
+  const forma = Tb < 3 ? 'tundra' : rapporto < 1 ? (Tb < 6 ? 'conifere' : 'foresta') : rapporto < 2 ? 'prateria' : rapporto < 4 ? 'arbusteto' : 'deserto';
+  return { forma: forma === 'conifere' ? 'foresta' : forma, chiave: forma, rapporto, Tb, ...FORME_VEG[forma] };
+}
 const ANNO_S = 3.156e7, centro = ([a, b]) => Math.sqrt(a * b);
 export function vitaDelSuolo(P, padre, { pianeta, rami = {}, statoAcqua, theta, aria, pres }) {
   if (((rami[`${pianeta}/vita/abiogenesi`] ?? 0) | 0) !== 1 || statoAcqua !== 'liquida') return null;
@@ -111,10 +128,10 @@ export function vitaDelSuolo(P, padre, { pianeta, rami = {}, statoAcqua, theta, 
   const NPP = Math.max(0, pr.flussoSu + pr.flussoSolfuro) * (1 - (padre.gelo ?? 0)) * umido; // C-mol m⁻² s⁻¹
   const euc = ((rami[`${pianeta}/vita/eucarioti`] ?? 0) | 0) === 1 && pO2 > 0.01; // gli eucarioti respirano ossigeno [R: Mills et al. 2014, ≥ 0,1–1% PAL]
   if (euc && pO2 > 0.01 && ((rami[`${pianeta}/vita/piante`] ?? 0) | 0) === 1) {
-    const np = nppPiante({ T, pioggia: padre.pioggia ?? 0, I });
-    const Lp = { T, pH: 7, ingressoC: np.gC, densitaApparente: padre.suolo.rhoSolido / 1000 * (1 - padre.suolo.phi), porosita: padre.suolo.phi, acqua: padre.suolo.phi * theta,
-      aria: { O2: pO2, CO2: padre.pCO2, CH4: 1.9e-6, N2: (aria.N2 ?? 0.78) * pres / 1e5 } }; // radici, lignina e C:N della lettiera: quelli del prato (microbioma.js)
-    return { mb: microbioma(Lp), radice: true, aggregati: true, crosta: false, piante: true, NPP: np.gC / 12.011 / ANNO_S, limite: np.limite, I, tipo: 'piante', eucarioti: true, pO2 };
+    const np = nppPiante({ T, pioggia: padre.pioggia ?? 0, I }), fv = formaVegetazione({ T, pioggia: padre.pioggia ?? 0 });
+    const Lp = { T, pH: fv.pH, ingressoC: np.gC, frazioneRadici: fv.frazioneRadici, lignocellulosa: fv.lignocellulosa, CNlettiera: fv.CNlettiera, densitaApparente: padre.suolo.rhoSolido / 1000 * (1 - padre.suolo.phi), porosita: padre.suolo.phi, acqua: padre.suolo.phi * theta,
+      aria: { O2: pO2, CO2: padre.pCO2, CH4: 1.9e-6, N2: (aria.N2 ?? 0.78) * pres / 1e5 } }; // radici, lignina e C:N della lettiera: quelli della forma
+    return { vegetazione: fv, mb: microbioma(Lp), radice: true, aggregati: true, crosta: false, piante: true, NPP: np.gC / 12.011 / ANNO_S, limite: np.limite, I, tipo: 'piante', eucarioti: true, pO2 };
   }
   const L = { T, pH: 7, ingressoC: NPP * 12.011 * ANNO_S, frazioneRadici: 0, lignocellulosa: 0, CNlettiera: 8, // C:N della biomassa microbica [R: Cleveland e Liptzin 2007]
     densitaApparente: padre.suolo.rhoSolido / 1000 * (1 - padre.suolo.phi), porosita: padre.suolo.phi, acqua: padre.suolo.phi * theta,
