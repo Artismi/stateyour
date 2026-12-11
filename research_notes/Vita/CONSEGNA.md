@@ -357,3 +357,14 @@ sono della chat «vita» chiusa oggi: vedi la sezione precedente.
 ### Agganci per la chat principale (invariati più uno)
 Vedi «Agganci da cablare» in alto. Nuovo: la vista degli individui di `fauna.individuo` come sprite da regole a parti,
 funzione pura di indirizzo e zoom (dossier 18).
+
+### Stato delle prove (9 dicembre, tutte le 28 `test_vita_*`, motore dell'app, dopo l'unione con `fd9be25`)
+Verdi: vita 15, animali 5, atmosfera 8, attivati 5, catena 5, cellula 4, ciclo 6, corpi 13, ecosistemi 5, evoluzione 13,
+fauna 6, forma_animali 5, forme 6, moduli 7, **nervi 10**, organismi 10, polimeri 8, profili 8, rimodella_corpi 1, scambio 4,
+tappeti 8, tessuti 15, trasporto 9, worker 3.
+Rossi già dichiarati, non toccati da questo lavoro: nessuno dei loro file importa `evoluzione` o `nervi`.
+- giunti J2, J3 (4)
+- ossigeno_forme O3, O3b
+- osso: flessione e trazione
+- rimodella R1, R2, R4, R5, R4 crescita
+- protocellule: 2 «NOTO» (CMC ×2,08, pendenza CH₂)
