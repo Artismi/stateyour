@@ -139,6 +139,26 @@ fn gradL(x: f32, y: f32, e: f32) -> vec2<f32> { return vec2<f32>(quota(x + e, y)
 fn vis(s: f32, fp: f32) -> f32 { return smoothstep(0.8 * fp, 2.0 * fp, s); } // fino al pixel: con 4 campioni per pixel il resto lo media l'antialias
 // coordinata lungo le isoipse (per colature e scanalature che seguono la linea di massima pendenza)
 fn lungoIso(p: vec3<f32>) -> f32 { let g = gradL(p.x, p.y, 15.0); let l = length(g); var t = vec2<f32>(1.0, 0.0); if (l > 1e-3) { t = vec2<f32>(-g.y, g.x) / l; } return dot(p.xy, t); }
+// BLOCCHI DEI GIUNTI (dossier 24): la dolomia si rompe lungo i giunti di strato (orizzontali, ondulati, spessore medio s/2) e
+// due famiglie verticali ortogonali (passi s e 1,7 s, orientate come P.dirG ± 10° da uno strato all'altro, sfalsate per strato:
+// i giunti verticali si fermano ai giunti di strato). Spaziature irregolari; ~40 % dei tratti verticali chiusi (persistenza).
+// Ritorna l'id del blocco, la posizione nel blocco (m) e la distanza dal giunto aperto più vicino (m). Valori [a memoria, DEBOLI].
+struct Bl { id: vec3<i32>, r: vec3<f32>, dc: f32 };
+fn bloccoGiunti(p: vec3<f32>, s: f32) -> Bl {
+  var o: Bl;
+  let zb = p.z / (0.5 * s) + 1.2 * rum(vec3<f32>(p.xy / (12.0 * s), 3.0)) + 0.4 * rum(vec3<f32>(p.xy / (3.0 * s), 4.0)); let b = i32(floor(zb)); let fb = fract(zb);
+  let a = P.dirG + 0.17 * h2(vec2<i32>(b, 11)); let n1 = vec2<f32>(cos(a), sin(a)); let n2 = vec2<f32>(-n1.y, n1.x);
+  let s1 = s * (0.7 + 0.3 * (h2(vec2<i32>(b, 12)) + 1.0)); let s2 = 1.7 * s1;
+  let u = dot(p.xy, n1) / s1 + 0.3 * rum(vec3<f32>(p.xy / (4.0 * s), 5.0)) + 0.5 * h2(vec2<i32>(b, 13));
+  let v = dot(p.xy, n2) / s2 + 0.3 * rum(vec3<f32>(p.xy / (4.0 * s), 6.0)) + 0.5 * h2(vec2<i32>(b, 14));
+  let i1 = i32(floor(u)); let i2 = i32(floor(v)); let fu = fract(u); let fv = fract(v);
+  o.id = vec3<i32>(b, i1, i2); o.r = vec3<f32>((fu - 0.5) * s1, (fv - 0.5) * s2, (fb - 0.5) * 0.5 * s);
+  let d1 = min(fu, 1.0 - fu) * s1; let d2 = min(fv, 1.0 - fv) * s2; let d3 = min(fb, 1.0 - fb) * 0.5 * s;
+  let ap1 = h3(vec3<i32>(b, i1 + select(0, 1, fu > 0.5), 21)) > -0.2; let ap2 = h3(vec3<i32>(b, i2 + select(0, 1, fv > 0.5), 22)) > -0.2;
+  let ap3 = h3(vec3<i32>(b + select(0, 1, fb > 0.5), i32(floor(dot(p.xy, n1) / (3.0 * s))), 23)) > -0.3; // giunti di strato persistenti ~65 %
+  o.dc = min(min(select(1e3, d1, ap1), select(1e3, d2, ap2)), select(1e3, d3, ap3));
+  return o;
+}
 fn coloreDolomia(p: vec3<f32>, base: vec3<f32>, fp: f32) -> vec3<f32> {
   if (P.foto < 0.5) { return base; }
   var c = base; let wv = smoothstep(P.sc, 1.8 * P.sc, pendenzaVersante(p.x, p.y)); // bancate, colature e cenge solo in parete
@@ -154,10 +174,12 @@ fn coloreDolomia(p: vec3<f32>, base: vec3<f32>, fp: f32) -> vec3<f32> {
   let righe = smoothstep(0.8, 1.4, s1) * w1 + smoothstep(0.9, 1.6, s2) * w2;
   let media = 0.12 * (1.0 - w1) + 0.08 * (1.0 - w2);                        // sotto l'impronta: la copertura media
   c = c * (1.0 - 0.45 * wv * clamp(righe + media, 0.0, 1.0));
-  // blocchi e fessure (Voronoi 3D a 7 e 2,5 m): tinta del blocco ±12 %, fessura scura
-  for (var o = 0; o < 2; o++) { let sb = select(2.5, 7.0, o == 0); let w = vis(sb, fp); if (w <= 0.0) { continue; }
-    let v = voronoi(vec3<f32>(p.xy, p.z * 0.7) / sb + vec3<f32>(f32(o) * 13.0)); let crk = 1.0 - smoothstep(0.0, 0.08, 0.5 * (v.f2 - v.f1));
-    c = c * mix(1.0, (1.0 + 0.12 * h3(v.id)) * (1.0 - 0.45 * crk), w * mix(0.5, 1.0, wv)); }
+  // blocchi dei giunti (strati + due famiglie verticali, bloccoGiunti) a 5 e 1,5 m: tinta del blocco ±10 %, fessura come
+  // ombra larga almeno 0,6 pixel (non una riga nera). Prima era un Voronoi: mosaico di fango secco, non dolomia (dossier 24)
+  for (var o = 0; o < 2; o++) { let sb = select(1.5, 5.0, o == 0); let w = vis(sb, fp); if (w <= 0.0) { continue; }
+    let bl = bloccoGiunti(p + vec3<f32>(f32(o) * 31.0), sb);
+    let crk = 1.0 - smoothstep(0.0, max(0.04 * sb, 0.6 * fp), bl.dc);
+    c = c * mix(1.0, (1.0 + 0.10 * h3(bl.id)) * (1.0 - 0.25 * crk), w * mix(0.3, 1.0, wv)); }
   // cenge: ogni 25–60 m una fascia di 2–4 m più chiara (detrito e neve sui ripiani)
   let zc = p.z / 40.0 + 0.6 * rum(vec3<f32>(p.xy / 200.0, 3.0)); let fc = fract(zc); let lc = smoothstep(0.0, 0.03, fc) * smoothstep(0.09, 0.05, fc);
   c = c * (1.0 + wv * (0.25 * lc * vis(3.0, fp) + 0.025 * (1.0 - vis(3.0, fp))));
@@ -325,6 +347,16 @@ fn dettaglio(p: vec3<f32>, fp: f32) -> vec3<f32> {
     return vec3<f32>(r * 0.6 * sqrt(max(0.0, 1.0 - v.f1 * v.f1)) - 0.2 * r, mix(1.0, 0.45 + 0.55 * lu, min(1.0, r / (4.0 * fp))), 0.85 + 0.3 * 0.5 * (h3(v.id) + 1.0));
   }
   if (fraRoccia(p) < 0.5) { return vec3<f32>(frattale(p, P.bS, fp), 1.0, 1.0); }  // suolo
+  if (P.foto > 0.5) { // roccia: blocchi dei giunti a 6, 2,4 e 1 m, ognuno una faccia piana inclinata a sé; fessure in ombra
+    var D = frattale(p, P.bR, fp); var luce = 1.0; var s = 6.0;
+    for (var o = 0; o < 3; o++) { if (s < 2.0 * fp) { break; }
+      let w = smoothstep(2.0 * fp, 4.0 * fp, s); let bl = bloccoGiunti(p + vec3<f32>(f32(o) * 31.0), s);
+      let dir = normalize(vec3<f32>(h3(bl.id + vec3<i32>(3, 1, 4)), h3(bl.id + vec3<i32>(1, 5, 9)), 0.5 * h3(bl.id + vec3<i32>(2, 6, 5))) + vec3<f32>(0.001));
+      let crk = 1.0 - smoothstep(0.0, 0.05 * s, bl.dc);
+      D += w * (0.10 * s * h3(bl.id) + 0.10 * dot(bl.r, dir) - 0.12 * s * crk);
+      luce = min(luce, 1.0 - 0.6 * crk * w); s *= 0.4; }
+    return vec3<f32>(D, luce, 1.0);
+  }
   var D = frattale(p, P.bR, fp); var luce = 1.0; var tinta = 1.0; var s = select(P.sOmog, tb, tb > 0.0); var q = p;
   for (var o = 0; o < 5; o++) {
     if (s < 2.0 * fp) { break; }
@@ -375,7 +407,7 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
       if (P.foto > 0.5 && fr > 0.3) { let gs = scanalature(p, fpx); let gh3 = vec3<f32>(gs, 0.0); nn = normalize(nn - fr * (gh3 - dot(gh3, nn) * nn)); }
       let gh = ghiaione(p); if (gh > 0.0) { let cl = rum(p / 6.0) * vis(6.0, fpx); alb = mix(alb, P.roccia * (1.05 + 0.08 * cl) * vec3<f32>(0.98, 1.0, 1.04), gh * (1.0 - fr)); }
       let gdv = campo(p.x, p.y);
-      if (gdv.y > 0.0 && gdv.x <= 0.0) { alb = P.roccia * mix(1.0, 0.75, smoothstep(0.0, 3.0, gdv.y)); } // ghiaione: la stessa roccia in blocchi; più scura per le ombre fra i clasti (0,75, DEBOLE)
+      if (gdv.y > 0.0 && gdv.x <= 0.0) { alb = P.roccia * mix(0.85, 0.62, smoothstep(0.0, 3.0, gdv.y)) * (1.0 + 0.10 * rum(p / 12.0) * vis(12.0, fpx) + 0.08 * rum(p / 3.0) * vis(3.0, fpx)); } // ghiaione: la stessa roccia in blocchi; più scura per le ombre fra i clasti (0,75, DEBOLE)
       // formazioni (dossier 18): roccia e ghiaione col colore dell'unità alla quota del punto; il suolo arido eredita il colore
       // della roccia madre (frazione P.suolo, DEBOLE)
       if (P.npila > 0.0) { var cp = colorePila(p.x, p.y, p.z); { let n3 = i32(P.n); let d3 = P.lato / P.n; let rv = rocce[clamp(i32(p.y / d3), 0, n3 - 1) * n3 + clamp(i32(p.x / d3), 0, n3 - 1)]; if (rv.w > 0.5) { cp = rv.xyz; } } alb = mix(cp * P.suolo, cp, select(fr, 1.0, gdv.y > 0.0));

@@ -28,6 +28,13 @@ const q = (x, y) => V.Z[Math.min(n - 1, Math.max(0, Math.floor(y / dx))) * n + M
 let cx = lato / 2, cy = lato / 2, ox, oy; const off = Number(process.env.OFFSET || 3500);
 if (process.env.CAMERA === 'auto') { const ord = [...V.Z].sort((a, b) => a - b), q98 = ord[Math.floor(0.98 * ord.length)]; let sx = 0, sy = 0, c = 0; V.Z.forEach((z, k) => { if (z >= q98) { sx += (k % n) * dx; sy += Math.floor(k / n) * dx; c++; } }); cx = sx / c; cy = sy / c;
   let best = 1e9; for (let a = 0; a < 36; a++) { const x = cx + off * Math.cos((a * Math.PI) / 18), y = cy + off * Math.sin((a * Math.PI) / 18); if (x < 0 || y < 0 || x > lato || y > lato) continue; if (q(x, y) < best) { best = q(x, y); ox = x; oy = y; } } }
+else if (process.env.CAMERA === 'piede' && V0.D) { // piede di parete: la cella con più detrito (cima della falda), guardata dal punto più basso a distanza OFFSET
+  let km = 0; for (let k = 0; k < V0.D.length; k++) { const i = k % n, j = Math.floor(k / n); if (i > n / 5 && i < 4 * n / 5 && j > n / 5 && j < 4 * n / 5 && V0.D[k] > V0.D[km]) km = k; }
+  cx = (km % n) * dx; cy = Math.floor(km / n) * dx; let best = 1e9;
+  // l'occhio sta a valle della falda (verso opposto alla parete, gradiente a 200 m), così la parete gli sta di fronte
+  const g = 200, gx = q(cx + g, cy) - q(cx - g, cy), gy = q(cx, cy + g) - q(cx, cy - g), gl = Math.hypot(gx, gy) || 1; void best;
+  ox = Math.min(lato - dx, Math.max(dx, cx - (off * gx) / gl)); oy = Math.min(lato - dx, Math.max(dx, cy - (off * gy) / gl));
+  if (!process.env.GUARDA_Z) process.env.GUARDA_Z = String(q(cx, cy) + 150); }
 else { ox = cx - off; oy = cy - off; }
 const zg = process.env.GUARDA_Z ? Number(process.env.GUARDA_Z) : 2700, cam = { occhio: [ox, oy, q(ox, oy) + Number(process.env.ALZO || 300)], guarda: [cx, cy, zg], fov: 0.8 };
 const ax = cam.guarda[0] - cam.occhio[0], ay = cam.guarda[1] - cam.occhio[1], al = Math.hypot(ax, ay), ca = Math.cos(0.7), sa = Math.sin(0.7), sx0 = -ax / al, sy0 = -ay / al, sole = [sx0 * ca - sy0 * sa, sx0 * sa + sy0 * ca, Math.tan(0.5)];
