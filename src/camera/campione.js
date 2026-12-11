@@ -15,6 +15,7 @@ import { microbioma, SUOLO_PRATO } from '../vita/microbioma.js';
 import { profilo, RHO_TAPPETO, K_PAR_TAPPETO } from '../vita/profili.js';
 import { biomassaTappeto } from '../vita/tappeti.js';
 import { ossigenoSciolto } from '../vita/ecosistemi.js';
+import { ossigenoDelPianeta, NOMINALI, TMOL_PER_BAR } from '../vita/atmosfera.js';
 
 // aspetto dei minerali: colore (illustrativo, vicino a quello in sezione sottile a luce riflessa) e abito cristallino
 // [R: Deer, Howie e Zussman 2013]. abito: 0 granulo irregolare, 1 lamina, 2 prisma, 3 cubo o romboedro, 4 ottaedro
@@ -50,7 +51,7 @@ export function contestoDelPianeta(S, lon, lat, { tessera = null, indirizzo = nu
   const theta = su ? su.theta : 0, statoAcqua = !(pres > 611) && T > 273.15 ? 'nessuna' : p.ricarica > 0 || theta > 0.01 ? (T > 273.15 ? 'liquida' : 'ghiaccio') : 'nessuna';
   // il raggio capillare che lascia pieni θ dei pori (inversione di saturazione, suolo.js)
   let rCap = null; if (su && statoAcqua !== 'nessuna') { if (theta >= 0.999) rCap = Infinity; else { let a = 1e-9, b = 1e-1; for (let i = 0; i < 60; i++) { const m = Math.sqrt(a * b); if (saturazione(su.gsd, m) < theta) a = m; else b = m; } rCap = Math.sqrt(a * b); } }
-  const vitaQui = vitaDelSuolo(S.P, p, { pianeta: pianeta ?? S.k, rami, statoAcqua, theta, aria: gas, pres });
+  const argVita = { pianeta: pianeta ?? S.k, rami, statoAcqua, theta, aria: gas, pres }, vitaQui = vitaDelSuolo(S.P, p, argVita);
   if (su && su.h > 1e-3) {
     const grosse = su.gsd.classi.filter((c) => !c.argilla), fini = su.gsd.classi.filter((c) => c.argilla), mTot = grosse.reduce((a, c) => a + c.massa / c.rho, 0), fTot = fini.reduce((a, c) => a + c.massa / c.rho, 0);
     const classi = grosse.map((c) => ({ nome: c.nome, quota: c.massa / c.rho / mTot, d50: c.d50, sigma: c.sigma * Math.LN2, minerali: [[c.minerale, 1]] }));
@@ -58,12 +59,12 @@ export function contestoDelPianeta(S, lon, lat, { tessera = null, indirizzo = nu
     return { indirizzo: ind, nome: `suolo su ${p.tipo}`, tipo: 'suolo', T, porosita: su.phi, densita: (su.rhoSolido * (1 - su.phi)) / 1000,
       argilla: { quota: fTot / (fTot + mTot), nome: fini.map((c) => c.nome).join(', ') || 'argilla', colore: fini[0] ? (ASPETTO[fini[0].nome]?.[0] ?? hex(fini[0].colore)) : '#b9773e' },
       classi, minerali: grosse.map((c) => ({ nome: c.minerale, ...aspetto(c.minerale, c.colore) })), acqua: { stato: statoAcqua, rCap, theta }, aria, vita: vitaQui, lato: limita(3 * d84, 200e-6, 3e-3),
-      padre: p, descrizione: `Un campione di suolo su ${p.tipo} (spessore ${su.h.toFixed(2)} m, ${Math.round(T - 273.15)} °C, ${Math.round(p.pioggia * 1000)} mm di pioggia l'anno)` };
+      padre: p, argVita, descrizione: `Un campione di suolo su ${p.tipo} (spessore ${su.h.toFixed(2)} m, ${Math.round(T - 273.15)} °C, ${Math.round(p.pioggia * 1000)} mm di pioggia l'anno)` };
   }
   // roccia nuda: cristalli della taglia della roccia, crepe di raffreddamento
   const R = p.roccia;
   return { indirizzo: ind, nome: `${p.tipo} nudo`, tipo: 'roccia', T, porosita: R.phi0, densita: R.rho / 1000, grano: R.grano, minerali: R.minerali.map((m) => ({ nome: m.nome, quota: m.v, ...aspetto(m.nome, m.colore) })),
-    acqua: { stato: statoAcqua, rCap: null, theta: 1 }, aria, vita: vitaQui, lato: limita(R.grano * 1.5, 200e-6, 3e-3), padre: p,
+    acqua: { stato: statoAcqua, rCap: null, theta: 1 }, aria, vita: vitaQui, lato: limita(R.grano * 1.5, 200e-6, 3e-3), padre: p, argVita,
     descrizione: `Un campione di ${p.tipo} nudo (cristalli di ${(R.grano * 1e3).toFixed(1)} mm, crepe di raffreddamento ${(R.phi0 * 100).toFixed(1)}% del volume, ${Math.round(T - 273.15)} °C)` };
 }
 export { SUOLO };
@@ -72,20 +73,36 @@ export { SUOLO };
 // i predatori (protisti, nematodi). Le piante non ci sono (nessun ramo le apre ancora): niente radici né lignina. La vita
 // del suolo è allora una crosta fototrofa alla superficie (cianobatteri se l'aria ha ossigeno, batteri porpora se no
 // [R: Belnap e Lange 2003]), e chi vive della sua produzione: la NPP del tappeto (profili.js, come vita.js) alla luce media
-// del punto, I = L★/(16π·a²)·(1 − albedo), per la parte dell'anno senza gelo. Con l'acqua liquida soltanto.
+// del punto, I = L★/(16π·a²)·(1 − albedo), per la parte dell'anno senza gelo e BAGNATA. Con l'acqua liquida soltanto.
+// LA PARTE BAGNATA: la crosta fotosintetizza solo da bagnata [R: Lange 2003, le croste sono attive dopo la pioggia]. Le piogge
+// sono eventi di 10 mm [R: la pioggia giornaliera tipica, Rodriguez-Iturbe e Porporato 2004], N = pioggia/10 mm; ognuno
+// bagna la crosta finché la sua acqua (al più lo strato del tappeto, spessore × porosità) evapora alla Priestley–Taylor,
+// E = 1,26·Δ/(Δ+γ)·Rn/λ [R: Priestley e Taylor 1972], con Rn = I/2 [L: metà della luce assorbita va in netto radiativo].
+// f = min(1, N·t_bagnato/anno); il suolo saturo (θ ≥ 0,99) è sempre bagnato.
+// L'ARIA: col ramo «vita/fotosintesi_ossigenica» del pianeta l'ossigeno è lo stato stazionario di atmosfera.js (Claire et al.
+// 2006, flussi nominali), O* / 1,8·10⁸ Tmol per bar, al posto dell'O₂ del gas del catalogo.
+export function frazioneBagnata({ pioggia, theta, T, I, pres, acqua }) {
+  if (theta >= 0.99) return 1;
+  const t = T - 273.15, es = 0.6108 * Math.exp((17.27 * t) / (t + 237.3)), D = (4098 * es) / (t + 237.3) ** 2, gam = 0.000665 * pres / 1000; // kPa/K [R: FAO 56]
+  const E = (1.26 * D / (D + gam)) * (0.5 * I) / 2.45e6 / 1000; // m/s
+  const N = Math.max(0, pioggia) / 0.01, td = Math.min(0.01, acqua) / Math.max(E, 1e-12);
+  return Math.min(1, (N * td) / ANNO_S);
+}
 const ANNO_S = 3.156e7, centro = ([a, b]) => Math.sqrt(a * b);
 export function vitaDelSuolo(P, padre, { pianeta, rami = {}, statoAcqua, theta, aria, pres }) {
   if (((rami[`${pianeta}/vita/abiogenesi`] ?? 0) | 0) !== 1 || statoAcqua !== 'liquida') return null;
-  const T = padre.Ts, pO2 = (aria.O2 ?? 0) * pres / 1e5, tipo = pO2 > 1e-6 ? 'ossigenico' : 'anossigenico', Tstella = P.Tstella;
+  const ossi = ((rami[`${pianeta}/vita/fotosintesi_ossigenica`] ?? 0) | 0) === 1;
+  const T = padre.Ts, pO2 = ossi ? ossigenoDelPianeta(pianeta, NOMINALI, rami).Ostar / TMOL_PER_BAR : (aria.O2 ?? 0) * pres / 1e5, tipo = pO2 > 1e-6 ? 'ossigenico' : 'anossigenico', Tstella = P.Tstella;
   const I = (P.Lw / (16 * Math.PI * P.aM ** 2)) * (1 - (P.clima?.albedo ?? 0.3));
   const X = biomassaTappeto({ tipo, T, Tstella, I }), O0 = pO2 > 0 ? ossigenoSciolto(pO2, T) : 0, Sb = 0.05; // mol/m³: il solfuro sotto il tappeto, come la prova di vita.js [L]
   const pr = profilo({ tipo, X, rho: centro(RHO_TAPPETO), T, Tstella, I, O0, Sb, Kpar: centro(K_PAR_TAPPETO) });
-  const NPP = Math.max(0, pr.flussoSu + pr.flussoSolfuro) * (1 - (padre.gelo ?? 0)); // C-mol m⁻² s⁻¹
+  const spessore = X / centro(RHO_TAPPETO), umido = frazioneBagnata({ pioggia: padre.pioggia ?? 0, theta, T, I, pres, acqua: spessore * padre.suolo.phi });
+  const NPP = Math.max(0, pr.flussoSu + pr.flussoSolfuro) * (1 - (padre.gelo ?? 0)) * umido; // C-mol m⁻² s⁻¹
   const euc = ((rami[`${pianeta}/vita/eucarioti`] ?? 0) | 0) === 1 && pO2 > 0.01; // gli eucarioti respirano ossigeno [R: Mills et al. 2014, ≥ 0,1–1% PAL]
   const L = { T, pH: 7, ingressoC: NPP * 12.011 * ANNO_S, frazioneRadici: 0, lignocellulosa: 0, CNlettiera: 8, // C:N della biomassa microbica [R: Cleveland e Liptzin 2007]
     densitaApparente: padre.suolo.rhoSolido / 1000 * (1 - padre.suolo.phi), porosita: padre.suolo.phi, acqua: padre.suolo.phi * theta,
     aria: { O2: pO2, CO2: padre.pCO2, CH4: 1.9e-6, N2: (aria.N2 ?? 0.78) * pres / 1e5 }, predazione: euc ? SUOLO_PRATO.predazione : { protisti: 0, nematodi: 0 },
     metanoAssorbito: pO2 > 1e-6 ? SUOLO_PRATO.metanoAssorbito : 0, // senza ossigeno niente metanotrofi aerobi
-    crosta: { tipo, Tstella, I, spessore: X / centro(RHO_TAPPETO) } }; // lo spessore del tappeto: biomassa / densità di carbonio [R: croste 1–10 mm, tappeti fino a cm]
-  return { mb: microbioma(L), radice: false, aggregati: euc, crosta: true, NPP, I, tipo, eucarioti: euc };
+    crosta: { tipo, Tstella, I, spessore } }; // lo spessore del tappeto: biomassa / densità di carbonio [R: croste 1–10 mm, tappeti fino a cm]
+  return { mb: microbioma(L), radice: false, aggregati: euc, crosta: true, NPP, I, tipo, eucarioti: euc, umido, pO2 };
 }

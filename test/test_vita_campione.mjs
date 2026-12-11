@@ -1,10 +1,13 @@
 // test_vita_campione.mjs — il contesto del campione su un pianeta del catalogo (src/camera/campione.js). Regole, fissate prima:
 //  1. senza il ramo dell'abiogenesi nessuna cellula; 2. col ramo, se l'aria non ha ossigeno: crosta anossigenica, aerobi,
 //  nitrificanti e metanotrofi a zero, i fermentatori sopra i respiratori; 3. la crosta non riempie più del volume dei pori
-//  (cellule della crosta × volume ≤ porosità); 4. il campione è deterministico.
+//  (cellule della crosta × volume ≤ porosità); 4. il campione è deterministico; 5. la crosta è bagnata per una frazione
+//  dell'anno in (0, 1], e con metà pioggia la frazione e la NPP non crescono; in un deserto (100 mm l'anno, θ = 0,3, 25 °C, I = 250 W/m², 1 bar,
+//  10 mm d'acqua nella crosta) è bagnata tra l'1 e il 30% dell'anno [R: croste dei deserti attive per giorni dopo la pioggia, Belnap 2003]; 6. col ramo della fotosintesi ossigenica
+//  l'aria ha ossigeno (0,01–1 bar), la crosta è ossigenica e gli aerobi ci sono.
 import { mareColVento } from './mare_col_vento.mjs';
 import { terraAsciutta } from './terra_asciutta.mjs';
-import { contestoDelPianeta } from '../src/camera/campione.js';
+import { contestoDelPianeta, vitaDelSuolo, frazioneBagnata } from '../src/camera/campione.js';
 const M = mareColVento(), S = { k: JSON.stringify(M.via), P: M.P, se: M.se, cl: M.cl, seme: M.P.origine }, PT = terraAsciutta(S);
 const pi = `cosmo ${M.via.cosmo}/galassia ${M.via.galassia}/stella ${M.via.stella}/pianeta ${M.via.pianeta}`, err = [];
 const senza = contestoDelPianeta(S, PT.lon, PT.lat, { tessera: PT.tessera, pianeta: pi });
@@ -20,6 +23,14 @@ else {
   const f = m.fototrofi, Vc = Math.PI * (f.forma[1] / 2) ** 2 * (f.forma[0] - f.forma[1]) + (Math.PI / 6) * f.forma[1] ** 3; // µm³
   const frazione = f.perGrammoStrato * Vc * 1e-12 * con.densita; if (!(frazione <= con.porosita)) err.push(`la crosta occupa ${frazione.toFixed(2)} del volume, pori ${con.porosita.toFixed(2)}`);
   if (JSON.stringify(contestoDelPianeta(S, PT.lon, PT.lat, { tessera: PT.tessera, pianeta: pi, rami: { [`${pi}/vita/abiogenesi`]: 1 } }).vita.mb.gilde.map((x) => x.perGrammo)) !== JSON.stringify(m.gilde.map((x) => x.perGrammo))) err.push('non deterministico');
+  const v = con.vita; if (!(v.umido > 0 && v.umido <= 1)) err.push(`frazione bagnata ${v.umido}`);
+  const fd = frazioneBagnata({ pioggia: 0.1, theta: 0.3, T: 298.15, I: 250, pres: 1e5, acqua: 0.01 }); if (!(fd >= 0.01 && fd <= 0.3)) err.push(`deserto bagnato ${(fd * 100).toFixed(0)}%`);
+  const p0 = con.padre, secco = vitaDelSuolo(S.P, { ...p0, pioggia: p0.pioggia / 2 }, con.argVita);
+  if (!(secco.umido <= v.umido && secco.NPP <= v.NPP)) err.push('meno pioggia, più crosta');
+  const oss = contestoDelPianeta(S, PT.lon, PT.lat, { tessera: PT.tessera, pianeta: pi, rami: { [`${pi}/vita/abiogenesi`]: 1, [`${pi}/vita/fotosintesi_ossigenica`]: 1 } }).vita;
+  const go = Object.fromEntries(oss.mb.gilde.map((x) => [x.chiave, x.perGrammo]));
+  if (!(oss.pO2 >= 0.01 && oss.pO2 <= 1)) err.push(`ossigeno ${oss.pO2} bar`); if (oss.tipo !== 'ossigenico') err.push('col ramo la crosta non è ossigenica'); if (!(go.aerobi > 0)) err.push('col ramo niente aerobi');
+  console.log(`bagnata ${(v.umido * 100).toFixed(0)}% dell'anno (metà pioggia ${(secco.umido * 100).toFixed(0)}%, deserto ${(fd * 100).toFixed(1)}%); col ramo ossigenico O₂ ${oss.pO2.toFixed(3)} bar, aerobi ${go.aerobi.toExponential(1)}/g, NPP ${(oss.NPP * 12.011 * 3.156e7).toFixed(0)} g C m⁻² a⁻¹`);
   console.log(`crosta ${con.vita.tipo}, NPP ${(con.vita.NPP * 12.011 * 3.156e7).toFixed(0)} g C m⁻² a⁻¹, tappeto ${(f.spessore * 1e3).toFixed(1)} mm, fototrofi ${f.perGrammoStrato.toExponential(1)}/g (${(frazione * 100).toFixed(0)}% del volume), batteri ${m.batteriPerGrammo.toExponential(1)}/g, virus ${m.virus.perGrammo.toExponential(1)}/g`);
 }
 if (err.length) { console.error('campione: FALLITO —', err.join('; ')); process.exit(1); }

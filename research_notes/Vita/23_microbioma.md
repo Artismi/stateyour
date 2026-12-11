@@ -185,9 +185,14 @@ Il visore del campione (`strumenti/suolo3d.mjs --luogo=prato|pianeta`) non sa pi
   - la crosta non supera la porosità;
   - il risultato è deterministico.
   - Passa.
+- **La parte bagnata dell'anno (`frazioneBagnata`).**
+  - La crosta lavora solo da bagnata. Piogge di 10 mm [R], N = pioggia/10 mm; ognuna bagna finché l'acqua tenuta dal tappeto (spessore × porosità, al più 10 mm) evapora alla Priestley–Taylor, con Rn = I/2 [L].
+  - f = min(1, N·t/anno); suolo saturo (θ ≥ 0,99) sempre bagnato. La NPP è moltiplicata per f.
+  - Deserto (100 mm, 25 °C): 6,7% dell'anno, nella banda 1–30% fissata prima.
+- **L'aria col ramo `vita/fotosintesi_ossigenica`.** L'O₂ è lo stato stazionario di atmosfera.js (Claire et al. 2006, flussi nominali) diviso 1,8·10⁸ Tmol/bar: 0,206 bar. La crosta diventa di cianobatteri e gli aerobi compaiono (2·10¹⁰/g).
 - **Non torna.**
-  - 1262 g C m⁻² l'anno è la produttività di un tappeto sempre bagnato. Le croste vere fanno 10–400 [R: Belnap 2003] perché sono asciutte gran parte del tempo, e qui la frazione bagnata non c'è ancora.
-  - L'atmosfera del pianeta non risponde alla vita: col ramo della fotosintesi ossigenica l'aria non cambia ancora.
+  - Il punto di prova del pianeta 2 ha suolo saturo e 1,96 m di pioggia: bagnato tutto l'anno, così la NPP resta 1262 g C m⁻² (1721 coi cianobatteri). Sopra le croste vere (10–400 [R: Belnap 2003]): lì la luce e il carbonio, non l'acqua, dovrebbero limitare, e il profilo non lo fa abbastanza.
+  - L'ossigeno usa i flussi nominali della Terra, non quelli del pianeta (vulcani, seppellimento), e lo stato stazionario, non il tempo dall'apertura del ramo.
 
 ## 7. Prossimo
 
