@@ -413,7 +413,15 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
       var nn = normale(p.x, p.y); let pend = pendenzaVersante(p.x, p.y);
       var alb = vec3<f32>(0.128, 0.097, 0.063);                               // suolo (USGS)
       let fr = fraRoccia(p); let fpx = t * kp; alb = mix(alb, coloreDolomia(p, P.roccia, fpx), fr); // roccia nuda oltre Sc, a fascia (vedi fraRoccia)
-      if (P.foto > 0.5 && fr > 0.3) { let gs = scanalature(p, fpx); let gh3 = vec3<f32>(gs, 0.0); nn = normalize(nn - fr * (gh3 - dot(gh3, nn) * nn)); }
+      if (P.foto > 0.5 && fr > 0.3) {
+        // scanalature solo dove l'acqua scorre (~35 % della parete, chiazze di 300 m), non su tutta: la tenda a righe era finta
+        let msc = smoothstep(0.2, 0.8, rum(vec3<f32>(p.xy / 300.0, p.z / 600.0) + 2.2));
+        let gs = scanalature(p, fpx) * msc; let gh3 = vec3<f32>(gs, 0.0); nn = normalize(nn - fr * (gh3 - dot(gh3, nn) * nn));
+        // faccette di frattura: ogni blocco di giunti da 25 e 9 m è un piano inclinato a sé (la parete dolomitica è a spigoli, non liscia)
+        for (var o = 0; o < 2; o++) { let sb = select(9.0, 25.0, o == 0); let w = vis(sb, fpx); if (w <= 0.0) { continue; }
+          let bl = bloccoGiunti(p + vec3<f32>(f32(o) * 57.0), sb);
+          let dv = vec3<f32>(h3(bl.id + vec3<i32>(5, 2, 8)), h3(bl.id + vec3<i32>(7, 3, 1)), 0.6 * h3(bl.id + vec3<i32>(4, 9, 6)));
+          nn = normalize(nn + w * fr * 0.35 * (dv - dot(dv, nn) * nn)); } }
       let gh = ghiaione(p); if (gh > 0.0) { let cl = rum(p / 6.0) * vis(6.0, fpx); alb = mix(alb, P.roccia * (1.05 + 0.08 * cl) * vec3<f32>(0.98, 1.0, 1.04), gh * (1.0 - fr)); }
       let gdv = campo(p.x, p.y);
       if (gdv.y > 0.0 && gdv.x <= 0.0) { alb = P.roccia * mix(0.85, 0.62, smoothstep(0.0, 3.0, gdv.y)) * (1.0 + 0.10 * rum(p / 12.0) * vis(12.0, fpx) + 0.08 * rum(p / 3.0) * vis(3.0, fpx)); } // ghiaione: la stessa roccia in blocchi; più scura per le ombre fra i clasti (0,75, DEBOLE)
