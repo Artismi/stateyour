@@ -55,7 +55,9 @@ function faseGlaciale(tt) {
   for (let J = 0; J < mc; J++) for (let I = 0; I < nc; I++) { let sb = 0, sd = 0; for (let b = 0; b < f; b++) for (let a = 0; a < f; a++) { const k = (J * f + b) * nx + I * f + a; sb += h[k]; sd += dG[k]; } bc[J * nc + I] = sb / (f * f); dc[J * nc + I] = sd / (f * f); }
   const b0 = Float64Array.from(bc), d0 = Float64Array.from(dc); let zn = 1e9, zm = -1e9; for (const v of bc) { zn = Math.min(zn, v); zm = Math.max(zm, v); }
   const ELA = zn + Number(process.env.GLAC_ELA || 0.5) * (zm - zn); ELAg = ELA;
-  glaciazione({ b: bc, H: Hc, d: dc }, nc, mc, dx * f, { ELA, anni: Number(process.env.GLAC_FASE || 2e4), ciclo: 1000, anniGhiaccio: Number(process.env.GLAC_AG || 200), dt: 1, pozzo: true });
+  console.error(`  fase glaciale a ${(tt / 1e6).toFixed(2)} Ma: inizio, ELA ${ELA.toFixed(0)}`);
+  glaciazione({ b: bc, H: Hc, d: dc }, nc, mc, dx * f, { ELA, anni: Number(process.env.GLAC_FASE || 2e4), ciclo: 1000, anniGhiaccio: Number(process.env.GLAC_AG || 200), dt: 1, pozzo: true, smax: 1, maxPassi: 50, uMax: Number(process.env.GLAC_UMAX || 200), log: process.env.GLAC_LOG ? (m) => console.error('   ' + ((Date.now() - T1) / 1000).toFixed(1) + ' s ' + m) : null });
+  console.error(`  ghiaccio fatto (${((Date.now() - T1) / 1000).toFixed(0)} s)`);
   let ghi = 0, scavo = 0; for (let k = 0; k < Nc; k++) { if (Hc[k] > 1) ghi++; scavo = Math.min(scavo, bc[k] - b0[k]); }
   const at = (A, x, y) => { const i0 = Math.max(0, Math.min(nc - 2, Math.floor(x))), j0 = Math.max(0, Math.min(mc - 2, Math.floor(y))), fx = Math.max(0, Math.min(1, x - i0)), fy = Math.max(0, Math.min(1, y - j0)); return (A(j0 * nc + i0) * (1 - fx) + A(j0 * nc + i0 + 1) * fx) * (1 - fy) + (A((j0 + 1) * nc + i0) * (1 - fx) + A((j0 + 1) * nc + i0 + 1) * fx) * fy; };
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (usc[k]) continue; const x = (i + 0.5) / f - 0.5, y = (j + 0.5) / f - 0.5;

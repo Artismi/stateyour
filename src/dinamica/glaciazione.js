@@ -27,29 +27,34 @@ export const PARETI = { e: 1e-3, riposo: Math.tan((32 * Math.PI) / 180) };
 const VIC = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 // stato: { b (letto roccioso), H (ghiaccio), d (detrito: ghiaione su roccia o detrito sopra il ghiaccio, m) }
-export function glaciazione(stato, nx, ny, dx, { ELA, anni, ciclo = 1000, anniGhiaccio = ciclo, dt = 1, Tghiaccio = -5, Cw = SCIVOLA.Cw, bilancio = BILANCIO, pareti = PARETI, log = null, pozzo = false }) {
+export function glaciazione(stato, nx, ny, dx, { ELA, anni, ciclo = 1000, anniGhiaccio = ciclo, dt = 1, Tghiaccio = -5, Cw = SCIVOLA.Cw, bilancio = BILANCIO, pareti = PARETI, log = null, pozzo = false, smax = Infinity, maxPassi = 0, uMax = Infinity }) {
   const { b, H, d } = stato, N = nx * ny, A = fattoreGlen(Tghiaccio) * 3.15576e7, rho = 910, g = 9.81;
   const M = new Float64Array(N), fisso = new Uint8Array(N);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (i === 0 || j === 0 || i === nx - 1 || j === ny - 1) fisso[j * nx + i] = 1;
   const z = (k) => b[k] + H[k] + d[k];
   for (let t = 0; t < anni; t += ciclo) {
+    const tI = Date.now();
     // ghiaccio per un ciclo
     for (let s = 0; s < anniGhiaccio; s += dt) {
       for (let k = 0; k < N; k++) { const bz = Math.min(bilancio.gamma * (b[k] + H[k] - ELA), bilancio.bmax); M[k] = H[k] > 0 && d[k] > 0 && bz < 0 ? (bz * bilancio.hStella) / (bilancio.hStella + d[k]) : bz; }
-      passoGhiaccioAdattivo(H, b, nx, ny, dx, dt, { A, M, Cw, fisso });
+      passoGhiaccioAdattivo(H, b, nx, ny, dx, dt, { A, M, Cw, fisso, smax, maxPassi });
     }
+    const tA = Date.now();
     // velocità di superficie e di scivolamento al centro delle celle
     const ux = new Float64Array(N), uy = new Float64Array(N), us = new Float64Array(N);
     for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
       const k = j * nx + i; if (H[k] <= 0) continue;
-      const sx = (b[k + 1] + H[k + 1] - b[k - 1] - H[k - 1]) / (2 * dx), sy = (b[k + nx] + H[k + nx] - b[k - nx] - H[k - nx]) / (2 * dx), m = Math.hypot(sx, sy);
+      const sx = (b[k + 1] + H[k + 1] - b[k - 1] - H[k - 1]) / (2 * dx), sy = (b[k + nx] + H[k + nx] - b[k - nx] - H[k - nx]) / (2 * dx), m = Math.min(Math.hypot(sx, sy), smax);
       // superficie = scivolamento + deformazione di Glen, u_def = 2A(ρg|∇s|)ⁿHⁿ⁺¹/(n+1) con n = 3
-      const tb = rho * g * H[k] * m, usl = Cw * tb * tb; us[k] = usl;
-      const u = usl + (2 * A * Math.pow(rho * g * m, 3) * Math.pow(H[k], 4)) / 4;
+      const tb = rho * g * H[k] * m, usl = Math.min(Cw * tb * tb, uMax); us[k] = usl;
+      // uMax (dossier 23): tetto alla velocità (ghiacciai alpini veloci 100–300 m/anno [a memoria, DEBOLE]); sulla griglia grossa
+      // il ghiaccio spesso su una parete dava 10⁵ m/anno, sotto-passi a milioni e scavi di 500 m in 20 ka
+      const u = Math.min(uMax, usl + (2 * A * Math.pow(rho * g * m, 3) * Math.pow(H[k], 4)) / 4);
       if (m > 0) { ux[k] = (-u * sx) / m; uy[k] = (-u * sy) / m; }
     }
     // erosione glaciale del letto
     for (let k = 0; k < N; k++) if (H[k] > 0 && !fisso[k]) b[k] -= ciclo * erosioneGlaciale(us[k]);
+    const tB = Date.now();
     // pareti che arretrano → detriti
     for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
       const k = j * nx + i; if (H[k] > 0 || d[k] > 0) continue;
@@ -69,6 +74,7 @@ export function glaciazione(stato, nx, ny, dx, { ELA, anni, ciclo = 1000, anniGh
     }
     // il detrito sul ghiaccio viaggia con la superficie (sopravvento, Courant ≤ 1 con sotto-passi); dove il ghiaccio
     // manca si ferma (morena)
+    const tC = Date.now();
     let umax = 0; for (let k = 0; k < N; k++) umax = Math.max(umax, Math.abs(ux[k]), Math.abs(uy[k]));
     const nsub = Math.max(1, Math.ceil((umax * ciclo) / dx)), h = ciclo / nsub;
     for (let s = 0; s < nsub; s++) {
@@ -80,19 +86,23 @@ export function glaciazione(stato, nx, ny, dx, { ELA, anni, ciclo = 1000, anniGh
       }
       d.set(nd);
     }
+    const tD = Date.now();
     // pozzo = true: il bordo (fisso) è uscita, il detrito che lo raggiunge esce dal dominio invece di accumularsi
     if (pozzo) for (let k = 0; k < N; k++) if (fisso[k]) d[k] = 0;
     // il ghiaione oltre l'angolo di riposo scivola (solo sulla roccia; sul ghiaccio il detrito è sottile e fermo)
     // fino a convergenza: si ferma quando nessuna faccia supera l'angolo di riposo di più di 1 mm (o dopo 10⁴ passate)
-    for (let it = 0, mosso = 1; mosso > 1e-3 && it < 1e4; it++) {
-      mosso = 0;
-      for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
-        const k = j * nx + i; if (H[k] > 0 || d[k] <= 0) continue;
-        for (const [a, c] of VIC) { const q = (j + c) * nx + i + a, l = Math.hypot(a, c) * dx, ecc = z(k) - z(q) - pareti.riposo * l; if (ecc > 0) { const m = Math.min(d[k], ecc / 2); d[k] -= m; d[q] += m; mosso = Math.max(mosso, m); } }
-      }
-    }
+    // (dossier 23: lista di celle attive invece di passate intere; stesso punto fisso, soglia 1 mm)
+    { const inC = new Uint8Array(N); let coda = [];
+      const metti = (k) => { if (inC[k]) return; const i = k % nx, j = (k - i) / nx; if (i < 1 || j < 1 || i > nx - 2 || j > ny - 2) return; inC[k] = 1; coda.push(k); };
+      for (let k = 0; k < N; k++) if (d[k] > 0 && H[k] <= 0) metti(k);
+      for (let giro = 0; coda.length && giro < 1e4; giro++) {
+        const ora = coda; coda = []; for (const k of ora) inC[k] = 0;
+        for (const k of ora) { if (H[k] > 0 || d[k] <= 0) continue; const i = k % nx, j = (k - i) / nx; let mosso = false;
+          for (const [a, c] of VIC) { const q = (j + c) * nx + i + a, l = Math.hypot(a, c) * dx, ecc = z(k) - z(q) - pareti.riposo * l; if (ecc > 0) { const m = Math.min(d[k], ecc / 2); d[k] -= m; d[q] += m; if (m > 1e-3) { mosso = true; metti(q); } } }
+          if (mosso) { metti(k); for (const [a, c] of VIC) metti((j + c) * nx + i + a); } }
+      } }
     if (pozzo) for (let k = 0; k < N; k++) if (fisso[k]) d[k] = 0;
-    if (log) { let vi = 0, area = 0, dm = 0; for (let k = 0; k < N; k++) { vi += H[k]; if (H[k] > 1) area++; dm = Math.max(dm, d[k]); } log(`t ${t + ciclo} anni: ghiaccio ${(vi * dx * dx / 1e9).toFixed(3)} km³ su ${(area * dx * dx / 1e6).toFixed(1)} km², detrito max ${dm.toFixed(2)} m`); }
+    if (log) { let vi = 0, area = 0, dm = 0; for (let k = 0; k < N; k++) { vi += H[k]; if (H[k] > 1) area++; dm = Math.max(dm, d[k]); } log(`[ghiaccio ${tA - tI} ms, vel+eros ${tB - tA}, pareti ${tC - tB}, avvezione ${tD - tC} (nsub ${nsub}), ghiaione ${Date.now() - tD}] t ${t + ciclo} anni: ghiaccio ${(vi * dx * dx / 1e9).toFixed(3)} km³ su ${(area * dx * dx / 1e6).toFixed(1)} km², detrito max ${dm.toFixed(2)} m`); }
   }
   return stato;
 }

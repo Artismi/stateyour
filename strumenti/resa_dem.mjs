@@ -21,7 +21,7 @@ function colonne(V, f) { const n0 = V.n, Z0 = V.Z, d0 = V.dx, n1 = n0 * f, Z1 = 
     const kn = Math.min(n0 - 1, Math.max(0, nj)) * n0 + Math.min(n0 - 1, Math.max(0, ni));
     Z1[J * n1 + I] = ripida[kn] ? Math.max(bil, at(ni, nj)) : bil; } // sotto la colonna resta il pendio interpolato (la falda)
   return { n: n1, dx: d0 / f, Z: Z1 }; }
-const V = process.env.COLONNE ? colonne(V0, Number(process.env.COLONNE)) : V0, n = V.n, dx = V.dx, lato = n * dx, W = 960, Hh = 540;
+const V = process.env.COLONNE ? colonne(V0, Number(process.env.COLONNE)) : V0, n = V.n, dx = V.dx, gdD = V0.D && !process.env.COLONNE ? Array.from({ length: 2 * n * n }, (_, q) => (q % 2 ? V0.D[(q - 1) / 2] : 0)) : null, lato = n * dx, W = 960, Hh = 540;
 const q = (x, y) => V.Z[Math.min(n - 1, Math.max(0, Math.floor(y / dx))) * n + Math.min(n - 1, Math.max(0, Math.floor(x / dx)))];
 // CAMERA=auto: il bersaglio è il baricentro del 2 % più alto; l'occhio è il punto più basso del cerchio di raggio OFFSET
 // attorno ad esso (36 azimut), a terra + 300 m, così la vista non finisce dentro un dosso
@@ -36,7 +36,7 @@ const ax = cam.guarda[0] - cam.occhio[0], ay = cam.guarda[1] - cam.occhio[1], al
 const PATINA = Number(process.env.PATINA || 0.55);
 const micro = process.env.MICRO === '0' ? null : { A: 1.0, betaR: 3.5, betaS: 4.5, dir: 0.35, dMax: 3.6, sOmog: 2 };
 const px = await conGPU(async (a) => { const { rendi } = await import('/src/dinamica/resa.js'); return Array.from(await rendi(window.gpu, a)); }, {
-  Z: V.Z, n, lato, ...cam, sole, W, H: Hh, esposizione: 0.2, sc: ROERING.Sc, roccia: LITOLOGIE.dolomia.colore.map((c) => c * PATINA), scalaMat: Math.max(2 * dx, 20), ...(process.env.VEG === '0' ? {} : { vegeta: { bosco: Number(process.env.BOSCO || 1950), prato: Number(process.env.PRATO || 2450) } }), ...(micro ? { micro } : {}) });
+  Z: V.Z, n, lato, ...cam, sole, W, H: Hh, esposizione: 0.2, sc: ROERING.Sc, roccia: LITOLOGIE.dolomia.colore.map((c) => c * PATINA), scalaMat: Math.max(2 * dx, 20), ...(gdD ? { gd: gdD } : {}), ...(process.env.VEG === '0' ? {} : { vegeta: { bosco: Number(process.env.BOSCO || 1950), prato: Number(process.env.PRATO || 2450) } }), ...(micro ? { micro } : {}) });
 const crc = (bb) => { let c, tt = []; for (let p = 0; p < 256; p++) { c = p; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; tt[p] = c >>> 0; } c = 0xffffffff; for (const x of bb) c = tt[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
 const blocco = (tipo, dati) => { const l = Buffer.alloc(4); l.writeUInt32BE(dati.length); const td = Buffer.concat([Buffer.from(tipo), dati]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
 const ih = Buffer.alloc(13); ih.writeUInt32BE(W, 0); ih.writeUInt32BE(Hh, 4); ih[8] = 8; ih[9] = 6;

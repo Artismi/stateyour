@@ -99,16 +99,18 @@ function tridiag(a, b, c, d, n) {
   d[n - 1] /= b[n - 1]; for (let i = n - 2; i >= 0; i--) d[i] = (d[i] - c[i] * d[i + 1]) / b[i];
   return d;
 }
-export function passoGhiaccioImplicito(H, b, nx, ny, dx, dt, { A, n = 3, rho = 910, g = 9.81, M = 0, Cw = 0, fisso = null }) {
+// smax (dossier 23): pendenza massima usata in D. La SIA vale per pendenze piccole; su una parete vista a griglia grossa
+// (S fino a 6) D esplode e il passo adattivo va a zero. Default: nessun limite (le prove I restano quelle).
+export function passoGhiaccioImplicito(H, b, nx, ny, dx, dt, { A, n = 3, rho = 910, g = 9.81, M = 0, Cw = 0, fisso = null, smax = Infinity }) {
   const G = (2 * A * Math.pow(rho * g, n)) / (n + 2), N = nx * ny, rg2 = rho * g * rho * g;
   const s = (k) => b[k] + H[k], Mk = (k) => (typeof M === 'number' ? M : M[k]);
   const at = (i, j) => s(Math.min(ny - 1, Math.max(0, j)) * nx + Math.min(nx - 1, Math.max(0, i)));
   const Dx = new Float64Array(N), Dy = new Float64Array(N); // Dx[k]: faccia (i,j)|(i+1,j); Dy[k]: (i,j)|(i,j+1)
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i;
-    if (i + 1 < nx) { const sx = (s(k + 1) - s(k)) / dx, sy = (at(i, j + 1) - at(i, j - 1) + at(i + 1, j + 1) - at(i + 1, j - 1)) / (4 * dx), h = Math.min(0.5 * (H[k] + H[k + 1]), sx < 0 ? H[k] : H[k + 1]), m2 = sx * sx + sy * sy; // spessore di faccia limitato da quello a monte (§3)
+    if (i + 1 < nx) { const sx = (s(k + 1) - s(k)) / dx, sy = (at(i, j + 1) - at(i, j - 1) + at(i + 1, j + 1) - at(i + 1, j - 1)) / (4 * dx), h = Math.min(0.5 * (H[k] + H[k + 1]), sx < 0 ? H[k] : H[k + 1]), m2 = Math.min(sx * sx + sy * sy, smax * smax); // spessore di faccia limitato da quello a monte (§3)
       Dx[k] = h > 0 ? G * Math.pow(h, n + 2) * Math.pow(m2, (n - 1) / 2) + Cw * rg2 * h * h * h * Math.sqrt(m2) : 0; }
-    if (j + 1 < ny) { const sy = (s(k + nx) - s(k)) / dx, sx = (at(i + 1, j) - at(i - 1, j) + at(i + 1, j + 1) - at(i - 1, j + 1)) / (4 * dx), h = Math.min(0.5 * (H[k] + H[k + nx]), sy < 0 ? H[k] : H[k + nx]), m2 = sx * sx + sy * sy;
+    if (j + 1 < ny) { const sy = (s(k + nx) - s(k)) / dx, sx = (at(i + 1, j) - at(i - 1, j) + at(i + 1, j + 1) - at(i - 1, j + 1)) / (4 * dx), h = Math.min(0.5 * (H[k] + H[k + nx]), sy < 0 ? H[k] : H[k + nx]), m2 = Math.min(sx * sx + sy * sy, smax * smax);
       Dy[k] = h > 0 ? G * Math.pow(h, n + 2) * Math.pow(m2, (n - 1) / 2) + Cw * rg2 * h * h * h * Math.sqrt(m2) : 0; }
   }
   const r = dt / (2 * dx * dx), m = Math.max(nx, ny), a = new Float64Array(m), bb = new Float64Array(m), c = new Float64Array(m), d = new Float64Array(m);
@@ -149,18 +151,20 @@ export function passoGhiaccioImplicito(H, b, nx, ny, dx, dt, { A, n = 3, rho = 9
 // cresce in fretta (un letto ripido che scivola: D ~ 10⁴ m²/anno) il congelamento non regge e lo schema esplode. Qui il
 // passo si spezza in sotto-passi con dt·D_max/dx² ≤ rMax, ricalcolando D a ogni sotto-passo. rMax è un parametro numerico,
 // non fisico: si sceglie con la prova I6 (convergenza al dimezzare di rMax).
+export const PASSI_TAGLIATI = { n: 0 };
 export function passoGhiaccioAdattivo(H, b, nx, ny, dx, dt, opz, rMax = 1) {
-  const { A, n = 3, rho = 910, g = 9.81, Cw = 0 } = opz, G = (2 * A * Math.pow(rho * g, n)) / (n + 2), rg2 = rho * g * rho * g;
+  const { A, n = 3, rho = 910, g = 9.81, Cw = 0, smax = Infinity } = opz, G = (2 * A * Math.pow(rho * g, n)) / (n + 2), rg2 = rho * g * rho * g;
   let t = 0, passi = 0;
   while (t < dt) {
     let Dm = 0;
     for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
       const k = j * nx + i; if (H[k] <= 0) continue;
-      const sx = (b[k + 1] + H[k + 1] - b[k] - H[k]) / dx, sy = (b[k + nx] + H[k + nx] - b[k] - H[k]) / dx, m2 = sx * sx + sy * sy, h = H[k];
+      const sx = (b[k + 1] + H[k + 1] - b[k] - H[k]) / dx, sy = (b[k + nx] + H[k + nx] - b[k] - H[k]) / dx, m2 = Math.min(sx * sx + sy * sy, smax * smax), h = H[k];
       Dm = Math.max(Dm, G * Math.pow(h, n + 2) * Math.pow(m2, (n - 1) / 2) + Cw * rg2 * h * h * h * Math.sqrt(m2));
     }
     const h = Math.min(dt - t, Dm > 0 ? (rMax * dx * dx) / Dm : dt);
     passoGhiaccioImplicito(H, b, nx, ny, dx, h, opz); t += h; passi++;
+    if (opz.maxPassi && passi >= opz.maxPassi) { PASSI_TAGLIATI.n++; break; } // tetto (dossier 23): il resto del passo è saltato, dichiarato
   }
   return passi;
 }

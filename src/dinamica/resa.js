@@ -49,7 +49,10 @@ fn colorePila(x: f32, y: f32, z: f32) -> vec3<f32> {
 }
 fn campo(x: f32, y: f32) -> vec2<f32> {
   if (P.campi < 0.5) { return vec2<f32>(0.0); }
-  let n = i32(P.n); let d = P.lato / P.n; let i = clamp(i32(x / d), 0, n - 1); let j = clamp(i32(y / d), 0, n - 1); return gd[j * n + i];
+  // bilineare tra i centri delle celle (nearest faceva quadretti)
+  let n = i32(P.n); let d = P.lato / P.n; let fx = x / d - 0.5; let fy = y / d - 0.5; let i = clamp(i32(floor(fx)), 0, n - 2); let j = clamp(i32(floor(fy)), 0, n - 2);
+  let tx = clamp(fx - f32(i), 0.0, 1.0); let ty = clamp(fy - f32(j), 0.0, 1.0);
+  return mix(mix(gd[j * n + i], gd[j * n + i + 1], tx), mix(gd[(j + 1) * n + i], gd[(j + 1) * n + i + 1], tx), ty);
 }
 fn pendenzaMare(x: f32, y: f32) -> vec2<f32> {
   if (P.Mo < 1.0) { return vec2<f32>(0.0); }
