@@ -12,6 +12,7 @@
 // Il campione ha la taglia dei suoi granelli: il lato è tre volte il d84 dei granelli (fra 0,2 e 3 mm), così che si vedano.
 import { padreSuolo, saturazione, SUOLO } from './suolo.js';
 import { microbioma, microbiomaLuogo, SUOLO_PRATO } from '../vita/microbioma.js';
+import { reteDelMare } from '../vita/rete.js';
 import { profilo, RHO_TAPPETO, K_PAR_TAPPETO } from '../vita/profili.js';
 import { biomassaTappeto } from '../vita/tappeti.js';
 import { ossigenoSciolto } from '../vita/ecosistemi.js';
@@ -47,7 +48,9 @@ export function contestoPrato(indirizzo = 'cosmo 1/terra/prato temperato/campion
 // «liberi»: la quota delle cellule sospese nell'acqua invece che attaccate alle superfici.
 const SPECIE_LUOGO = { sedimento: 'sedimento', intestino: 'intestino', mare: 'mare', neve: 'mare' };
 export function contestoLuogo(nome, indirizzo = `cosmo 1/terra/${nome}/campione 1`) {
-  const m = microbiomaLuogo(nome === 'neve' ? 'mare' : nome), L = m.flussi; const acqua = { stato: 'liquida', rCap: Infinity, theta: 1 };
+  // il mare e la neve marina prendono il loro microbioma dalla rete (rete.js): i batteri vivono di ciò che plancton e animali lasciano
+  const rete = nome === 'mare' || nome === 'neve' ? reteDelMare({ T: 288, pO2: 0.21, eucarioti: true, animali: true }) : null;
+  const m = rete ? rete.microbioma : microbiomaLuogo(nome), L = m.flussi; const acqua = { stato: 'liquida', rCap: Infinity, theta: 1 };
   const mb = (densita) => ({ luogo: { frazioneRadici: 0 }, gilde: m.gilde.map((g) => ({ ...g, perGrammo: g.perUnita / densita })), dormienza: { attivi: m.gilde[0].attivi ?? null },
     eucarioti: { funghi: { X: 0, ifeMetriPerGrammo: 0 }, protisti: [], protistiPerGrammo: 0, nematodi: { perGrammo: 0 } }, virus: { perGrammo: m.virus / densita }, specieLuogo: SPECIE_LUOGO[nome], luogoNome: nome });
   const attivi = { sedimento: 0.15, intestino: 0.5, mare: 0.3, neve: 0.6 }[nome]; // quelli di LUOGHI
@@ -83,9 +86,10 @@ export function contestoLuogo(nome, indirizzo = `cosmo 1/terra/${nome}/campione 
     return { indirizzo, nome: "acqua dell'oceano aperto", tipo: 'mare', T: 288, porosita: 1, densita: 1, argilla: { quota: 0, nome: '—', colore: '#ffffff' }, classi: [], minerali: [], acqua,
       aria: { nome: 'acqua di mare', pressione: 1e5 }, vita: { mb: M, radice: false, aggregati: false, liberi: 1 }, lato: 200e-6,
       oggetti: [{ k: 11, perGrammo: 1e4, d: [0.8e-6, 1.2e-6], dove: 'acqua', nome: 'Synechococcus' }, { k: 2, perGrammo: 3e3, d: [1e-6, 3e-6], dove: 'acqua', nome: 'picoeucarioti (Micromonas, Ostreococcus)' }, // [R: Partensky et al. 1999; Vaulot et al. 2008]
-        { k: 1, forma: 1, perGrammo: 10, d: [10e-6, 50e-6], dove: 'acqua', nome: 'diatomee centriche (Thalassiosira)' }], // fuori dalle fioriture [R: 1–10³ per mL]
+        { k: 1, forma: 1, perGrammo: 10, d: [10e-6, 50e-6], dove: 'acqua', nome: 'diatomee centriche (Thalassiosira)' }, // fuori dalle fioriture [R: 1–10³ per mL]
+        { k: 3, perGrammo: rete.versoIlMare.pelletPerLitro / 1e3, d: [50e-6, 200e-6], dove: 'acqua', nome: 'pellet fecali di copepodi' }], // dalla rete: quanto i copepodi egestono e quanto restano prima di affondare
       virus: { perGrammo: m.virus, coda: 0.3 }, // [R: Suttle 2005]
-      descrizione: `Un campione d'acqua dello strato rimescolato dell'oceano (${m.cellule.toExponential(1)} cellule per mL, ${m.virus.toExponential(1)} virus: in 200 µm ne cadono ${(m.cellule * 200 * 120 * 50 * 1e-12).toFixed(1)})` };
+      descrizione: `Un campione d'acqua dello strato rimescolato dell'oceano (${m.cellule.toExponential(1)} cellule per mL, ${m.virus.toExponential(1)} virus: in 200 µm ne cadono ${(m.cellule * 200 * 120 * 50 * 1e-12).toFixed(1)}). I batteri vivono del ${(rete.dalPlancton.quotaDOC * 100).toFixed(0)}% della produzione del plancton, lasciato sciolto da alghe, protisti e copepodi; in un metro cubo ci sono ${(rete.copepodi.biomassa * 1e3).toFixed(1)} mg di carbonio di copepodi e ${rete.creatura.densita.toFixed(3)} creature del dossier 24`, rete };
   }
   if (nome === 'neve') { // un fiocco di neve marina: il campione è preso dentro l'aggregato (come la finestra sul rizoplano), non a caso nel mare.
     // Gel di polisaccaridi (TEP), diatomee di una fioritura e i loro frustuli, porosità > 99% [R: Alldredge e Silver 1988; Passow 2002];

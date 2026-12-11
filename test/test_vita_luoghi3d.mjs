@@ -10,7 +10,7 @@ import { contestoLuogo } from '../src/camera/campione.js';
 import { microbiomaLuogo } from '../src/vita/microbioma.js';
 import { specieDellaGilda, TASSONI_LUOGO } from '../src/vita/specie.js';
 const err = [];
-for (const n of ['sedimento', 'intestino', 'mare']) { const c = contestoLuogo(n), m = microbiomaLuogo(n);
+for (const n of ['sedimento', 'intestino', 'mare']) { const c = contestoLuogo(n), m = c.rete?.microbioma ?? microbiomaLuogo(n); // il mare prende il microbioma dalla rete (rete.js)
   if (c.acqua.theta !== 1 || c.acqua.rCap !== Infinity) err.push(`${n} non saturo`);
   const tot = c.vita.mb.gilde.reduce((s, g) => s + g.perGrammo, 0) * c.densita; if (Math.abs(tot / m.cellule - 1) > 1e-9) err.push(`${n}: ${tot} contro ${m.cellule}`);
   console.log(`${n}: ${c.descrizione}`); }

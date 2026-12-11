@@ -265,7 +265,7 @@ export function microbiomaLuogo(nome, sovrascrivi = {}) {
     penetrazione = Math.sqrt((2 * L.Dsed * Cs) / M); anoss = Math.exp(-penetrazione / L.scalaReattivita);
     Jlab = F / 6 / (L.strato * 1000);
   }
-  const JC = Jlab * 6, Nmin = L.CN ? JC / L.CN : 0;
+  const JC = Jlab * 6, Nmin = (L.CN ? JC / L.CN : 0) + (L.ammonio ?? 0); // ammonio: escreto da chi mangia (rete.js), mol N L⁻¹ s⁻¹
   const ferro = L.ferroReattivo ? (L.ferroReattivo * L.rinnovoFerro * anoss) / ANNO : 0;
   const solfato = L.solfato ?? (p.SO4 > 1e-3 ? Infinity : 0); // acqua di mare: solfato in eccesso
   const flussi = scalaRedox({ Jlab, anoss, Nmin, ferro, solfato, metano: 0, perso: L.perso ?? 0, ...(L.nitrato !== undefined ? { nitrato: L.nitrato } : {}) });
