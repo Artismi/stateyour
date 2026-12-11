@@ -340,16 +340,31 @@ export function richiama(m, w) {
 const giudizio = (m, w, pezzi) => (m.giudice === 'solido' ? voto3d(pezzi, w.V, CUBI, w.n) : voto(pezzi, w.T, w.n));
 
 // Lo sguardo: il moscerino guarda il disegno e sceglie, tra le forme che ricorda, quella che il giudice preferisce
-// (dire quale costa log₂ dei ricordi). Poi collassa nelle 84 uscite partendo da lì: una strategia (1+1) con la regola
-// di 1/5, una scossa per ramo della sorgente (`sguardo/<parola>`), come `collassa` ma nelle uscite, dove la scossa
-// tocca la forma e non le sinapsi. Il pensiero (i rami tenuti) si rilegge con `riguarda`.
-export function guarda(m, w, { prove = 250, sigma = OPZIONI.sigma * 2 } = {}) {
+// (dire quale costa log₂ dei ricordi). Con `pezzi` poi compone: aggiunge, uno alla volta, il pezzo ricordato (di
+// qualunque forma) che fa risparmiare di più, finché ne trova (dire quale costa log₂ dei pezzi ricordati). Poi collassa
+// nelle 84 uscite partendo da lì: una strategia (1+1) con la regola di 1/5, una scossa per ramo della sorgente
+// (`sguardo/<parola>`), come `collassa` ma nelle uscite, dove la scossa tocca la forma e non le sinapsi. Il pensiero (la
+// partenza e i rami tenuti) si rilegge con `riguarda`.
+export function guarda(m, w, { prove = 250, sigma = OPZIONI.sigma * 2, pezzi = false } = {}) {
   if (!m.ricordi?.length) throw new Error('moscerino: non ricorda ancora nessuna forma (prima insegna)');
   let meglio = null;
   m.ricordi.forEach((r, i) => { const b = giudizio(m, w, r.pezzi).bit; if (!meglio || b < meglio.bit) meglio = { i, bit: b }; });
-  const scelta = Math.log2(m.ricordi.length), inizio = uscitePer(m.ricordi[meglio.i].pezzi);
+  let partenza = m.ricordi[meglio.i].pezzi.map((p) => ({ ...p })), scelta = Math.log2(m.ricordi.length), aggiunti = 0;
+  if (pezzi) {
+    const visti = new Set(), lib = [];
+    for (const r of m.ricordi) for (const p of r.pezzi) { const k = JSON.stringify(p); if (!visti.has(k)) { visti.add(k); lib.push(p); } }
+    let ora = meglio.bit;
+    while (partenza.length < PEZZI) {
+      let qui = null;
+      for (const p of lib) { const b = giudizio(m, w, [...partenza, p]).bit; if (b < ora && (!qui || b < qui.bit)) qui = { p, bit: b }; }
+      if (!qui) break;
+      partenza = [...partenza, { ...qui.p }]; ora = qui.bit; aggiunti++;
+    }
+    scelta += aggiunti * Math.log2(lib.length) + 2 * Math.floor(Math.log2(aggiunti + 1)) + 1;
+  }
+  const bitPartenza = giudizio(m, w, partenza).bit;
   const fonte = m.fonte.sotto(`sguardo/${w.parola}`), prova = new Float32Array(USCITE), passi = [];
-  let ora = Float32Array.from(inizio), bit = giudizio(m, w, pezziDa(ora)).bit, s = sigma, ultimo = -1, bitPensiero = 0;
+  let ora = uscitePer(partenza), bit = giudizio(m, w, pezziDa(ora)).bit, s = sigma, ultimo = -1, bitPensiero = 0;
   for (let k = 0; k < prove; k++) {
     const u = fonte.serie(`ramo ${k}`);
     for (let j = 0; j < USCITE; j++) prova[j] = ora[j] + s * normale(u, j);
@@ -359,14 +374,14 @@ export function guarda(m, w, { prove = 250, sigma = OPZIONI.sigma * 2 } = {}) {
   }
   bitPensiero += 2 * Math.floor(Math.log2(passi.length + 1)) + 1;
   const v = giudizio(m, w, pezziDa(ora));
-  return { parola: w.parola, ...v, ricordo: m.ricordi[meglio.i].parola, bitRicordo: meglio.bit, scelta, pensiero: passi, bitPensiero,
+  return { parola: w.parola, ...v, ricordo: m.ricordi[meglio.i].parola, bitRicordo: meglio.bit, aggiunti, partenza, bitPartenza, scelta, pensiero: passi, bitPensiero,
     bitDetto: scelta + bitPensiero + v.residuo, uscite: ora, lingua: lingua(v.pezzi, nomeDi(w.parola)), testo: testoPezzi(v.pezzi, w.n, nomeDi(w.parola)) };
 }
 
-// lo sguardo riletto: dal ricordo scelto e dai rami tenuti, la stessa forma
-export function riguarda(m, w, ricordo, pensiero, { sigma = OPZIONI.sigma * 2 } = {}) {
-  const r = m.ricordi.find((x) => x.parola === ricordo);
-  const fonte = m.fonte.sotto(`sguardo/${w.parola}`), tenuti = new Set(pensiero), ora = uscitePer(r.pezzi);
+// lo sguardo riletto: dalla partenza (il nome di un ricordo, o i pezzi composti) e dai rami tenuti, la stessa forma
+export function riguarda(m, w, partenza, pensiero, { sigma = OPZIONI.sigma * 2 } = {}) {
+  const pezzi = typeof partenza === 'string' ? m.ricordi.find((x) => x.parola === partenza).pezzi : partenza;
+  const fonte = m.fonte.sotto(`sguardo/${w.parola}`), tenuti = new Set(pensiero), ora = uscitePer(pezzi);
   let s = sigma;
   const fine = pensiero.length ? Math.max(...pensiero) : -1;
   for (let k = 0; k <= fine; k++) {
@@ -374,4 +389,12 @@ export function riguarda(m, w, ricordo, pensiero, { sigma = OPZIONI.sigma * 2 } 
     else s *= 1.5 ** -0.25;
   }
   return { parola: w.parola, ...giudizio(m, w, pezziDa(ora)) };
+}
+
+// la divisione tra parole da imparare e parole tenute da parte (mai viste): un terzo da parte, scelto dalla sorgente
+// (`forme/divisione`), non a mano. È quella degli esperimenti in ricerca/esperimenti.
+export function divisione(parole) {
+  const fonte = sorgente('forme/divisione'), ord = [...parole].sort((a, b) => fonte.serie(a)(0) - fonte.serie(b)(0) || (a < b ? -1 : 1));
+  const k = Math.round(parole.length / 3);
+  return { viste: ord.slice(k).sort(), nuove: ord.slice(0, k).sort() };
 }

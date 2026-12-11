@@ -322,6 +322,19 @@ le sue cellule di Kenyon e la forma che l'occhio ci aveva letto. Guardando il di
 | guardare i ricordi | 1166 | 0,62 |
 | guardare i ricordi, poi collassare (`guarda`) | **1001** | **0,68** |
 
+**Le tre mosse successive** (`ricerca/esperimenti/esperimento3.mjs`):
+1. **Ricordi a pezzi** (`guarda(m, w, { pezzi: true })`). Dopo la forma ricordata migliore, lo sguardo aggiunge uno alla
+   volta i pezzi di qualunque forma ricordata che fanno risparmiare, poi collassa. I bit del giudice restano quasi
+   uguali, ma la forma si dice in meno bit e somiglia di più: con 56 ricordi 870 bit detti contro 957, IoU 0,74 contro
+   0,68.
+2. **Più ricordi.** Da 10 a 20 ricordi lo sguardo scende da 1122 a 993 bit; oltre i 20 cambia poco (974 con 40, 988
+   con 56). Le letture di tutte le parole sono in `src/forme/dati/letture.json`, fatte una volta con
+   `strumenti/leggi_parole.mjs`, con la divisione tra parole da imparare e parole tenute da parte (`divisione`).
+3. **Un odore di parti visive.** Non c'è materia. Delle 84 parole solo 6 hanno, nel lessico, parti che sono a loro volta
+   cose disegnate, e quasi tutte sono sbagliate per la forma: la casa ha una "scala", il castello un "ponte" (levatoio).
+   Comporre con le forme delle parti aiuta solo la ruota, che ha un "cerchio". Un lessico di parti visive andrebbe
+   scritto, o preso da una fonte di parti annotate con una licenza adatta.
+
 Quindi l'idea dell'indirizzo indovinato dalla parola regge solo per le cose già viste. Per le altre la parola non
 basta: serve guardare, e il moscerino riconosce. Sono possibili tre strade:
 - un odore che porti davvero la forma, cioè parti visive invece di parti semantiche;
@@ -329,6 +342,6 @@ basta: serve guardare, e il moscerino riconosce. Sono possibili tre strade:
 - ricordi a pezzi, invece che a forme intere.
 
 ```bash
-node strumenti/nodo.cjs test/test_forme_moscerino.mjs   # 13 prove, circa 28 s
+node strumenti/nodo.cjs test/test_forme_moscerino.mjs   # 13 prove, circa 30 s
 node strumenti/estrai_parole.mjs ../artismi/artista-osservatore/app/public   # rifà parole.json
 ```

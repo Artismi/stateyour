@@ -13,7 +13,7 @@
 //   G. la lettura (lettura.js) e l'insegnamento: la casa si legge come un blocco con un tetto sopra, il castello con
 //      pezzi a specchio, l'albero (una cosa nata) con una palla; scritta nelle sinapsi, l'istinto la ripete;
 //   H. parole mai viste: richiamare una forma intera costa meno che mescolare i numeri; guardare tra i ricordi e
-//      collassare batte la forma vuota e il ricordo da cui parte; lo sguardo riletto rifà la stessa forma; anche
+//      collassare batte la forma vuota e il ricordo da cui parte; anche a pezzi; lo sguardo riletto rifà la stessa forma; anche
 //      l'insegnamento pulito fa ripetere la lettura.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -180,6 +180,16 @@ prova('richiamare batte mescolare; guardare batte il vuoto; lo sguardo si rilegg
     assert.ok(g.bit <= g.bitRicordo, `${g.parola}: lo sguardo peggiora il ricordo`);
     assert.equal(M.riguarda(s, nuove[i], g.ricordo, g.pensiero).bit, g.bit);
   });
+  // a pezzi: la partenza composta non costa più del ricordo intero, e lo sguardo si rilegge dalla partenza
+  nuove.forEach((w) => {
+    const g = M.guarda(s, w, { pezzi: true });
+    assert.ok(g.bitPartenza <= g.bitRicordo, `${g.parola}: comporre peggiora`);
+    assert.equal(M.riguarda(s, w, g.partenza, g.pensiero).bit, g.bit);
+  });
+  // la divisione delle parole è della sorgente: un terzo da parte, sempre lo stesso
+  const d = M.divisione(DIECI);
+  assert.equal(d.nuove.length, Math.round(DIECI.length / 3));
+  assert.deepEqual(M.divisione([...DIECI].reverse()), d);
 });
 prova('l\'insegnamento pulito fa ripetere la lettura', () => {
   const s = M.nasci('prova pulita', null, { giudice: 'solido' }), ins = M.prepara(s, dati, ['casa', 'castello', 'albero', 'candela']);

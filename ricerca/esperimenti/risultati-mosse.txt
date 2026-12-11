@@ -1,0 +1,34 @@
+viste 56, mai viste 28; lettura del maestro sulle mai viste 714 bit
+
+1 e 2. lo sguardo: forme intere o pezzi, e quanti ricordi
+   10 ricordi, forme intere                                 1122 bit  IoU 0.66
+      (detto: quale ricordo + pensiero + residuo)           1086 bit  IoU 0.66
+   10 ricordi, a pezzi                                      1125 bit  IoU 0.65
+      (detto)                                               1044 bit  IoU 0.65
+   20 ricordi, forme intere                                  993 bit  IoU 0.70
+      (detto: quale ricordo + pensiero + residuo)            977 bit  IoU 0.70
+   20 ricordi, a pezzi                                       993 bit  IoU 0.69
+      (detto)                                                930 bit  IoU 0.69
+   40 ricordi, forme intere                                  974 bit  IoU 0.69
+      (detto: quale ricordo + pensiero + residuo)            949 bit  IoU 0.69
+   40 ricordi, a pezzi                                       993 bit  IoU 0.73
+      (detto)                                                903 bit  IoU 0.73
+   56 ricordi, forme intere                                  988 bit  IoU 0.68
+      (detto: quale ricordo + pensiero + residuo)            957 bit  IoU 0.68
+   56 ricordi, a pezzi                                       969 bit  IoU 0.74
+      (detto)                                                870 bit  IoU 0.74
+   (bit: quelli del giudice, indirizzo + residuo, come nelle altre tabelle)
+
+3. parti visive: 6 parole su 84 hanno parti che sono cose disegnate (stessa categoria del senso):
+   bicicletta: ponte, ruota
+   casa: scala
+   castello: ponte
+   chiesa: scala
+   ruota: cerchio
+   volto: bocca
+   bicicletta   con le forme delle sue parti  3806 bit (IoU 0.44), vuoto 1583, lettura 591
+   casa         con le forme delle sue parti  3485 bit (IoU 0.10), vuoto 3522, lettura 1223
+   castello     con le forme delle sue parti  3402 bit (IoU 0.14), vuoto 3405, lettura 863
+   chiesa       con le forme delle sue parti  3002 bit (IoU 0.11), vuoto 3025, lettura 448
+   ruota        con le forme delle sue parti  1491 bit (IoU 0.87), vuoto 3968, lettura 1196
+   volto        con le forme delle sue parti  3499 bit (IoU 0.23), vuoto 3814, lettura 1066

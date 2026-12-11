@@ -7,6 +7,7 @@ Le letture delle 84 parole che hanno odori sono in `letture.json`, fatte una vol
 |---|---|
 | `esperimento.mjs` | il confronto di Claude: 56 parole viste e 28 mai viste, con la divisione scelta dalla sorgente; riferimenti (lettura, vuoto, una forma per tutte, una per categoria, il vicino per odore); odori piatti o idf; insegnamento attuale o pulito; poi 30 generazioni di ES o di node perturbation; 3 cervelli. Uscita: `risultati-claude.txt` |
 | `esperimento2.mjs` | le tre strade: un istinto che sceglie, un odore che porti la forma, l'occhio che generalizza. Uscita: `risultati-strade.txt`. Il lessico lo legge dalla copia di artista-osservatore accanto a stateyour |
+| `esperimento3.mjs` | le tre mosse dopo: ricordi a pezzi, più ricordi, un odore di parti visive. Uscita: `risultati-mosse.txt` |
 | `esperimento_forme.mjs` | lo script di Gemini, com'è, con i soli percorsi cambiati: 70 viste e 20 mai viste. Uscita: `risultati-gemini.txt` |
 
 ## I risultati
@@ -50,3 +51,10 @@ Sulla divisione di Gemini il vuoto vale 2449 bit e la lettura 765. L'istinto fa 
 
 Nel motore (`src/forme/moscerino.js`) sono entrati `ricorda`, `richiama`, `guarda`, `riguarda` e l'opzione `pulita` di
 `insegna`. Le prove sono `test/test_forme_moscerino.mjs`, parte H.
+
+## Le tre mosse (`esperimento3.mjs`)
+
+- **A pezzi.** Con 56 ricordi la forma si dice in 870 bit invece di 957, e l'IoU sale da 0,68 a 0,74. I bit del giudice
+  restano quasi uguali.
+- **Più ricordi.** Il guadagno grosso è da 10 a 20 ricordi (da 1122 a 993 bit); poi è piatto.
+- **Parti visive.** Solo 6 parole su 84 hanno parti che sono cose disegnate, e aiutano solo la ruota.
