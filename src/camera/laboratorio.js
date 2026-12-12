@@ -212,6 +212,7 @@ function montaBagno(luogo, chiave, mppPrima, opz = {}, mppSoglia = 0) {
 // Avvicinandosi a un punto (livello 5) la scena di quel punto si prepara in un filo (micro3d.worker.js: il suolo, o l'acqua di
 // mare con la vita della rete); quando il campione (200–300 µm) è largo quanto lo schermo si entra in lei, alla stessa
 // grandezza; si esce alla stessa soglia. Più giù, a 200 nm di schermo, l'acqua (o il grano) diventa il bagno molecolare.
+let microDalMondo = false; // (la scena 3D si è aperta dal mondo 3D: risalendo si torna lì)
 let telaMicroBox = null, vistaMicro = null, chiaveMicro = null, infoMicro = null, filoMicro = null, baseMicro = null, bagnoDaMicro = false;
 const sceneMicro = new Map(), chiesteMicro = new Set();
 const MICRO_ATOMI = 2e-7; // m: l'altezza dello schermo sotto cui si scende nel bagno molecolare [L]
@@ -520,7 +521,7 @@ function montaMondo() {
   if (telaMondo) return;
   try {
     telaMondo = document.createElement('canvas'); telaMondo.tabIndex = 0; telaMondo.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;outline:none;touch-action:none'; tela.parentNode.insertBefore(telaMondo, tela.nextSibling);
-    mondo3d = creaNucleo(telaMondo, { alPassaggio: () => seguiMondo(), conserva: true, quotaMinima: 0.004 }); mondoPosato = false; // (conserva: per l'istantanea della dissolvenza; quotaMinima: fino ai centimetri della roccia)
+    mondo3d = creaNucleo(telaMondo, { alPassaggio: () => seguiMondo(), conserva: true, quotaMinima: 1e-4 }); mondoPosato = false; // (conserva: per l'istantanea della dissolvenza; quotaMinima: fino ai centimetri della roccia)
     const L = camMappa.livello, via = { ...camMappa.via }, R = L >= 3 ? sistemaDi(via.cosmo, via.galassia, via.stella).pianeti[via.pianeta]?.raggioM : 0;
     // se l'ultima bolla tenuta è proprio in questo luogo (stesso cosmo, galassia, stella, pianeta fin dove la mappa arriva), si
     // riparte da lei: stesso punto, stessa grandezza, stesso istante (così anche tornando su dalla materia o dalla mappa piatta)
@@ -609,7 +610,14 @@ const VISTE = {
       if (g2 && g2.tipo === 'suolo' && g2.rif === g.rif) { const dB = Math.hypot(g2.P0[0] - g2.A[0], g2.P0[1] - g2.A[1], g2.P0[2] - g2.A[2]); if (dB - dA > (1 - Math.exp(-PASSO)) * dA) return VISTE.mondo; }
       const dq = mondo3d.dove().quota, d = dq > 0 ? Math.min(dA, dq) : dA; if (!(d < 3) || !P) return null;
       const q = g.A, ll = g.rif.lonLat ? g.rif.lonLat(q) : [Math.atan2(-q[2], q[0]), Math.asin(q[1] / Math.hypot(q[0], q[1], q[2]))], punto = { lon: ll[0], lat: ll[1] };
-      if (d > quotaDellaRoccia(camRoccia(punto, v))) return null;
+      // TUTTO IN 3D: sotto i tre metri si prepara la scena a scala batterica del punto sotto il cursore (micro3d.worker.js, in
+      // secondo piano); quando il suolo inquadrato è largo quanto il campione, si entra nella scena, alla stessa grandezza
+      const cr = camRoccia(punto, v); chiediMicro(cr); const mm = microPronta(cr);
+      if (mm && !(vistaMicro && chiaveMicro === mm.id)) preparaMicro(mm);
+      const alto = 2 * d * tanMondo(), largo = alto * (tela.clientWidth / Math.max(1, tela.clientHeight));
+      if (mm && vistaMicro && chiaveMicro === mm.id && largo <= mm.lato) { camMappa = cr; if (mostraMicro(alto / Math.max(1, tela.clientHeight))) { microDalMondo = true; return VISTE.micro; } }
+      // (solo se la scena di quel punto non si può fare, si scende come prima nella materia della finestra piatta)
+      if (sceneMicro.get(puntoMicro(cr)?.chiave) !== null || d > quotaDellaRoccia(cr)) return null;
       scendiNellaMateria(dq > 0 ? dq : dA, punto); return VISTE.mappa;
     },
     lascia(altra) { if (altra !== VISTE.mondo) sospendiMondo(); }, // (verso un'àncora nuova si resta nel mondo)
@@ -646,10 +654,11 @@ const VISTE = {
   },
   micro: {
     inizio(x, y) { return vistaMicro && telaMicroBox?.style.visibility === 'visible' ? vistaMicro.zoomInizio(x, y) : null; },
-    applica(g, s) { attiva = 'micro'; vistaMicro.zoomApplica(g, s); $('dove').textContent = `${infoMicro?.nome ?? 'il campione'} a scala batterica: ${(infoMicro?.res ?? []).slice(0, 3).join(' · ')}. Trascina per girare, rotella per avvicinarti; allontanati per tornare all'immagine piatta, avvicinati fino alle molecole.`; barraDiScala?.(vistaMicro.mpp()); },
+    applica(g, s) { attiva = 'micro'; vistaMicro.zoomApplica(g, s); $('dove').textContent = `${infoMicro?.nome ?? 'il campione'} a scala batterica: ${(infoMicro?.res ?? []).slice(0, 3).join(' · ')}. Trascina per girare, rotella per avvicinarti; allontanati per tornare alla superficie, avvicinati fino alle molecole.`; barraDiScala?.(vistaMicro.mpp()); },
     passa(g, s, verso) {
       vistaMicro.zoomApplica(g, s); const mpp = vistaMicro.mpp();
       // su: il campione più stretto dello schermo → l'immagine piatta del punto, alla stessa grandezza
+      if (verso > 0 && microDalMondo) { if (!(vistaMicro.larghezza() > infoMicro.lato)) return null; nascondiMicro(); return VISTE.mondo; } // (il mondo riprende dov'era: alla quota da cui si era entrati)
       if (verso > 0) { if (!(vistaMicro.larghezza() > infoMicro.lato)) return null; const r = rocciaDi(camMappa), dpr = devicePixelRatio || 1; if (r) camMappa.z = ((camMappa.suAcqua ? camMappa.latoAcqua ?? 1 : r.larghezzaM) * dpr) / mpp; nascondiMicro(); disegna(); dove(); return VISTE.mappa; }
       // giù: lo schermo più basso di MICRO_ATOMI → il bagno molecolare di quel punto
       if (mpp * tela.clientHeight > MICRO_ATOMI || senzaAtomi3D) return null; const L = luogoMicro(); if (!L) return null;
@@ -699,7 +708,7 @@ function pulisci() {
   if (v !== VISTE.bagno && v !== VISTE.quanti && vistaAtomi) smontaAtomi();
   if (v !== VISTE.micro && v !== VISTE.bagno && v !== VISTE.quanti) nascondiMicro(); // (la scena resta montata, nascosta: ci si torna avvicinandosi)
   if (v === VISTE.bagno || v === VISTE.quanti) vistaMicro?.sospendi(true);
-  if (v !== VISTE.mondo && mondoSospeso && camMappa?.livello !== 5) smontaMondo(); // (sospeso serve solo per risalire dalla materia)
+  if (v !== VISTE.mondo && mondoSospeso && camMappa?.livello !== 5 && !microDalMondo) smontaMondo(); // (sospeso serve solo per risalire dalla materia)
   if (v === VISTE.quanti) vistaAtomi?.sospendi(true);
   if (v === VISTE.bagno && telaAtomi) { vistaAtomi.sospendi(false); telaAtomi.style.pointerEvents = ''; }
 }
