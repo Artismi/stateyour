@@ -161,8 +161,8 @@ Prova obbligatoria: partire dal tessuto piatto e senza forma, e vedere quali for
 | Cuore e vasi | portare ossigeno lontano | lunghezza e raggio dei vasi (Murray) | costo sì, posto **no** |
 | Gambe | spinta sul fondo, reggersi | attrito, leva, peso; il carico decide l'osso | la fisica c'è, l'evoluzione sul suolo **no** |
 | Coda | spinta e timone in acqua | massa d'acqua spostata, braccio di leva dal baricentro | esce dal nuoto; timone **no** |
-| Udito | sentire chi non si vede | massa su ciglia (in acqua), lamina su cavità (in aria); distanza fra due organi per la direzione | **manca** |
-| Olfatto | seguire una traccia | portata d'acqua sulla superficie, distanza fra due organi | **manca** |
+| Udito | sentire chi non si vede | massa su ciglia (in acqua), lamina su cavità (in aria); distanza fra due organi per la direzione | **legge locale fatta** (`sensi.js`, dossier 26): forza, rumore, direzione per Fisher, derivate esatte; non ancora nell'ottimizzatore |
+| Olfatto | seguire una traccia | portata d'acqua sulla superficie, distanza fra due organi | **legge locale fatta** (`sensi.js`, dossier 26): Berg–Purcell, Sherwood, direzione per Fisher; non ancora nell'ottimizzatore |
 | Nervi e cervello | unire i sensi e il moto | lunghezza dei fili e ritardo: il centro sta vicino ai sensi che parlano di più | **manca** (l'indole della vasca è un sostituto) |
 
 Ordine proposto: bocca–intestino–ano (decide davanti e dietro), poi branchie e polmoni con il ricambio, udito e olfatto con lo stesso schema dell'occhio, gambe sul fondo, e infine i nervi che li collegano.
