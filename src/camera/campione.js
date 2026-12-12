@@ -329,7 +329,10 @@ export function contestoDelPunto(S, lon, lat, { pianeta = S.k, gradino = gradino
       descrizione: `La neve (${Math.round(T - 273.15)} °C): grani di ghiaccio di ${(D * 1e3).toFixed(1)} mm saldati fra loro, aria nei pori, un po' di polvere` });
   }
   const C = contestoDelPianeta(S, lon, lat, { pianeta, rami: ramiDel(pianeta, gradino) });
-  if (C && C.tipo === 'suolo') return C;
+  // (una vita che non regge, NaN o zero cellule, come su un pianeta a 200 °C, non si disegna: resta il suolo coi suoi granelli)
+  if (C && C.tipo === 'suolo') { const mb = C.vita?.mb, n = mb?.gilde?.reduce((a, g) => a + (g.perGrammo ?? 0), 0);
+    // (sopra 122 °C niente vita [R: il limite misurato, Takai et al. 2008]; le piante con radici a densità zero, NPP nulla senza pioggia, non ci sono)
+    if (mb && (!(n > 0 && Number.isFinite(n)) || C.T > 395 || (C.vita.radice && !(mb.radici?.densitaLunghezza > 0)))) C.vita = { mb: null }; if (!C.vita?.mb) C.scatola = [2000, 2000, 2000]; return C; }
   // LA ROCCIA E I SUOI DETRITI: i cristalli della roccia (la grana di quella roccia, o 3 mm sui continenti e 0,3 mm nel basalto [L,
   // come le finestre]) e i frammenti che l'erosione ne stacca (40 µm, il 15% [L]); fra loro l'aria, o l'acqua se il punto è bagnato
   // (il sale e il sedimento sono quelli della finestra: cristalli cresciuti dalla salamoia; sabbia portata dall'acqua, 0,2 mm, e un
