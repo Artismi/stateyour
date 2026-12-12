@@ -1,0 +1,7 @@
+// node esperimenti/creatura/vasca/monta_vasca.mjs <cartella con creature/ (e riprese.txt)> <uscita.html>: i corpi di ogni cibo nella mini vasca
+import fs from 'node:fs';
+const S='0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_',L=f=>fs.readFileSync(f,'utf8'),c=A=>A.map(x=>S[Math.max(0,Math.min(63,Math.round(x*.63)))]).join('').replace(/0{6,}/g,m=>'~'+m.length+'~'),[base='cibo',out='vasca_cibi.html']=process.argv.slice(2);
+const conv=new Set();for(const f of ['riprese.txt','migliora.txt'])if(fs.existsSync(`${base}/${f}`))for(const r of L(`${base}/${f}`).split('\n')){const m=r.match(/^(\w+)[ _](\d) .*guadagno (-?[\d.]+)%/);if(m&&+m[3]<1)conv.add(m[1]+'_'+m[2])}
+const D=fs.readdirSync(base+'/creature').filter(f=>f.endsWith('.json')).map(f=>JSON.parse(L(base+'/creature/'+f))).map(b=>{const[X,Y,Z]=b.n,e=[X,0,0,0,Z,0];b.d.forEach((v,q)=>{if(v<50)return;const i=q%X,j=(q/X|0)%Y,k=q/(X*Y)|0;e[0]=Math.min(e[0],i);e[1]=Math.max(e[1],i);e[3]=Math.max(e[3],j+1);e[4]=Math.min(e[4],k);e[5]=Math.max(e[5],k)});const m=x=>+(x*b.h*1e3).toFixed(1);
+ return{nome:b.nome,s:b.s,n:b.n,h:b.h,d:c(b.d),P:b.P.map(c),onda:b.onda,U:b.U,fuga:b.fuga,Hz:b.Hz,R:b.R,quote:b.quote,mm:[m(e[1]-e[0]+1),m(2*e[3]),m(e[5]-e[4]+1)],fermo:conv.has(b.nome+'_'+b.s)}});
+fs.writeFileSync(out,L(new URL('./vasca.html',import.meta.url)).replace('/*DATI*/',()=>JSON.stringify(D)).replace('/*VISTA*/',()=>L(new URL('./vasca.js',import.meta.url))));console.log('corpi',D.length,'a convergenza',D.filter(b=>b.fermo).length,'kB',fs.statSync(out).size/1e3|0);
