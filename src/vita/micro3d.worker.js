@@ -16,9 +16,10 @@ self.onmessage = (e) => {
     if (d.tipo !== 'scena') return; if (!B) throw new Error('manca il pianeta');
     const t0 = performance.now();
     const C = contestoDelPunto({ ...B.S, mare: B.mare }, d.lon, d.lat, { pianeta: B.k, gradino: d.gradino }); // (mai null: acqua, ghiaccio, neve, suolo, sale, roccia e detriti)
-    // (il campione può essere largo fino a 3 mm: dove c'è vita la scena guarda una finestra di 300 µm dentro di esso, sugli stessi
+    // (il campione può essere largo fino a 3 mm: dove c'è vita la scena guarda una finestra di 150 µm dentro di esso, sugli stessi
     // granelli, perché le cellule si vedano; dove non c'è, il campione intero)
-    const FINESTRA = C.lato > 3e-4 && C.vita?.mb ? 3e-4 : null, r = scenaMicro(C, { luogo: C.tipo === 'mare' ? 'mare' : 'pianeta', FINESTRA });
+    const vivo = C.vita?.mb && C.tipo !== 'mare'; if (vivo) C.scatola = [2000, 2000, 2000]; // (anche il suolo vivo in un cubo, di 150 µm: costa quanto la lastra di 300 × 180 × 75)
+    const FINESTRA = vivo && C.lato > 1.5e-4 ? 1.5e-4 : null, r = scenaMicro(C, { luogo: C.tipo === 'mare' ? 'mare' : 'pianeta', FINESTRA });
     self.postMessage({ tipo: 'scena', id: d.id, dati: r.dati, U: r.U, lato: r.BOX[0] / r.U * 1e-6, res: r.res, fuoco: r.fuoco, acqua: C.tipo === 'mare', nome: C.nome, minerali: C.minerali?.map((m) => m.nome) ?? [], porosita: C.porosita, ms: performance.now() - t0 });
   } catch (err) { self.postMessage({ tipo: 'scena', id: d.id, errore: String(err?.stack || err) }); }
 };

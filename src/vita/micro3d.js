@@ -96,9 +96,9 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
       if (conRadice ? d > 0 && dr > 0 && dr < 60 / f : d > 0 && d < 60 / f) p0 = p; } // con la radice la finestra è sul rizoplano, dove la vita è più fitta
     if (!p0) throw new Error('nessuna superficie per la finestra');
     { const A = grani.reduce((s2, g) => s2 + 4 * Math.PI * g.r ** 2, 0), V = grani.reduce((s2, g) => s2 + (4 / 3) * Math.PI * g.r ** 3, 0); tArgF = Math.min(0.3 * V / A * 3, ((C.argilla.quota / (1 - C.argilla.quota)) * V) / A) * f; } // il rivestimento del campione grande
-    const nuovi = grani.map((g) => ({ ...g, c: [(g.c[0] - p0[0]) * f + 1000, (g.c[1] - p0[1]) * f + 600, g.c[2] * f], r: g.r * f })).filter((g) => g.c[0] + g.r > -50 && g.c[0] - g.r < BOX[0] + 50 && g.c[1] + g.r > -50 && g.c[1] - g.r < BOX[1] + 50 && g.c[2] - g.r < 50 && g.c[2] + g.r > -BOX[2] - 50);
+    const nuovi = grani.map((g) => ({ ...g, c: [(g.c[0] - p0[0]) * f + BOX[0] / 2, (g.c[1] - p0[1]) * f + BOX[1] / 2, g.c[2] * f], r: g.r * f })).filter((g) => g.c[0] + g.r > -50 && g.c[0] - g.r < BOX[0] + 50 && g.c[1] + g.r > -50 && g.c[1] - g.r < BOX[1] + 50 && g.c[2] - g.r < 50 && g.c[2] + g.r > -BOX[2] - 50);
     grani.length = 0; grandi.length = 0; griglia.clear(); for (const g of nuovi) { grani.push(g); registra(g); }
-    if (conRadice) { RAD = [(RAD[0] - p0[1]) * f + 600, RAD[1] * f]; RR *= f; }
+    if (conRadice) { RAD = [(RAD[0] - p0[1]) * f + BOX[1] / 2, RAD[1] * f]; RR *= f; }
     U *= f; Vcm3 = (BOX[0] * BOX[1] * BOX[2]) / U ** 3 * 1e-12; grammi = Vcm3 * C.densita;
     res.push(`finestra di ${(FINESTRA * 1e6).toFixed(0)} µm a ${(p0[0] / U * f).toFixed(0)}, ${(p0[1] / U * f).toFixed(0)}, ${(-p0[2] / U * f).toFixed(0)} µm nel campione di ${(C.lato * 1e6).toFixed(0)} µm (×${f.toFixed(0)}): ${grani.length} granelli`); }
   // solido dentro la scatola (Monte Carlo) e acqua: il menisco riempie i pori più stretti del raggio capillare 2σ/|ψ|
@@ -109,7 +109,7 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   const campo = (p) => { let s = dRadice(p), w = s; for (const g of grandi) { const d = dGrano(p, g); if (d < s) s = d; w = smin(w, d, KM); } for (const g of vicini(p, 60)) { const d = dGrano(p, g); if (d < s) s = d; w = smin(w, d, KM); } return [s, w]; };
   // l'acqua è dove l'aria non entra: a potenziale ψ drenano i pori in cui sta una sfera d'aria di raggio rCap (Young–Laplace),
   // cioè l'apertura morfologica dello spazio dei pori (centri con distanza dal solido ≥ rCap, dilatati di rCap). Griglia di 1 µm.
-  const GW = Math.max(U, Math.round(BOX[0] / (RADA ? 60 : 300))), NW = BOX.map((x) => Math.round(x / GW)), NWt = NW[0] * NW[1] * NW[2], dS = new Float32Array(NWt);
+  const GW = Math.max(U, Math.round(BOX[0] / (!RADA ? 300 : C.classi?.length ? 150 : 60))), NW = BOX.map((x) => Math.round(x / GW)), NWt = NW[0] * NW[1] * NW[2], dS = new Float32Array(NWt);
   const iw = (i, j, k) => i + NW[0] * (j + NW[1] * k);
   for (let k = 0; k < NW[2]; k++) for (let j = 0; j < NW[1]; j++) for (let i = 0; i < NW[0]; i++) dS[iw(i, j, k)] = campo([(i + 0.5) * GW, (j + 0.5) * GW, -(k + 0.5) * GW])[0];
   // trasformata della distanza esatta (Felzenszwalb e Huttenlocher 2012) dai centri d'aria, in celle²
@@ -290,7 +290,7 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   if (mb) res.push(`protisti ${protisti.length} (attesi ${(mb.eucarioti.protistiPerGrammo * grammi).toFixed(2)}), nematodi ${nNem} (attesi ${(mb.eucarioti.nematodi.perGrammo * grammi).toFixed(4)})`);
 
   // ---------------------------------------------------------------- griglia del visore
-  const CL = Math.max(20, Math.round(BOX[0] / (RADA ? 50 : 100))), NG = BOX.map((x) => Math.ceil(x / CL)), NCEL = NG[0] * NG[1] * NG[2], liste = Array.from({ length: NCEL }, () => []);
+  const CL = Math.max(20, Math.round(BOX[0] / (!RADA ? 100 : C.classi?.length ? 70 : 50))), NG = BOX.map((x) => Math.ceil(x / CL)), NCEL = NG[0] * NG[1] * NG[2], liste = Array.from({ length: NCEL }, () => []);
   const metti = (lo, hi, voce) => { const a = lo.map((x, i) => Math.max(0, Math.floor((i === 2 ? x + BOX[2] : x) / CL))), b = hi.map((x, i) => Math.min(NG[i] - 1, Math.floor((i === 2 ? x + BOX[2] : x) / CL)));
     for (let i = a[0]; i <= b[0]; i++) for (let j = a[1]; j <= b[1]; j++) for (let k = a[2]; k <= b[2]; k++) liste[i + NG[0] * (j + NG[1] * k)].push(voce); };
   const M = 12; // l'acqua viene dalla tessitura uAq, non dal raccordo: basta il rivestimento e il rumore

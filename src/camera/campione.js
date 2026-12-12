@@ -264,13 +264,13 @@ export function contestoMareDelPianeta(stato, lon, lat, { P = null, pianeta = 'p
 }
 
 // LE PARTICELLE NON VIVE di un campione d'acqua (mare.js, campioneAcqua: le classi con il loro numero per m³) come oggetti della
-// scena 3D: granelli e cristalli (k 14), colloidi e aggregati (k 15), bolle (k 10). Sotto 0,1 µm non si disegnano (a questa
-// scala sono meno di un'unità della scena): restano nel conto del bagno molecolare, un gradino più giù.
+// scena 3D: granelli e cristalli (k 14), colloidi e aggregati (k 15), bolle (k 10). Anche i colloidi di 30 nm, che sono decine
+// di milioni per mL: sono il pulviscolo che si vede nell'acqua al microscopio in campo scuro (al più 4000 per classe: micro3d.js)
 const NOMI_SOSPESI = { argilla: 'argilla', limo: 'limo', sabbia: 'sabbia', polvere: 'polvere portata dal vento', aggregato: 'aggregati di polvere', colloide: 'colloidi', fiocco: "fiocchi d'argilla", bolla: 'bolle', ghiaccio: 'dischetti di ghiaccio (frazil)' };
 export function particelleSospese(camp) {
   const out = [];
   for (const c of camp.classi ?? []) {
-    const d = c.diametroM ?? c.d, n = c.perM3 ?? 0; if (!(d >= 1e-7) || !(n > 0) || d > 3e-4 || c.tipo === 'ione' || c.tipo === 'coppia') continue;
+    const d = c.diametroM ?? c.d, n = c.perM3 ?? 0; if (!(d >= 2e-8) || !(n > 0) || d > 3e-4 || c.tipo === 'ione' || c.tipo === 'coppia') continue;
     const k = c.tipo === 'bolla' ? 10 : c.tipo === 'colloide' || c.materiale === 'aggregato' || c.tipo === 'fiocco' ? 15 : 14;
     out.push({ k, perGrammo: n / 1e6, d: [d * 0.7, d * 1.4], dove: 'acqua', nome: NOMI_SOSPESI[c.materiale] ?? c.materiale, solido: k !== 10 }); // σ della taglia [L: ±40%]
   }
