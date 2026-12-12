@@ -52,7 +52,7 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   const grani = [], volSolido = (1 - C.porosita) * (1 - C.argilla.quota); // l'argilla sta nei rivestimenti
   const estratti = []; const Vtot = BOX[0] * BOX[1] * BOX[2];
   const gaussV = () => Math.sqrt(-2 * Math.log(Math.max(v(), 1e-12))) * Math.cos(2 * Math.PI * v());
-  for (const cl of C.classi) { let vol = 0; const obj = cl.quota * volSolido * Vtot * 3 * fB; // ×3: anche fuori dalla scatola
+  if (typeof C.granelli !== 'function') for (const cl of C.classi) { let vol = 0; const obj = cl.quota * volSolido * Vtot * 3 * fB; // ×3: anche fuori dalla scatola
     for (let t = 0; vol < obj && t < 200000; t++) { const dm = cl.dMin ? cl.dMin * Math.pow(cl.dMax / cl.dMin, v()) : cl.d50 * Math.exp(cl.sigma * gaussV()); const d = Math.max(2e-6, dm) * 1e6 * U, V = (Math.PI / 6) * d ** 3;
       if (V > obj * 2 || d > 2.2 * BOX[0]) continue; estratti.push([d / 2, sceltaMin(cl.minerali)]); vol += V; } }
   estratti.sort((x, y) => y[0] - x[0]);
@@ -76,8 +76,17 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
       grani.push(g); registra(g); return true; } return false; };
   const ovunque = (r) => () => { let p; for (let t = 0; t < 60; t++) { p = [-r * 0.6 + (BOX[0] + 1.2 * r) * v(), -r * 0.6 + (BOX[1] + 1.2 * r) * v(), -BOX[2] - r * 0.6 + (BOX[2] + 1.2 * r) * v()]; if (!RIVA || sopra(p) < -0.2 * r) break; } return p; };
   const RLIMO = C.vita?.aggregati ? 25 * U : Infinity; // i grumi li tiene insieme la vita (ife, radici, mucillagini [R: Six et al. 2004]); senza vita niente grumi
-  for (const e of estratti) if (e[0] > RLIMO || RLIMO === Infinity) piazza(e, ovunque(e[0])); // sabbia (o tutto)
-  if (RLIMO < Infinity) { const volLimo = estratti.filter(([r]) => r <= RLIMO).reduce((a, [r]) => a + (4 / 3) * Math.PI * r ** 3, 0) / 3; // per la scatola (gli estratti sono ×3)
+  // I GRANELLI DEL SUOLO (C.granelli, campione.js → suolo.js granelli3D): non un impaccamento a caso, ma quelli del tratto,
+  // gli stessi che vede chi guarda da più lontano; prima i grossi in tutto il campione (≥ lato/100), poi, nella finestra, i fini
+  const DAL_SUOLO = typeof C.granelli === 'function' && !RIVA && !C.parete;
+  const metti3D = (lista, Us) => { const a2s = (c) => [c[0] * 1e6 * Us, c[1] * 1e6 * Us, c[2] * 1e6 * Us]; for (const q of lista) { const min = indiceMin(q.minerale), ab = MIN[min]?.abito ?? 0, o = q.orienta;
+    const g = { c: a2s(q.c), r: (q.d / 2) * 1e6 * Us, min, a: ab === 1 ? 0.3 : ab === 2 ? 0.4 + 0.2 * (o[0] + 0.5) : 0.75 + 0.25 * (o[0] + 0.5), s: o[1] + 0.5 };
+    if (dRadice(g.c) < 0) continue; grani.push(g); registra(g); } return lista.length; };
+  const dGrossi = DAL_SUOLO ? Math.max(2e-6, C.lato / (FINESTRA && FINESTRA < C.lato ? 100 : 150)) : 0;
+  if (DAL_SUOLO) { const n = metti3D(C.granelli({ x0: -C.lato / 2, y0: -C.lato / 2, lato: C.lato, profondita: BOX[2] / U * 1e-6, dMin: dGrossi }), U);
+    res.push(`granelli del suolo (il modello booleano del tratto, suolo.js): ${n} di Ø ≥ ${(dGrossi * 1e6).toFixed(1)} µm`); }
+  else for (const e of estratti) if (e[0] > RLIMO || RLIMO === Infinity) piazza(e, ovunque(e[0])); // sabbia (o tutto)
+  if (RLIMO < Infinity && !DAL_SUOLO) { const volLimo = estratti.filter(([r]) => r <= RLIMO).reduce((a, [r]) => a + (4 / 3) * Math.PI * r ** 3, 0) / 3; // per la scatola (gli estratti sono ×3)
     let volAgg = 0; const obj = volLimo / (1 - PHI_INTRA);
     for (let t = 0; t < 5000 && volAgg < obj; t++) { const R = 265 * Math.pow(1250 / 265, v()), c = [BOX[0] * v(), BOX[1] * v(), -BOX[2] * v()];
       if (dRadice(c) < R * 0.8 || grani.some((g) => Math.hypot(...c.map((x, i) => x - g.c[i])) < g.r + R * 0.8) || aggregati.some((a) => Math.hypot(...c.map((x, i) => x - a.c[i])) < a.R + R * 0.8)) continue; // si toccano un poco
@@ -101,6 +110,9 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
     { const A = grani.reduce((s2, g) => s2 + 4 * Math.PI * g.r ** 2, 0), V = grani.reduce((s2, g) => s2 + (4 / 3) * Math.PI * g.r ** 3, 0); tArgF = Math.min(0.3 * V / A * 3, ((C.argilla.quota / (1 - C.argilla.quota)) * V) / A) * f; } // il rivestimento del campione grande
     const nuovi = grani.map((g) => ({ ...g, c: [(g.c[0] - p0[0]) * f + BOX[0] / 2, (g.c[1] - p0[1]) * f + BOX[1] / 2, g.c[2] * f], r: g.r * f })).filter((g) => g.c[0] + g.r > -50 && g.c[0] - g.r < BOX[0] + 50 && g.c[1] + g.r > -50 && g.c[1] - g.r < BOX[1] + 50 && g.c[2] - g.r < 50 && g.c[2] + g.r > -BOX[2] - 50);
     grani.length = 0; grandi.length = 0; griglia.clear(); for (const g of nuovi) { grani.push(g); registra(g); }
+    if (DAL_SUOLO) { const lf = C.lato / f, cx = p0[0] / U * 1e-6 - C.lato / 2, cy = p0[1] / U * 1e-6 - C.lato / 2, Uf = U * f; // i fini, nella finestra (in m dal punto)
+      const n = metti3D(C.granelli({ x0: cx - lf / 2, y0: cy - lf / 2, lato: lf, profondita: BOX[2] / Uf * 1e-6, dMin: Math.max(2e-6, lf / 150), dMax: dGrossi }), Uf);
+      res.push(`nella finestra i granelli fini del suolo: ${n} di Ø ${(Math.max(2e-6, lf / 150) * 1e6).toFixed(1)}–${(dGrossi * 1e6).toFixed(1)} µm`); }
     if (conRadice) { RAD = [(RAD[0] - p0[1]) * f + BOX[1] / 2, RAD[1] * f]; RR *= f; }
     U *= f; Vcm3 = (BOX[0] * BOX[1] * BOX[2]) / U ** 3 * 1e-12; grammi = Vcm3 * C.densita;
     res.push(`finestra di ${(FINESTRA * 1e6).toFixed(0)} µm a ${(p0[0] / U * f).toFixed(0)}, ${(p0[1] / U * f).toFixed(0)}, ${(-p0[2] / U * f).toFixed(0)} µm nel campione di ${(C.lato * 1e6).toFixed(0)} µm (×${f.toFixed(0)}): ${grani.length} granelli`); }
@@ -333,7 +345,7 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   const vivo = mb && !disegnaCellule ? ` La vita c'è (${C.vita.crosta ? 'crosta fototrofa e chi ne vive' : 'microbioma.js'}), ma ${attesiTot.toExponential(1)} cellule a questa scala non si disegnano: si guardano in una finestra di 200 µm.` : mb ? `${C.vita.piante ? ` Il ramo delle piante è aperto (con l'ossigeno a ${C.vita.pO2.toFixed(2)} bar) e il clima fa ${C.vita.vegetazione.nome} (Holdridge: PET/pioggia ${C.vita.vegetazione.rapporto.toFixed(2)}); lettiera a C:N ${C.vita.vegetazione.CNlettiera}; una radice fine di ${(L.radice.diametro * 1e6).toFixed(0)} µm attraversa il campione, NPP ${(C.vita.NPP * 12.011 * 3.156e7).toFixed(0)} g C m⁻² l'anno (modello di Miami, limitata da ${C.vita.limite}); lettiera, essudati e funghi sulla lignina.` : ''}${C.vita.crosta ? ` Il ramo dell'abiogenesi è aperto, quello delle piante no: alla superficie una crosta di ${FOTO.tipo === 'ossigenico' ? 'cianobatteri' : 'batteri fototrofi anossigenici (l\'aria non ha ossigeno)'}, NPP ${(C.vita.NPP * 12.011 * 3.156e7).toFixed(0)} g C m⁻² l'anno alla luce di ${C.vita.I.toFixed(0)} W/m²; sotto, chi vive di quello che produce.` : ''} ${cellule.length} batteri di ${GILDE.filter((g) => g.nelCampione).length} gilde: quanti ne regge l'energia del luogo (microbioma.js), ${LIBERI >= 1 ? 'tutti sospesi nell\'acqua, uno per uno:' : `${LIBERI ? `il ${Math.round(LIBERI * 100)}% sospesi nell'acqua, gli altri ` : ''}in microcolonie clonali sulle superfici bagnate:`} ${specieNelCampione.size} specie, ognuna con forma e taglia sue (bastoncelli, cocchi, vibrioni, spirilli, filamenti, sarcine, peduncolati); l'${Math.round((1 - mb.dormienza.attivi) * 100)}% dorme (cellule nane spente, spore chiare).`
     : ` Nessuna cellula: su questo pianeta il ramo dell'abiogenesi non è deciso (vita.js), e qui non si inventa.`;
   const acquaTesto = !grani.length && statoAcqua === 'liquida' ? `tutto è ${C.aria.nome} (azzurra, trasparente).` : statoAcqua === 'liquida' ? `l'acqua (azzurra, trasparente) riempie i pori più stretti di ${rCap >= 1e9 ? 'ogni taglia (saturo)' : (rCap / U).toFixed(0) + ' µm'}; il resto è ${C.aria.nome}.` : statoAcqua === 'ghiaccio' ? `i pori sono pieni di ghiaccio (bianco azzurro); il resto è ${C.aria.nome}.` : `nei pori c'è solo ${C.aria.nome}.`;
-  const dati = { K: [...STRUTTURE.map((x) => (x ? h(x[1]) : [0.5, 0.5, 0.5])), ...Array.from({ length: 16 }, (_, i) => h(MIN[i]?.colore ?? '#808080')), ...NUOVE.map((x) => (x ? h(x[1]) : [0.5, 0.5, 0.5]))], par: PAR ? [PAR.y, PAR.m, PAR.P, PAR.rc] : [0, 0, 0, 0], C: [...COL_GILDE.map(h), ...Array(15).fill([0.5, 0.5, 0.5])], S: Array(24).fill([1, 1, 1, 0]),
+  const dati = { fuoco: [...fuoco], K: [...STRUTTURE.map((x) => (x ? h(x[1]) : [0.5, 0.5, 0.5])), ...Array.from({ length: 16 }, (_, i) => h(MIN[i]?.colore ?? '#808080')), ...NUOVE.map((x) => (x ? h(x[1]) : [0.5, 0.5, 0.5]))], par: PAR ? [PAR.y, PAR.m, PAR.P, PAR.rc] : [0, 0, 0, 0], C: [...COL_GILDE.map(h), ...Array(15).fill([0.5, 0.5, 0.5])], S: Array(24).fill([1, 1, 1, 0]),
     hab: Array.from({ length: 16 }, (_, i) => MIN[i]?.abito ?? 0), statoAcqua: statoAcqua === 'ghiaccio' ? 1 : 0,
     box: [...BOX, CL], ng: [...NG, 0], nw: [...NW, GW], acqua: Array.from(acqua), rad: [RAD[0], RAD[1], RR, U / 10], acq: [KM, tArg, 0, 0], seme: I.seme(ind, 'vita/suolo/visore'),
     titolo: `Un campione: ${C.nome}`,

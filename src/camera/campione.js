@@ -10,7 +10,7 @@
 //     dell'abiogenesi di quel pianeta è stato deciso e vale 1 (vita.js): finché è ignoto, il campione è senza cellule e lo dice.
 //   - IL PRATO DI TERRA (contestoPrato): il luogo descritto a mano in microbioma.js (SUOLO_PRATO), con la vita.
 // Il campione ha la taglia dei suoi granelli: il lato è tre volte il d84 dei granelli (fra 0,2 e 3 mm), così che si vedano.
-import { padreSuolo, saturazione, SUOLO, registraVitaSuolo } from './suolo.js';
+import { padreSuolo, saturazione, SUOLO, registraVitaSuolo, trattoSuolo, nelTrattoSuolo, granelli3D } from './suolo.js';
 import { ramiDel, gradinoVita, vitaDelMare, luceMedia } from '../vita/vita_mare.js';
 import { luogo as luogoMare, campioneAcqua } from './mare.js';
 import { granoGhiaccio } from './grani.js';
@@ -147,7 +147,7 @@ export function contestoDelPianeta(S, lon, lat, { tessera = null, indirizzo = nu
     return { indirizzo: ind, nome: `suolo su ${p.tipo}`, tipo: 'suolo', T, porosita: su.phi, densita: (su.rhoSolido * (1 - su.phi)) / 1000,
       argilla: { quota: fTot / (fTot + mTot), nome: fini.map((c) => c.nome).join(', ') || 'argilla', colore: fini[0] ? (ASPETTO[fini[0].nome]?.[0] ?? hex(fini[0].colore)) : '#b9773e' },
       classi, minerali: grosse.map((c) => ({ nome: c.minerale, ...aspetto(c.minerale, c.colore) })), acqua: { stato: statoAcqua, rCap, theta }, aria, vita: vitaQui, lato: limita(3 * d84, 200e-6, 3e-3),
-      padre: p, argVita, descrizione: `Un campione di suolo su ${p.tipo} (spessore ${su.h.toFixed(2)} m, ${Math.round(T - 273.15)} °C, ${Math.round(p.pioggia * 1000)} mm di pioggia l'anno)` };
+      padre: p, argVita, granelli: granelliDelTratto(S, lon, lat, tessera), descrizione: `Un campione di suolo su ${p.tipo} (spessore ${su.h.toFixed(2)} m, ${Math.round(T - 273.15)} °C, ${Math.round(p.pioggia * 1000)} mm di pioggia l'anno)` };
   }
   // roccia nuda: cristalli della taglia della roccia, crepe di raffreddamento
   const R = p.roccia;
@@ -156,6 +156,14 @@ export function contestoDelPianeta(S, lon, lat, { tessera = null, indirizzo = nu
     descrizione: `Un campione di ${p.tipo} nudo (cristalli di ${(R.grano * 1e3).toFixed(1)} mm, crepe di raffreddamento ${(R.phi0 * 100).toFixed(1)}% del volume, ${Math.round(T - 273.15)} °C)` };
 }
 export { SUOLO };
+// I GRANELLI DEL CAMPIONE SONO QUELLI DEL SUOLO (suolo.js granelli3D): lo stesso modello booleano, le stesse celle con l'indirizzo
+// nel tratto, qui in un cubo attorno al punto. (x0, y0): l'angolo della finestra in m dal punto; z ≤ 0 sotto la superficie.
+// → ({ x0, y0, lato, profondita, dMin, dMax }) → [{ c (m, dall'angolo della finestra), d, assi, orienta, minerale }]
+function granelliDelTratto(S, lon, lat, tessera) {
+  const t = trattoSuolo(S, lon, lat, tessera ? { tessera } : {}); if (!t) return null; const [xc, yc] = nelTrattoSuolo(t, lon, lat);
+  return ({ x0, y0, lato, profondita, dMin, dMax = Infinity }) => granelli3D(t, { centro: [xc + x0 + lato / 2, yc + y0 + lato / 2], lato, profondita, dVis: dMin, dMax })
+    .map((g) => ({ ...g, c: [g.c[0] - xc - x0, g.c[1] - yc - y0, g.c[2]] }));
+}
 
 // LA VITA DI UN SUOLO SENZA PIANTE. I rami dell'indirizzo (vita.js): «vita/abiogenesi» del pianeta apre la vita; «vita/eucarioti»
 // i predatori (protisti, nematodi). Le piante non ci sono (nessun ramo le apre ancora): niente radici né lignina. La vita

@@ -508,20 +508,20 @@ export function granelli(fin, { dVis = null } = {}) {
 // (m, come nelTrattoSuolo), z la profondità sotto il suolo (negativa in giù): i centri stanno sotto il piano del suolo, i granelli
 // ne sporgono di quanto sono grandi (la superficie è ruvida alla grana dei granelli). L'argilla no: sta come velo sui granelli
 // (la finestra la dà come rivestimento). → [{ c: [x, y, z], d, assi: [1, b, c], orienta: [u, v, w], minerale, colore }]
-export function granelli3D(t, { centro, lato, profondita = lato, dVis = lato / 400 }) {
+export function granelli3D(t, { centro, lato, profondita = lato, dVis = lato / 400, dMax = Infinity }) { // (dMax: i granelli più grossi li ha già chi guarda da più lontano)
   const P = t.padre, su = P.suolo, out = []; if (!su || !(su.phi > 0)) return out;
   const grosse = su.gsd.classi.filter((c) => !c.argilla), vol = grosse.reduce((a, c) => a + c.massa / c.rho, 0), lam = -Math.log(Math.max(1e-6, su.phi));
   const x0 = centro[0] - lato / 2, y0 = centro[1] - lato / 2;
   for (const c of grosse) {
     const sl = c.sigma * Math.LN2, dN = c.d50 * Math.exp(-3 * sl * sl), V = (Math.PI / 6) * dN ** 3 * Math.exp(4.5 * sl * sl), nV = (lam * (c.massa / c.rho / vol)) / V, Fd = (d) => normale(Math.log(d / dN) / sl);
-    if (!(1 - Fd(dVis) > 0)) continue; const n0 = Math.floor(Math.log2(dVis)), n1 = Math.ceil(Math.log2(dN * Math.exp(6 * sl)));
+    if (!(1 - Fd(dVis) > 0) || !(dMax > dVis)) continue; const n0 = Math.floor(Math.log2(dVis)), n1 = Math.ceil(Math.log2(dN * Math.exp(6 * sl)));
     for (let n = n0; n <= n1; n++) { const a = 2 ** n, b = 2 ** (n + 1), Fa = Fd(a), Fb = Fd(b), nO = nV * (Fb - Fa); if (!(nO > 0) || nO * (lato + 2 * b) ** 2 * (profondita + 2 * b) < 1e-3) continue;
       let L = Math.cbrt(1 / nO); const mar = b; if (((lato + 2 * mar) / L + 2) ** 2 * ((profondita + 2 * mar) / L + 2) > FINESTRA.massimo) L = Math.cbrt(((lato + 2 * mar) ** 2 * (profondita + 2 * mar)) / FINESTRA.massimo);
       const media = nO * L ** 3, i0 = Math.floor((x0 - mar) / L), i1 = Math.floor((x0 + lato + mar) / L), j0 = Math.floor((y0 - mar) / L), j1 = Math.floor((y0 + lato + mar) / L), k0 = Math.floor((-profondita - mar) / L), k1 = -1;
       for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const r = generatore(t.caso.seme(`granelli3d ${c.nome}/ottava ${n}/cella ${L.toExponential(3)}/${i},${j},${k}`)), quante = poisson(r, media);
         for (let q = 0; q < quante; q++) { const x = (i + r()) * L, y = (j + r()) * L, z = (k + r()) * L, pu = Fa + r() * (Fb - Fa), d = dN * Math.exp(sl * normaleInv(Math.min(1 - 1e-12, Math.max(1e-12, pu))));
           const orienta = [r() - 0.5, r() - 0.5, r() - 0.5], a0 = [1, 0.75 + 0.25 * r(), 0.6 + 0.3 * r()], m = Math.cbrt(a0[0] * a0[1] * a0[2]), assi = a0.map((x) => x / m); // [L: granelli poco allungati, come i dischi schiacciati 0,75–1]; lo stesso volume della sfera di diametro d
-          if (d < dVis || x + d < x0 || x - d > x0 + lato || y + d < y0 || y - d > y0 + lato || z - d > 0 || z + d < -profondita) continue; out.push({ c: [x, y, z], d, assi, orienta, minerale: c.minerale, colore: c.colore }); } } }
+          if (d < dVis || d >= dMax || x + d < x0 || x - d > x0 + lato || y + d < y0 || y - d > y0 + lato || z - d > 0 || z + d < -profondita) continue; out.push({ c: [x, y, z], d, assi, orienta, minerale: c.minerale, colore: c.colore }); } } }
   }
   return out;
 }

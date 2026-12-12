@@ -29,12 +29,12 @@ export async function creaVistaMicro(contenitore, D, { mU }) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, larg, alt, 0, gl.RGBA, gl.FLOAT, a); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.uniform1i(U(u), unita); };
   tessitura('uCel', 256, D.griglia.testa, 0); tessitura('uMol', 1024, D.griglia.voci, 1); tessitura('uAq', 1024, D.acqua, 2); gl.uniform4fv(U('uNW'), D.nw);
 
-  // LA CAMERA: ta al centro del campione, poco sotto il taglio
+  // LA CAMERA: ta al centro del campione, alla quota dove le cellule sono più fitte (dati.fuoco; se manca, poco sotto il taglio)
   // L'INCLINAZIONE SEGUE LA DISTANZA: in pianta quando si entra (la scena larga quanto la finestra da cui si arriva), poi, avvicinandosi,
   // la camera si abbassa fino a 0,65 rad (37°) quando inquadra un sesto della scatola: così il campione si vede in rilievo, coi
   // granelli e le cellule uno davanti all'altro, e non come una lastra. È funzione della sola d (lo zoom resta una funzione pura dello
   // stato); il trascinamento aggiunge uno scarto elU che resta [L: le due inclinazioni e la rampa logaritmica]
-  const box = D.box, V = { ta: [box[0] / 2, box[1] / 2, -box[2] * 0.15], d: 1500, az: -Math.PI / 2, el: 1.45, elU: 0, zoom: 1.6 };
+  const box = D.box, V = { ta: [box[0] / 2, box[1] / 2, D.fuoco ? Math.max(-box[2] * 0.6, Math.min(-box[2] * 0.05, D.fuoco[2])) : -box[2] * 0.15], d: 1500, az: -Math.PI / 2, el: 1.45, elU: 0, zoom: 1.6 };
   const EL_ALTO = 1.45, EL_BASSO = 0.65, dAlta = box[0] * 0.75, dBassa = box[0] / 8;
   const elDi = (d) => { const t = lim(Math.log(d / dBassa) / Math.log(dAlta / dBassa), 0, 1), w = t * t * (3 - 2 * t); return EL_BASSO + (EL_ALTO - EL_BASSO) * w; };
   const inclina = () => { V.el = lim(elDi(V.d) + V.elU, 0.15, 1.55); };
