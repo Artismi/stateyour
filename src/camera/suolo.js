@@ -498,6 +498,33 @@ export function granelli(fin, { dVis = null } = {}) {
   out.sort((p, q) => q.d - p.d || p.x - q.x || p.y - q.y);
   return { lista: out, classi: conta };
 }
+// I GRANELLI IN VOLUME: lo stesso suolo, la stessa legge, in tre dimensioni (la vista 3D scende dentro di lui fino alle cellule).
+// Il modello booleano delle sfere: la porosità è la probabilità che un punto non cada in nessun granello, φ = e^(−Σ n_V·⟨V⟩),
+// quindi λ = −ln φ si divide tra le classi per volume, n_V = λ·(v_c/v)/⟨V⟩ con ⟨V⟩ = (π/6)·d_N³·e^(4,5σ²) per la log-normale
+// per numero (d_N = d50·e^(−3σ²), σ in log naturale). Il taglio a qualunque quota è un modello booleano di dischi con la
+// stessa frazione di vuoto (un piano taglia il booleano delle sfere nel booleano dei dischi: Stoyan, Kendall e Mecke 1995 [R]).
+// Ottave di taglia come i dischi, ognuna con celle CUBICHE di lato n_V^(−1/3) nel tratto, con l'evento
+// «granelli3d <classe>/ottava n/cella lato/i,j,k»: un granello è lo stesso in ogni finestra 3D che lo contiene. x, y nel tratto
+// (m, come nelTrattoSuolo), z la profondità sotto il suolo (negativa in giù): i centri stanno sotto il piano del suolo, i granelli
+// ne sporgono di quanto sono grandi (la superficie è ruvida alla grana dei granelli). L'argilla no: sta come velo sui granelli
+// (la finestra la dà come rivestimento). → [{ c: [x, y, z], d, assi: [1, b, c], orienta: [u, v, w], minerale, colore }]
+export function granelli3D(t, { centro, lato, profondita = lato, dVis = lato / 400 }) {
+  const P = t.padre, su = P.suolo, out = []; if (!su || !(su.phi > 0)) return out;
+  const grosse = su.gsd.classi.filter((c) => !c.argilla), vol = grosse.reduce((a, c) => a + c.massa / c.rho, 0), lam = -Math.log(Math.max(1e-6, su.phi));
+  const x0 = centro[0] - lato / 2, y0 = centro[1] - lato / 2;
+  for (const c of grosse) {
+    const sl = c.sigma * Math.LN2, dN = c.d50 * Math.exp(-3 * sl * sl), V = (Math.PI / 6) * dN ** 3 * Math.exp(4.5 * sl * sl), nV = (lam * (c.massa / c.rho / vol)) / V, Fd = (d) => normale(Math.log(d / dN) / sl);
+    if (!(1 - Fd(dVis) > 0)) continue; const n0 = Math.floor(Math.log2(dVis)), n1 = Math.ceil(Math.log2(dN * Math.exp(6 * sl)));
+    for (let n = n0; n <= n1; n++) { const a = 2 ** n, b = 2 ** (n + 1), Fa = Fd(a), Fb = Fd(b), nO = nV * (Fb - Fa); if (!(nO > 0) || nO * (lato + 2 * b) ** 2 * (profondita + 2 * b) < 1e-3) continue;
+      let L = Math.cbrt(1 / nO); const mar = b; if (((lato + 2 * mar) / L + 2) ** 2 * ((profondita + 2 * mar) / L + 2) > FINESTRA.massimo) L = Math.cbrt(((lato + 2 * mar) ** 2 * (profondita + 2 * mar)) / FINESTRA.massimo);
+      const media = nO * L ** 3, i0 = Math.floor((x0 - mar) / L), i1 = Math.floor((x0 + lato + mar) / L), j0 = Math.floor((y0 - mar) / L), j1 = Math.floor((y0 + lato + mar) / L), k0 = Math.floor((-profondita - mar) / L), k1 = -1;
+      for (let k = k0; k <= k1; k++) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const r = generatore(t.caso.seme(`granelli3d ${c.nome}/ottava ${n}/cella ${L.toExponential(3)}/${i},${j},${k}`)), quante = poisson(r, media);
+        for (let q = 0; q < quante; q++) { const x = (i + r()) * L, y = (j + r()) * L, z = (k + r()) * L, pu = Fa + r() * (Fb - Fa), d = dN * Math.exp(sl * normaleInv(Math.min(1 - 1e-12, Math.max(1e-12, pu))));
+          const orienta = [r() - 0.5, r() - 0.5, r() - 0.5], a0 = [1, 0.75 + 0.25 * r(), 0.6 + 0.3 * r()], m = Math.cbrt(a0[0] * a0[1] * a0[2]), assi = a0.map((x) => x / m); // [L: granelli poco allungati, come i dischi schiacciati 0,75–1]; lo stesso volume della sfera di diametro d
+          if (d < dVis || x + d < x0 || x - d > x0 + lato || y + d < y0 || y - d > y0 + lato || z - d > 0 || z + d < -profondita) continue; out.push({ c: [x, y, z], d, assi, orienta, minerale: c.minerale, colore: c.colore }); } } }
+  }
+  return out;
+}
 const normaleInv = (p) => { const a = [-3.969683028665376e1, 2.209460984245205e2, -2.759285104469687e2, 1.38357751867269e2, -3.066479806614716e1, 2.506628277459239], b = [-5.447609879822406e1, 1.615858368580409e2, -1.556989798598866e2, 6.680131188771972e1, -1.328068155288572e1], c = [-7.784894002430293e-3, -3.223964580411365e-1, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783], d = [7.784695709041462e-3, 3.224671290700398e-1, 2.445134137142996, 3.754408661907416];
   if (p < 0.02425) { const q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); } if (p > 1 - 0.02425) return -normaleInv(1 - p);
   const q = p - 0.5, r = q * q; return ((((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q) / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1); };
