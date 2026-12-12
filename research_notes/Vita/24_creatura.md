@@ -252,3 +252,10 @@ Griglie 5 e 8, giri 160 e 80. Negli ultimi 10 giri il cibo minimo scendeva ancor
 - Il filtratore chiede 150 volte più cibo del cacciatore. Con queste leggi, filtrare non conviene.
 
 **Perché, probabilmente.** L'acqua entra solo se il corpo nuota, e un canale passante non si apre a piccoli passi: finché non buca tutto il corpo, l'acqua non lo usa. Gli animali veri di questa taglia che filtrano muovono l'acqua con ciglia o con una pompa. Qui non ci sono: è la legge mancante, da aggiungere prima di giudicare Q1 e Q2.
+
+## Ciglia (aggiunte dopo l'anteprima, 12 dicembre)
+
+Il tessuto che assorbe, dove l'acqua lo attraversa, la spinge da davanti a dietro a Vc = 0,5 mm/s [R: Sleigh 1962, 0,1–1 mm/s]. Nel modello è un salto di potenziale fra due maglie, Vc·h·quota ciliata, dove la quota ciliata è ½(T₁ + T₂)·w₁·w₂. Funziona solo dove l'acqua passa. Ogni parete ciliata costa 5 volte una superficie di pelle [L]. Valgono per tutti i cibi, quindi anche il cacciatore le ha.
+
+- Derivate controllate con ciglia normali e con ciglia 100 volte più forti e costose: scarto massimo 0,6%.
+- Previsioni Q1–Q4 invariate. Si ricalcolano gli otto corpi con più giri (griglie 5 e 8, giri 160 e 240).
