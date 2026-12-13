@@ -80,3 +80,35 @@ export function impronta(S) {
   for (let i = 0; i < b.length; i++) { h ^= b[i]; h = Math.imul(h, 0x01000193) >>> 0; }
   return h.toString(16).padStart(8, '0');
 }
+
+/** Versamento a portata fissa da una sorgente puntiforme (compito 5 §7): un grano ogni 1/Q s, fermo, centrato in
+ *  x = ±d/4 (dal seme) e a 2 d sopra il grano più alto entro 2 d dall'asse. La caduta resta di circa 2 d mentre il
+ *  mucchio cresce, e non c'è tramoggia da intasare. Restituisce la geometria per angoloFianchi. */
+export function mucchioVersato(g, { nAng = 5, mu = 0.6, seme = 1, N = 1000, Q = 20, T = 30, allungamento = 1 } = {}) {
+  const d = D_MEDIO, caso = mulberry32(seme);
+  const A0 = (Math.PI * d * d) / 4 / ((1 + RAPPORTO_AREE) / 2);
+  const Atot = (N * Math.PI * d * d) / 4 / 0.8, tanMin = Math.tan((15 * Math.PI) / 180);
+  const mezza = Math.sqrt(Atot / tanMin) * 1.25;
+  g.mondo({ gy: -9.81 });
+  g.segmento(-mezza, 0, mezza, 0, mu);
+  g.segmento(-mezza, 0, -mezza, 1e4, mu);
+  g.segmento(mezza, 0, mezza, 1e4, mu);
+  const ogni = Math.max(1, Math.round(1 / (Q * DT)));
+  let t = 0, posti = 0, passi = 0;
+  const finePosa = Math.round(T / DT);
+  for (;;) {
+    if (posti < N && passi % ogni === 0) {
+      let cima = 0; const S = g.leggi();
+      for (let i = 3; i < S.length / 7; i++) if (Math.abs(S[7 * i]) < 2 * d && S[7 * i + 1] > cima) cima = S[7 * i + 1];
+      const A = A0 * (1 + (RAPPORTO_AREE - 1) * caso());
+      let v = poligonoQuasiRegolare(nAng, d / 2, caso, allungamento);
+      const s = Math.sqrt(A / area(v)); v = v.map((c) => c * s);
+      g.poligono((caso() - 0.5) * d / 2, cima + 2 * d, 2 * Math.PI * caso(), v, { mu, densita: 1 });
+      posti++;
+    }
+    g.passo(DT, SOTTO); t += DT; passi++;
+    if (posti === N && (passi & 63) === 0 && g.svegli() === 0) break;
+    if (posti === N && passi > N * ogni + finePosa) break;
+  }
+  return { d, L: 2 * mezza, mezza, yBocca: Infinity, t, primo: 3 };
+}
