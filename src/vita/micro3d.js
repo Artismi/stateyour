@@ -15,7 +15,7 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   const mb = C.vita?.mb ?? null, L = mb?.luogo ?? {};
   const hex = (c) => '#' + c.map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('');
   const h = (x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) / 255);
-  let nC = 0; const S0 = I.seme(ind, 'vita/suolo'), v = () => I.hashU(S0, nC++, 7);
+  let nC = 0; const S0 = I.seme(ind, 'vita/suolo'); let vQui = null; const v = () => (vQui ? vQui() : I.hashU(S0, nC++, 7)); // (vQui: il caso di una colonia, col suo indirizzo nel tratto)
   // il lato del contesto; z ∈ [−BOX₂, 0], il taglio è z = 0. C.scatola (l'acqua libera): un cubo, perché nell'acqua le cose sono rade
   // e si vedono una dietro l'altra in profondità; le griglie dell'acqua e degli oggetti allora sono più rade (l'acqua è uniforme)
   const BOX = C.scatola ? [...C.scatola] : [2000, 1200, 500], RADA = !!C.scatola;
@@ -23,7 +23,8 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   const res = [];
   // LA RIVA (C.riva): z è la verticale (z = 0 il taglio, in alto); il fondo yb(x) < 0 sale verso sinistra, il mare arriva a ys. sopra(p) > 0 sopra il fondo.
   const RV = C.riva ?? null, RIVA = RV ? { ys: -RV.mare * 1e6 * U, yb: (x) => -(RV.y0 + RV.pendenza * (x - BOX[0] / 2) / (1e6 * U) + RV.onda.A * Math.sin((2 * Math.PI * x) / (RV.onda.L * 1e6 * U))) * 1e6 * U } : null;
-  const sopra = (p) => (RIVA ? p[2] - RIVA.yb(p[0]) : -1e9);
+  let SOPRA = 0; // (il suolo del tratto: la superficie scende a z = −SOPRA e sopra c'è l'aria, dove sporgono i granelli)
+  const sopra = (p) => (RIVA ? p[2] - RIVA.yb(p[0]) : SOPRA > 0 ? p[2] + SOPRA : -1e9);
   let fB = 1; if (RIVA) { let a = 0; for (let i = 0; i < 400; i++) a += Math.min(1, Math.max(0, (RIVA.yb((i + 0.5) * BOX[0] / 400) + BOX[2]) / BOX[2])); fB = a / 400; } // frazione della scatola sotto il fondo
   let fM = 0; if (RIVA) { let a = 0; for (let i = 0; i < 400; i++) { const yb = RIVA.yb((i + 0.5) * BOX[0] / 400); a += Math.max(0, RIVA.ys - Math.max(-BOX[2], yb)) / BOX[2]; } fM = a / 400; } // frazione d'acqua libera
   const grammiLetto = grammi * fB, grammiMare = Vcm3 * fM; // l'acqua di mare: un grammo per cm³
@@ -79,11 +80,13 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   // I GRANELLI DEL SUOLO (C.granelli, campione.js → suolo.js granelli3D): non un impaccamento a caso, ma quelli del tratto,
   // gli stessi che vede chi guarda da più lontano; prima i grossi in tutto il campione (≥ lato/100), poi, nella finestra, i fini
   const DAL_SUOLO = typeof C.granelli === 'function' && !RIVA && !C.parete;
+  const AGG_ARGILLA = 1e-5; // m: l'argilla del suolo nei suoi aggregati (suolo.js granelli3D, argilla) [R: domini sotto i 20 µm, Tisdall e Oades 1982]
   const metti3D = (lista, Us) => { const a2s = (c) => [c[0] * 1e6 * Us, c[1] * 1e6 * Us, c[2] * 1e6 * Us]; for (const q of lista) { const min = indiceMin(q.minerale), ab = MIN[min]?.abito ?? 0, o = q.orienta;
     const g = { c: a2s(q.c), r: (q.d / 2) * 1e6 * Us, min, a: ab === 1 ? 0.3 : ab === 2 ? 0.4 + 0.2 * (o[0] + 0.5) : 0.75 + 0.25 * (o[0] + 0.5), s: o[1] + 0.5 };
     if (dRadice(g.c) < 0) continue; grani.push(g); registra(g); } return lista.length; };
   const dGrossi = DAL_SUOLO ? Math.max(2e-6, C.lato / (FINESTRA && FINESTRA < C.lato ? 100 : 150)) : 0;
-  if (DAL_SUOLO) { const n = metti3D(C.granelli({ x0: -C.lato / 2, y0: -C.lato / 2, lato: C.lato, profondita: BOX[2] / U * 1e-6, dMin: dGrossi }), U);
+  let ORIGINE = DAL_SUOLO && C.granelli.centro ? [C.granelli.centro[0] - C.lato / 2, C.granelli.centro[1] - C.lato / 2] : null; // l'angolo della scatola nel tratto (m)
+  if (DAL_SUOLO) { const n = metti3D(C.granelli({ x0: -C.lato / 2, y0: -C.lato / 2, lato: C.lato, profondita: BOX[2] / U * 1e-6, dMin: dGrossi, argilla: FINESTRA && FINESTRA < C.lato ? null : AGG_ARGILLA }), U);
     res.push(`granelli del suolo (il modello booleano del tratto, suolo.js): ${n} di Ø ≥ ${(dGrossi * 1e6).toFixed(1)} µm`); }
   else for (const e of estratti) if (e[0] > RLIMO || RLIMO === Infinity) piazza(e, ovunque(e[0])); // sabbia (o tutto)
   if (RLIMO < Infinity && !DAL_SUOLO) { const volLimo = estratti.filter(([r]) => r <= RLIMO).reduce((a, [r]) => a + (4 / 3) * Math.PI * r ** 3, 0) / 3; // per la scatola (gli estratti sono ×3)
@@ -101,7 +104,7 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   // LA FINESTRA: un punto della superficie dei granelli, nei pori, vicino al taglio; tutto si ingrandisce di f = lato/finestra
   // attorno a quel punto (il taglio resta z = 0). Sono gli stessi granelli: la finestra è condizionata dal campione grande.
   // l'argilla per volume di granelli: dal modello booleano del suolo, la parte del vuoto dei grossi che l'argilla occupa (φ^(1−y) − φ)/(1 − φ^(1−y)); se no y/(1 − y)
-  const argPerGrani = C.argilla.perGrani ?? C.argilla.quota / (1 - C.argilla.quota);
+  const argPerGrani = DAL_SUOLO ? 0.02 : C.argilla.perGrani ?? C.argilla.quota / (1 - C.argilla.quota); // (dal suolo l'argilla sta negli aggregati; resta un velo [L: 2% del volume dei granelli])
   let tArgF = null; if (FINESTRA && FINESTRA < C.lato) { const f = C.lato / FINESTRA, zMax = (BOX[2] / f) * 0.8; let p0 = null;
     for (let t = 0; t < 20000 && !p0; t++) { const p = [BOX[0] * (0.2 + 0.6 * v()), BOX[1] * (0.2 + 0.6 * v()), -zMax * (0.2 + 0.6 * v())], d = Math.min(...[...grandi, ...vicini(p, 60)].map((g) => Math.hypot(...p.map((x, i) => x - g.c[i])) - g.r), 1e9), dr = dRadice(p);
       if (conRadice ? d > 0 && dr > 0 && dr < 60 / f : d > 0 && d < 60 / f) p0 = p; } // con la radice la finestra è sul rizoplano, dove la vita è più fitta
@@ -109,15 +112,22 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
     for (let t = 0; t < 20000 && !p0; t++) { const p = [BOX[0] * (0.1 + 0.8 * v()), BOX[1] * (0.1 + 0.8 * v()), -(BOX[2] / f) * (0.1 + 0.8 * v())], d = Math.min(...[...grandi, ...vicini(p, 60)].map((g) => Math.hypot(...p.map((x, i) => x - g.c[i])) - g.r), 1e9);
       if (d > 0 && (t > 10000 || d < 600 / f)) p0 = p; }
     if (!p0) throw new Error('nessuna superficie per la finestra');
-    { const A = grani.reduce((s2, g) => s2 + 4 * Math.PI * g.r ** 2, 0), V = grani.reduce((s2, g) => s2 + (4 / 3) * Math.PI * g.r ** 3, 0); tArgF = Math.min(0.3 * V / A * 3, (argPerGrani * V) / A) * f; } // il rivestimento del campione grande
+    { const A = grani.reduce((s2, g) => s2 + 4 * Math.PI * g.r ** 2, 0), V = grani.reduce((s2, g) => s2 + (4 / 3) * Math.PI * g.r ** 3, 0); tArgF = DAL_SUOLO || !(A > 0) ? null : Math.min(0.3 * V / A * 3, (argPerGrani * V) / A) * f; } // (dal suolo: dopo, su tutti i granelli della finestra) // il rivestimento del campione grande
     const nuovi = grani.map((g) => ({ ...g, c: [(g.c[0] - p0[0]) * f + BOX[0] / 2, (g.c[1] - p0[1]) * f + BOX[1] / 2, g.c[2] * f], r: g.r * f })).filter((g) => g.c[0] + g.r > -50 && g.c[0] - g.r < BOX[0] + 50 && g.c[1] + g.r > -50 && g.c[1] - g.r < BOX[1] + 50 && g.c[2] - g.r < 50 && g.c[2] + g.r > -BOX[2] - 50);
     grani.length = 0; grandi.length = 0; griglia.clear(); for (const g of nuovi) { grani.push(g); registra(g); }
     if (DAL_SUOLO) { const lf = C.lato / f, cx = p0[0] / U * 1e-6 - C.lato / 2, cy = p0[1] / U * 1e-6 - C.lato / 2, Uf = U * f; // i fini, nella finestra (in m dal punto)
-      const n = metti3D(C.granelli({ x0: cx - lf / 2, y0: cy - lf / 2, lato: lf, profondita: BOX[2] / Uf * 1e-6, dMin: Math.max(2e-6, lf / 150), dMax: dGrossi }), Uf);
+      if (ORIGINE) ORIGINE = [C.granelli.centro[0] + cx - lf / 2, C.granelli.centro[1] + cy - lf / 2];
+      const n = metti3D(C.granelli({ x0: cx - lf / 2, y0: cy - lf / 2, lato: lf, profondita: BOX[2] / Uf * 1e-6, dMin: Math.max(2e-6, lf / 150), dMax: dGrossi, argilla: AGG_ARGILLA }), Uf);
       res.push(`nella finestra i granelli fini del suolo: ${n} di Ø ${(Math.max(2e-6, lf / 150) * 1e6).toFixed(1)}–${(dGrossi * 1e6).toFixed(1)} µm`); }
     if (conRadice) { RAD = [(RAD[0] - p0[1]) * f + BOX[1] / 2, RAD[1] * f]; RR *= f; }
     U *= f; Vcm3 = (BOX[0] * BOX[1] * BOX[2]) / U ** 3 * 1e-12; grammi = Vcm3 * C.densita;
     res.push(`finestra di ${(FINESTRA * 1e6).toFixed(0)} µm a ${(p0[0] / U * f).toFixed(0)}, ${(p0[1] / U * f).toFixed(0)}, ${(-p0[2] / U * f).toFixed(0)} µm nel campione di ${(C.lato * 1e6).toFixed(0)} µm (×${f.toFixed(0)}): ${grani.length} granelli`); }
+  // LA SUPERFICIE DEL SUOLO DENTRO LA SCATOLA: nel modello booleano i centri stanno sotto z = 0 e i granelli ne sporgono; la
+  // scatola, tagliata a z = 0, mostrerebbe la sezione piatta. Si abbassa tutto di un quinto della scatola [L]: sopra c'è
+  // l'aria (niente acqua, niente frammenti), e chi arriva dal mondo vede la superficie in rilievo come dall'alto
+  if (DAL_SUOLO) { SOPRA = BOX[2] * 0.2; const tutti = grani.slice(); grani.length = 0; grandi.length = 0; griglia.clear();
+    for (const g of tutti) { g.c = [g.c[0], g.c[1], g.c[2] - SOPRA]; if (g.c[2] - g.r < 0) { grani.push(g); registra(g); } }
+    if (conRadice) RAD = [RAD[0], RAD[1] - SOPRA]; res.push(`la superficie del suolo a ${(SOPRA / U).toFixed(0)} µm sotto il bordo della scatola, l'aria sopra`); }
   // solido dentro la scatola (Monte Carlo) e acqua: il menisco riempie i pori più stretti del raggio capillare 2σ/|ψ|
   const statoAcqua = C.acqua.stato, rCap = statoAcqua === 'nessuna' ? 0 : C.acqua.rCap === Infinity ? 1e9 : (C.acqua.rCap ?? 0) * 1e6 * U; // unità; il raggio che lascia pieni θ dei pori
   const dGrano = (p, g) => Math.hypot(p[0] - g.c[0], p[1] - g.c[1], p[2] - g.c[2]) - g.r;
@@ -140,6 +150,7 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
       for (let t = 0; t < n; t++) f[t] = D2[id(t)]; const d = passa1(f, n); for (let t = 0; t < n; t++) D2[id(t)] = d[t]; } }
   const acqua = new Float32Array(NWt); let nS = 0, nW = 0; const rc2 = rCap > 0 ? (rCap / GW) ** 2 : -1;
   for (let n = 0; n < NWt; n++) { if (dS[n] < 0) { nS++; continue; } if (rCap >= 1e9 || (rc2 >= 0 && D2[n] > rc2)) { acqua[n] = 1; nW++; } } // saturo: ogni poro è pieno
+  if (SOPRA > 0) for (let k = 0; k < NW[2]; k++) for (let j = 0; j < NW[1]; j++) for (let i = 0; i < NW[0]; i++) { const n = iw(i, j, k); if (acqua[n] && -(k + 0.5) * GW > -SOPRA) { acqua[n] = 0; nW--; } } // sopra la superficie: aria
   if (RIVA) for (let k = 0; k < NW[2]; k++) for (let j = 0; j < NW[1]; j++) for (let i = 0; i < NW[0]; i++) { const n = iw(i, j, k), p = [(i + 0.5) * GW, (j + 0.5) * GW, -(k + 0.5) * GW]; // sopra il mare e sopra il fondo: aria
     if (acqua[n] && p[2] > RIVA.ys && p[2] > RIVA.yb(p[0])) { acqua[n] = 0; nW--; } }
   const fS = nS / NWt, fW = nW / NWt;
@@ -181,7 +192,7 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   // cellule nel campione = (cellule per grammo sul rizoplano) × grammi; per gilda in proporzione; microcolonie di taglia
   // geometrica con media 6 [R: Grundmann 2004; Raynaud e Nunan 2014: soprattutto cellule isolate e colonie < 10];
   // gli aerobi dove l'acqua è sottile (vicino all'aria), gli anaerobi nelle sacche d'acqua più profonde e nei frammenti.
-  const fattoreRiz = mb?.rizosfera?.rapporto ?? 1, cellule = [];
+  const fattoreRiz = mb?.rizosfera?.rapporto ?? 1, cellule = [], chiaveTratto = C.granelli?.chiave ?? ind;
   const HC = 10, posti = new Map(), kc = (p) => p.map((x) => Math.floor(x / HC)).join(',');
   const segna = (c) => { const k = kc(c); (posti.get(k) ?? posti.set(k, []).get(k)).push(c); };
   const occupato = (c, di) => { const b = c.map((x) => Math.floor(x / HC)); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++)
@@ -227,7 +238,25 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
     if (!coda) g.specieNelGrammo = pool.S; const cum = []; { let a = 0; for (const sp of pool.specie) { a += sp.peso; cum.push(a); } }
     const pesca = (u) => { let lo = 0, hi = cum.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < u) lo = m + 1; else hi = m; } return lo; };
     const anaer = g.ambito === 'anossico', attivi = mb.dormienza.attivi; let fatte = 0;
-    let falliti = 0; while (fatte < n && falliti < 20000) { const p0 = sullaSuperficie(anaer); if (!p0) { falliti++; continue; } let q = p0, nCol = 1; const sospesa = libera; if (!sospesa) while (v() > 1 / 6) nCol++; // geometrica, media 6; le sospese sono sole (o in catena, sotto)
+    // LE COLONIE CON L'INDIRIZZO NEL TRATTO (il suolo: ORIGINE): un reticolo di celle di LC nel tratto, ognuna col suo numero di
+    // colonie (Poisson, media perGrammo·ρ·V/6: 6 cellule per colonia, la media della geometrica sotto) e ogni colonia col suo
+    // caso: il punto di partenza è nella sua cella, poi la superficie bagnata più vicina; se lì non c'è, la colonia non c'è.
+    // Due finestre sovrapposte hanno le stesse colonie dove hanno gli stessi granelli
+    const eventi = []; let attese = 0;
+    if (ORIGINE && !RIVA) { const LC = 20 * U, Lm = 20e-6, ox = ORIGINE[0] / Lm, oy = ORIGINE[1] / Lm, oz = SOPRA / LC, m = gm.perGrammo * fattoreRiz * C.densita * (Lm * 100) ** 3 / 6;
+      attese = m * BOX[0] * BOX[1] * (BOX[2] - SOPRA) / LC ** 3; const i0 = Math.floor(ox), i1 = Math.floor(ox + BOX[0] / LC), j0 = Math.floor(oy), j1 = Math.floor(oy + BOX[1] / LC), k0 = Math.floor(-(BOX[2] / LC) + oz), k1 = Math.floor(oz);
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (let k = k0; k <= k1; k++) { const sc = I.seme(chiaveTratto, `colonie ${gi}/${i},${j},${k}`); let nc = 0; const r0 = () => I.hashU(sc, nc++, 1);
+        const quante = poisson(m, `${chiaveTratto}/colonie ${gi}/${i},${j},${k}`, 'n');
+        for (let q = 0; q < quante; q++) { const sq = I.hashU(sc, q, 2) * 4294967296 >>> 0; eventi.push({ sq, lo: [(i - ox) * LC, (j - oy) * LC, (k - oz) * LC] }); } } }
+    const daEventi = eventi.length > 0 || (ORIGINE && !RIVA); let ie = 0, colonieFatte = 0; const nMax = daEventi ? Infinity : n;
+    let falliti = 0; while (fatte < nMax && falliti < 20000) { let p0;
+      if (daEventi) { if (ie >= eventi.length) break; const e = eventi[ie++]; let nq = 0; vQui = () => I.hashU(e.sq, nq++, 3); const LC = 20 * U;
+        p0 = null; let bv = -1e9; for (let t = 0; t < (anaer ? 12 : 3); t++) { let p = e.lo.map((x) => x + LC * v()), s0; for (let k = 0; k < 30; k++) { s0 = solido(p); if (Math.abs(s0) < 2) break; const nn = norma(grad(solido, p)); p = p.map((x, i2) => x - nn[i2] * s0); }
+          if (Math.abs(s0) > 4 || p[0] < 0 || p[0] > BOX[0] || p[1] < 0 || p[1] > BOX[1] || p[2] > -8 || p[2] < -BOX[2] || acquaDi(p.map((x, i2) => x + norma(grad(solido, p))[i2] * 8)) > -2) continue;
+          const val = anaer ? distAria(p) : -distAria(p); if (val > bv) { bv = val; p0 = p; } }
+        if (!p0) { vQui = null; continue; } }
+      else p0 = sullaSuperficie(anaer);
+      if (!p0) { falliti++; continue; } let q = p0, nCol = 1; const sospesa = libera; if (!sospesa) while (v() > 1 / 6) nCol++; // geometrica, media 6; le sospese sono sole (o in catena, sotto)
       const js = pesca(v() * cum[cum.length - 1]), sp = pool.specie[js], gid = base + js, catena = sp.forma === 'filamento';
       let ultimo = null; // la colonia cresce di fianco all'ultima cellula (in fila se la specie fa filamenti); se il posto è preso prova un altro lato
       for (let c = 0, prove = 0; c < nCol && fatte < n && prove < 8; ) { const ce = cellulaDi(sp, attivi, v(), v(), v()), lu = ce.L * U, di = ce.d * U;
@@ -241,9 +270,10 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
         let q2 = catena && prove === 0 ? o.q.map((x, i) => x + o.t[i] * (o.lu + 1)) // la catena prosegue in fila (e ogni tanto ramifica, sopra)
           : o.q.map((x, i) => x + side[i] * (o.di + 1) * (v() < 0.5 ? 1 : -1) + o.t[i] * (v() - 0.5) * 2 * o.lu);
         for (let k = 0; k < 20; k++) { const s = solido(q2); if (Math.abs(s) < 1) break; const n2 = norma(grad(solido, q2)); q2 = q2.map((x, i) => x - n2[i] * s); } q = q2; }
-      if (!ultimo) falliti++; }
+      vQui = null; if (!ultimo) falliti++; else colonieFatte++; }
+    if (daEventi) { g.colonie = colonieFatte; g.coloniaAttese = attese; }
     g.nelCampione = (g.nelCampione ?? 0) + fatte; if (coda) g.nelMare = (g.nelMare ?? 0) + fatte; } };
-  if (mb && disegnaCellule) { GILDE.forEach((g) => { g.nelCampione = 0; });
+  if (mb && disegnaCellule) { GILDE.forEach((g) => { g.nelCampione = 0; g.colonie = undefined; g.coloniaAttese = undefined; });
     if (RIVA) { ZONA = 'letto'; popola(mb, grammiLetto, ind, ''); const MM = RV.acqua.vita.mb; ZONA = 'colonna'; LIBERI = 1; popola(MM, grammiMare, `${ind}/acqua`, ' mare'); ZONA = null; LIBERI = C.vita.liberi;
       res.push(`nell'acqua sopra il fondo ${GILDE.reduce((a, g) => a + (g.nelMare ?? 0), 0)} cellule libere (attese ${(MM.gilde.reduce((a, g) => a + g.perGrammo, 0) * grammiMare).toFixed(1)} in ${(grammiMare * 1e3).toFixed(4)} µL)`); }
     else popola(mb, grammi, ind, ''); }
@@ -266,6 +296,7 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   if (mb && disegnaCellule) { const top = [...specieNelCampione.entries()].sort((a, b) => b[1] - a[1]);
     res.push(`specie nel campione ${specieNelCampione.size} (nel grammo: ${GILDE.map((g) => g.specieNelGrammo).join(' + ')}); le più comuni: ${top.slice(0, 5).map(([k, n]) => `${tutteSpecie[k].nome} [${tutteSpecie[k].forma}] ${n}`).join(', ')}`);
     const dorm = cellule.filter((c) => c.dorm).length, spore = cellule.filter((c) => c.fo === 8).length; res.push(`dormienti ${dorm} (spore ${spore})`); }
+  if (mb && disegnaCellule && GILDE.some((g) => g.colonie != null)) res.push(`colonie con l'indirizzo nel tratto (celle di 20 µm): ${GILDE.reduce((a, g) => a + (g.colonie ?? 0), 0)} (attese ${GILDE.reduce((a, g) => a + (g.coloniaAttese ?? 0), 0).toFixed(0)})`);
   if (mb && disegnaCellule) res.push(`batteri ${cellule.length} (${GILDE.map((g) => `${g.nome.split(' ')[0]} ${g.nelCampione}`).join(', ')})`);
 
   // ---------------------------------------------------------------- virus: Poisson nel campione, sospesi nell'acqua

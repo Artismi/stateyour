@@ -146,7 +146,7 @@ export function contestoDelPianeta(S, lon, lat, { tessera = null, indirizzo = nu
     const d84 = Math.max(...grosse.map((c) => c.d50 * Math.exp(c.sigma * Math.LN2)));
     return { indirizzo: ind, nome: `suolo su ${p.tipo}`, tipo: 'suolo', T, porosita: su.phi, densita: (su.rhoSolido * (1 - su.phi)) / 1000,
       argilla: { quota: fTot / (fTot + mTot), perGrani: (su.phi ** (mTot / (fTot + mTot)) - su.phi) / (1 - su.phi ** (mTot / (fTot + mTot))), nome: fini.map((c) => c.nome).join(', ') || 'argilla', colore: fini[0] ? (ASPETTO[fini[0].nome]?.[0] ?? hex(fini[0].colore)) : '#b9773e' },
-      classi, minerali: grosse.map((c) => ({ nome: c.minerale, ...aspetto(c.minerale, c.colore) })), acqua: { stato: statoAcqua, rCap, theta }, aria, vita: vitaQui, lato: limita(3 * d84, 200e-6, 3e-3),
+      classi, minerali: grosse.concat(fini).map((c) => ({ nome: c.minerale, ...aspetto(c.minerale, c.colore) })), acqua: { stato: statoAcqua, rCap, theta }, aria, vita: vitaQui, lato: limita(3 * d84, 200e-6, 3e-3),
       padre: p, argVita, granelli: granelliDelTratto(S, lon, lat, tessera), acquaDeiPori: (z) => campioneDeiPori(acquaDelPunto(p, z)), descrizione: `Un campione di suolo su ${p.tipo} (spessore ${su.h.toFixed(2)} m, ${Math.round(T - 273.15)} °C, ${Math.round(p.pioggia * 1000)} mm di pioggia l'anno)` };
   }
   // roccia nuda: cristalli della taglia della roccia, crepe di raffreddamento
@@ -161,8 +161,9 @@ export { SUOLO };
 // → ({ x0, y0, lato, profondita, dMin, dMax }) → [{ c (m, dall'angolo della finestra), d, assi, orienta, minerale }]
 function granelliDelTratto(S, lon, lat, tessera) {
   const t = trattoSuolo(S, lon, lat, tessera ? { tessera } : {}); if (!t) return null; const [xc, yc] = nelTrattoSuolo(t, lon, lat);
-  return ({ x0, y0, lato, profondita, dMin, dMax = Infinity }) => granelli3D(t, { centro: [xc + x0 + lato / 2, yc + y0 + lato / 2], lato, profondita, dVis: dMin, dMax })
+  const f = ({ x0, y0, lato, profondita, dMin, dMax = Infinity, argilla = null }) => granelli3D(t, { centro: [xc + x0 + lato / 2, yc + y0 + lato / 2], lato, profondita, dVis: dMin, dMax, argilla })
     .map((g) => ({ ...g, c: [g.c[0] - xc - x0, g.c[1] - yc - y0, g.c[2]] }));
+  f.centro = [xc, yc]; f.chiave = t.chiave; return f; // (il punto nel tratto, m, e l'indirizzo del tratto: per le colonie)
 }
 
 // LA VITA DI UN SUOLO SENZA PIANTE. I rami dell'indirizzo (vita.js): «vita/abiogenesi» del pianeta apre la vita; «vita/eucarioti»

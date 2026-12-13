@@ -149,6 +149,11 @@ prova('il vuoto fra i granelli grossi di un cubo di 2 cm ridà φ^(1−y) del su
   const g2 = SU.granelli3D(tr, { centro: [c[0] + L / 2, c[1]], lato: L, profondita: L, dVis: L / 100 }), chiave = (q) => q.c.join(',') + '|' + q.d;
   const comuni = (q) => q.c[0] - q.d > c[0] && q.c[0] + q.d < c[0] + L / 2 && q.c[1] - q.d > c[1] - L / 2 && q.c[1] + q.d < c[1] + L / 2;
   const A = new Set(g.filter(comuni).map(chiave)), B = new Set(g2.filter(comuni).map(chiave)); assert.ok(A.size > 50); assert.deepEqual([...A].sort(), [...B].sort());
+  // l'argilla nei suoi aggregati (argilla: 10 µm): il vuoto lasciato dai soli aggregati è φ^y, e con i grossi (indipendenti) φ
+  const La = 1e-4, stA = []; for (let k = 0; k < K; k++) { const ck = [c[0] + 0.1 * k + 0.05, c[1]], ga = SU.granelli3D(tr, { centro: ck, lato: La, profondita: La, dVis: 5e-7, argilla: 1e-5 }).filter((q) => q.argilla); let vuoti = 0;
+    for (let i = 0; i < N; i++) { const p = [ck[0] - La / 4 + rnd() * La / 2, ck[1] - La / 4 + rnd() * La / 2, -La / 4 - rnd() * La / 2]; if (!ga.some((q) => Math.abs(q.c[0] - p[0]) < q.d && Math.abs(q.c[1] - p[1]) < q.d && Math.abs(q.c[2] - p[2]) < q.d && dentro(p, q))) vuoti++; } stA.push(vuoti / N); }
+  const fA = media(stA), phiA = tr.padre.suolo.phi ** y, sdA = scarto(stA) / Math.sqrt(K); assert.ok(Math.abs(fA - phiA) < QUATTRO * sdA, `vuoto dell'argilla ${fA} contro φ^y ${phiA}`);
+  console.log(`      l'argilla in aggregati di 10 µm: vuoto ${num(fA)} ± ${num(sdA)} contro φ^y ${num(phiA)}; insieme ai grossi ${num(f * fA)} contro φ ${num(tr.padre.suolo.phi)}`);
   console.log(`      ${g.length} granelli, vuoto fra i grossi ${num(f)} ± ${num(sd)} contro φ^(1−y) ${num(phi)}; parte comune ${A.size} granelli identici`);
 });
 
