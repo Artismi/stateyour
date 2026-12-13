@@ -203,7 +203,7 @@ fn coloreDolomia(p: vec3<f32>, base: vec3<f32>, fp: f32) -> vec3<f32> {
   // colature nere: rumore 3D stirato × 40 in verticale, strette (3–12 m) e lunghe; ~20 % della parete
   let s1 = rum(vec3<f32>(p.xy / 3.0, p.z / 120.0) + 1.7); let s2 = rum(vec3<f32>(p.xy / 12.0, p.z / 300.0) + 9.1);
   let w1 = vis(3.0, fp); let w2 = vis(12.0, fp);
-  let righe = smoothstep(0.8, 1.4, s1) * w1 + smoothstep(0.9, 1.6, s2) * w2;
+  let righe = smoothstep(1.0, 1.5, s1) * w1 + smoothstep(1.2, 1.7, s2) * w2;
   let media = 0.12 * (1.0 - w1) + 0.08 * (1.0 - w2);                        // sotto l'impronta: la copertura media
   // biologia ed esposizione (dossier 24): le colature nere sono cianobatteri (Gloeocapsa) dove l'acqua scorre a lungo:
   // più fitte sulle pareti a nord (ombra, umido) e nei 15–20 m sotto ogni cengia, che raccoglie l'acqua [a memoria, DEBOLE]
@@ -426,7 +426,7 @@ fn dettaglio(p: vec3<f32>, fp: f32) -> vec3<f32> {
 // due famiglie verticali), ognuna tagliata dalla superficie del massiccio gonfiata di a (sporgenza del blocco, 0–3 m) e
 // staccata dalle vicine da una fessura vuota di larghezza g; sotto, il nucleo (la superficie rientrata di 0,5 m). Due
 // livelli: blocchi da 18 m e da 6 m (×carattere del banco). Ne vengono facce verticali, spigoli, fessure profonde, gradini e
-// tettini con strapiombo, che una mappa di quote non può avere. Un blocco su sei manca (crollato): lì affiora il nucleo.
+// tettini con strapiombo, che una mappa di quote non può avere. Tre livelli: 45 m (pilastri, sporgenza fino a 10 m), 18, 6 m. Un blocco su sei manca (crollato): lì affiora il nucleo.
 fn sdBox(q: vec3<f32>, b: vec3<f32>, r: f32) -> f32 { let d = abs(q) - b + vec3<f32>(r); return length(max(d, vec3<f32>(0.0))) + min(max(d.x, max(d.y, d.z)), 0.0) - r; }
 fn livelloBlocchi(p: vec3<f32>, d0: f32, s: f32, aMax: f32, k: i32) -> f32 {
   let bl = bloccoGiunti(p + vec3<f32>(f32(k) * 83.0), s);
@@ -438,21 +438,41 @@ fn livelloBlocchi(p: vec3<f32>, d0: f32, s: f32, aMax: f32, k: i32) -> f32 {
 }
 fn sdRoccia(p: vec3<f32>, d0: f32, fp: f32) -> f32 {
   let bc = banco(p); var d = d0 + 0.5 + bc.z;                                   // nucleo (rientra di più nei banchi sottili)
-  let s1 = 18.0 * bc.x; let s2 = 6.0 * bc.x; let a1 = 3.0 * bc.y; let a2 = 1.2 * bc.y;
+  let s0 = 45.0 * bc.x; let s1 = 18.0 * bc.x; let s2 = 6.0 * bc.x; let a0 = 10.0 * bc.y; let a1 = 5.0 * bc.y; let a2 = 1.2 * bc.y;
   // sotto ~3 impronte di pixel il livello si sostituisce con la sua sporgenza media (niente sfarfallio)
   let w1 = smoothstep(2.0 * fp, 5.0 * fp, s1 * 0.5); let w2 = smoothstep(2.0 * fp, 5.0 * fp, s2 * 0.5);
+  let w0 = smoothstep(2.0 * fp, 5.0 * fp, s0 * 0.5);
+  var l0 = d0 - 0.5 * a0; if (w0 > 0.0) { l0 = mix(l0, livelloBlocchi(p, d0, s0, a0, 2), w0); }
   var l1 = d0 - 0.5 * a1; if (w1 > 0.0) { l1 = mix(l1, livelloBlocchi(p, d0, s1, a1, 0), w1); }
   var l2 = d0 - 0.5 * a2; if (w2 > 0.0) { l2 = mix(l2, livelloBlocchi(p, d0, s2, a2, 1), w2); }
-  d = min(d, min(l1, l2));
+  d = min(d, min(l0, min(l1, l2)));
   return d - 0.15 * frattale(p, P.bR, fp);                                      // grana fine
 }
 fn rocciaFoto(p: vec3<f32>) -> bool { if (P.foto < 0.5) { return false; } let g = campo(p.x, p.y); return g.x <= 0.0 && g.y <= 0.5 && fraRoccia(p) >= 0.5; }
 // distanza con segno (approssimata) dalla superficie spostata; lontano dalla superficie la sola quota
 fn sdist(p: vec3<f32>, fp: f32) -> f32 {
-  let h = max(alt(p), 0.0); let dz = p.z - h; if (dz > P.dMax || P.mA <= 0.0 || h <= 0.0) { return dz; }
+  let h = max(alt(p), 0.0); let dz = p.z - h;
+  if (P.mA <= 0.0 || h <= 0.0) { return dz; }
+  if (P.foto < 0.5 && dz > P.dMax) { return dz; }
+  if (P.foto > 0.5 && dz > 900.0) { return dz; }
   let e = P.lato / P.n; let gx = (quota(p.x + e, p.y) - quota(p.x - e, p.y)) / (2.0 * e); let gy = (quota(p.x, p.y + e) - quota(p.x, p.y - e)) / (2.0 * e);
-  let d0 = dz / sqrt(1.0 + gx * gx + gy * gy);
-  if (rocciaFoto(p)) { return 0.5 * sdRoccia(p, d0, fp); }                      // 0,5 (0,8 lasciava buchi sulle creste): le scatole nei giunti deformati non sono distanze esatte
+  var d0 = dz / sqrt(1.0 + gx * gx + gy * gy);
+  if (P.foto > 0.5) {
+    if (dz > P.dMax) { d0 = dz; }   // sopra il ciglio di una parete quota/pendenza dà distanze minuscole a centinaia di metri dalla roccia (blocchi in volo)
+    // distanza orizzontale dalla parete (dossier 24): accanto a una parete verticale la quota sopra il terreno sottostante è
+    // di centinaia di metri anche a 5 m dalla roccia; si cerca verso monte (gradiente su 2 celle) il punto in cui la
+    // superficie supera la quota del punto, a passi di dMax/6, e si interpola. Senza, i blocchi non potevano sporgere
+    let gx2 = quota(p.x + 2.0 * e, p.y) - quota(p.x - 2.0 * e, p.y); let gy2 = quota(p.x, p.y + 2.0 * e) - quota(p.x, p.y - 2.0 * e);
+    let gl2 = length(vec2<f32>(gx2, gy2));
+    if (gl2 > 1e-3 && dz > 0.0) { let u = vec2<f32>(gx2, gy2) / gl2; var rp = 0.0; var zp = dz;
+      for (var k = 1; k <= 6; k++) { let r = f32(k) * P.dMax / 6.0; let z = p.z - quota(p.x + u.x * r, p.y + u.y * r);
+        if (z <= 0.0) { d0 = min(d0, rp + (r - rp) * zp / max(zp - z, 1e-3)); break; } rp = r; zp = z; } }
+    if (d0 > P.dMax) { return d0; }
+    // roccia se lo è la cella sotto o quella 12 m verso monte (davanti a una parete la cella sotto è già il pendio)
+    let gl = max(gl2, 1e-4);
+    if (rocciaFoto(p) || rocciaFoto(p + vec3<f32>(gx2, gy2, 0.0) / gl * 12.0)) { return 0.5 * sdRoccia(p, d0, fp); } // 0,5: le scatole nei giunti deformati non sono distanze esatte
+    return d0 - dettaglio(p, fp).x;
+  }
   return d0 - dettaglio(p, fp).x;
 }
 fn raggio(d: vec3<f32>) -> vec3<f32> {
@@ -464,7 +484,7 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
     p = P.occhio + d * t; let fp = t * kp; let sd = sdist(p, fp);
     if (sd < 0.3 * fp + 0.01) { colpo = 1; break; }
     if (t > 60000.0) { break; }
-    t0 = t; if (sd > P.dMax) { var st = max(sd * 0.3, P.lato / P.n * 0.25); if (P.foto > 0.5 && sd < 800.0) { st = min(st, max(3.0 * P.lato / P.n, 0.05 * t)); } t += st; } else { t += max(sd * 0.5, 0.3 * fp + 0.01); } // con FOTO il passo in quota è limitato: accanto a pareti verticali la quota sopra il terreno non è una distanza e scavalca le creste sottili
+    t0 = t; if (sd > P.dMax) { var st = max(sd * 0.3, P.lato / P.n * 0.25); if (P.foto > 0.5 && sd < 800.0) { st = min(st, max(2.0 * P.lato / P.n, 0.02 * t)); } t += st; } else { t += max(sd * 0.5, 0.3 * fp + 0.01); } // con FOTO il passo in quota è limitato: accanto a pareti verticali la quota sopra il terreno non è una distanza e scavalca le creste sottili
   }
   // sulle pareti ripide il passo in quota scavalca il punto d'impatto e il raggio finisce dentro la roccia (ombre nere a
   // strisce): bisezione fra l'ultimo punto sopra e il primo sotto
