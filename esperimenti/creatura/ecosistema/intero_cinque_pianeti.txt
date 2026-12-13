@@ -1,0 +1,76 @@
+
+cosmo 1/galassia 0/stella 29/pianeta 10
+  perché: acqua liquida a 15 °C
+  perché: luce in superficie 79.4 µmol/m²/s (20% della Terra) da una stella di 4769 K
+  perché: le alghe crescono 0.28 al giorno (calore e luce)
+  perché: fosforo sciolto 0.000019 mol/kg: alghe al più 2.0 mol C/m³
+  perché: ossigeno nell'aria 0.71 bar, sciolto 4.1e+2% di quello con cui sono calcolati i corpi (ramo: la fotosintesi lo libera; con le alghe che il fosforo permette il carbonio sepolto è 9.3e+2% della Terra, K_oxy 31; il fuoco lo ferma al 35% dell'aria)
+  perché: l'ossigeno sciolto basta, per diffusione, a corpi fino a 1.3 mm di raggio (chi è più grande deve portarlo dentro col sangue)
+  10 nicchie, 14766380043180 specie su 1 km², radice 8790 Ma
+      4.9 µm  luce 0.3 bocca 0  livello 1.0    7.5e+7 per m²  17960950308 specie  separata 3668 Ma
+      6.4 µm  luce 0.3 bocca 0  livello 1.0   5.9e+10 per m²  14167776405944 specie  separata 3497 Ma
+      8.2 µm  luce 0.3 bocca 0.6  livello 1.2    2.4e+9 per m²  580623798223 specie  separata 3497 Ma
+   4.9e+2 µm  luce 0.3 bocca 0.6  livello 1.7       1.4 per m²     345 specie  separata 3862 Ma
+   6.4e+2 µm  luce 0.3 bocca 0.6  livello 1.7    5.5e+4 per m²  13177658 specie  separata 3512 Ma
+   8.2e+2 µm  luce 0.3 bocca 0.6  livello 2.1    2.3e+4 per m²  5560870 specie  separata 3512 Ma
+   1.1e+3 µm  luce 0.3 bocca 0.6  livello 2.5    6.1e+2 per m²  146713 specie  separata 3649 Ma
+   1.4e+3 µm  luce 0.3 bocca 0.6  livello 2.7        13 per m²    3020 specie  separata 4034 Ma
+   1.8e+3 µm  luce 0.3 bocca 0.6  livello 2.8      0.40 per m²      95 specie  separata 3515 Ma
+   2.3e+3 µm  luce 0.3 bocca 0.6  livello 2.8     0.020 per m²       4 specie  separata 3515 Ma
+
+cosmo 1/galassia 0/stella 10/pianeta 5
+  perché: acqua liquida a 28 °C
+  perché: luce in superficie 6.73 µmol/m²/s (2% della Terra) da una stella di 3316 K
+  perché: le alghe crescono 0.075 al giorno (calore e luce)
+  perché: fosforo sciolto 0.0000038 mol/kg: alghe al più 0.41 mol C/m³
+  perché: ossigeno nell'aria 2.3 bar, sciolto 1.1e+3% di quello con cui sono calcolati i corpi (ramo: la fotosintesi lo libera; con le alghe che il fosforo permette il carbonio sepolto è 1.9e+2% della Terra, K_oxy 6.3)
+  perché: l'ossigeno sciolto basta, per diffusione, a corpi fino a 1.1 mm di raggio (chi è più grande deve portarlo dentro col sangue)
+  11 nicchie, 33288796814176 specie su 1 km², radice 8153 Ma
+     0.49 µm  luce 0 bocca 0  livello 1.0   1.4e+11 per m²  33275458132600 specie  separata 4385 Ma
+       23 µm  luce 0.6 bocca 0  livello 1.0    4.4e+6 per m²  1052494425 specie  separata 3896 Ma
+       30 µm  luce 0.3 bocca 0.3  livello 1.0    1.8e+6 per m²  443721907 specie  separata 3896 Ma
+       38 µm  luce 0.3 bocca 0.6  livello 1.0    4.9e+7 per m²  11842430947 specie  separata 3723 Ma
+   2.3e+3 µm  luce 0.3 bocca 0.6  livello 2.0      0.29 per m²      70 specie  separata 3483 Ma
+   3.0e+3 µm  luce 0.3 bocca 0.6  livello 2.1        92 per m²   22055 specie  separata 3483 Ma
+   3.8e+3 µm  luce 0.3 bocca 0.6  livello 2.9        45 per m²   10907 specie  separata 3570 Ma
+   4.9e+3 µm  luce 0.3 bocca 0.6  livello 3.2       5.1 per m²    1224 specie  separata 3570 Ma
+   6.4e+3 µm  luce 0.3 bocca 0.6  livello 3.2      0.17 per m²      39 specie  separata 3147 Ma
+   8.2e+3 µm  luce 0.3 bocca 0.6  livello 3.3    0.0054 per m²       1 specie  separata 3147 Ma
+   1.1e+4 µm  luce 0.3 bocca 0.6  livello 3.3   0.00025 per m²       1 specie  separata 3793 Ma
+
+cosmo 1/galassia 0/stella 13/pianeta 0
+  perché: acqua liquida a 21 °C
+  perché: luce in superficie 3.34 µmol/m²/s (1% della Terra) da una stella di 2982 K
+  perché: le alghe crescono 0.024 al giorno (calore e luce)
+  perché: fosforo sciolto 0.0000034 mol/kg: alghe al più 0.37 mol C/m³
+  perché: ossigeno nell'aria 1.6 bar, sciolto 8.2e+2% di quello con cui sono calcolati i corpi (ramo: la fotosintesi lo libera; con le alghe che il fosforo permette il carbonio sepolto è 1.7e+2% della Terra, K_oxy 5.6)
+  perché: l'ossigeno sciolto basta, per diffusione, a corpi fino a 1.4 mm di raggio (chi è più grande deve portarlo dentro col sangue)
+  10 nicchie, 22582497214251 specie su 1 km², radice 3792 Ma
+     0.49 µm  luce 0 bocca 0  livello 1.0   9.3e+10 per m²  22393011347828 specie  separata 3530 Ma
+       11 µm  luce 0.6 bocca 0.3  livello 1.0    6.9e+6 per m²  1663263902 specie  separata 3530 Ma
+       14 µm  luce 0.6 bocca 0.3  livello 1.0    7.8e+8 per m²  187821907543 specie  separata 3669 Ma
+   8.2e+2 µm  luce 0.3 bocca 0.6  livello 1.9    2.5e+2 per m²   59880 specie  separata 3153 Ma
+   1.1e+3 µm  luce 0.3 bocca 0.6  livello 2.0    1.7e+3 per m²  399057 specie  separata 3153 Ma
+   1.4e+3 µm  luce 0.3 bocca 0.6  livello 2.7    8.7e+2 per m²  207826 specie  separata 3545 Ma
+   1.8e+3 µm  luce 0.3 bocca 0.6  livello 3.0    1.1e+2 per m²   27036 specie  separata 3513 Ma
+   2.3e+3 µm  luce 0.3 bocca 0.6  livello 3.1       4.7 per m²    1137 specie  separata 3513 Ma
+   3.0e+3 µm  luce 0.3 bocca 0.6  livello 3.2      0.17 per m²      41 specie  separata 3676 Ma
+   3.8e+3 µm  luce 0.3 bocca 0.6  livello 3.2    0.0082 per m²       1 specie  separata 3689 Ma
+
+cosmo 1/galassia 0/stella 4/pianeta 3
+  perché: acqua liquida a 12 °C
+  perché: luce in superficie 134 µmol/m²/s (34% della Terra) da una stella di 4359 K
+  perché: le alghe crescono 0.32 al giorno (calore e luce)
+  perché: fosforo sciolto 2.9e-7 mol/kg: alghe al più 0.031 mol C/m³
+  perché: ossigeno nell'aria 3.2e-37 bar, sciolto 1.9e-34% di quello con cui sono calcolati i corpi (ramo: la fotosintesi lo libera; con le alghe che il fosforo permette il carbonio sepolto è 14% della Terra, K_oxy 0.48)
+  perché: senza ossigeno nessun corpo più grande di un microbo: la vita resta nei tappeti (il ramo cosmo 1/galassia 0/stella 4/pianeta 3/vita/fotosintesi_ossigenica libererebbe ossigeno)
+
+cosmo 1/galassia 0/stella 1/pianeta 2
+  perché: acqua liquida a 7 °C
+  perché: luce in superficie 271 µmol/m²/s (69% della Terra) da una stella di 6306 K
+  perché: le alghe crescono 0.28 al giorno (calore e luce)
+  perché: fosforo sciolto 4.7e-10 mol/kg (lo limita: apatite, pH 7.9): alghe al più 0.000050 mol C/m³
+  perché: ossigeno nell'aria 3.9e-36 bar, sciolto 2.6e-33% di quello con cui sono calcolati i corpi (ramo: la fotosintesi lo libera; con le alghe che il fosforo permette il carbonio sepolto è 0.023% della Terra, K_oxy 0.00077)
+  perché: senza ossigeno nessun corpo più grande di un microbo: la vita resta nei tappeti (il ramo cosmo 1/galassia 0/stella 1/pianeta 2/vita/fotosintesi_ossigenica libererebbe ossigeno)
+
+[exited with code 0]
