@@ -180,3 +180,14 @@ Il browser (Playwright + Chromium già installati): servire la radice del reposi
 - `src/tre/tessere.worker.js` — i granelli della finestra fine
 - `src/camera/chimica.js` — i colori USGS dei minerali
 - `test/test_suolo.mjs` — prova I
+
+## Terzo aggancio: dalla scena micro al bagno molecolare (13 dicembre)
+- **Il bagno sotto la scena micro sa che cosa c'era sotto la mira.** `micro3d.js` restituisce i granelli (centro, raggio, minerale); `laboratorio.js granoSottoMira` trova quello che il bersaglio della camera tocca:
+  - dentro un granello: il bagno è il suo cristallo, con la sua taglia (`granoM` = il diametro del granello; un granello del suolo è di solito un cristallo solo);
+  - nel poro, a più di 1 µm [L] dal granello più vicino e col poro pieno per più di metà: il bagno è l'acqua dei pori (`campione.js acquaDeiPori`).
+  Prima il minerale si tirava a sorte fra quelli del suolo, per indirizzo.
+- **Il colore di sopra.** `vista_micro.js mediaColore` legge la media del terzo centrale dello schermo e la passa come `coloreSopra`: l'ottica degli atomi (`bagno_pieno.js tavolozzaOttica`) parte da lì, ΔE 0 da lontano. Prima, scendendo dalla scena micro, il bagno partiva dal grigio 128 e i toni degli elementi erano inventati attorno al grigio: è questo che rendeva peggio di quanto la resa prometteva. Foto prima/dopo a 300, 20 e 2 nm: `prove/bagno_resa2/dal_micro_prima_dopo.jpg` (prova: `dal_micro.mjs`).
+- **I minerali senza cella** (feldspato, mica, biotite, orneblenda, goethite…) prendono il reticolo del parente più vicino che ce l'ha (`minerali_celle.js VICINI`, A MANO, dichiarato), e il bagno lo dice. Prima il solido restava senza reticolo.
+- **Unito** l'ultimo commit di `claude/dinamica-reversibile` (blocchi da 45 m in `dinamica/resa.js`, fuori dall'app).
+- **Non unito:** `claude/vita-anatomia` e `claude/vita` vanno in conflitto fra loro su `src/vita/creatura.js` e `research_notes/Vita/24_creatura.md`, e le creature non sono ancora agganciate al simulatore. La loro unione tocca chi le scrive.
+- **Resta:** in swiftshader la scena micro è troppo lenta per scendere a rotella fino al bagno (la catena si è fermata a 2 µm); va vista su una GPU vera. Le frange di Fourier a 20 nm nella caolinite non si vedono: da controllare.
