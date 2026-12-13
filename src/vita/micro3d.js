@@ -80,6 +80,10 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   // I GRANELLI DEL SUOLO (C.granelli, campione.js → suolo.js granelli3D): non un impaccamento a caso, ma quelli del tratto,
   // gli stessi che vede chi guarda da più lontano; prima i grossi in tutto il campione (≥ lato/100), poi, nella finestra, i fini
   const DAL_SUOLO = typeof C.granelli === 'function' && !RIVA && !C.parete;
+  // LA RADICE CON L'INDIRIZZO NEL TRATTO: una per striscia di larghezza la distanza media fra le radici, lungo x, alla y che dà
+  // il caso della striscia: il campione (largo più di quella distanza) contiene quella della striscia del punto
+  if (DAL_SUOLO && conRadice && luogo === 'pianeta' && C.granelli.centro && mb?.radici?.distanzaMedia > 0) { const D = mb.radici.distanzaMedia, yc = C.granelli.centro[1], j = Math.floor(yc / D);
+    const yr = (j + I.hashU(I.seme(C.granelli.chiave, `radice ${j}`), 0, 1)) * D, yScena = (yr - (yc - C.lato / 2)) * 1e6 * U; if (yScena > RR && yScena < BOX[1] - RR) RAD = [yScena, RAD[1]]; }
   const AGG_ARGILLA = 1e-5; // m: l'argilla del suolo nei suoi aggregati (suolo.js granelli3D, argilla) [R: domini sotto i 20 µm, Tisdall e Oades 1982]
   const metti3D = (lista, Us) => { const a2s = (c) => [c[0] * 1e6 * Us, c[1] * 1e6 * Us, c[2] * 1e6 * Us]; for (const q of lista) { const min = indiceMin(q.minerale), ab = MIN[min]?.abito ?? 0, o = q.orienta;
     const g = { c: a2s(q.c), r: (q.d / 2) * 1e6 * Us, min, a: ab === 1 ? 0.3 : ab === 2 ? 0.4 + 0.2 * (o[0] + 0.5) : 0.75 + 0.25 * (o[0] + 0.5), s: o[1] + 0.5 };
@@ -87,7 +91,7 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   const dGrossi = DAL_SUOLO ? Math.max(2e-6, C.lato / (FINESTRA && FINESTRA < C.lato ? 100 : 150)) : 0;
   let ORIGINE = DAL_SUOLO && C.granelli.centro ? [C.granelli.centro[0] - C.lato / 2, C.granelli.centro[1] - C.lato / 2] : null; // l'angolo della scatola nel tratto (m)
   if (DAL_SUOLO) { const n = metti3D(C.granelli({ x0: -C.lato / 2, y0: -C.lato / 2, lato: C.lato, profondita: BOX[2] / U * 1e-6, dMin: dGrossi, argilla: FINESTRA && FINESTRA < C.lato ? null : AGG_ARGILLA }), U);
-    res.push(`granelli del suolo (il modello booleano del tratto, suolo.js): ${n} di Ø ≥ ${(dGrossi * 1e6).toFixed(1)} µm`); }
+    res.push(`granelli${C.tipo === 'suolo' && C.padre ? ' del suolo' : ''} (il modello booleano con l'indirizzo nel luogo, suolo.js): ${n} di Ø ≥ ${(dGrossi * 1e6).toFixed(1)} µm`); }
   else for (const e of estratti) if (e[0] > RLIMO || RLIMO === Infinity) piazza(e, ovunque(e[0])); // sabbia (o tutto)
   if (RLIMO < Infinity && !DAL_SUOLO) { const volLimo = estratti.filter(([r]) => r <= RLIMO).reduce((a, [r]) => a + (4 / 3) * Math.PI * r ** 3, 0) / 3; // per la scatola (gli estratti sono ×3)
     let volAgg = 0; const obj = volLimo / (1 - PHI_INTRA);
@@ -127,7 +131,7 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   // l'aria (niente acqua, niente frammenti), e chi arriva dal mondo vede la superficie in rilievo come dall'alto
   if (DAL_SUOLO) { SOPRA = BOX[2] * 0.2; const tutti = grani.slice(); grani.length = 0; grandi.length = 0; griglia.clear();
     for (const g of tutti) { g.c = [g.c[0], g.c[1], g.c[2] - SOPRA]; if (g.c[2] - g.r < 0) { grani.push(g); registra(g); } }
-    if (conRadice) RAD = [RAD[0], RAD[1] - SOPRA]; res.push(`la superficie del suolo a ${(SOPRA / U).toFixed(0)} µm sotto il bordo della scatola, l'aria sopra`); }
+    if (conRadice) RAD = [RAD[0], RAD[1] - SOPRA]; res.push(`la superficie a ${(SOPRA / U).toFixed(0)} µm sotto il bordo della scatola, l'aria sopra`); }
   // solido dentro la scatola (Monte Carlo) e acqua: il menisco riempie i pori più stretti del raggio capillare 2σ/|ψ|
   const statoAcqua = C.acqua.stato, rCap = statoAcqua === 'nessuna' ? 0 : C.acqua.rCap === Infinity ? 1e9 : (C.acqua.rCap ?? 0) * 1e6 * U; // unità; il raggio che lascia pieni θ dei pori
   const dGrano = (p, g) => Math.hypot(p[0] - g.c[0], p[1] - g.c[1], p[2] - g.c[2]) - g.r;
@@ -157,7 +161,7 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   res.push(`granelli ${grani.length} (solido ${(fS * 100).toFixed(0)}%, porosità del luogo ${(C.porosita * 100).toFixed(0)}%), ${statoAcqua === 'ghiaccio' ? 'ghiaccio' : 'acqua'} ${(fW * 100).toFixed(0)}% del volume (luogo ${(C.porosita * C.acqua.theta * 100).toFixed(0)}%; raggio capillare ${rCap >= 1e9 ? '∞' : (rCap / U).toFixed(1)} µm)`);
   // spessore del rivestimento d'argilla: volume d'argilla / superficie dei granelli
   const areaGrani = grani.reduce((s, g) => s + 4 * Math.PI * g.r ** 2, 0), volGrani = grani.reduce((s, g) => s + (4 / 3) * Math.PI * g.r ** 3, 0);
-  const tArg = !grani.length ? 0 : tArgF ?? Math.min(0.3 * volGrani / areaGrani * 3, (argPerGrani * volGrani) / areaGrani); // al più 0,3 del raggio medio
+  const tArg = !grani.length ? 0 : tArgF ?? Math.min(0.3 * volGrani / areaGrani * 3, (argPerGrani * volGrani) / areaGrani, DAL_SUOLO ? U : Infinity); // al più 0,3 del raggio medio (dal suolo un velo di 1 µm al più [L]: l'argilla è negli aggregati)
   if (grani.length) res.push(`rivestimento di ${C.argilla.nome} ${(tArg / U).toFixed(2)} µm`);
 
   // ---------------------------------------------------------------- frammenti di sostanza organica (punti caldi)
