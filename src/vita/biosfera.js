@@ -200,7 +200,27 @@ export function biosferaDelPianeta(P, stella, luogo, catalogo, { rami = {}, K, c
 // nicchia ha tante specie quante la popolazione minima vitale permette sull'area, e l'albero è quello di alberaGilde.
 import { comunita } from './comunita.js';
 import { raggioMassimo } from './ecosistemi.js';
-export function biosferaIntera(P, stella, luogo, { rami = {}, chiave = null, area = BIOSFERA.area, mvp = BIOSFERA.mvp, prof = 1, opz = {} } = {}) {
+// LA FORMA DI OGNI NICCHIA. Sotto Reynolds 1 (Purcell 1977, Am. J. Phys. 45, 3 [R]) l'inerzia non conta: la forma idrodinamica non
+// serve e il corpo di creatura.js (nuoto inerziale di Lighthill) non vale: è una cellula. Sopra, la nicchia prende il corpo di
+// creatura.js che vive del suo cibo e spende meno alla sua taglia, rivalutato (misura_corpo.js): il cibo viene dalla dieta (chi
+// mangia corpi che si fanno da sé filtra particelle, chi mangia corpi che mangiano caccia; luce e sciolto restano quelli), il modo
+// (fermo o nuotante) è quello che a quella taglia ha R* più basso. Reynolds con la velocità di 10 lunghezze al secondo [R ordine:
+// cellule e piccoli animali nuotano 1–20 lunghezze/s, Kiørboe 2011] e la viscosità dell'acqua alla sua temperatura (mare.js).
+import { viscosita } from '../camera/mare.js';
+export function formaDellaNicchia(n, { c, T, O2, catalogo, rivaluta }) {
+  const nu = viscosita(T, 35) / 1025, Re = (2 * n.raggio * 10 * 2 * n.raggio) / nu;
+  if (Re < 1) return { tipo: 'cellula', Re, perche: `Reynolds ${Re.toPrecision(2)}: a questa taglia l'acqua è come miele, il corpo è una cellula` };
+  const nb = c.lnm.length, preda = new Float64Array(nb); c.tipi.forEach((q, s) => { preda[q.k] += c.B[s]; });
+  let w = 0, x = 0; for (let j = 0; j < nb; j++) { const a = c.pref[n.k][j] * preda[j]; w += a; x += a * c.livello[j]; }
+  const livPrede = w > 0 ? x / w : 1, cibo = n.phiF > 0 ? (livPrede > 1.5 ? 'preda' : 'acqua') : n.phiL > 0 ? 'luce' : 'sciolto';
+  const migliori = new Map(); for (const v of catalogo.filter((v) => v.cibo === cibo)) { const g = migliori.get(v.modo); if (!g || v.R < g.R) migliori.set(v.modo, v); }
+  const prove = [...migliori.values()].map((v) => ({ v, m: rivaluta(v, { T, O2, raggio: n.raggio }) })).sort((a, b) => a.m.R - b.m.R);
+  if (!prove.length) return { tipo: 'nessun corpo in memoria', Re, cibo };
+  const { v, m } = prove[0];
+  return { tipo: 'corpo', Re, cibo, modo: m.modo, da: v.nome, R: m.R, U: m.U, ...m.forma, confronto: prove.map((p) => `${p.m.modo} R* ${p.m.R.toPrecision(3)}`).join(', '),
+    perche: `Reynolds ${Re.toPrecision(2)}; mangia prede di livello ${livPrede.toFixed(1)}: ${cibo}; ${m.modo === 'fermo' ? 'sta fermo' : 'nuota'}, che a questa taglia spende meno` };
+}
+export function biosferaIntera(P, stella, luogo, { rami = {}, chiave = null, area = BIOSFERA.area, mvp = BIOSFERA.mvp, prof = 1, opz = {}, catalogo = null, rivaluta = null } = {}) {
   const albero = alberoDelPianeta(P, stella, luogo), m = mareDelPianeta(P, stella, luogo, { rami, chiave }), perche = [...m.perche];
   const fine = (motivo, extra = {}) => ({ luogo, mare: m, nicchie: [], quante: 0, perche: [...perche, motivo], ...extra });
   if (!albero.esiste) return fine(albero.perche);
@@ -212,10 +232,11 @@ export function biosferaIntera(P, stella, luogo, { rami = {}, chiave = null, are
   for (const v of c.vivi) { if (v.B <= 1e-6) continue; const g = per.get(v.k); if (!g) per.set(v.k, { v, B: v.B, tutti: [v] }); else { g.B += v.B; g.tutti.push(v); if (v.B > g.v.B) g.v = v; } }
   const nicchie = [...per.values()].sort((a, b) => a.v.massa - b.v.massa).map(({ v, B, tutti }) => {
     const individui = (B * prof) / v.massa; // per m²
-    return { chiave: `taglia ${v.k}`, nome: `${(v.raggio * 1e6).toPrecision(2)} µm`, raggio: v.raggio, massa: v.massa, phiL: v.phiL, phiF: v.phiF, livello: v.livello, biomassa: B, individui,
+    return { k: v.k, chiave: `taglia ${v.k}`, nome: `${(v.raggio * 1e6).toPrecision(2)} µm`, raggio: v.raggio, massa: v.massa, phiL: v.phiL, phiF: v.phiF, livello: v.livello, biomassa: B, individui,
       composizioni: tutti.length, specie: Math.max(1, Math.floor((individui * area) / mvp)), grandePerOssigeno: v.raggio > rMax };
   });
   if (!nicchie.length) return fine('nessuna composizione si mantiene con questa luce e questo fosforo');
+  if (catalogo && rivaluta) for (const n of nicchie) n.forma = formaDellaNicchia(n, { c, T: m.T, O2: m.O2, catalogo, rivaluta });
   const { da, tronco, parenti } = alberaGilde(luogo, nicchie, albero.T);
   return { luogo, mare: m, comunita: c, nicchie, quante: da, tronco, parenti, rMax, perche: [...perche, `l'ossigeno sciolto basta, per diffusione, a corpi fino a ${(rMax * 1e3).toPrecision(2)} mm di raggio (chi è più grande deve portarlo dentro col sangue)`] };
 }

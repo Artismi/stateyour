@@ -13,5 +13,9 @@ export function misuraCorpo(b, stato, qui = {}) {
   const lati = fermo ? 1 : 2, h = r.h, tot = r.Rl * r.G * lati; let C = 0; const e = [X, 0, Y, 0];
   r.d.forEach((v, q) => { C += v; if (v > 0.5) { /* impronta: l'ombra del corpo sul fondo */ const i = q % X, j = ((q / X) | 0) % Y; e[0] = Math.min(e[0], i); e[1] = Math.max(e[1], i); e[2] = Math.min(e[2], j); e[3] = Math.max(e[3], j); } });
   const Cb = C * h ** 3 * VITA.carbonio * lati, impronta = fermo ? (e[1] - e[0] + 1) * (e[3] - e[2] + 1) * h * h : 0; // mol C; m² di fondo (chi nuota non ne occupa)
-  return { cibo, modo, T, O2, raggio: R0, da: { T: b.T ?? 298.15, O2: b.O2 ?? 1, raggio: 3e-3 }, R: r.R, tot, Cb, impronta, U: r.U, resa: r.resa, residuo: r.residuo };
+  // la forma: quanto è lungo, largo e alto il corpo (mm, il corpo intero: chi è calcolato a metà si specchia), e di che tessuti è fatto
+  const ext = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity]; r.d.forEach((v, q) => { if (v < 0.5) return; const p = [q % X, ((q / X) | 0) % Y, (q / (X * Y)) | 0]; for (let a = 0; a < 3; a++) { ext[2 * a] = Math.min(ext[2 * a], p[a]); ext[2 * a + 1] = Math.max(ext[2 * a + 1], p[a]); } });
+  const mm = (a) => +(((ext[2 * a + 1] - ext[2 * a] + 1) * h * 1e3) * (a === 1 && !fermo ? 2 : 1)).toPrecision(3), tess = ['T', 'Z', 'M', 'S', 'B'].map((k) => r.P[k].reduce((x, y) => x + y, 0)), tt = tess.reduce((x, y) => x + y, 0) || 1;
+  const forma = { lungo: mm(0), largo: mm(1), alto: mm(2), tessuti: Object.fromEntries(['assorbe', 'digerisce', 'contrae', 'sostiene', 'trasporta'].map((k, i) => [k, +(tess[i] / tt).toFixed(3)])) };
+  return { cibo, modo, T, O2, raggio: R0, forma, da: { T: b.T ?? 298.15, O2: b.O2 ?? 1, raggio: 3e-3 }, R: r.R, tot, Cb, impronta, U: r.U, resa: r.resa, residuo: r.residuo };
 }
