@@ -106,27 +106,35 @@ Il browser (Playwright + Chromium già installati): servire la radice del reposi
 «punto a caso» (`#puntoACaso`) con `Date.now` fissato per avere sempre lo stesso punto, poi rotella in giù
 (`deltaY = −120` avvicina). `window.__camera` espone `mpp()`, `cosa()`, `mondo3d.dove().quota`.
 
-## Che cosa manca (in ordine)
+## Fatto dopo il primo passaggio (13 dicembre, «fai tutto»)
 
-1. **La discesa mondo → micro nel browser (seme 1010, `catena.mjs`-style):** ora la quota resta positiva e si entra nella
-   micro direttamente dal mondo 3D. Restano da guardare: (a) a ~26 m il suolo del mondo 3D appare come un colore piatto
-   (forse le tessere fini non ancora caricate in swiftshader); (b) all'ingresso nella micro (~95 µm) lo schermo è tutto
-   beige: la camera è dentro il rivestimento d'argilla o un granello; va portata in un poro (`dati.fuoco`, `vista_micro.js`);
-   (c) l'ingresso usa ora la distanza dal punto mirato quando la camera è ferma a quotaMinima (da riverificare).
-   Storia: **Provare nel browser la discesa mondo → micro dopo l'ultimo commit.** Prima di questo commit la camera, aspettando la
-   scena micro (45 s), passava sotto la maglia fine del suolo e si staccava dal pianeta («una regione», scala 15 km). Ora
-   lo zoom si ferma a quotaMinima sopra il suolo e la scena si chiede da 30 m: da verificare che si entri nella micro senza
-   il buco. Una prova precedente era arrivata fino agli atomi (micro a ~200 µm, poi «gli atomi»).
-2. **Punto 3 del piano: le cellule per indirizzo sui granelli.** Oggi micro3d piazza le cellule col caso della scena
-   (`v()`), quindi due finestre sovrapposte non hanno le stesse cellule. Vanno generate come i granelli: celle con
-   l'indirizzo nel tratto, densità dall'acqua dei pori locale, dalla luce, dalla temperatura e dalle gilde
-   (`microbioma.js`, `vita.js`).
-3. **L'argilla come matrice**, non solo come rivestimento: con tanta argilla i pori fra la ghiaia ne sono quasi pieni.
-4. **Mare, ghiaccio, neve, roccia, sedimento** usano ancora i loro impaccamenti casuali (`contestoGrani` in campione.js):
-   vanno legati ai loro padri come il suolo.
-5. **Il mondo 3D che scende in continuità** sotto il metro (rilievo fine e granelli come geometria nello stesso 3D), così
-   la scena micro è davvero la finestra dello stesso volume e non una scatola a parte.
-6. Vecchi: le immagini 54–55 del colon da rifare; 4 prove di rete che falliscono (non legate a questo lavoro).
+- **Discesa continua mondo → micro** (provata nel browser, seme 1010): la quota scende senza salti da 12 km a 0,6 mm, poi
+  la scena micro. `nucleo.js`: sotto la superficie del corpo la quota è la distanza dal punto mirato sulla maglia
+  (`cam.mira`, negli assi del corpo, che gira); niente blocchi della posizione (facevano saltare la camera). `bolla.js`: la
+  grandezza scende fino a 1 µm. `pianeta.js`: la finestra del suolo fine si rifà a ogni decade sotto i 20 m (2 m, 20 cm,
+  2 cm, 2 mm). **Da verificare su una GPU vera**: in swiftshader il suolo fine non si distingue (nemmeno a 20 m, come prima).
+- **La superficie nella scena micro**: la scatola non è più tagliata alla superficie; la superficie sta un quinto sotto
+  il bordo, sopra c'è l'aria (niente acqua né frammenti), i granelli sporgono.
+- **L'argilla nei suoi aggregati** (10 µm, Tisdall e Oades 1982) dentro lo stesso booleano (`granelli3D(…, {argilla})`):
+  la copertura dipende solo da λ; prova I: vuoto dei soli aggregati 0,715 ± 0,017 contro φ^y 0,728, con i grossi φ = 0,162.
+- **Le colonie con l'indirizzo nel luogo**: reticolo di 20 µm nel tratto (o nel riferimento del pianeta), per cella e gilda
+  un Poisson con media perGrammo·ρ·V/6, ogni colonia col suo caso (`vQui` in micro3d). Suolo 9964 su 11417 attese (le
+  altre non trovano una superficie bagnata), mare 681 su 679.
+- **La radice con l'indirizzo**: una per striscia larga la distanza media fra radici.
+- **Ghiaccio di mare, neve, sale, sedimento, roccia**: granelli da `booleano3D` (suolo.js, gli stessi eventi di
+  granelli3D) nel riferimento metrico del pianeta (fasce di 0,01° di latitudine: `granelliDelPianeta` in campione.js).
+
+## Che cosa manca ancora
+
+1. **Il suolo fine nel mondo 3D è solo tinta e pendenza** su una maglia grossa: sotto il centimetro bisognerebbe
+   disegnare i granelli di `granelli3D` come geometria (istanze di ellissoidi) nello stesso 3D, così la scena micro non è
+   più una scatola a parte ma la stessa materia vista più da vicino. Va verificato su GPU che la scala delle finestre funzioni.
+2. **Prova automatica delle colonie sovrapposte**: due scene che si sovrappongono dovrebbero avere le stesse colonie dove
+   hanno gli stessi granelli (oggi lo garantisce la costruzione, ma la finestra p0 e il bordo cambiano qualcosa).
+3. **Virus, ife, protisti, fototrofi e oggetti del mare** usano ancora il caso della scena, non l'indirizzo.
+4. **Costo**: la scena del suolo vivo costa ~60 s nel filo (12 000 aggregati, 50 000 cellule); in swiftshader la vista
+   micro è lentissima (su GPU vera no).
+5. Vecchi: le immagini 54–55 del colon da rifare; 4 prove di rete che falliscono (non legate a questo lavoro).
 
 ## File toccati da questo lavoro
 - `src/camera/suolo.js` — `granelli3D`
@@ -134,5 +142,6 @@ Il browser (Playwright + Chromium già installati): servire la radice del reposi
 - `src/vita/micro3d.js`, `src/vita/micro3d.worker.js` — la scena micro e il suo filo
 - `src/tre/vista_micro.js`, `strumenti/vista_suolo.modello.html` — la vista e lo shader
 - `src/camera/laboratorio.js` — la catena delle viste (`VISTE.mondo.passa`, `VISTE.micro`, `luogoMicro`)
-- `src/tre/nucleo.js` — `zoomApplica` (la camera non scende sotto il suolo)
+- `src/tre/nucleo.js` — la quota sotto la superficie del corpo (`cam.mira`); `src/tre/bolla.js` — la grandezza fino a 1 µm
+- `src/tre/pianeta.js` — la finestra del suolo fine a ogni decade sotto i 20 m
 - `test/test_suolo.mjs` — prova I

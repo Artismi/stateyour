@@ -827,7 +827,9 @@ export function creaPianeta(N, { P, stella = {}, via = null, superficie = () => 
     const sot = N.sotto ? N.sotto(S.W / 2, S.H / 2) : null, largo = (S.W * (sot?.distanza ?? stato.quota)) / S.fuoco; fine.largo = largo;
     // la griglia della finestra è quella delle finestre del livello 5 (10 m in 128 punti: 7,8 cm), lunga il doppio (256 punti), così
     // copre lo schermo fin dove il 3D lascia il posto al livello 5 (lo schermo largo ~12 m); più in alto quella di 100 m in 128
-    const lato5 = largo <= 20 ? 10 : largo <= 200 ? 100 : 0; if (!lato5) { fine.attiva = false; return; }
+    // SOTTO I VENTI METRI LA STESSA FINESTRA SI RIFÀ A OGNI DECADE (2 m, 20 cm, 2 cm, 2 mm: suolo.js le calcola tutte, coi granelli
+    // booleani che sono le sezioni di quelli della scena a scala batterica): il mondo 3D scende in continuità fin dove entra la scena micro
+    const lato5 = largo > 200 ? 0 : largo > 20 ? 100 : Math.max(1e-3, 10 ** Math.ceil(Math.log10(Math.max(largo, 1e-9) / 2))); if (!lato5) { fine.attiva = false; return; }
     let u = stato.lon / (2 * Math.PI) + 0.5; u -= Math.floor(u); const v = Math.max(0, Math.min(0.999999, 0.5 - stato.lat / Math.PI)), t = migliore(u, v, LMAX);
     if (!t || t.L < 1) { fine.attiva = false; return; } // (senza una tessera la cella sarebbe di ~100 km: non si fa)
     const lato = 2 * lato5, kc = t.k, campi = fine.campi.get(kc);
