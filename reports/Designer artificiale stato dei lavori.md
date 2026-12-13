@@ -20,3 +20,35 @@ Questo documento dice cosa è stato fatto della roadmap in «Designer artificial
 - **Ri-impaginare le tavole in 9:16** per il reel: oggi stanno intere, centrate sul fondo. Serve un secondo passaggio di impaginazione per formato.
 - **Archivio MAP-Elites** e **separare il mondo narrativo dalla pipeline**: sono interventi strutturali grandi, da fare dopo aver visto se le fasi 0–5 bastano.
 - **Corpus esterno di riferimento per l'occhio**: richiede di scegliere e licenziare immagini.
+
+## Le decisioni passano al tavolo
+
+Le scelte che prima erano regole fisse ora sono un'impalcatura, e le decisioni le prendono le menti (`mind/tavolo.ts`).
+
+**Cosa fissa l'impalcatura**
+- Le domande: caratteri, accento, economia, movimento, scala, colonne, sagoma, passaggio, messaggio, idea.
+- Le opzioni possibili per ogni domanda.
+- Il legame tra opzioni e geni.
+- Le misure del redattore e poche regole ferme: un testo che davvero non si legge, un testo fuori dalla pagina.
+- Il metodo: il consenso a giri dell'assemblea.
+
+**Cosa decidono le menti**
+- Al tavolo siedono il regista, i suoi amici e chi ha lavorato quel giorno.
+- Ognuna risponde con il suo gusto e con la sua memoria personale di cosa ha funzionato.
+- Il linguaggio della serie dà a tutti la stessa piccola inclinazione.
+- Le domande successive vedono le risposte già date.
+
+**Il redattore al tavolo**
+- Ognuno pesa i difetti con il suo gusto.
+- È duro ciò che blocca la maggioranza.
+- Una riparazione si tiene se la qualità mediana sale e nessuna mente ostinata ci perde.
+
+**Il resto**
+- La redazione del reel prende dal tavolo quanto devono somigliarsi le tavole e quante tenerne.
+- Su una tavola singola giudica chi l'ha fatta, con il proprio gusto.
+- Ogni mente impara dall'esito delle serie che ha deciso: subito dal redattore, più tardi dal pubblico.
+
+**Verifica (giro 16)**
+- Il brief è stato deciso da sei menti, con proposte, obiezioni e cambi d'idea.
+- Il redattore: tre menti su cinque hanno bloccato un accumulo di 10 livelli. La riparazione si è tenuta, qualità da 0.64 a 0.92.
+- Il reel è uscito coerente con le scelte del tavolo.
