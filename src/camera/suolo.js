@@ -506,11 +506,11 @@ export function granelli(fin, { dVis = null } = {}) {
 // Ottave di taglia come i dischi, ognuna con celle CUBICHE di lato n_V^(−1/3) nel tratto, con l'evento
 // «granelli3d <classe>/ottava n/cella lato/i,j,k»: un granello è lo stesso in ogni finestra 3D che lo contiene. x, y nel tratto
 // (m, come nelTrattoSuolo), z la profondità sotto il suolo (negativa in giù): i centri stanno sotto il piano del suolo, i granelli
-// ne sporgono di quanto sono grandi (la superficie è ruvida alla grana dei granelli). L'argilla no: sta come velo sui granelli
-// (la finestra la dà come rivestimento). → [{ c: [x, y, z], d, assi: [1, b, c], orienta: [u, v, w], minerale, colore }]
+// ne sporgono di quanto sono grandi (la superficie è ruvida alla grana dei granelli). L'argilla no: la sua parte di λ resta
+// nei pori dei grossi (che lasciano vuoto φ^(1−y), y la parte in volume dell'argilla) e la finestra la dà come rivestimento. → [{ c: [x, y, z], d, assi: [1, b, c], orienta: [u, v, w], minerale, colore }]
 export function granelli3D(t, { centro, lato, profondita = lato, dVis = lato / 400, dMax = Infinity }) { // (dMax: i granelli più grossi li ha già chi guarda da più lontano)
   const P = t.padre, su = P.suolo, out = []; if (!su || !(su.phi > 0)) return out;
-  const grosse = su.gsd.classi.filter((c) => !c.argilla), vol = grosse.reduce((a, c) => a + c.massa / c.rho, 0), lam = -Math.log(Math.max(1e-6, su.phi));
+  const grosse = su.gsd.classi.filter((c) => !c.argilla), vol = su.gsd.classi.reduce((a, c) => a + c.massa / c.rho, 0), lam = -Math.log(Math.max(1e-6, su.phi)); // (λ diviso fra TUTTE le classi, come i dischi: la sezione dà granelli())
   const x0 = centro[0] - lato / 2, y0 = centro[1] - lato / 2;
   for (const c of grosse) {
     const sl = c.sigma * Math.LN2, dN = c.d50 * Math.exp(-3 * sl * sl), V = (Math.PI / 6) * dN ** 3 * Math.exp(4.5 * sl * sl), nV = (lam * (c.massa / c.rho / vol)) / V, Fd = (d) => normale(Math.log(d / dN) / sl);

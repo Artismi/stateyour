@@ -14,7 +14,7 @@
 //   F. l'acqua dei pori conserva gli atomi (il libro: entra = esce, elemento per elemento, e la carica);
 //   G. a nanometri la superficie del minerale con l'acqua dei pori sopra;
 //   H. il costo;
-//   I. i granelli in volume (granelli3D): la porosità di un cubo ridà φ, due cubi sovrapposti hanno gli stessi granelli.
+//   I. i granelli in volume (granelli3D): il vuoto fra i grossi in un cubo ridà φ^(1−y) (l'argilla ci sta dentro), due cubi sovrapposti hanno gli stessi granelli.
 // LE TOLLERANZE, dichiarate prima: 4 scarti del campionamento (4·sd/√K) per ciò che si conta su K campioni indipendenti
 // (punti o finestre più lontani di due tessere dell'ottava più lunga: non hanno tessere in comune); 4 volte la differenza tra
 // la quadratura 4×4 e la 8×8 per i modi contro lo spettro continuo (come test_finestre); ZERO per le finestre sovrapposte
@@ -137,18 +137,19 @@ prova('la scena: il reticolo del minerale sotto, l\'acqua liquida fitta (mW) all
 
 // =====================================================================================================================
 console.log('I. i granelli in volume (granelli3D): lo stesso modello booleano delle sezioni, in tre dimensioni');
-prova('la porosità di un cubo di 2 cm ridà φ del suolo (4 scarti di campionamento); due cubi sovrapposti hanno gli stessi granelli (ZERO)', () => {
-  const L = 2e-2, c = [xc, yc], g = SU.granelli3D(tr, { centro: c, lato: L, profondita: L, dVis: L / 100 }); assert.ok(g.length > 100);
+prova('il vuoto fra i granelli grossi di un cubo di 2 cm ridà φ^(1−y) del suolo (y: la parte dell\'argilla, che sta in quel vuoto; 4 scarti di campionamento); due cubi sovrapposti hanno gli stessi granelli (ZERO)', () => {
+  const L = 2e-2, c = [xc, yc], g0 = SU.granelli3D(tr, { centro: c, lato: L, profondita: L, dVis: L / 100 }); assert.ok(g0.length > 100); const g = g0;
   const dentro = (p, q) => { const o = q.orienta, n = Math.hypot(...o) || 1, a = o.map((x) => x / n), tt = Math.abs(a[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
     const b0 = [a[1] * tt[2] - a[2] * tt[1], a[2] * tt[0] - a[0] * tt[2], a[0] * tt[1] - a[1] * tt[0]], nb = Math.hypot(...b0), b = b0.map((x) => x / nb), cc = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     const u = p.map((x, i) => x - q.c[i]), r = q.d / 2; let s = 0; for (const [ax, k] of [[a, 0], [b, 1], [cc, 2]]) { const l = ax[0] * u[0] + ax[1] * u[1] + ax[2] * u[2]; s += (l / (r * q.assi[k])) ** 2; } return s <= 1; };
-  let vuoti = 0, seme = 1; const N = 3000, rnd = () => { seme = (seme * 16807) % 2147483647; return seme / 2147483647; }; // punti di prova fissi (non è caso del mondo)
-  for (let i = 0; i < N; i++) { const p = [c[0] - L / 4 + rnd() * L / 2, c[1] - L / 4 + rnd() * L / 2, -L / 4 - rnd() * L / 2]; if (!g.some((q) => Math.abs(q.c[0] - p[0]) < q.d && Math.abs(q.c[1] - p[1]) < q.d && Math.abs(q.c[2] - p[2]) < q.d && dentro(p, q))) vuoti++; }
-  const f = vuoti / N, phi = tr.padre.suolo.phi, sd = Math.sqrt(phi * (1 - phi) / N); assert.ok(Math.abs(f - phi) < QUATTRO * sd, `porosità ${f} contro φ ${phi}`);
+  let seme = 1; const K = 12, N = 600, rnd = () => { seme = (seme * 16807) % 2147483647; return seme / 2147483647; }; // punti di prova fissi (non è caso del mondo)
+  const stime = []; for (let k = 0; k < K; k++) { const ck = [c[0] + 0.1 * k, c[1]], g = k ? SU.granelli3D(tr, { centro: ck, lato: L, profondita: L, dVis: L / 100 }) : g0; let vuoti = 0; // K cubi a 10 cm: nessun granello in comune
+    for (let i = 0; i < N; i++) { const p = [ck[0] - L / 4 + rnd() * L / 2, ck[1] - L / 4 + rnd() * L / 2, -L / 4 - rnd() * L / 2]; if (!g.some((q) => Math.abs(q.c[0] - p[0]) < q.d && Math.abs(q.c[1] - p[1]) < q.d && Math.abs(q.c[2] - p[2]) < q.d && dentro(p, q))) vuoti++; } stime.push(vuoti / N); }
+  const cl = tr.padre.suolo.gsd.classi, y = cl.filter((q) => q.argilla).reduce((a, q) => a + q.massa / q.rho, 0) / cl.reduce((a, q) => a + q.massa / q.rho, 0), f = media(stime), phi = tr.padre.suolo.phi ** (1 - y), sd = scarto(stime) / Math.sqrt(K); assert.ok(Math.abs(f - phi) < QUATTRO * sd, `porosità ${f} contro φ ${phi}`);
   const g2 = SU.granelli3D(tr, { centro: [c[0] + L / 2, c[1]], lato: L, profondita: L, dVis: L / 100 }), chiave = (q) => q.c.join(',') + '|' + q.d;
   const comuni = (q) => q.c[0] - q.d > c[0] && q.c[0] + q.d < c[0] + L / 2 && q.c[1] - q.d > c[1] - L / 2 && q.c[1] + q.d < c[1] + L / 2;
   const A = new Set(g.filter(comuni).map(chiave)), B = new Set(g2.filter(comuni).map(chiave)); assert.ok(A.size > 50); assert.deepEqual([...A].sort(), [...B].sort());
-  console.log(`      ${g.length} granelli, porosità ${num(f)} ± ${num(sd)} contro φ ${num(phi)}; parte comune ${A.size} granelli identici`);
+  console.log(`      ${g.length} granelli, vuoto fra i grossi ${num(f)} ± ${num(sd)} contro φ^(1−y) ${num(phi)}; parte comune ${A.size} granelli identici`);
 });
 
 // =====================================================================================================================

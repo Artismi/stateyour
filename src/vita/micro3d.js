@@ -100,6 +100,8 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   if (aggregati.length) res.push(`microaggregati ${aggregati.length} (Ø ${aggregati.map((a) => (2 * a.R / U).toFixed(0)).join(', ')} µm)`);
   // LA FINESTRA: un punto della superficie dei granelli, nei pori, vicino al taglio; tutto si ingrandisce di f = lato/finestra
   // attorno a quel punto (il taglio resta z = 0). Sono gli stessi granelli: la finestra è condizionata dal campione grande.
+  // l'argilla per volume di granelli: dal modello booleano del suolo, la parte del vuoto dei grossi che l'argilla occupa (φ^(1−y) − φ)/(1 − φ^(1−y)); se no y/(1 − y)
+  const argPerGrani = C.argilla.perGrani ?? C.argilla.quota / (1 - C.argilla.quota);
   let tArgF = null; if (FINESTRA && FINESTRA < C.lato) { const f = C.lato / FINESTRA, zMax = (BOX[2] / f) * 0.8; let p0 = null;
     for (let t = 0; t < 20000 && !p0; t++) { const p = [BOX[0] * (0.2 + 0.6 * v()), BOX[1] * (0.2 + 0.6 * v()), -zMax * (0.2 + 0.6 * v())], d = Math.min(...[...grandi, ...vicini(p, 60)].map((g) => Math.hypot(...p.map((x, i) => x - g.c[i])) - g.r), 1e9), dr = dRadice(p);
       if (conRadice ? d > 0 && dr > 0 && dr < 60 / f : d > 0 && d < 60 / f) p0 = p; } // con la radice la finestra è sul rizoplano, dove la vita è più fitta
@@ -107,7 +109,7 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
     for (let t = 0; t < 20000 && !p0; t++) { const p = [BOX[0] * (0.1 + 0.8 * v()), BOX[1] * (0.1 + 0.8 * v()), -(BOX[2] / f) * (0.1 + 0.8 * v())], d = Math.min(...[...grandi, ...vicini(p, 60)].map((g) => Math.hypot(...p.map((x, i) => x - g.c[i])) - g.r), 1e9);
       if (d > 0 && (t > 10000 || d < 600 / f)) p0 = p; }
     if (!p0) throw new Error('nessuna superficie per la finestra');
-    { const A = grani.reduce((s2, g) => s2 + 4 * Math.PI * g.r ** 2, 0), V = grani.reduce((s2, g) => s2 + (4 / 3) * Math.PI * g.r ** 3, 0); tArgF = Math.min(0.3 * V / A * 3, ((C.argilla.quota / (1 - C.argilla.quota)) * V) / A) * f; } // il rivestimento del campione grande
+    { const A = grani.reduce((s2, g) => s2 + 4 * Math.PI * g.r ** 2, 0), V = grani.reduce((s2, g) => s2 + (4 / 3) * Math.PI * g.r ** 3, 0); tArgF = Math.min(0.3 * V / A * 3, (argPerGrani * V) / A) * f; } // il rivestimento del campione grande
     const nuovi = grani.map((g) => ({ ...g, c: [(g.c[0] - p0[0]) * f + BOX[0] / 2, (g.c[1] - p0[1]) * f + BOX[1] / 2, g.c[2] * f], r: g.r * f })).filter((g) => g.c[0] + g.r > -50 && g.c[0] - g.r < BOX[0] + 50 && g.c[1] + g.r > -50 && g.c[1] - g.r < BOX[1] + 50 && g.c[2] - g.r < 50 && g.c[2] + g.r > -BOX[2] - 50);
     grani.length = 0; grandi.length = 0; griglia.clear(); for (const g of nuovi) { grani.push(g); registra(g); }
     if (DAL_SUOLO) { const lf = C.lato / f, cx = p0[0] / U * 1e-6 - C.lato / 2, cy = p0[1] / U * 1e-6 - C.lato / 2, Uf = U * f; // i fini, nella finestra (in m dal punto)
@@ -144,7 +146,7 @@ export function scenaMicro(C, { luogo = C.tipo ?? 'prato', FINESTRA = null } = {
   res.push(`granelli ${grani.length} (solido ${(fS * 100).toFixed(0)}%, porosità del luogo ${(C.porosita * 100).toFixed(0)}%), ${statoAcqua === 'ghiaccio' ? 'ghiaccio' : 'acqua'} ${(fW * 100).toFixed(0)}% del volume (luogo ${(C.porosita * C.acqua.theta * 100).toFixed(0)}%; raggio capillare ${rCap >= 1e9 ? '∞' : (rCap / U).toFixed(1)} µm)`);
   // spessore del rivestimento d'argilla: volume d'argilla / superficie dei granelli
   const areaGrani = grani.reduce((s, g) => s + 4 * Math.PI * g.r ** 2, 0), volGrani = grani.reduce((s, g) => s + (4 / 3) * Math.PI * g.r ** 3, 0);
-  const tArg = !grani.length ? 0 : tArgF ?? Math.min(0.3 * volGrani / areaGrani * 3, ((C.argilla.quota / (1 - C.argilla.quota)) * volGrani) / areaGrani); // al più 0,3 del raggio medio
+  const tArg = !grani.length ? 0 : tArgF ?? Math.min(0.3 * volGrani / areaGrani * 3, (argPerGrani * volGrani) / areaGrani); // al più 0,3 del raggio medio
   if (grani.length) res.push(`rivestimento di ${C.argilla.nome} ${(tArg / U).toFixed(2)} µm`);
 
   // ---------------------------------------------------------------- frammenti di sostanza organica (punti caldi)

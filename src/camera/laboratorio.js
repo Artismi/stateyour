@@ -244,6 +244,7 @@ function nascondiMicro() { if (telaMicroBox) telaMicroBox.style.visibility = 'hi
 function luogoMicro() { // il luogo del bagno sotto la scena: l'acqua del mare di quel punto, o un grano del suolo coi suoi pori pieni
   const c = camMappa, p = c && puntoMicro(c); if (!p) return null; const ind = `${p.S.k}/micro/${p.lon.toFixed(5)},${p.lat.toFixed(5)}`;
   if (infoMicro?.acqua && p.S.mare?.esiste) return luogoDelModello({ indirizzo: ind, lato: 0, mezzo: 'acqua', pianeta: p.S.P, campione: campioneAcqua(p.S.mare, { lon: p.lon, lat: p.lat, latoM: 1e-8, acqua: true }) });
+  const B = infoMicro?.bagno; if (B) return luogoDelModello({ indirizzo: ind, lato: 0, mezzo: 'roccia', pianeta: p.S.P, minerali: B.minerali, porosita: Math.max(0.05, Math.min(0.45, infoMicro.porosita)), saturazione: B.saturazione, campione: B.campione }); // (il suolo: la sua acqua dei pori)
   const mins = (infoMicro?.minerali?.length ? infoMicro.minerali : ['quarzo']).map((nome) => ({ nome, frazione: 1 }));
   return luogoDelModello({ indirizzo: ind, lato: 0, mezzo: 'roccia', pianeta: p.S.P, minerali: mins, porosita: Math.max(0.05, Math.min(0.45, infoMicro?.porosita ?? 0.3)), saturazione: 1 });
 }

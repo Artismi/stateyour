@@ -10,7 +10,7 @@
 //     dell'abiogenesi di quel pianeta è stato deciso e vale 1 (vita.js): finché è ignoto, il campione è senza cellule e lo dice.
 //   - IL PRATO DI TERRA (contestoPrato): il luogo descritto a mano in microbioma.js (SUOLO_PRATO), con la vita.
 // Il campione ha la taglia dei suoi granelli: il lato è tre volte il d84 dei granelli (fra 0,2 e 3 mm), così che si vedano.
-import { padreSuolo, saturazione, SUOLO, registraVitaSuolo, trattoSuolo, nelTrattoSuolo, granelli3D } from './suolo.js';
+import { padreSuolo, saturazione, SUOLO, registraVitaSuolo, trattoSuolo, nelTrattoSuolo, granelli3D, acquaDelPunto, campioneDeiPori } from './suolo.js';
 import { ramiDel, gradinoVita, vitaDelMare, luceMedia } from '../vita/vita_mare.js';
 import { luogo as luogoMare, campioneAcqua } from './mare.js';
 import { granoGhiaccio } from './grani.js';
@@ -145,9 +145,9 @@ export function contestoDelPianeta(S, lon, lat, { tessera = null, indirizzo = nu
     const classi = grosse.map((c) => ({ nome: c.nome, quota: c.massa / c.rho / mTot, d50: c.d50, sigma: c.sigma * Math.LN2, minerali: [[c.minerale, 1]] }));
     const d84 = Math.max(...grosse.map((c) => c.d50 * Math.exp(c.sigma * Math.LN2)));
     return { indirizzo: ind, nome: `suolo su ${p.tipo}`, tipo: 'suolo', T, porosita: su.phi, densita: (su.rhoSolido * (1 - su.phi)) / 1000,
-      argilla: { quota: fTot / (fTot + mTot), nome: fini.map((c) => c.nome).join(', ') || 'argilla', colore: fini[0] ? (ASPETTO[fini[0].nome]?.[0] ?? hex(fini[0].colore)) : '#b9773e' },
+      argilla: { quota: fTot / (fTot + mTot), perGrani: (su.phi ** (mTot / (fTot + mTot)) - su.phi) / (1 - su.phi ** (mTot / (fTot + mTot))), nome: fini.map((c) => c.nome).join(', ') || 'argilla', colore: fini[0] ? (ASPETTO[fini[0].nome]?.[0] ?? hex(fini[0].colore)) : '#b9773e' },
       classi, minerali: grosse.map((c) => ({ nome: c.minerale, ...aspetto(c.minerale, c.colore) })), acqua: { stato: statoAcqua, rCap, theta }, aria, vita: vitaQui, lato: limita(3 * d84, 200e-6, 3e-3),
-      padre: p, argVita, granelli: granelliDelTratto(S, lon, lat, tessera), descrizione: `Un campione di suolo su ${p.tipo} (spessore ${su.h.toFixed(2)} m, ${Math.round(T - 273.15)} °C, ${Math.round(p.pioggia * 1000)} mm di pioggia l'anno)` };
+      padre: p, argVita, granelli: granelliDelTratto(S, lon, lat, tessera), acquaDeiPori: (z) => campioneDeiPori(acquaDelPunto(p, z)), descrizione: `Un campione di suolo su ${p.tipo} (spessore ${su.h.toFixed(2)} m, ${Math.round(T - 273.15)} °C, ${Math.round(p.pioggia * 1000)} mm di pioggia l'anno)` };
   }
   // roccia nuda: cristalli della taglia della roccia, crepe di raffreddamento
   const R = p.roccia;
