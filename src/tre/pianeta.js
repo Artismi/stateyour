@@ -235,7 +235,7 @@ void main() {
 const F_SUOLO = `
 in vec3 v_su; in vec3 v_est; in vec3 v_rel; in vec4 v_dati; in vec2 v_uv; in vec3 v_uvM; in vec2 v_en; in float v_w; in vec2 v_fw;
 in float v_rt;
-uniform vec4 u_fine; uniform vec3 u_fineMedia; // IL SUOLO FINE: x 1 se la pezza tocca la finestra (allora u_pendM è il pendio fine, u_terraM la tinta del suolo, u_fineMedia la sua media), y il suo N
+uniform vec4 u_fine; uniform vec3 u_fineMedia; // IL SUOLO FINE: z 1 se i granelli sono disegnati in volume (il rilievo fine lo portano loro, le pendenze della maglia no); x 1 se la pezza tocca la finestra (allora u_pendM è il pendio fine, u_terraM la tinta del suolo, u_fineMedia la sua media), y il suo N
 uniform float u_fc; uniform mat3 u_normali; // dal riferimento della pezza agli assi del mondo, per le normali
 uniform sampler2D u_alt, u_altM;               // quota e livello dell'acqua (per la riva, punto per punto)
 uniform sampler2D u_pend, u_terra, u_acqua, u_pendM, u_terraM, u_acquaM; // della tessera e di sua madre
@@ -393,7 +393,7 @@ void main() {
   }
   if (asciutto > 0.0) { // TERRA (o ghiaccio)
     vec3 p = texture(u_pend, v_uv).rgb, base = lineare(texture(u_terra, v_uv).rgb); vec4 o1 = texture(u_oriz1, v_uv), o2 = texture(u_oriz2, v_uv);
-    if (u_fine.x > 0.5 && all(greaterThanEqual(v_fw, vec2(0.0))) && all(lessThanEqual(v_fw, vec2(1.0)))) { vec2 tc = (v_fw * (u_fine.y - 1.0) + 0.5) / u_fine.y; p.xy += texture(u_pendM, tc).xy; base *= lineare(texture(u_terraM, tc).rgb) / max(u_fineMedia, vec3(1e-4)); }
+    if (u_fine.x > 0.5 && all(greaterThanEqual(v_fw, vec2(0.0))) && all(lessThanEqual(v_fw, vec2(1.0)))) { vec2 tc = (v_fw * (u_fine.y - 1.0) + 0.5) / u_fine.y; p.xy += texture(u_pendM, tc).xy * (1.0 - u_fine.z); base *= lineare(texture(u_terraM, tc).rgb) / max(u_fineMedia, vec3(1e-4)); }
     else if (v_uvM.z > 0.002) { p = mix(p, texture(u_pendM, v_uvM.xy).rgb, v_uvM.z); base = mix(base, lineare(texture(u_terraM, v_uvM.xy).rgb), v_uvM.z); o1 = mix(o1, texture(u_oriz1M, v_uvM.xy), v_uvM.z); o2 = mix(o2, texture(u_oriz2M, v_uvM.xy), v_uvM.z); }
     vec3 n = normalize(u_normali * (su - est * p.x - nord * p.y));
     vec3 sp = transpose(u_normali) * u_sole, sLoc = vec3(dot(sp, est), dot(sp, nord), dot(sp, su));
@@ -898,7 +898,7 @@ export function creaPianeta(N, { P, stella = {}, via = null, superficie = () => 
     // dove sta: i punti estremi della finestra in longitudine e latitudine (lineari nel tratto)
     const tr = fin.tratto, [lonA, latA] = SU.dalTrattoSuolo(tr, (fin.gx0 + 0.5) * h, (fin.gy0 + 0.5) * h), [lonB, latB] = SU.dalTrattoSuolo(tr, (fin.gx0 + n - 0.5) * h, (fin.gy0 + n - 0.5) * h);
     liberaFine(); fine.tex = { G: N.immagine(n, n, 'rgba16fDaFloat', g4), A: null };
-    let rms = 0; for (let q = 0; q < n * n; q++) rms += Z[q] * Z[q]; rms = Math.sqrt(rms / (n * n));
+    let rms = 0; for (let q = 0; q < n * n; q++) rms += Z[q] * Z[q]; rms = Math.sqrt(rms / (n * n)); { let pm = 0; for (let q = 0; q < n * n; q++) pm += Math.hypot(g4[4 * q], g4[4 * q + 1]); console.warn('DBG pendenza', lato, pm / (n * n)); }
     fine.fin = { kc, lato, fin, n, lonA: lonA * RAD, latA: latA * RAD, dLon: (lonB - lonA) * RAD, dLat: (latB - latA) * RAD, media: [1, 1, 1], rms, lon, lat };
     fine.attiva = true; fine.quante++; N.cambia();
   }
@@ -1173,7 +1173,7 @@ export function creaPianeta(N, { P, stella = {}, via = null, superficie = () => 
         // (la pezza tocca la finestra del suolo fine? allora al posto della madre le immagini della finestra, e niente sfumatura:
         // queste pezze stanno sotto l'occhio, ben più vicine di dove la madre comincia)
         if (FF) { let dl = z.lon0 - FF.lonA - FF.dLon / 2; dl -= 2 * Math.PI * Math.round(dl / (2 * Math.PI)); const cx = 0.5 + dl / FF.dLon, cy = 0.5 + (z.lat0 - FF.latA - FF.dLat / 2) / FF.dLat, sx = z.dLon / FF.dLon, sy = z.dLat / FF.dLat, tocca = Math.abs(cx - 0.5) < 0.5 + sx / 2 && Math.abs(cy - 0.5) < 0.5 + sy / 2;
-          if (tocca) { S.lega(7, FT.G, u.u_pendM); S.lega(8, FT.A || neutro, u.u_terraM); gl.uniform2f(u.u_sfuma, 0, 0); const md = FT.A ? FF.media : [1, 1, 1]; gl.uniform3f(u.u_fineMedia, md[0], md[1], md[2]); gl.uniform4f(u.u_fine, 1, FF.n, 0, 0); gl.uniform4f(u.u_fineG, cx, cy, sx, sy); tess = null; toccava = true; }
+          if (tocca) { S.lega(7, FT.G, u.u_pendM); S.lega(8, FT.A || neutro, u.u_terraM); gl.uniform2f(u.u_sfuma, 0, 0); const md = FT.A ? FF.media : [1, 1, 1]; gl.uniform3f(u.u_fineMedia, md[0], md[1], md[2]); gl.uniform4f(u.u_fine, 1, FF.n, granelliGL.n && granelliGL.F === FF ? 1 : 0, 0); gl.uniform4f(u.u_fineG, cx, cy, sx, sy); tess = null; toccava = true; }
           else if (toccava) { gl.uniform4f(u.u_fine, 0, 0, 0, 0); gl.uniform4f(u.u_fineG, -9, -9, 0, 0); toccava = false; } }
         gl.drawElements(gl.TRIANGLES, griglia.n, gl.UNSIGNED_SHORT, 0);
       }
