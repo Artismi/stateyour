@@ -482,21 +482,29 @@ fn livelloFratture(p: vec3<f32>, s: f32, A: f32, k: i32) -> f32 {
 // non ancora patinati), 1 = superficie vecchia (spigoli arrotondati e sbreccati dall'alterazione, patina grigia). I crolli
 // recenti sono a chiazze (70 e 20 m), ~30 % della parete [a memoria, DEBOLE].
 fn eta(p: vec3<f32>) -> f32 { return smoothstep(-0.35, 0.45, rum(p / 70.0 + vec3<f32>(91.0)) + 0.4 * rum(p / 20.0 + vec3<f32>(92.0))); }
-fn baseFascia(i: i32, seme: i32) -> f32 { var g = 0.0; for (var q = 0; q < 8; q++) { g += h2(vec2<i32>(i - q, seme + 500)); } return 0.28 * g; }
-fn famiglia(x: f32, passo: f32, seme: i32, et: f32) -> vec3<f32> {        // (indice della fascia, distanza dalla frattura più vicina, gradino)
+fn famiglia(x: f32, passo: f32, seme: i32, et: f32) -> vec3<f32> {        // (indice del piano più vicino, distanza, distanza con segno)
   var i = i32(floor(x / passo)); let c0 = (f32(i) + 0.45 * h2(vec2<i32>(i, seme))) * passo; if (x < c0) { i -= 1; }
   let a = (f32(i) + 0.45 * h2(vec2<i32>(i, seme))) * passo; let b = (f32(i + 1) + 0.45 * h2(vec2<i32>(i + 1, seme))) * passo;
-  let dist = min(x - a, b - x);
-  // gradino fra placche: non un salto a 90° ma una faccia rotta larga 2w (w = 0,3–1,5 m per frattura), centrata sulla frattura
-  var g = baseFascia(i, seme);
-  if (x - a < b - x) { let w = (0.08 + 1.4 * et) * (0.6 + 0.8 * (0.5 + 0.5 * h2(vec2<i32>(i, seme + 7)))); let gp = baseFascia(i - 1, seme); g = mix(gp, g, smoothstep(a - w, a + w, x)); }
-  else { let w = (0.08 + 1.4 * et) * (0.6 + 0.8 * (0.5 + 0.5 * h2(vec2<i32>(i + 1, seme + 7)))); let gn = baseFascia(i + 1, seme); g = mix(g, gn, smoothstep(b - w, b + w, x)); }
-  return vec3<f32>(f32(i), dist, g);
+  if (x - a < b - x) { return vec3<f32>(f32(i), x - a, x - a); }
+  return vec3<f32>(f32(i + 1), b - x, x - b);
 }
-fn fessura(dist: f32, id: i32, seme: i32, aperta: bool) -> f32 {
-  if (!aperta) { return 0.0; }
+// FRATTURE DI LUNGHEZZA FINITA (dossier 24): ogni piano è aperto solo a segmenti lunghi lseg (5–50 m, sfasati), aperti
+// con probabilità pa; ai capi la frattura si assottiglia a punta (20 % del segmento). Ritorna l'apertura 0–1 nel punto.
+fn apertura(id: i32, lungo: f32, lseg: f32, pa: f32, seme: i32) -> f32 {
+  let l = lseg * (0.3 + 1.4 * (0.5 + 0.5 * h2(vec2<i32>(id, seme + 3))));
+  let tt = lungo / l + h2(vec2<i32>(id, seme + 4)); let sg = i32(floor(tt)); let fr = fract(tt);
+  if (0.5 + 0.5 * h3(vec3<i32>(id, sg, seme + 5)) > pa) { return 0.0; }
+  return smoothstep(0.0, 0.2, fr) * smoothstep(1.0, 0.8, fr);
+}
+// gradino locale: le due labbra della frattura sono spostate di ±j/2 solo entro ~6 m, e lo spostamento segue l'apertura
+// (zero ai capi): le placche restano complanari lontano dalle fratture, niente gradini che corrono per tutta la parete
+fn gradino(sd: f32, id: i32, op: f32, w: f32, seme: i32) -> f32 {
+  let j = 0.7 * h2(vec2<i32>(id, seme + 500)); return 0.5 * j * op * clamp(sd / max(w, 0.05), -1.0, 1.0) * exp(-abs(sd) / 6.0);
+}
+fn fessura(dist: f32, id: i32, seme: i32, op: f32) -> f32 {
+  if (op <= 0.0) { return 0.0; }
   let w = 0.3 + 0.9 * (0.5 + 0.5 * h2(vec2<i32>(id, seme + 1))); let dp = 0.4 + 1.6 * (0.5 + 0.5 * h2(vec2<i32>(id, seme + 2)));
-  return dp * pow(max(0.0, 1.0 - dist / w), 1.5);   // profilo arrotondato al fondo, labbri smussati
+  return op * dp * pow(max(0.0, 1.0 - dist / (w * (0.4 + 0.6 * op))), 1.5);   // profilo arrotondato al fondo, labbri smussati
 }
 fn sdRoccia(p: vec3<f32>, d0: f32, fp: f32) -> f32 {
   let bc = banco(p);
@@ -516,16 +524,18 @@ fn sdRoccia(p: vec3<f32>, d0: f32, fp: f32) -> f32 {
   // giunti di strato principali a spessore variabile (5–25 m): la quota si deforma con un rumore lento della quota stessa
   let zsw = zs + 9.0 * rum(vec3<f32>(p.xy / 500.0, zs / 45.0 + 17.0));
   let f1 = famiglia(x1, 28.0 * bc.x, 101, et); let f2 = famiglia(x2, 45.0 * bc.x, 202, et); let fb = famiglia(zsw, 14.0 * bc.x, 303, et);
-  // una frattura verticale è aperta solo su alcuni strati principali (persistenza ~60 %); il giunto di strato su alcune fasce
-  let ap1 = h3(vec3<i32>(i32(f1.x), i32(fb.x), 11)) > -0.2; let ap2 = h3(vec3<i32>(i32(f2.x), i32(fb.x), 12)) > -0.2;
-  let apb = h3(vec3<i32>(i32(fb.x), i32(f1.x) / 3, 13)) > 0.4;   // giunti di strato aperti ~30 %
-  var d = d0 + bc.z + f1.z + f2.z + 0.5 * fb.z;
+  // aperture lungo la traccia: le verticali a segmenti lungo la quota (lseg 30 m) e lungo la direzione; i giunti di strato a
+  // segmenti orizzontali (lseg 25 m, solo 30 %)
+  let op1 = apertura(i32(f1.x), zs + 0.3 * x2, 30.0, 0.55, 101); let op2 = apertura(i32(f2.x), zs + 0.3 * x1, 30.0, 0.45, 202);
+  let opb = apertura(i32(fb.x), x1 + 0.5 * x2, 25.0, 0.3, 303);
+  let wg = 0.08 + 1.4 * et;
+  var d = d0 + bc.z + gradino(f1.z, i32(f1.x), op1, wg, 101) + gradino(f2.z, i32(f2.x), op2, wg, 202) + 0.5 * gradino(fb.z, i32(fb.x), opb, wg, 303);
   // placca: ondulazione continua
   d += 0.9 * bc.y * rum(vec3<f32>(p.x / 25.0, p.y / 25.0, zs / 25.0)) * smoothstep(2.0 * fp, 6.0 * fp, 25.0)
      + 0.35 * bc.y * rum(vec3<f32>(p / 8.0) + vec3<f32>(5.0)) * smoothstep(2.0 * fp, 6.0 * fp, 8.0);
   // fessure lungo le fratture (sotto 2 pixel l'intaglio si sfuma nella media)
   let vf = smoothstep(0.5 * fp, 2.0 * fp, 1.0);
-  d += vf * max(fessura(f1.y, i32(f1.x), 101, ap1), max(fessura(f2.y, i32(f2.x), 202, ap2), 0.35 * fessura(fb.y, i32(fb.x), 303, apb)));
+  d += vf * max(fessura(f1.y, i32(f1.x), 101, op1), max(fessura(f2.y, i32(f2.x), 202, op2), 0.35 * fessura(fb.y, i32(fb.x), 303, opb)));
   // fessure minori (passo 7 m, solo intaglio, persistenza 40 %)
   // rete di fratture minori (dossier 24): non più linee parallele ma celle poligonali irregolari (Voronoi 3D allungato 1,6
   // in verticale, a 9 e 3,5 m) con faccia propria inclinata e rientro A·u²; la fessura corre lungo i lati, aperta su ~60 %
@@ -544,7 +554,7 @@ fn sdRoccia(p: vec3<f32>, d0: f32, fp: f32) -> f32 {
   let cid = vec3<i32>(i32(f1.x), i32(f2.x), i32(fb.x));
   if (h3(cid + vec3<i32>(7, 7, 7)) > 0.87) { d += 1.0 + 2.5 * (0.5 + 0.5 * h3(cid + vec3<i32>(8, 8, 8))); }
   // bordi sbreccati: entro 1,5 m da una frattura aperta la roccia è scheggiata (rumore a 0,7 m, solo verso l'interno)
-  let vic = 1.0 - smoothstep(0.0, 1.5, min(select(9.0, f1.y, ap1), min(select(9.0, f2.y, ap2), select(9.0, fb.y, apb))));
+  let vic = 1.0 - smoothstep(0.0, 1.5, min(select(9.0, f1.y, op1 > 0.3), min(select(9.0, f2.y, op2 > 0.3), select(9.0, fb.y, opb > 0.3))));
   d += et * vic * 0.35 * (0.5 + 0.5 * rum(p / 0.7 + vec3<f32>(61.0))) * smoothstep(fp, 3.0 * fp, 0.7);   // solo sulla roccia vecchia
   return d - 0.1 * frattale(p, P.bR, fp);
 }
