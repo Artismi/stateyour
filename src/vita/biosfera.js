@@ -26,7 +26,11 @@ import { ecosistema, MARE } from './ecosistema.js';
 import { alberoVita, TASSI } from '../camera/albero_vita.js';
 import { serie } from '../camera/eredita.js';
 
-export const BIOSFERA = Object.freeze({ mvp: 4169, area: 1e6, sigma: 0.5 });
+export const BIOSFERA = Object.freeze({ mvp: 4169, area: 1e6, sigma: 0.5, finestra: Math.log(3), passi: 6 });
+// finestra: chi mangia prede o particelle prende bocconi in una banda di grandezze larga circa un fattore 3 attorno al suo rapporto
+// preferito (Hansen, Bjørnsen e Hansen 1994, Limnol. Oceanogr. 39, 395 [R]); lo spettro del cibo ha la stessa biomassa per ogni banda
+// uguale in logaritmo (Sheldon, Prakash e Sutcliffe 1972 [R]). passi: quante bande si cercano per parte attorno al corpo trovato [L].
+const TAGLIATO = new Set(['acqua', 'preda', 'fondo']); // cibi fatti di pezzi con una grandezza; sciolto e luce no
 
 // 1. le fonti che il luogo offre, con il loro perché
 export function necessita(mare = {}) {
@@ -41,7 +45,7 @@ export function necessita(mare = {}) {
 }
 
 /** catalogo: i corpi calcolati [{ nome, cibo, modo, R, tot, Cb, impronta }] (specie.mjs); luogo: l'indirizzo; T: età della radice (Ma). */
-export function biosfera(luogo, catalogo, { mare = {}, T, area = BIOSFERA.area, mvp = BIOSFERA.mvp, sigma = BIOSFERA.sigma, giorni = 1500, corpo = null } = {}) {
+export function biosfera(luogo, catalogo, { mare = {}, T, area = BIOSFERA.area, mvp = BIOSFERA.mvp, sigma = BIOSFERA.sigma, giorni = 1500, corpo = null, finestra = BIOSFERA.finestra, passi = BIOSFERA.passi } = {}) {
   // corpo(voce, { raggio }): rivaluta il corpo della gilda a un'altra taglia (misura_corpo.js); senza, la specie ha il corpo della gilda scalato
   if (!(T > 0)) throw new Error("serve l'età della radice T (milioni di anni)");
   const fonti = necessita(mare), ci = new Set(fonti.map((f) => f.cibo));
@@ -59,6 +63,22 @@ export function biosfera(luogo, catalogo, { mare = {}, T, area = BIOSFERA.area, 
   // essere più antico della sua separazione (così ogni gilda è un clade e i tempi restano ultrametrici)
   // una specie per gilda è una parte ρ di tutte: l'albero dei campionati è lo stesso processo con nascita ρ·λ e lo stesso ritmo
   // netto r (Lambert e Stadler 2013, sezione sul campionamento [R])
+  // LE NICCHIE DI TAGLIA (prima le necessità, poi le specie). Per un cibo fatto di pezzi, ogni banda di grandezze è un cibo a sé: lo
+  // spettro dà a ogni banda la stessa parte (F0/n, con F0 il cibo che c'è senza questa gilda). Una taglia vive nella sua banda se il suo
+  // corpo, rivalutato a quella taglia, ha R* sotto quella parte. Il numero di bande n è il più grande per cui almeno n taglie vicine ci
+  // stanno. Le specie della gilda sono le bande (al più quante la popolazione minima permette), ognuna alla sua taglia.
+  for (const g of gilde) {
+    g.nicchie = 1; g.raggi = null;
+    if (!corpo || !TAGLIATO.has(g.cibo)) { if (corpo) { g.specie = 1; g.F0 = g.voce.cibo_che_c_e; g.raggi = [g.voce.raggio ?? 3e-3]; g.nicchia = `il cibo ${g.cibo} non ha grandezze: una sola taglia, quella che vince, si mantiene`; } continue; }
+    const senza = ecosistema(catalogo.filter((v) => ci.has(v.cibo) && !(v.cibo === g.cibo && v.modo === g.modo)), { mare, giorni });
+    const F0 = g.cibo === 'acqua' ? senza.P : g.cibo === 'preda' ? senza.Z : senza.F, r0 = g.voce.raggio ?? 3e-3, Rm = new Map();
+    const Rr = (k) => { if (!Rm.has(k)) Rm.set(k, corpo(g.voce, { raggio: r0 * Math.exp(finestra * k) }).R); return Rm.get(k); };
+    const dentro = (n) => { const q = F0 / n, ks = []; if (!(Rr(0) <= q)) return ks; ks.push(0); for (const d of [1, -1]) for (let k = d; Math.abs(k) <= passi && Rr(k) <= q; k += d) ks.push(k); return ks; };
+    let n = 1; while (n < 2 * passi + 1 && dentro(n + 1).length >= n + 1) n++;
+    const ks = dentro(n).sort((a, b) => Math.abs(a) - Math.abs(b) || a - b).slice(0, n);
+    g.nicchie = n; g.F0 = F0; g.raggi = ks.length ? ks.map((k) => r0 * Math.exp(finestra * k)) : null; g.specie = Math.max(1, Math.min(g.specie, ks.length || 1));
+    g.nicchia = `senza questa gilda il cibo sarebbe ${F0.toPrecision(3)}; diviso in ${n} bande di grandezza, ogni banda regge una taglia: ${ks.map((k) => (r0 * Math.exp(finestra * k) * 1e3).toFixed(1)).sort((a, b) => a - b).join(', ')} mm`;
+  }
   let da = 0; for (const g of gilde) { g.da = da; da += g.specie; g.a = da - 1; }
   const r = TASSI.nascita - TASSI.morte, rho = gilde.length / da, tronco = alberoVita(`${luogo}/vita`, { T, foglie: gilde.length, tassi: { nascita: rho * TASSI.nascita, morte: rho * TASSI.nascita - r } });
   for (const [k, g] of gilde.entries()) {
@@ -79,11 +99,12 @@ export function biosfera(luogo, catalogo, { mare = {}, T, area = BIOSFERA.area, 
     const quota = -Math.log(u(2) || 1e-300) / g.specie;
     // la taglia: il corpo della gilda più una correzione a media nulla della massa; la sua forma alla nuova taglia si rivaluta
     // (la fisica dice quanto le costa: R*, spesa e carbonio sono del corpo di quella taglia, non quelli della gilda moltiplicati)
-    const fm = Math.exp(sigma * z - sigma ** 2 / 2), raggio = (g.voce.raggio ?? 3e-3) * Math.cbrt(fm), c = corpo ? corpo(g.voce, { raggio }) : null;
+    // con le nicchie la taglia è quella della sua banda
+    const fm = Math.exp(sigma * z - sigma ** 2 / 2), raggio = g.raggi ? g.raggi[j - g.da] : (g.voce.raggio ?? 3e-3) * Math.cbrt(fm), c = corpo ? corpo(g.voce, { raggio }) : null;
     const out = {
       j, indirizzo: `${luogo}/vita/specie ${j}`, gilda: g.nome, cibo: g.cibo, modo: g.modo, raggio,
       massa: c ? c.Cb * 12 : g.Cb * 12 * fm, // g C, in media quello della gilda
-      ...(c ? { R: c.R, spesa: c.tot, U: c.U, regge: c.R <= g.voce.cibo_che_c_e /* il cibo che il mare lascia: sopra, questa taglia non si mantiene */ } : {}),
+      ...(c ? { R: c.R, spesa: c.tot, U: c.U, regge: g.raggi ? c.R <= g.F0 / g.nicchie : c.R <= g.voce.cibo_che_c_e /* nella sua banda o sul cibo che il mare lascia */ } : {}),
       individui: g.individui * quota, // per m²
       sorella: g.specie > 1 ? Math.min(j > g.da ? parenti(j - 1, j) : Infinity, j < g.a ? parenti(j, j + 1) : Infinity) : null, // da quando è separata dalla specie più vicina
       perche: g.perche,
