@@ -162,11 +162,21 @@ struct Bl { id: vec3<i32>, r: vec3<f32>, dc: f32, h: vec3<f32> };
 // CARATTERE DEL BANCO (dossier 24): la parete è una pila di banchi spessi 15–60 m, ognuno con la sua tessitura. Ritorna
 // (scala dei blocchi, ampiezza del rilievo, rientro del banco in m): massiccio (blocchi ×2, rilievo ×0,5: lastre lisce),
 // normale, fratturato (blocchi ×0,7, rilievo ×1,6) o a strati sottili (blocchi ×0,4, rientra di 2–4 m: la cengia nasce lì).
+fn carattere(b: i32) -> vec3<f32> {
+  let u = 0.5 + 0.5 * h2(vec2<i32>(b, 31));
+  if (u < 0.3) { return vec3<f32>(2.0, 0.5, 0.0); } if (u < 0.55) { return vec3<f32>(1.0, 1.0, 0.0); } if (u < 0.8) { return vec3<f32>(0.7, 1.6, 0.0); }
+  return vec3<f32>(0.4, 0.8, 3.0);
+}
 fn banco(p: vec3<f32>) -> vec3<f32> {
-  let zb = p.z / 35.0 + 0.4 * rum(vec3<f32>(p.xy / 400.0, 11.0)); let b = i32(floor(zb)); let u = 0.5 + 0.5 * h2(vec2<i32>(b, 31));
-  let bordo = smoothstep(0.0, 0.06, fract(zb)) * smoothstep(1.0, 0.94, fract(zb));     // fra due banchi il passaggio è netto ma non a gradino
-  var c = vec3<f32>(1.0, 1.0, 0.0);
-  if (u < 0.3) { c = vec3<f32>(2.0, 0.5, 0.0); } else if (u < 0.55) { c = vec3<f32>(1.0, 1.0, 0.0); } else if (u < 0.8) { c = vec3<f32>(0.7, 1.6, 0.0); } else { c = vec3<f32>(0.4, 0.8, 3.0 * bordo); }
+  // il carattere passa da un banco al successivo in modo graduale (ultimo 30 % del banco): prima il cambio netto disegnava
+  // uno spigolo orizzontale lungo tutta la parete. Il rientro dei banchi sottili (cengia) c'è solo a tratti (~45 %, 60 m)
+  let zb = p.z / 35.0 + 0.4 * rum(vec3<f32>(p.xy / 400.0, 11.0)); let b = i32(floor(zb)); let f = fract(zb);
+  // scala dei blocchi: intera per banco, con confine frastagliato (±0,3 banchi, rumore a 15 e 5 m) invece che sfumata (la
+  // scala sfumata comprimeva la rete di fratture in fasce puntinate); ampiezza e rientro sfumano
+  let bs = i32(floor(zb + 0.3 * rum(p / 15.0 + vec3<f32>(13.0)) + 0.12 * rum(p / 5.0 + vec3<f32>(14.0))));
+  var c = mix(carattere(b), carattere(b + 1), smoothstep(0.7, 1.0, f)); c.x = carattere(bs).x;
+  let tratto = smoothstep(0.05, 0.45, rum(vec3<f32>(p.xy / 60.0, f32(b) * 3.1)));
+  c.z = c.z * tratto * smoothstep(0.0, 0.15, f) * smoothstep(1.0, 0.85, f);
   return c;
 }
 fn bloccoGiunti(p: vec3<f32>, s: f32) -> Bl {
@@ -198,8 +208,9 @@ fn coloreDolomia(p: vec3<f32>, base: vec3<f32>, fp: f32) -> vec3<f32> {
   c = c * vec3<f32>(1.0, 0.94, 0.84) * mix(vec3<f32>(0.78, 0.80, 0.85), vec3<f32>(1.18, 0.98, 0.76), smoothstep(-0.6, 1.2, o));
   // bancate: spessore 2–6 m, ±8 %
   let zb = p.z / 4.0 + 0.8 * rum(p / 40.0); let hb = h2(vec2<i32>(i32(floor(zb)), 5));
-  c = c * (1.0 + 0.08 * wv * hb * vis(4.0, fp));
-  c = c * (1.0 + 0.07 * wv * h2(vec2<i32>(i32(floor(p.z / 35.0 + 0.4 * rum(vec3<f32>(p.xy / 400.0, 11.0)))), 37))); // tinta del banco ±7 %
+  c = c * (1.0 + mix(0.08, 0.04 * smoothstep(0.0, 0.6, rum(vec3<f32>(p.xy / 50.0, zb))), P.foto) * wv * hb * vis(4.0, fp)); // con FOTO a tratti
+  { let zt = p.z / 35.0 + 0.4 * rum(vec3<f32>(p.xy / 400.0, 11.0)); let bt = i32(floor(zt));                 // tinta del banco ±7 %, sfumata fra banchi
+    c = c * (1.0 + 0.07 * wv * mix(h2(vec2<i32>(bt, 37)), h2(vec2<i32>(bt + 1, 37)), smoothstep(0.6, 1.0, fract(zt)))); }
   // colature nere: rumore 3D stirato × 40 in verticale, strette (3–12 m) e lunghe; ~20 % della parete
   let s1 = rum(vec3<f32>(p.xy / 3.0, p.z / 120.0) + 1.7); let s2 = rum(vec3<f32>(p.xy / 12.0, p.z / 300.0) + 9.1);
   let w1 = vis(3.0, fp); let w2 = vis(12.0, fp);
@@ -223,7 +234,8 @@ fn coloreDolomia(p: vec3<f32>, base: vec3<f32>, fp: f32) -> vec3<f32> {
     c = c * mix(1.0, (1.0 + 0.10 * h3(bl.id)) * (1.0 - 0.25 * crk), w * mix(0.3, 1.0, wv)); }
   // cenge: ogni 25–60 m una fascia di 2–4 m più chiara (detrito e neve sui ripiani)
   let zc = p.z / 40.0 + 0.6 * rum(vec3<f32>(p.xy / 200.0, 3.0)); let fc = fract(zc); let lc = smoothstep(0.0, 0.03, fc) * smoothstep(0.09, 0.05, fc);
-  c = c * (1.0 + wv * (0.25 * lc * vis(3.0, fp) + 0.025 * (1.0 - vis(3.0, fp))));
+  let tc = mix(1.0, smoothstep(0.1, 0.6, rum(vec3<f32>(p.xy / 80.0, floor(zc) * 2.3))), P.foto);   // con FOTO cenge a tratti
+  c = c * (1.0 + wv * tc * (0.25 * lc * vis(3.0, fp) + 0.025 * (1.0 - vis(3.0, fp))));
   return c;
 }
 // scanalature verticali (canali e costole di 4–30 m): gradiente orizzontale di uno spostamento stirato in verticale
