@@ -428,25 +428,25 @@ fn dettaglio(p: vec3<f32>, fp: f32) -> vec3<f32> {
 // livelli: blocchi da 18 m e da 6 m (×carattere del banco). Ne vengono facce verticali, spigoli, fessure profonde, gradini e
 // tettini con strapiombo, che una mappa di quote non può avere. Tre livelli: 45 m (pilastri, sporgenza fino a 10 m), 18, 6 m. Un blocco su sei manca (crollato): lì affiora il nucleo.
 fn sdBox(q: vec3<f32>, b: vec3<f32>, r: f32) -> f32 { let d = abs(q) - b + vec3<f32>(r); return length(max(d, vec3<f32>(0.0))) + min(max(d.x, max(d.y, d.z)), 0.0) - r; }
-fn livelloBlocchi(p: vec3<f32>, d0: f32, s: f32, aMax: f32, k: i32) -> f32 {
+// Rugosità misurata sulle pareti LiDAR 2,5 m di Sassolungo, Odle e Sella (strumenti/rugosita_pareti.py, [misurato]):
+// RMS orizzontale del rilievo ≈ 0,17·L (L = 10 m: 1,3–1,7 m; 5 m: 0,5–0,9 m; 40 m: 7,2–7,8 m). La forma sopra 10 m la dà
+// già il rilievo amplificato (2,2 m a 10 m, 8,5 a 40); lo shader aggiunge solo le scale 10, 4 e 1,6 m, con ampiezza scelta
+// perché l'RMS di ogni livello sia ~0,16·L (A·u², u uniforme → RMS 0,45·A). Per sottrazione: in ogni cella dei giunti la
+// faccia è un piano inclinato fino a ±14° che rientra nella roccia di A·u² (u² : quasi tutte poco, poche molto); una cella
+// su dieci rientra del doppio (blocco caduto: sopra resta il tetto). Spigoli vivi, nessun arrotondamento: sono fratture.
+fn livelloFratture(p: vec3<f32>, s: f32, A: f32, k: i32) -> f32 {
   let bl = bloccoGiunti(p + vec3<f32>(f32(k) * 83.0), s);
-  if (h3(bl.id + vec3<i32>(9, k, 2)) < -0.66) { return 1e3; }                 // crollato
-  let a = aMax * (0.25 + 0.75 * (0.5 + 0.5 * h3(bl.id + vec3<i32>(1, 1, k))));
-  let g = max(0.12, 0.025 * s) * (0.6 + 0.8 * (0.5 + 0.5 * h3(bl.id + vec3<i32>(5, k, 5))));
-  let tilt = 0.08 * dot(bl.r, normalize(vec3<f32>(h3(bl.id + vec3<i32>(2, 7, k)), h3(bl.id + vec3<i32>(8, k, 3)), 0.5 * h3(bl.id + vec3<i32>(k, 6, 2))) + vec3<f32>(0.001)));
-  return max(d0 - a - tilt, sdBox(bl.r, bl.h - vec3<f32>(g), min(0.3, 0.05 * s)));
+  let u = 0.5 + 0.5 * h3(bl.id + vec3<i32>(1, 1, k)); var dr = A * u * u;
+  if (h3(bl.id + vec3<i32>(9, k, 2)) > 0.8) { dr = 2.0 * A * (0.6 + 0.4 * u); }
+  let dir = normalize(vec3<f32>(h3(bl.id + vec3<i32>(2, 7, k)), h3(bl.id + vec3<i32>(8, k, 3)), h3(bl.id + vec3<i32>(k, 6, 2))) + vec3<f32>(0.001));
+  return dr + 0.25 * dot(bl.r, dir);
 }
 fn sdRoccia(p: vec3<f32>, d0: f32, fp: f32) -> f32 {
-  let bc = banco(p); var d = d0 + 0.5 + bc.z;                                   // nucleo (rientra di più nei banchi sottili)
-  let s0 = 45.0 * bc.x; let s1 = 18.0 * bc.x; let s2 = 6.0 * bc.x; let a0 = 10.0 * bc.y; let a1 = 5.0 * bc.y; let a2 = 1.2 * bc.y;
-  // sotto ~3 impronte di pixel il livello si sostituisce con la sua sporgenza media (niente sfarfallio)
-  let w1 = smoothstep(2.0 * fp, 5.0 * fp, s1 * 0.5); let w2 = smoothstep(2.0 * fp, 5.0 * fp, s2 * 0.5);
-  let w0 = smoothstep(2.0 * fp, 5.0 * fp, s0 * 0.5);
-  var l0 = d0 - 0.5 * a0; if (w0 > 0.0) { l0 = mix(l0, livelloBlocchi(p, d0, s0, a0, 2), w0); }
-  var l1 = d0 - 0.5 * a1; if (w1 > 0.0) { l1 = mix(l1, livelloBlocchi(p, d0, s1, a1, 0), w1); }
-  var l2 = d0 - 0.5 * a2; if (w2 > 0.0) { l2 = mix(l2, livelloBlocchi(p, d0, s2, a2, 1), w2); }
-  d = min(d, min(l0, min(l1, l2)));
-  return d - 0.15 * frattale(p, P.bR, fp);                                      // grana fine
+  let bc = banco(p); var d = d0 + bc.z;                                         // i banchi sottili rientrano (cenge)
+  var s = 10.0 * bc.x; var A = 3.5 * bc.y;
+  for (var o = 0; o < 3; o++) { let w = smoothstep(1.5 * fp, 4.0 * fp, s); if (w <= 0.0) { break; }
+    d += w * livelloFratture(p, s, A, o); s *= 0.4; A *= 0.4; }
+  return d - 0.1 * frattale(p, P.bR, fp);
 }
 fn rocciaFoto(p: vec3<f32>) -> bool { if (P.foto < 0.5) { return false; } let g = campo(p.x, p.y); return g.x <= 0.0 && g.y <= 0.5 && fraRoccia(p) >= 0.5; }
 // distanza con segno (approssimata) dalla superficie spostata; lontano dalla superficie la sola quota
