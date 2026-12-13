@@ -346,11 +346,8 @@ export function creaNucleo(tela, opzioni = {}) {
     const c = cam.corpo; if (c.colpisci) return c.colpisci(o, d);
     if (!c.solido) return Infinity; const b = -V.scal(o, d), q = b * b - V.scal(o, o) + c.raggio * c.raggio; return q < 0 || b - Math.sqrt(q) < 0 ? Infinity : b - Math.sqrt(q);
   }
-  // la quota: sopra la superficie del corpo; ma la maglia disegnata (il rilievo fine) può stare sotto quella superficie, e lo zoom
-  // scende verso il punto mirato sulla maglia (cam.perno): sotto la superficie del corpo la quota è la distanza da quel punto
-  // (cam.mira: il punto mirato negli assi del corpo, che gira; oltre 1 km [L] non è più la maglia sotto la camera)
-  const quota = () => { if (!cam.corpo) return 0; const p = nelCorpo(tempo.t).p, q = V.lungo(p) - quotaSuolo(cam.corpo, V.norma(p)); if (q > O.quotaMinima || !cam.mira || cam.mira.corpo !== cam.corpo) return q;
-    const d = V.lungo(V.meno(p, cam.mira.A)); return d < 1e3 ? Math.max(q, d) : q; };
+  // la quota: sopra la superficie del corpo (per un pianeta, la maglia che si vede: pianeta.js quotaMaglia)
+  const quota = () => { if (!cam.corpo) return 0; const p = nelCorpo(tempo.t).p; return V.lungo(p) - quotaSuolo(cam.corpo, V.norma(p)); };
 
   // --- i gesti (tutti lavorano negli assi del corpo e poi riportano la camera nel suo riferimento)
   // ---------- LA ROTELLA (src/camera/navigazione.js: la stessa in tutte le viste). Come in Google Earth: uno scatto cambia
@@ -430,9 +427,15 @@ export function creaNucleo(tela, opzioni = {}) {
   // LA CAMERA A s dall'inizio del gesto g (s > 0 allontana): a s = 0 lo stato d'inizio, bit per bit
   function zoomApplica(g, s) {
     if (s === 0) { const z = g.stato0; cam.corpo = z.corpo; cam.solidale = z.solidale; cam.pos = z.pos.slice(); cam.assi = z.assi.slice(); cam.perno = z.perno ? z.perno.slice() : null; cambia(); return; }
-    const t = tempo.t; let p = zoomVerso(g.P0, g.A, s);
+    // L'ÀNCORA SUL SUOLO SEGUE IL SUOLO: il punto toccato all'inizio del gesto sta su ciò che c'era allora; quando arrivano tessere
+    // più fini (o la maglia cambia) il suolo lì si sposta, anche di chilometri (prima che arrivino è la sfera nuda). Allora il gesto
+    // riparte da dove si è, con l'àncora riportata sul suolo lungo la verticale e, se si è vicini, la camera spostata con lei (la
+    // stessa vista del suolo, non un punto dentro la montagna). Soglia [L]: un decimillesimo della distanza, almeno 1 µm.
+    if (g.tipo === 'suolo' && g.rif === cam.corpo && g.rif.quota) { const r = V.lungo(g.A), dir = V.per(g.A, 1 / r), r2 = quotaSuolo(g.rif, dir), P = zoomVerso(g.P0, g.A, s - (g.s0 || 0)), dist = V.lungo(V.meno(P, g.A));
+      if (Math.abs(r2 - r) > Math.max(1e-6, 1e-4 * dist)) { const dA = V.per(dir, r2 - r), vicino = dist < 3 * Math.abs(r2 - r); g.P0 = vicino ? V.somma(P, dA) : P; g.A = V.somma(g.A, dA); g.s0 = s; } }
+    const t = tempo.t; let p = zoomVerso(g.P0, g.A, s - (g.s0 || 0));
     // (lo spazio non va oltre `distanzaFuori` raggi del corpo radice, se la camera non si attacca da sé: lì la scala finisce)
-    if (!O.attaccoDaSe && g.rif === cam.corpo && V.lungo(p) > O.distanzaFuori * g.rif.raggio) { let lo = 0, hi = s; for (let i = 0; i < 60; i++) { const m = 0.5 * (lo + hi); if (V.lungo(zoomVerso(g.P0, g.A, m)) > O.distanzaFuori * g.rif.raggio) hi = m; else lo = m; } zoomApplica(g, lo); if (O.alFuori) O.alFuori(); return lo; }
+    if (!O.attaccoDaSe && g.rif === cam.corpo && V.lungo(p) > O.distanzaFuori * g.rif.raggio) { let lo = 0, hi = s; for (let i = 0; i < 60; i++) { const m = 0.5 * (lo + hi); if (V.lungo(zoomVerso(g.P0, g.A, m - (g.s0 || 0))) > O.distanzaFuori * g.rif.raggio) hi = m; else lo = m; } zoomApplica(g, lo); if (O.alFuori) O.alFuori(); return lo; }
     if (cam.corpo !== g.rif) riattacca(g.rif);
     cam.mira = { corpo: g.rif, A: g.A.slice() };
     const Ar = assettoDi(g.rif, t); cam.solidale = false; cam.pos = V.mv(Ar, p); cam.assi = V.mm(Ar, g.a0); cam.perno = V.mv(Ar, g.A);

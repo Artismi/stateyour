@@ -828,12 +828,30 @@ export function creaPianeta(N, { P, stella = {}, via = null, superficie = () => 
   // dagli assi del corpo allo spazio in cui il pianeta è tondo, e ritorno
   const tondo = (p, o = [0, 0, 0]) => { o[0] = p[0]; o[1] = p[1] / schiaccia; o[2] = p[2]; return o; };
   const lonLat = (q) => { const r = V.lungo(q); return [Math.atan2(-q[2], q[0]), Math.asin(Math.max(-1, Math.min(1, q[1] / r)))]; };
-  function quotaLungo(dir) { const q = V.norma(tondo(dir)), [lon, lat] = lonLat(q), [h, l] = leggi(lon, lat), r = R + Math.max(h, l); return Math.hypot(q[0] * r, q[1] * r * schiaccia, q[2] * r); }
+  // LA QUOTA DELLA MAGLIA DISEGNATA nel punto (lon, lat): la pezza della lista di questo fotogramma che lo contiene, i tre vertici
+  // del suo triangolo (con la stessa tessera, la stessa lettura e lo stesso verso della diagonale del frammento di V_SUOLO) e
+  // l'interpolazione lineare in quel triangolo. È la superficie che si vede: la camera vi si posa e lo zoom vi punta. La
+  // funzione bilineare (leggi) ne differisce di centimetri dentro una maglia di metri, e mentre le tessere arrivano di
+  // chilometri; fuori dalle pezze disegnate (o prima che ce ne siano) resta lei. (Senza le onde e senza la sfumatura nella madre,
+  // che comincia lontano dall'occhio.)
+  function quotaMaglia(lon, lat) {
+    let u = lon / (2 * Math.PI) + 0.5; u -= Math.floor(u); const v = 0.5 - lat / Math.PI;
+    for (const z of lista) { const gx = (u - z.u0) / z.du, gy = (v - z.v0) / z.du; if (!(gx >= 0 && gx <= 1 && gy >= 0 && gy <= 1)) continue;
+      const t = z.t, A = t.altLiv; if (!A || t.L < 0) return null; const n = 4 ** t.L;
+      const h = (i, j) => { const uu = z.u0 + (i / MX) * z.du, vv = z.v0 + (j / MY) * z.du, px = (uu * n - t.tx) * TW + 0.5, py = (vv * n - t.ty) * TH + 0.5, ii = Math.max(0, Math.min(TWB - 2, Math.floor(px))), jj = Math.max(0, Math.min(THB - 2, Math.floor(py))), a = Math.max(0, Math.min(1, px - ii)), b = Math.max(0, Math.min(1, py - jj)), q = 2 * (jj * TWB + ii);
+        const bil = (o) => (A[q + o] * (1 - a) + A[q + 2 + o] * a) * (1 - b) + (A[q + 2 * TWB + o] * (1 - a) + A[q + 2 * TWB + 2 + o] * a) * b, l = bil(1); return Math.max(bil(0), l > -9e4 ? l : -1e5) * O.rilievo; };
+      const X = gx * MX, Y = gy * MY, i = Math.min(MX - 1, Math.floor(X)), j = Math.min(MY - 1, Math.floor(Y)), a = X - i, b = Y - j;
+      if (a + b <= 1) { const h00 = h(i, j); return h00 + a * (h(i + 1, j) - h00) + b * (h(i, j + 1) - h00); } // (i triangoli della griglia: (i,j) (i,j+1) (i+1,j) e (i+1,j) (i,j+1) (i+1,j+1))
+      const h11 = h(i + 1, j + 1); return h11 + (1 - a) * (h(i, j + 1) - h11) + (1 - b) * (h(i + 1, j) - h11); }
+    return null;
+  }
+  const altoQui = (lon, lat) => { const m = quotaMaglia(lon, lat); if (m != null) return m; const [h, l] = leggi(lon, lat); return Math.max(h, l); };
+  function quotaLungo(dir) { const q = V.norma(tondo(dir)), [lon, lat] = lonLat(q), r = R + altoQui(lon, lat); return Math.hypot(q[0] * r, q[1] * r * schiaccia, q[2] * r); }
   // dove un raggio tocca il suolo: si avanza di quanto si è alti sopra il terreno, finché lo si tocca
   function colpisci(o, d) {
     const oq = tondo(o), dq = tondo(d), ld = V.lungo(dq), dn = V.per(dq, 1 / ld), Rm = R + Math.max(0, hMaxTutto * O.rilievo) + 10, b = -V.scal(oq, dn), disc = b * b - V.scal(oq, oq) + Rm * Rm; if (disc < 0) return Infinity;
     let t = Math.max(0, b - Math.sqrt(disc)); const fine = b + Math.sqrt(disc);
-    for (let i = 0; i < 200 && t < fine; i++) { const p = [oq[0] + dn[0] * t, oq[1] + dn[1] * t, oq[2] + dn[2] * t], r = V.lungo(p), [lon, lat] = lonLat(p), [h, l] = leggi(lon, lat), sopra = r - R - Math.max(h, l); if (sopra < Math.max(0.3, 2e-4 * t)) return t / ld; t += Math.max(0.5, sopra * 0.6); }
+    for (let i = 0; i < 200 && t < fine; i++) { const p = [oq[0] + dn[0] * t, oq[1] + dn[1] * t, oq[2] + dn[2] * t], r = V.lungo(p), [lon, lat] = lonLat(p), sopra = r - R - altoQui(lon, lat); if (sopra < Math.max(0.3, 2e-4 * t)) return t / ld; t += Math.max(0.5, sopra * 0.6); }
     return Infinity;
   }
 
@@ -1111,7 +1129,6 @@ export function creaPianeta(N, { P, stella = {}, via = null, superficie = () => 
       stato.A = A; stato.occhioCorpo = V.mv(At, V.per(versoC, -1)); stato.occhioTondo = tondo(stato.occhioCorpo); stato.assiCorpo = V.mm(At, S.assi);
       stato.quota = V.lungo(stato.occhioCorpo) - quotaLungo(V.norma(stato.occhioCorpo));
       // (come nucleo.js: sotto la quota del corpo ma sopra la maglia disegnata, verso cui scende lo zoom, conta la distanza dal punto mirato)
-      { const m = N.camera.mira; if (!(stato.quota > (N.opzioni.quotaMinima ?? 0)) && m) { const dm = V.lungo(V.meno(stato.occhioCorpo, m.A)); if (dm < 1e3) stato.quota = Math.max(stato.quota, dm); } }
       lista = []; visita(0, 0, 0, S); distribuisci();
       lista.sort((a, b) => (a.t.k || 0) - (b.t.k || 0) || a.dist - b.dist); pezze = lista.length; triangoli = pezze * (griglia.n / 3);
       const [lon, lat] = lonLat(stato.occhioTondo); stato.lon = lon; stato.lat = lat; aggiornaOnde(lon, lat, S.t); aggiornaTessereOnde(S); aggiornaVortici(lon, lat, S.t); if (falsiAccesi()) scalaFalsi(lon, lat); aggiornaFine(S);
