@@ -43,6 +43,13 @@ if (E.GRADONI === '1' && P0) {
     let v = 0; for (let k = 0; k < n * n; k++) v += z0[k] - out[k]; console.error(`canaloni: ${(v * DX * DX / 1e6).toFixed(1)} Mm³ tolti`); }
   if (E.SCENA !== '0') { const z0 = out, R = scenografia({ Z: out, n, dx: DX }); out = R.Z; let v = 0; for (let k = 0; k < n * n; k++) v += z0[k] - out[k];
     console.error(`scenografia: ${R.siti} siti`, R.conta, `${(v * DX * DX / 1e6).toFixed(1)} Mm³ tolti`); }
+  { // creste e punte larghe una cella (resti dei tagli): una cella più alta di 30 m di entrambe le vicine su un asse scende
+    // alla più alta delle due; tre passate. Una roccia larga 5 m e alta decine di metri non sta in piedi (e a vista vola)
+    let tolte = 0;
+    for (let pass = 0; pass < 3; pass++) for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) { const k = j * n + i;
+      const mx = Math.max(out[k - 1], out[k + 1]), my = Math.max(out[k - n], out[k + n]);
+      if (out[k] - mx > 30 || out[k] - my > 30) { out[k] = Math.min(out[k], out[k] - mx > 30 ? mx : my); tolte++; } }
+    console.error(`creste sottili tolte: ${tolte}`); }
   if (E.FALDE !== '0') { const t1 = Date.now(); const F = faldeDetrito({ Z: out, n, dx: DX, c: Number(E.FALDA_C || 0.25), rilassa }); out = F.Z; Dout = F.D;
     let v = 0, a = 0; for (const x of Dout) { v += x; if (x > 1) a++; } console.error(`falde: ${(v * DX * DX / 1e6).toFixed(1)} Mm³, ${(100 * a / (n * n)).toFixed(1)} % dell'area con > 1 m (${Date.now() - t1} ms)`); }
 } else if (E.MASSICCIO === '1' && H0) {

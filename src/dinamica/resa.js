@@ -158,7 +158,17 @@ fn lungoIso(p: vec3<f32>) -> f32 { let g = gradL(p.x, p.y, 15.0); let l = length
 // due famiglie verticali ortogonali (passi s e 1,7 s, orientate come P.dirG ± 10° da uno strato all'altro, sfalsate per strato:
 // i giunti verticali si fermano ai giunti di strato). Spaziature irregolari; ~40 % dei tratti verticali chiusi (persistenza).
 // Ritorna l'id del blocco, la posizione nel blocco (m) e la distanza dal giunto aperto più vicino (m). Valori [a memoria, DEBOLI].
-struct Bl { id: vec3<i32>, r: vec3<f32>, dc: f32 };
+struct Bl { id: vec3<i32>, r: vec3<f32>, dc: f32, h: vec3<f32> };
+// CARATTERE DEL BANCO (dossier 24): la parete è una pila di banchi spessi 15–60 m, ognuno con la sua tessitura. Ritorna
+// (scala dei blocchi, ampiezza del rilievo, rientro del banco in m): massiccio (blocchi ×2, rilievo ×0,5: lastre lisce),
+// normale, fratturato (blocchi ×0,7, rilievo ×1,6) o a strati sottili (blocchi ×0,4, rientra di 2–4 m: la cengia nasce lì).
+fn banco(p: vec3<f32>) -> vec3<f32> {
+  let zb = p.z / 35.0 + 0.4 * rum(vec3<f32>(p.xy / 400.0, 11.0)); let b = i32(floor(zb)); let u = 0.5 + 0.5 * h2(vec2<i32>(b, 31));
+  let bordo = smoothstep(0.0, 0.06, fract(zb)) * smoothstep(1.0, 0.94, fract(zb));     // fra due banchi il passaggio è netto ma non a gradino
+  var c = vec3<f32>(1.0, 1.0, 0.0);
+  if (u < 0.3) { c = vec3<f32>(2.0, 0.5, 0.0); } else if (u < 0.55) { c = vec3<f32>(1.0, 1.0, 0.0); } else if (u < 0.8) { c = vec3<f32>(0.7, 1.6, 0.0); } else { c = vec3<f32>(0.4, 0.8, 3.0 * bordo); }
+  return c;
+}
 fn bloccoGiunti(p: vec3<f32>, s: f32) -> Bl {
   var o: Bl;
   let zb = p.z / (0.5 * s) + 1.2 * rum(vec3<f32>(p.xy / (12.0 * s), 3.0)) + 0.4 * rum(vec3<f32>(p.xy / (3.0 * s), 4.0)); let b = i32(floor(zb)); let fb = fract(zb);
@@ -167,6 +177,7 @@ fn bloccoGiunti(p: vec3<f32>, s: f32) -> Bl {
   let u = dot(p.xy, n1) / s1 + 0.3 * rum(vec3<f32>(p.xy / (4.0 * s), 5.0)) + 0.5 * h2(vec2<i32>(b, 13));
   let v = dot(p.xy, n2) / s2 + 0.3 * rum(vec3<f32>(p.xy / (4.0 * s), 6.0)) + 0.5 * h2(vec2<i32>(b, 14));
   let i1 = i32(floor(u)); let i2 = i32(floor(v)); let fu = fract(u); let fv = fract(v);
+  o.h = vec3<f32>(0.5 * s1, 0.5 * s2, 0.25 * s);
   o.id = vec3<i32>(b, i1, i2); o.r = vec3<f32>((fu - 0.5) * s1, (fv - 0.5) * s2, (fb - 0.5) * 0.5 * s);
   let d1 = min(fu, 1.0 - fu) * s1; let d2 = min(fv, 1.0 - fv) * s2; let d3 = min(fb, 1.0 - fb) * 0.5 * s;
   let ap1 = h3(vec3<i32>(b, i1 + select(0, 1, fu > 0.5), 21)) > -0.2; let ap2 = h3(vec3<i32>(b, i2 + select(0, 1, fv > 0.5), 22)) > -0.2;
@@ -188,6 +199,7 @@ fn coloreDolomia(p: vec3<f32>, base: vec3<f32>, fp: f32) -> vec3<f32> {
   // bancate: spessore 2–6 m, ±8 %
   let zb = p.z / 4.0 + 0.8 * rum(p / 40.0); let hb = h2(vec2<i32>(i32(floor(zb)), 5));
   c = c * (1.0 + 0.08 * wv * hb * vis(4.0, fp));
+  c = c * (1.0 + 0.07 * wv * h2(vec2<i32>(i32(floor(p.z / 35.0 + 0.4 * rum(vec3<f32>(p.xy / 400.0, 11.0)))), 37))); // tinta del banco ±7 %
   // colature nere: rumore 3D stirato × 40 in verticale, strette (3–12 m) e lunghe; ~20 % della parete
   let s1 = rum(vec3<f32>(p.xy / 3.0, p.z / 120.0) + 1.7); let s2 = rum(vec3<f32>(p.xy / 12.0, p.z / 300.0) + 9.1);
   let w1 = vis(3.0, fp); let w2 = vis(12.0, fp);
@@ -379,18 +391,18 @@ fn dettaglio(p: vec3<f32>, fp: f32) -> vec3<f32> {
   if (P.foto > 0.5) { // roccia: blocchi dei giunti a 6, 2,4 e 1 m, ognuno una faccia piana inclinata a sé; fessure in ombra
     // blocchi grandi (18 e 7 m): ognuno un piano a sé, sporgente o rientrante fino a ±3 m e inclinato: fra blocchi vicini
     // restano gradini, spigoli e tettini in ombra, cioè le facce piane a spigoli vivi delle pareti vere (prima: solo normali)
-    var D = 0.4 * frattale(p, P.bR, fp); var luce = 1.0;
-    for (var o = 0; o < 2; o++) { let sb = select(7.0, 18.0, o == 0); if (sb < 2.0 * fp) { break; }
+    let bc = banco(p); var D = 0.4 * bc.y * frattale(p, P.bR, fp) - bc.z; var luce = 1.0;
+    for (var o = 0; o < 2; o++) { let sb = bc.x * select(7.0, 18.0, o == 0); if (sb < 2.0 * fp) { break; }
       let w = smoothstep(2.0 * fp, 4.0 * fp, sb); let bl = bloccoGiunti(p + vec3<f32>(f32(o) * 83.0), sb);
       let dir = normalize(vec3<f32>(h3(bl.id + vec3<i32>(2, 7, 1)), h3(bl.id + vec3<i32>(8, 1, 3)), 0.4 * h3(bl.id + vec3<i32>(6, 6, 2))) + vec3<f32>(0.001));
-      D += w * (0.17 * sb * h3(bl.id + vec3<i32>(1, 1, 1)) + 0.12 * dot(bl.r, dir));
+      D += w * bc.y * (0.17 * sb * h3(bl.id + vec3<i32>(1, 1, 1)) + 0.12 * dot(bl.r, dir));
       luce = min(luce, 1.0 - 0.5 * w * (1.0 - smoothstep(0.0, 0.04 * sb, bl.dc))); }
-    var s = 6.0;
+    var s = 6.0 * bc.x;
     for (var o = 0; o < 3; o++) { if (s < 2.0 * fp) { break; }
       let w = smoothstep(2.0 * fp, 4.0 * fp, s); let bl = bloccoGiunti(p + vec3<f32>(f32(o) * 31.0), s);
       let dir = normalize(vec3<f32>(h3(bl.id + vec3<i32>(3, 1, 4)), h3(bl.id + vec3<i32>(1, 5, 9)), 0.5 * h3(bl.id + vec3<i32>(2, 6, 5))) + vec3<f32>(0.001));
       let crk = 1.0 - smoothstep(0.0, 0.05 * s, bl.dc);
-      D += w * (0.06 * s * h3(bl.id) + 0.06 * dot(bl.r, dir) - 0.08 * s * crk);
+      D += w * bc.y * (0.06 * s * h3(bl.id) + 0.06 * dot(bl.r, dir) - 0.08 * s * crk);
       luce = min(luce, 1.0 - 0.6 * crk * w); s *= 0.4; }
     return vec3<f32>(D, luce, 1.0);
   }
@@ -409,11 +421,39 @@ fn dettaglio(p: vec3<f32>, fp: f32) -> vec3<f32> {
   }
   return vec3<f32>(D, luce, tinta);
 }
+// ROCCIA COME CAMPO DI DISTANZA DI PRIMITIVE (dossier 24; Quilez, "fBm detail in SDFs"; Paris, Galin et al. 2020, rocce a
+// blocchi di frattura). Non più una superficie spostata: la roccia è l'unione di scatole, una per cella dei giunti (strato ×
+// due famiglie verticali), ognuna tagliata dalla superficie del massiccio gonfiata di a (sporgenza del blocco, 0–3 m) e
+// staccata dalle vicine da una fessura vuota di larghezza g; sotto, il nucleo (la superficie rientrata di 0,5 m). Due
+// livelli: blocchi da 18 m e da 6 m (×carattere del banco). Ne vengono facce verticali, spigoli, fessure profonde, gradini e
+// tettini con strapiombo, che una mappa di quote non può avere. Un blocco su sei manca (crollato): lì affiora il nucleo.
+fn sdBox(q: vec3<f32>, b: vec3<f32>, r: f32) -> f32 { let d = abs(q) - b + vec3<f32>(r); return length(max(d, vec3<f32>(0.0))) + min(max(d.x, max(d.y, d.z)), 0.0) - r; }
+fn livelloBlocchi(p: vec3<f32>, d0: f32, s: f32, aMax: f32, k: i32) -> f32 {
+  let bl = bloccoGiunti(p + vec3<f32>(f32(k) * 83.0), s);
+  if (h3(bl.id + vec3<i32>(9, k, 2)) < -0.66) { return 1e3; }                 // crollato
+  let a = aMax * (0.25 + 0.75 * (0.5 + 0.5 * h3(bl.id + vec3<i32>(1, 1, k))));
+  let g = max(0.12, 0.025 * s) * (0.6 + 0.8 * (0.5 + 0.5 * h3(bl.id + vec3<i32>(5, k, 5))));
+  let tilt = 0.08 * dot(bl.r, normalize(vec3<f32>(h3(bl.id + vec3<i32>(2, 7, k)), h3(bl.id + vec3<i32>(8, k, 3)), 0.5 * h3(bl.id + vec3<i32>(k, 6, 2))) + vec3<f32>(0.001)));
+  return max(d0 - a - tilt, sdBox(bl.r, bl.h - vec3<f32>(g), min(0.3, 0.05 * s)));
+}
+fn sdRoccia(p: vec3<f32>, d0: f32, fp: f32) -> f32 {
+  let bc = banco(p); var d = d0 + 0.5 + bc.z;                                   // nucleo (rientra di più nei banchi sottili)
+  let s1 = 18.0 * bc.x; let s2 = 6.0 * bc.x; let a1 = 3.0 * bc.y; let a2 = 1.2 * bc.y;
+  // sotto ~3 impronte di pixel il livello si sostituisce con la sua sporgenza media (niente sfarfallio)
+  let w1 = smoothstep(2.0 * fp, 5.0 * fp, s1 * 0.5); let w2 = smoothstep(2.0 * fp, 5.0 * fp, s2 * 0.5);
+  var l1 = d0 - 0.5 * a1; if (w1 > 0.0) { l1 = mix(l1, livelloBlocchi(p, d0, s1, a1, 0), w1); }
+  var l2 = d0 - 0.5 * a2; if (w2 > 0.0) { l2 = mix(l2, livelloBlocchi(p, d0, s2, a2, 1), w2); }
+  d = min(d, min(l1, l2));
+  return d - 0.15 * frattale(p, P.bR, fp);                                      // grana fine
+}
+fn rocciaFoto(p: vec3<f32>) -> bool { if (P.foto < 0.5) { return false; } let g = campo(p.x, p.y); return g.x <= 0.0 && g.y <= 0.5 && fraRoccia(p) >= 0.5; }
 // distanza con segno (approssimata) dalla superficie spostata; lontano dalla superficie la sola quota
 fn sdist(p: vec3<f32>, fp: f32) -> f32 {
   let h = max(alt(p), 0.0); let dz = p.z - h; if (dz > P.dMax || P.mA <= 0.0 || h <= 0.0) { return dz; }
   let e = P.lato / P.n; let gx = (quota(p.x + e, p.y) - quota(p.x - e, p.y)) / (2.0 * e); let gy = (quota(p.x, p.y + e) - quota(p.x, p.y - e)) / (2.0 * e);
-  return dz / sqrt(1.0 + gx * gx + gy * gy) - dettaglio(p, fp).x;
+  let d0 = dz / sqrt(1.0 + gx * gx + gy * gy);
+  if (rocciaFoto(p)) { return 0.5 * sdRoccia(p, d0, fp); }                      // 0,5 (0,8 lasciava buchi sulle creste): le scatole nei giunti deformati non sono distanze esatte
+  return d0 - dettaglio(p, fp).x;
 }
 fn raggio(d: vec3<f32>) -> vec3<f32> {
   var col = vec3<f32>(0.0);
@@ -424,7 +464,7 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
     p = P.occhio + d * t; let fp = t * kp; let sd = sdist(p, fp);
     if (sd < 0.3 * fp + 0.01) { colpo = 1; break; }
     if (t > 60000.0) { break; }
-    t0 = t; if (sd > P.dMax) { t += max(sd * 0.3, P.lato / P.n * 0.25); } else { t += max(sd * 0.5, 0.3 * fp + 0.01); }
+    t0 = t; if (sd > P.dMax) { var st = max(sd * 0.3, P.lato / P.n * 0.25); if (P.foto > 0.5 && sd < 800.0) { st = min(st, max(3.0 * P.lato / P.n, 0.05 * t)); } t += st; } else { t += max(sd * 0.5, 0.3 * fp + 0.01); } // con FOTO il passo in quota è limitato: accanto a pareti verticali la quota sopra il terreno non è una distanza e scavalca le creste sottili
   }
   // sulle pareti ripide il passo in quota scavalca il punto d'impatto e il raggio finisce dentro la roccia (ombre nere a
   // strisce): bisezione fra l'ultimo punto sopra e il primo sotto
@@ -481,7 +521,16 @@ fn raggio(d: vec3<f32>) -> vec3<f32> {
       if (zt < 0.5 * P.hs && pend < P.sc) { alb = vec3<f32>(0.142, 0.123, 0.073); } // sabbia bagnata (USGS)
       // superficie spostata (§10): normale dal gradiente della distanza, luce nelle fessure, tinta del blocco
       var luceF = 1.0;
-      if (P.mA > 0.0 && gdv.x <= 0.0) {
+      if (P.mA > 0.0 && rocciaFoto(p)) {
+        // normale dal gradiente del campo di distanza (differenze centrali) e occlusione ambientale a 5 campioni (Quilez)
+        let fp = t * kp; let e = max(0.5 * fp, 0.03);
+        var gn = vec3<f32>(0.0);                                                // tetraedro in un ciclo: una sola copia di sdist
+        for (var i = 0; i < 4; i++) { let kk = vec3<f32>(f32(((i + 3) >> 1) & 1), f32((i >> 1) & 1), f32(i & 1)) * 2.0 - vec3<f32>(1.0); gn += kk * sdist(p + kk * e, fp); }
+        if (length(gn) > 1e-6) { nn = normalize(gn); }
+        var occ = 0.0; var sc = 1.0;
+        for (var i = 1; i <= 4; i++) { let hh = 0.5 * f32(i) * f32(i); occ += (hh - sdist(p + nn * hh, fp) / 0.5) * sc; sc *= 0.6; }
+        luceF = clamp(1.0 - 0.12 * occ, 0.25, 1.0);
+      } else if (P.mA > 0.0 && gdv.x <= 0.0) {
         let fp = t * kp; let e = max(0.5 * fp, 0.02); var sv = vec4<f32>(0.0);
         for (var c = 0; c < 4; c++) { var o = vec3<f32>(0.0); if (c < 3) { o[c] = e; } sv[c] = dettaglio(p + o, fp).x; }
         let gr = (sv.xyz - vec3<f32>(sv.w)) / e;                              // gradiente dello spostamento
