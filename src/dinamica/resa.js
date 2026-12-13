@@ -191,7 +191,7 @@ fn coloreDolomia(p: vec3<f32>, base: vec3<f32>, fp: f32) -> vec3<f32> {
   // chiazze ocra e grigie a 120 e 35 m (rumore allungato in verticale: le macchie colano)
   // la parte grande resta a macchie (120 m); a scala di blocco (18 m) un blocco su cinque è una cicatrice di crollo recente,
   // ocra-arancio a spigoli vivi (ossidi non ancora coperti dalla patina grigia) [a memoria, DEBOLE]
-  let bo = bloccoGiunti(p, 18.0); let cic = select(0.0, 1.0, h3(bo.id + vec3<i32>(4, 4, 4)) > 0.6) * vis(18.0, fp) + 0.2 * (1.0 - vis(18.0, fp));
+  let cic = select(0.2 * (1.0 - vis(18.0, fp)) + select(0.0, 1.0, h3(bloccoGiunti(p, 18.0).id + vec3<i32>(4, 4, 4)) > 0.6) * vis(18.0, fp), 1.0 - eta(p), P.foto > 0.5);
   let o = 0.7 * rum(vec3<f32>(p.xy / 120.0, p.z / 300.0)) + 1.2 * cic - 0.3;
   // patina della dolomia esposta: grigio-bruna calda, con chiazze arancio (ossidi di ferro dove la roccia è caduta da poco)
   // e grigio-azzurre (superfici vecchie); escursione ±20 % come nelle foto di Sella e Sassolungo [misurato a occhio, DEBOLE]
@@ -478,15 +478,19 @@ fn livelloFratture(p: vec3<f32>, s: f32, A: f32, k: i32) -> f32 {
 //  · fessure minori: passo 7 m, solo intaglio, persistenza 40 %;
 //  · nicchie di crollo: una cella su quindici fra le fratture rientra di 1–3,5 m (sopra resta il tetto).
 // Ampiezze scelte per l'RMS misurato ≈ 0,17·L sotto 10 m [misurato su LiDAR]; spaziature [a memoria, DEBOLI].
+// ETÀ DELLA SUPERFICIE (dossier 24): 0 = frattura fresca (crollo recente: spigoli vivi, colore ocra-arancio degli ossidi
+// non ancora patinati), 1 = superficie vecchia (spigoli arrotondati e sbreccati dall'alterazione, patina grigia). I crolli
+// recenti sono a chiazze (70 e 20 m), ~30 % della parete [a memoria, DEBOLE].
+fn eta(p: vec3<f32>) -> f32 { return smoothstep(-0.35, 0.45, rum(p / 70.0 + vec3<f32>(91.0)) + 0.4 * rum(p / 20.0 + vec3<f32>(92.0))); }
 fn baseFascia(i: i32, seme: i32) -> f32 { var g = 0.0; for (var q = 0; q < 8; q++) { g += h2(vec2<i32>(i - q, seme + 500)); } return 0.28 * g; }
-fn famiglia(x: f32, passo: f32, seme: i32) -> vec3<f32> {        // (indice della fascia, distanza dalla frattura più vicina, gradino)
+fn famiglia(x: f32, passo: f32, seme: i32, et: f32) -> vec3<f32> {        // (indice della fascia, distanza dalla frattura più vicina, gradino)
   var i = i32(floor(x / passo)); let c0 = (f32(i) + 0.45 * h2(vec2<i32>(i, seme))) * passo; if (x < c0) { i -= 1; }
   let a = (f32(i) + 0.45 * h2(vec2<i32>(i, seme))) * passo; let b = (f32(i + 1) + 0.45 * h2(vec2<i32>(i + 1, seme))) * passo;
   let dist = min(x - a, b - x);
   // gradino fra placche: non un salto a 90° ma una faccia rotta larga 2w (w = 0,3–1,5 m per frattura), centrata sulla frattura
   var g = baseFascia(i, seme);
-  if (x - a < b - x) { let w = 0.3 + 1.2 * (0.5 + 0.5 * h2(vec2<i32>(i, seme + 7))); let gp = baseFascia(i - 1, seme); g = mix(gp, g, smoothstep(a - w, a + w, x)); }
-  else { let w = 0.3 + 1.2 * (0.5 + 0.5 * h2(vec2<i32>(i + 1, seme + 7))); let gn = baseFascia(i + 1, seme); g = mix(g, gn, smoothstep(b - w, b + w, x)); }
+  if (x - a < b - x) { let w = (0.08 + 1.4 * et) * (0.6 + 0.8 * (0.5 + 0.5 * h2(vec2<i32>(i, seme + 7)))); let gp = baseFascia(i - 1, seme); g = mix(gp, g, smoothstep(a - w, a + w, x)); }
+  else { let w = (0.08 + 1.4 * et) * (0.6 + 0.8 * (0.5 + 0.5 * h2(vec2<i32>(i + 1, seme + 7)))); let gn = baseFascia(i + 1, seme); g = mix(g, gn, smoothstep(b - w, b + w, x)); }
   return vec3<f32>(f32(i), dist, g);
 }
 fn fessura(dist: f32, id: i32, seme: i32, aperta: bool) -> f32 {
@@ -503,7 +507,10 @@ fn sdRoccia(p: vec3<f32>, d0: f32, fp: f32) -> f32 {
          + (0.35 * rum(p / 4.0 + vec3<f32>(41.0)) + 0.12 * rum(p / 1.3 + vec3<f32>(51.0))) * vec3<f32>(1.0, 1.0, 0.6) * smoothstep(fp, 3.0 * fp, 1.3);
   let x1 = dot(p.xy, n1) + wq.x; let x2 = dot(p.xy, n2) + wq.y;
   let zs = p.z + 0.06 * dot(p.xy, vec2<f32>(cos(a + 1.0), sin(a + 1.0))) + wq.z;
-  let f1 = famiglia(x1, 28.0 * bc.x, 101); let f2 = famiglia(x2, 45.0 * bc.x, 202); let fb = famiglia(zs, 14.0 * bc.x, 303);
+  let et = eta(p);
+  // giunti di strato principali a spessore variabile (5–25 m): la quota si deforma con un rumore lento della quota stessa
+  let zsw = zs + 9.0 * rum(vec3<f32>(p.xy / 500.0, zs / 45.0 + 17.0));
+  let f1 = famiglia(x1, 28.0 * bc.x, 101, et); let f2 = famiglia(x2, 45.0 * bc.x, 202, et); let fb = famiglia(zsw, 14.0 * bc.x, 303, et);
   // una frattura verticale è aperta solo su alcuni strati principali (persistenza ~60 %); il giunto di strato su alcune fasce
   let ap1 = h3(vec3<i32>(i32(f1.x), i32(fb.x), 11)) > -0.2; let ap2 = h3(vec3<i32>(i32(f2.x), i32(fb.x), 12)) > -0.2;
   let apb = h3(vec3<i32>(i32(fb.x), i32(f1.x) / 3, 13)) > 0.0;
@@ -515,14 +522,14 @@ fn sdRoccia(p: vec3<f32>, d0: f32, fp: f32) -> f32 {
   let vf = smoothstep(0.5 * fp, 2.0 * fp, 1.0);
   d += vf * max(fessura(f1.y, i32(f1.x), 101, ap1), max(fessura(f2.y, i32(f2.x), 202, ap2), 0.7 * fessura(fb.y, i32(fb.x), 303, apb)));
   // fessure minori (passo 7 m, solo intaglio, persistenza 40 %)
-  let fm = famiglia(x1 * 0.8 + x2 * 0.6, 7.0, 404); let apm = h3(vec3<i32>(i32(fm.x), i32(floor(zs / 5.0)), 14)) > 0.2;
+  let fm = famiglia(x1 * 0.8 + x2 * 0.6, 7.0, 404, et); let apm = h3(vec3<i32>(i32(fm.x), i32(floor(zs / 5.0)), 14)) > 0.2;
   d += vf * 0.5 * fessura(fm.y, i32(fm.x), 404, apm);
   // nicchie di crollo: celle fra fratture che rientrano (sopra resta il tetto)
   let cid = vec3<i32>(i32(f1.x), i32(f2.x), i32(fb.x));
   if (h3(cid + vec3<i32>(7, 7, 7)) > 0.87) { d += 1.0 + 2.5 * (0.5 + 0.5 * h3(cid + vec3<i32>(8, 8, 8))); }
   // bordi sbreccati: entro 1,5 m da una frattura aperta la roccia è scheggiata (rumore a 0,7 m, solo verso l'interno)
   let vic = 1.0 - smoothstep(0.0, 1.5, min(select(9.0, f1.y, ap1), min(select(9.0, f2.y, ap2), select(9.0, fb.y, apb))));
-  d += vic * 0.3 * (0.5 + 0.5 * rum(p / 0.7 + vec3<f32>(61.0))) * smoothstep(fp, 3.0 * fp, 0.7);
+  d += et * vic * 0.35 * (0.5 + 0.5 * rum(p / 0.7 + vec3<f32>(61.0))) * smoothstep(fp, 3.0 * fp, 0.7);   // solo sulla roccia vecchia
   return d - 0.1 * frattale(p, P.bR, fp);
 }
 fn rocciaFoto(p: vec3<f32>) -> bool { if (P.foto < 0.5) { return false; } let g = campo(p.x, p.y); return g.x <= 0.0 && g.y <= 0.5 && fraRoccia(p) >= 0.5; }
@@ -696,7 +703,9 @@ export async function rendi(device, { Z, n, lato, occhio, guarda, sole, fov = 0.
   const rb = device.createBuffer({ size: Math.max(16, (rocce ? rocce.length : 4) * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); if (rocce) device.queue.writeBuffer(rb, 0, Float32Array.from(rocce));
   const ib = device.createBuffer({ size: W * H * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
   const lb = device.createBuffer({ size: W * H * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
-  const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: WGSL }), entryPoint: 'main' } });
+  const modulo = device.createShaderModule({ code: WGSL });
+  if (modulo.getCompilationInfo) { const ci = await modulo.getCompilationInfo(); const er = ci.messages.filter((m) => m.type === 'error'); if (er.length) throw new Error(er.map((m) => `WGSL ${m.lineNum}:${m.linePos} ${m.message}`).join('\n')); }
+  const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: modulo, entryPoint: 'main' } });
   const bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ub } }, { binding: 1, resource: { buffer: zb } }, { binding: 2, resource: { buffer: ib } }, { binding: 3, resource: { buffer: ob } }, { binding: 4, resource: { buffer: gb } }, { binding: 5, resource: { buffer: pb } }, { binding: 6, resource: { buffer: sb } }, { binding: 7, resource: { buffer: sub } }, { binding: 8, resource: { buffer: rb } }] });
   const enc = device.createCommandEncoder(), pass = enc.beginComputePass();
   pass.setPipeline(pipe); pass.setBindGroup(0, bg); pass.dispatchWorkgroups(Math.ceil(W / 8), Math.ceil(H / 8)); pass.end();
