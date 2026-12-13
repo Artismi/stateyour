@@ -217,7 +217,7 @@ fn coloreDolomia(p: vec3<f32>, base: vec3<f32>, fp: f32) -> vec3<f32> {
   c = c * mix(vec3<f32>(1.0), vec3<f32>(1.04, 1.0, 0.93), 0.6 * sud);
   // blocchi dei giunti (strati + due famiglie verticali, bloccoGiunti) a 5 e 1,5 m: tinta del blocco ±10 %, fessura come
   // ombra larga almeno 0,6 pixel (non una riga nera). Prima era un Voronoi: mosaico di fango secco, non dolomia (dossier 24)
-  for (var o = 0; o < 2; o++) { let sb = select(1.5, 5.0, o == 0); let w = vis(sb, fp); if (w <= 0.0) { continue; }
+  for (var o = 0; o < 2; o++) { let sb = select(1.5, 5.0, o == 0); let w = vis(sb, fp) * (1.0 - P.foto); if (w <= 0.0) { continue; } // con FOTO le fessure le fa la geometria
     let bl = bloccoGiunti(p + vec3<f32>(f32(o) * 31.0), sb);
     let crk = 1.0 - smoothstep(0.0, max(0.04 * sb, 0.6 * fp), bl.dc);
     c = c * mix(1.0, (1.0 + 0.10 * h3(bl.id)) * (1.0 - 0.25 * crk), w * mix(0.3, 1.0, wv)); }
@@ -434,18 +434,46 @@ fn sdBox(q: vec3<f32>, b: vec3<f32>, r: f32) -> f32 { let d = abs(q) - b + vec3<
 // perché l'RMS di ogni livello sia ~0,16·L (A·u², u uniforme → RMS 0,45·A). Per sottrazione: in ogni cella dei giunti la
 // faccia è un piano inclinato fino a ±14° che rientra nella roccia di A·u² (u² : quasi tutte poco, poche molto); una cella
 // su dieci rientra del doppio (blocco caduto: sopra resta il tetto). Spigoli vivi, nessun arrotondamento: sono fratture.
+// Fratture non a mattoni: (1) strati di spessore molto variabile (confini su griglia sfasata ±45 %: spessori 0,1–1,9 volte la
+// media); (2) giunti verticali persistenti: la loro posizione cambia solo ogni 3–6 strati, quindi attraversano più strati
+// di fila come nelle pareti vere; (3) il rientro di una cella è un campo liscio (scala 4 celle) letto al suo centro più una
+// parte propria; i giunti chiusi (metà) non fanno gradino. Ne restano grandi superfici continue rotte da pochi gradini.
+fn confine(k: i32, T: f32, seme: i32) -> f32 { return (f32(k) + 0.45 * h2(vec2<i32>(k, seme))) * T; }
 fn livelloFratture(p: vec3<f32>, s: f32, A: f32, k: i32) -> f32 {
-  let bl = bloccoGiunti(p + vec3<f32>(f32(k) * 83.0), s);
-  let u = 0.5 + 0.5 * h3(bl.id + vec3<i32>(1, 1, k)); var dr = A * u * u;
-  if (h3(bl.id + vec3<i32>(9, k, 2)) > 0.8) { dr = 2.0 * A * (0.6 + 0.4 * u); }
-  let dir = normalize(vec3<f32>(h3(bl.id + vec3<i32>(2, 7, k)), h3(bl.id + vec3<i32>(8, k, 3)), h3(bl.id + vec3<i32>(k, 6, 2))) + vec3<f32>(0.001));
-  return dr + 0.25 * dot(bl.r, dir);
+  let T = 0.5 * s;                                                               // spessore medio dello strato
+  // strati: leggera immersione (fino a ~4°) e ondulazione su 6 s
+  let zs = p.z + 0.07 * dot(p.xy, vec2<f32>(cos(P.dirG + 1.0), sin(P.dirG + 1.0))) + 0.15 * T * rum(vec3<f32>(p.xy / (6.0 * s), 12.0 + f32(k)));
+  var b = i32(floor(zs / T)); if (zs < confine(b, T, 40 + k)) { b -= 1; } else if (zs >= confine(b + 1, T, 40 + k)) { b += 1; }
+  let g = i32(floor(f32(b) / (3.0 + 3.0 * (0.5 + 0.5 * h2(vec2<i32>(b / 6, 50 + k))))));   // gruppo di strati con gli stessi giunti
+  // giunti: direzione ±10° per gruppo di strati, pendenza 75–90° (normale con componente verticale fino a 0,27); terza
+  // famiglia di taglio obliqua, immersa ~60°, a passo 2,5 s: spezza la griglia ortogonale
+  let a = P.dirG + 0.17 * h2(vec2<i32>(g, 51 + k)); let n1 = vec2<f32>(cos(a), sin(a)); let n2 = vec2<f32>(-n1.y, n1.x);
+  let N1 = normalize(vec3<f32>(n1, 0.27 * h2(vec2<i32>(g, 52 + k)))); let N2 = normalize(vec3<f32>(n2, 0.27 * h2(vec2<i32>(g, 53 + k))));
+  let a3 = a + 0.6 + 0.3 * h2(vec2<i32>(g, 54 + k)); let N3 = vec3<f32>(0.87 * cos(a3), 0.87 * sin(a3), 0.5);
+  let u = dot(p, N1) / s; let v = dot(p, N2) / (1.7 * s); let w3 = dot(p, N3) / (2.5 * s);
+  var i3 = i32(floor(w3)); if (w3 < f32(i3) + 0.45 * h2(vec2<i32>(i3, 80 + g))) { i3 -= 1; }
+  var i1 = i32(floor(u)); if (u < f32(i1) + 0.45 * h2(vec2<i32>(i1, 60 + g))) { i1 -= 1; }
+  var i2 = i32(floor(v)); if (v < f32(i2) + 0.45 * h2(vec2<i32>(i2, 70 + g))) { i2 -= 1; }
+  let id = vec3<i32>(b + 7919 * i3, i1, i2);
+  // posizione nella cella in coordinate locali (m) e centro della cella ricavato da lì (il vecchio centro orizzontale,
+  // con giunti inclinati, a 3000 m di quota cadeva a centinaia di metri: facce impazzite)
+  let lr = vec3<f32>((u - f32(i1) - 0.5) * s, (v - f32(i2) - 0.5) * 1.7 * s, (zs / T - f32(b) - 0.5) * T);
+  let cen = p - lr.x * N1 - lr.y * N2 - vec3<f32>(0.0, 0.0, lr.z);
+  let liscio = 0.5 + 0.5 * rum(cen / (4.0 * s) + vec3<f32>(f32(k) * 7.0));       // rientro coerente fra celle vicine
+  let aperta = h3(id + vec3<i32>(3, 3, k)) > 0.0;
+  let u0 = 0.5 + 0.5 * h3(id + vec3<i32>(1, 1, k));
+  var dr = A * liscio * liscio; if (aperta) { dr = A * (0.6 * liscio * liscio + 0.4 * u0 * u0); }
+  if (h3(id + vec3<i32>(9, k, 2)) > 0.85) { dr += A * (0.8 + 0.6 * u0); }        // blocco caduto: sopra resta il tetto
+  // faccia leggermente inclinata, solo verso l'interno (prima poteva sporgere fino a 2 m: pezzi in volo sulle creste)
+  let dir = normalize(vec3<f32>(h3(id + vec3<i32>(2, 7, k)), h3(id + vec3<i32>(8, k, 3)), h3(id + vec3<i32>(k, 6, 2))) + vec3<f32>(0.001));
+  let rr = clamp(lr, -vec3<f32>(s, 1.7 * s, T), vec3<f32>(s, 1.7 * s, T)); let rmax = length(vec3<f32>(s, 1.7 * s, T));
+  return dr + select(0.0, 0.12 * (dot(rr, dir) + rmax), aperta);
 }
 fn sdRoccia(p: vec3<f32>, d0: f32, fp: f32) -> f32 {
   let bc = banco(p); var d = d0 + bc.z;                                         // i banchi sottili rientrano (cenge)
-  var s = 10.0 * bc.x; var A = 3.5 * bc.y;
+  var s = 10.0 * bc.x; var A = 3.0 * bc.y;
   for (var o = 0; o < 3; o++) { let w = smoothstep(1.5 * fp, 4.0 * fp, s); if (w <= 0.0) { break; }
-    d += w * livelloFratture(p, s, A, o); s *= 0.4; A *= 0.4; }
+    d += w * livelloFratture(p, s, A, o); s *= 0.4; A *= 0.3; }
   return d - 0.1 * frattale(p, P.bR, fp);
 }
 fn rocciaFoto(p: vec3<f32>) -> bool { if (P.foto < 0.5) { return false; } let g = campo(p.x, p.y); return g.x <= 0.0 && g.y <= 0.5 && fraRoccia(p) >= 0.5; }
