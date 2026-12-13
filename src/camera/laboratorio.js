@@ -18,6 +18,7 @@ import { PASSO, creaRotella, creaContatore, creaCatena } from './navigazione.js'
 import { cambiaGradino } from './mappa.js';
 import { creaVistaMicro } from '../tre/vista_micro.js';
 import { faseOrganica } from '../molecole_pdb/organica_suolo.js';
+import { campioneCitoplasma } from '../molecole_pdb/citoplasma.js';
 import { luogoDelModello } from '../molecole_pdb/bagno_luogo.js';
 import { campioneAcqua } from './mare.js';
 import { GRADINI, gradinoVita } from '../vita/vita_mare.js';
@@ -249,10 +250,19 @@ function granoSottoMira() {
   for (const q of G) { const d = Math.hypot(t[0] - q[0], t[1] - q[1], t[2] - q[2]) - q[3]; if (d < dmin) { dmin = d; g = q; } }
   return { dentro: dmin < 0, nome: infoMicro.minerali?.[g[4]] ?? null, dM: (2 * g[3] / U) * 1e-6, distM: (dmin / U) * 1e-6 };
 }
+// la cellula della scena micro che contiene il bersaglio (micro3d.js celle: capsule dai capi a, b e raggio r) → null o { gilda }
+function cellaSottoMira() {
+  const C = infoMicro?.celle, t = vistaMicro?.camera.ta; if (!C?.length || !t) return null;
+  for (const c of C) { const ab = [c[3] - c[0], c[4] - c[1], c[5] - c[2]], at = [t[0] - c[0], t[1] - c[1], t[2] - c[2]], l2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2;
+    const u = l2 > 0 ? Math.max(0, Math.min(1, (at[0] * ab[0] + at[1] * ab[1] + at[2] * ab[2]) / l2)) : 0, d = Math.hypot(at[0] - u * ab[0], at[1] - u * ab[1], at[2] - u * ab[2]); if (d < c[6]) return { gilda: c[7] }; }
+  return null;
+}
 function luogoMicro() { // il luogo del bagno sotto la scena: l'acqua del mare di quel punto, il granello sotto la mira coi suoi pori pieni, o l'acqua del poro
   const c = camMappa, p = c && puntoMicro(c); if (!p) return null; const ind = `${p.S.k}/micro/${p.lon.toFixed(5)},${p.lat.toFixed(5)}`;
   let sopra = null; try { sopra = vistaMicro?.mediaColore() ?? null; } catch { sopra = null; } // (il colore della scena da cui si scende: l'ottica degli atomi parte da lì, ΔE 0 da lontano)
   if (infoMicro?.acqua && p.S.mare?.esiste) return luogoDelModello({ indirizzo: ind, lato: 0, mezzo: 'acqua', pianeta: p.S.P, campione: campioneAcqua(p.S.mare, { lon: p.lon, lat: p.lat, latoM: 1e-8, acqua: true }), coloreSopra: sopra });
+  // dentro una cellula: il suo citoplasma (citoplasma.js: i metaboliti misurati in E. coli; le proteine ancora no)
+  if (cellaSottoMira()) { const T = infoMicro?.bagno?.campione?.T ?? p.S.P?.clima?.T ?? 298, l = luogoDelModello({ indirizzo: `${ind}/cellula`, lato: 0, mezzo: 'acqua', pianeta: p.S.P, campione: campioneCitoplasma({ T }), coloreSopra: sopra }); l.dove = `il citoplasma di un batterio: ${campioneCitoplasma({ T }).legge}`; return l; }
   const B = infoMicro?.bagno, g = granoSottoMira(), phi = Math.max(0.05, Math.min(0.45, infoMicro?.porosita ?? 0.3));
   // nel poro, lontano dai granelli più di 1 µm [L], e il poro è per lo più pieno: l'acqua dei pori (campione.js acquaDeiPori)
   if (g && !g.dentro && g.distM > 1e-6 && B?.campione && B.saturazione >= 0.5) { const l = luogoDelModello({ indirizzo: `${ind}/poro`, lato: 0, mezzo: 'acqua', pianeta: p.S.P, campione: B.campione, coloreSopra: sopra }); l.dove = `l'acqua del poro, a ${(g.distM * 1e6).toFixed(1)} µm dal granello di ${g.nome}`; return l; }

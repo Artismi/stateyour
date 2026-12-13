@@ -25,6 +25,7 @@
 import { costruisci } from './costruttore.js';
 import { cellaDi } from './minerali_celle.js';
 import { SMILES_ORGANICI } from './organica_suolo.js';
+import { SMILES_CITOPLASMA } from './citoplasma.js';
 import { PRONTE } from './organica_suolo_3d.js';
 import { impacchetta, quaternioneCaso, ruota, minimoRelativo, coordinate } from './bagno_moto.js';
 import { serie, pesoDiscreto, separa } from '../camera/eredita.js';
@@ -43,7 +44,7 @@ export const SMILES = { N2: 'N#N', O2: 'O=O', CO2: 'O=C=O', H2O: 'O', CH4: 'C', 
   'NH4+': '[NH4+]', H4SiO4: 'O[Si](O)(O)O', 'H3SiO4-': 'O[Si](O)(O)[O-]', 'HPO42-': 'OP(=O)([O-])[O-]', 'H2PO4-': 'OP(=O)(O)[O-]', 'B(OH)3': 'OB(O)O', 'B(OH)4-': 'O[B-](O)(O)O',
   // i soluti che la vita del luogo tiene nei pori (vita/microbioma.js luogo.pori): lo zucchero degli essudati, i prodotti della fermentazione e della scala redox
   C6H12O6: 'OC[C@H]1OC(O)[C@H](O)[C@@H](O)[C@@H]1O', 'CH3COO-': 'CC(=O)[O-]', CH3COOH: 'CC(=O)O', 'NO2-': 'N(=O)[O-]', 'HS-': '[SH-]' };
-Object.assign(SMILES, SMILES_ORGANICI); // (le molecole della sostanza organica legata ai minerali: organica_suolo.js)
+Object.assign(SMILES, SMILES_ORGANICI, SMILES_CITOPLASMA); // (le molecole della sostanza organica legata ai minerali: organica_suolo.js)
 // «Na+», «Mg2+», «Cl-», «Ar», «Fe»: un atomo solo
 const MONO = /^([A-Z][a-z]?)(\d?)([+-]?)$/;
 const memoria = new Map();

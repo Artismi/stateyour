@@ -26,6 +26,6 @@ self.onmessage = (e) => {
     // granelli, perché le cellule si vedano; dove non c'è, il campione intero)
     const vivo = C.vita?.mb && C.tipo !== 'mare'; if (vivo) C.scatola = [2000, 2000, 2000]; // (anche il suolo vivo in un cubo, di 150 µm: costa quanto la lastra di 300 × 180 × 75)
     const FINESTRA = vivo && C.lato > 1.5e-4 ? 1.5e-4 : null, r = scenaMicro(C, { luogo: C.tipo === 'mare' ? 'mare' : 'pianeta', FINESTRA });
-    self.postMessage({ tipo: 'scena', id: d.id, dati: r.dati, U: r.U, lato: r.BOX[0] / r.U * 1e-6, res: r.res, fuoco: r.fuoco, acqua: C.tipo === 'mare', nome: C.nome, minerali: C.minerali?.map((m) => m.nome) ?? [], porosita: C.porosita, bagno: bagnoDi(C), grani: r.grani, ms: performance.now() - t0 });
+    self.postMessage({ tipo: 'scena', id: d.id, dati: r.dati, U: r.U, lato: r.BOX[0] / r.U * 1e-6, res: r.res, fuoco: r.fuoco, acqua: C.tipo === 'mare', nome: C.nome, minerali: C.minerali?.map((m) => m.nome) ?? [], porosita: C.porosita, bagno: bagnoDi(C), grani: r.grani, celle: r.celle, ms: performance.now() - t0 });
   } catch (err) { self.postMessage({ tipo: 'scena', id: d.id, errore: String(err?.stack || err) }); }
 };
