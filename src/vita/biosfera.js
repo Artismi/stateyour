@@ -83,12 +83,23 @@ export function biosfera(luogo, catalogo, { mare = {}, T, area = BIOSFERA.area, 
 }
 
 // ---------- IL MARE LETTO DAL PIANETA. Ciò che il pianeta sa già (cosmo.js: clima, atmosfera, stella) dà al mare luce, calore e
-// ossigeno; i corpi e l'albero seguono da lì. Che cosa resta scelto: K, le alghe che i nutrienti permettono (mare.js non conta
-// ancora il fosforo), dichiarato [L] come in ecosistema.js.
+// ossigeno; il suo mare (mare.js, elementi.js: il fosforo che le rocce danno e che l'apatite lascia sciolto) dà le alghe possibili:
+// tutto il fosforo in alghe, 106 atomi di carbonio per uno di fosforo (Redfield 1958 [R]), è il limite di un mare che risale.
+// Un pianeta senza la sua chimica (un pianeta finto) usa K di ecosistema.js, e lo dice.
 import { alberoDelPianeta } from '../camera/albero_vita.js';
 import { ossigenoDelPianeta, NOMINALI } from './atmosfera.js';
 import { ossigenoSciolto, pO2DaInventario } from './ecosistemi.js';
 import { VITA } from './creatura.js';
+import { superficieDi } from '../camera/mappa.js';
+import { densita } from '../camera/mare.js';
+
+// il fosforo sciolto nel mare del pianeta (mol/kg): lo stesso mare che l'app mostra (mappa.js superficieDi: superficie, clima, erosione,
+// mare con la chiave del pianeta). v: { cosmo, galassia, stella, pianeta }
+export function fosforoDelPianeta(P, v) {
+  const M = superficieDi(v)?.mare; if (!M?.esiste) return { mol: 0, limite: M?.motivo ?? 'nessun mare', pH: NaN, rho: 1000 };
+  const p = M.tracce?.P; return { mol: p?.mol ?? 0, limite: p?.limite ?? null, pH: M.pH, rho: densita(P.clima.T, M.salinitaMedia ?? 0) };
+}
+export const REDFIELD = 106;
 
 const h_ = 6.62607015e-34, c_ = 2.99792458e8, k_ = 1.380649e-23, NA = 6.02214076e23, SIGMA = 5.670374419e-8;
 // mol di fotoni tra 400 e 700 nm per joule di luce di una stella a temperatura Ts (corpo nero; la fotosintesi usa quella banda, McCree 1972 [R])
@@ -101,24 +112,25 @@ export const LUCE_TERRA = luceSuperficie(1361 / 4, 0.306, 5772);
 export const MARE_LETTO = Object.freeze({ Ik: 100, q10: 1.066, T0: 293.15 }); // µmol m⁻² s⁻¹: luce a cui le alghe si saturano, 20–200 (MacIntyre e altri 2002, J. Phycol. 38, 17 [R]); crescita delle alghe ×1,066 per grado (Eppley 1972 [R]) attorno a 20 °C
 
 /** P, stella: da sistema() di cosmo.js; luogo: «cosmo 1/galassia 0/stella 0/pianeta 0»; rami: { evento: esito } → il mare e l'aria che i corpi trovano */
-export function mareDelPianeta(P, stella, luogo, { rami = {}, K = MARE.K } = {}) {
+export function mareDelPianeta(P, stella, luogo, { rami = {}, K = null, chiave = null } = {}) {
+  const fo = K == null && chiave && P.composizione ? fosforoDelPianeta(P, chiave) : null /* chiave: { cosmo, galassia, stella, pianeta } */; K = K ?? (fo ? fo.mol * REDFIELD * fo.rho : MARE.K);
   const cl = P.clima ?? {}, T = cl.T, Ts = P.Tstella ?? stella?.T, I = luceSuperficie(cl.bilancio?.arriva ?? 0, cl.albedo ?? 0, Ts);
   const sat = (x) => -Math.expm1(-x / MARE_LETTO.Ik), mu = MARE.mu * MARE_LETTO.q10 ** (T - MARE_LETTO.T0) * (sat(I) / sat(LUCE_TERRA));
   // l'ossigeno: quello che l'aria del pianeta ha; se c'è il ramo della fotosintesi che lo libera, il livello stazionario (atmosfera.js)
   const evOss = `${luogo}/vita/fotosintesi_ossigenica`, oss = (rami[evOss] ?? 0) | 0, aria = ossigenoDelPianeta(luogo, NOMINALI, rami);
   const pO2 = Math.max(P.atmosfera?.pO2 ?? 0, oss && aria.ossico ? pO2DaInventario(aria.Ostar) : 0), O2 = ossigenoSciolto(pO2, T) / VITA.O0;
   return {
-    T, luce: I / LUCE_TERRA, I, pO2, O2, evOss, mare: { luce: I / LUCE_TERRA, mu, K },
+    T, luce: I / LUCE_TERRA, I, pO2, O2, K, fosforo: fo, evOss, mare: { luce: I / LUCE_TERRA, mu, K },
     perche: [`acqua ${cl.acqua ?? 'assente'} a ${(T - 273.15).toFixed(0)} °C`, `luce in superficie ${I.toPrecision(3)} µmol/m²/s (${((100 * I) / LUCE_TERRA).toFixed(0)}% della Terra) da una stella di ${Ts.toFixed(0)} K`,
-      `le alghe crescono ${mu.toPrecision(2)} al giorno (calore e luce)`, `ossigeno nell'aria ${pO2.toPrecision(2)} bar, sciolto ${(O2 * 100).toPrecision(2)}% di quello con cui sono calcolati i corpi${oss ? ' (ramo: la fotosintesi lo libera)' : ''}`],
+      `le alghe crescono ${mu.toPrecision(2)} al giorno (calore e luce)`, fo ? `fosforo sciolto ${fo.mol.toPrecision(2)} mol/kg${fo.limite ? ` (lo limita: ${fo.limite}, pH ${fo.pH.toFixed(1)})` : ''}: alghe al più ${K.toPrecision(2)} mol C/m³` : `alghe al più ${K} mol C/m³ (scelto: questo pianeta non ha la sua chimica)`, `ossigeno nell'aria ${pO2.toPrecision(2)} bar, sciolto ${(O2 * 100).toPrecision(2)}% di quello con cui sono calcolati i corpi${oss ? ' (ramo: la fotosintesi lo libera)' : ''}`],
   };
 }
 
 // I corpi sono una funzione pura di (cibo, modo, stirpe, T, O2): il catalogo è la loro memoria. Un corpo calcolato a un'altra
 // temperatura o con un altro ossigeno non vale qui: va ricalcolato (cre.mjs con {"T":…,"O2":…}), e lo si dice.
 const TOLL = { T: 0.5, lnO2: 0.05 }; // K; in ln: quanto due condizioni possono differire per usare lo stesso corpo [L]
-export function biosferaDelPianeta(P, stella, luogo, catalogo, { rami = {}, K, area, mvp, sigma, giorni } = {}) {
-  const albero = alberoDelPianeta(P, stella, luogo), m = mareDelPianeta(P, stella, luogo, { rami, K }), perche = [...m.perche];
+export function biosferaDelPianeta(P, stella, luogo, catalogo, { rami = {}, K, chiave = null, area, mvp, sigma, giorni } = {}) {
+  const albero = alberoDelPianeta(P, stella, luogo), m = mareDelPianeta(P, stella, luogo, { rami, K, chiave }), perche = [...m.perche];
   const fine = (motivo) => ({ luogo, mare: m, gilde: [], quante: 0, mancano: [], perche: [...perche, motivo] });
   if (!albero.esiste) return fine(albero.perche);
   const evVita = `${luogo}/vita/abiogenesi`; if (!((rami[evVita] ?? 0) | 0)) return { ...fine(`la vita qui è un ramo (${evVita}, peso ignoto): in questo mondo non è nata`), evento: evVita };
