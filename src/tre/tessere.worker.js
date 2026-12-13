@@ -33,7 +33,7 @@ import { acquaNelPunto } from '../camera/colore_acqua.js';
 import { CLIMA } from '../camera/leggi.js';
 import { ricorda } from '../camera/deposito.js';
 import { sistema } from '../camera/cosmo.js';
-import { finestraSuolo, immagineSuolo, rocciaDelPianeta, granulometria, porositaImpacchettata, SUOLO } from '../camera/suolo.js';
+import { finestraSuolo, immagineSuolo, rocciaDelPianeta, granulometria, porositaImpacchettata, SUOLO, granelli3D } from '../camera/suolo.js';
 import { EROSIONE } from '../camera/geologia.js';
 import { coloreRoccia } from '../camera/chimica.js';
 import { PARAMETRI } from '../camera/meteo.js';
@@ -332,7 +332,13 @@ self.onmessage = (e) => {
     if (!fin || fin.acqua) { self.postMessage({ tipo: 'fine', n: d.n, k: B.k, acqua: true }); return; }
     const c = fin.campo, f2 = finestraSuolo(B.S, { lon: d.lon, lat: d.lat, latoM: d.lato, N: 128, livello: d.campi.livello, tessera: d.campi }), px = immagineSuolo(f2, { luce: false });
     const tr = fin.tratto, pa = fin.padre;
-    self.postMessage({ tipo: 'fine', n: d.n, k: B.k, lato: d.lato, lon: d.lon, lat: d.lat, N: fin.N, h: fin.h, gx0: fin.gx0, gy0: fin.gy0, x0: fin.x0, y0: fin.y0, L: fin.L, padre: { livello: pa.livello, I: pa.I, J: pa.J }, tratto: { lon: tr.lon, lat: tr.lat, R: tr.R, coslat: tr.coslat, chiave: tr.chiave }, campo: c, px, m: f2.N, ms: performance.now() - t0 }, [px.buffer]); // (il campo si copia: i suoi array possono stare in un buffer solo)
+    // I GRANELLI IN VOLUME (suolo.js granelli3D, gli stessi della scena a scala batterica) quando la finestra è di 20 cm o meno:
+    // quelli che arrivano a meno di un ventesimo del lato sotto la superficie (gli altri la maglia li copre), più grossi di
+    // L/250 e di 30 µm (l'argilla e i più fini restano la tinta [L]); 13 numeri ciascuno: x, y (m dal centro della finestra,
+    // nel tratto), z, d, assi (3), orienta (3), colore (3, 0–1)
+    let gr = null, gc = null; if (d.lato <= 0.2) { const L = fin.L, cx = fin.x0 + L / 2, cy = fin.y0 + L / 2, lista = granelli3D(tr, { centro: [cx, cy], lato: L, profondita: Math.min(L, 0.03), dVis: Math.max(30e-6, L / 250) }).filter((g) => g.c[2] + 0.6 * g.d > -0.05 * L).slice(0, 40000);
+      gr = new Float32Array(13 * lista.length); gc = [cx, cy]; lista.forEach((g, i) => { const c = Array.isArray(g.colore) ? g.colore : [160, 150, 140]; gr.set([g.c[0] - cx, g.c[1] - cy, g.c[2], g.d, ...g.assi, ...g.orienta, c[0] / 255, c[1] / 255, c[2] / 255], 13 * i); }); }
+    self.postMessage({ tipo: 'fine', n: d.n, k: B.k, lato: d.lato, lon: d.lon, lat: d.lat, N: fin.N, h: fin.h, gx0: fin.gx0, gy0: fin.gy0, x0: fin.x0, y0: fin.y0, L: fin.L, padre: { livello: pa.livello, I: pa.I, J: pa.J }, tratto: { lon: tr.lon, lat: tr.lat, R: tr.R, coslat: tr.coslat, chiave: tr.chiave }, campo: c, px, m: f2.N, granelli: gr, centroGranelli: gc, ms: performance.now() - t0 }, gr ? [px.buffer, gr.buffer] : [px.buffer]); // (il campo si copia: i suoi array possono stare in un buffer solo)
   } catch (err) { self.postMessage({ tipo: 'fine', n: d.n, k: B.k, errore: String((err && err.stack) || err) }); } return; }
   if (d.tipo !== 'tessera' || !B) return;
   tesseraDallaMemoria(d);

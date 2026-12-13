@@ -698,6 +698,28 @@ export function tabelleAria(aria, R, albedoClima, { ND = 64, NC = 256, NS = 48 }
   return { ms, cieloT };
 }
 
+// ---------- i granelli del suolo fine (vedi mettiGranelli): un ellissoide per istanza, con la luce della stella e un po' di cielo
+const V_GRANELLI = `
+in vec3 a_v; in vec4 a_c; in vec3 a_assi; in vec3 a_or; in vec3 a_col;
+uniform mat4 u_proj; uniform mat3 u_vista; uniform float u_fc; uniform vec3 u_O; uniform mat3 u_enu; uniform vec2 u_off;
+out vec3 v_n; out vec3 v_col; out float v_w;
+void main() {
+  vec3 a = normalize(a_or + vec3(1e-6)), t = abs(a.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), b = normalize(cross(a, t)), c = cross(a, b);
+  mat3 R = mat3(a, b, c); float r = 0.5 * a_c.w;
+  vec3 loc = vec3(a_c.xy - u_off, a_c.z) + R * (a_v * a_assi * r);
+  vec3 rel = u_O + u_enu * loc;
+  v_n = u_enu * (R * (a_v / a_assi)); v_col = a_col * a_col; // (la tinta del minerale, riportata alla luce lineare)
+  gl_Position = u_proj * vec4(u_vista * rel, 1.0);${GLSL_PROFONDITA_V}
+}`;
+const F_GRANELLI = `
+in vec3 v_n; in vec3 v_col; in float v_w;
+uniform float u_fc; uniform vec3 u_sole, u_luce; uniform float u_espo;
+out vec4 o_col;
+void main() {
+  vec3 n = normalize(v_n); float l = max(dot(n, u_sole), 0.0);
+  o_col = vec4(v_col * u_luce * (l + 0.15) * u_espo, 1.0); // [L: il cielo un settimo della luce diretta]
+  ${GLSL_PROFONDITA_F}
+}`;
 export function creaPianeta(N, { P, stella = {}, via = null, superficie = () => null, opzioni = {}, corpi = null } = {}) {
   const gl = N.gl, O = { magliePerPixel: 7, puntiPerPixel: 2.6, errorePixel: 1.0, massimoTessere: 110, fili: 0, passiAria: 48, nuvole: 1, onde: 1, vortici: 1, rilievo: 1, suoloFine: 1, lune: true, anelli: true, ...opzioni };
   const R = P.raggioM, schiaccia = 1 - Math.min(0.3, P.schiacciamento || 0), grav = P.clima?.g || (6.674e-11 * P.massaKg) / (R * R);
@@ -822,15 +844,17 @@ export function creaPianeta(N, { P, stella = {}, via = null, superficie = () => 
   function campiArrivati(d) { if (d.k !== base.k) return; if (d.errore) { console.error('mondo3d: i campi della tessera non sono arrivati:', d.errore); return; } fine.campi.set(d.n, d); if (fine.campi.size > 6) fine.campi.delete(fine.campi.keys().next().value); N.cambia(); }
   // a ogni fotogramma: serve una finestra? quella che c'è basta ancora? (il calcolo, se serve, si fa fuori dal fotogramma)
   function aggiornaFine(S) {
+    if ((globalThis.__dbgF = (globalThis.__dbgF || 0) + 1) % 120 === 1) console.warn('DBG fine', !!SU, O.suoloFine, base.pronta, !!S0, fili.length, stato.quota);
     if (!SU || !O.suoloFine || !base.pronta || !S0 || !fili.length || !(stato.quota < 400) || !(stato.quota > 0)) { fine.attiva = false; return; }
     // quanto è largo lo schermo sul suolo (al centro, alla distanza vera: lo sguardo può essere di striscio)
-    const sot = N.sotto ? N.sotto(S.W / 2, S.H / 2) : null, largo = (S.W * (sot?.distanza ?? stato.quota)) / S.fuoco; fine.largo = largo;
+    const sot = N.sotto ? N.sotto(S.W / 2, S.H / 2) : null, largo = (S.W * (sot?.distanza > 0 ? sot.distanza : stato.quota)) / S.fuoco; // (sotto la quota del corpo il raggio la tocca subito: allora la quota) fine.largo = largo;
     // la griglia della finestra è quella delle finestre del livello 5 (10 m in 128 punti: 7,8 cm), lunga il doppio (256 punti), così
     // copre lo schermo fin dove il 3D lascia il posto al livello 5 (lo schermo largo ~12 m); più in alto quella di 100 m in 128
     // SOTTO I VENTI METRI LA STESSA FINESTRA SI RIFÀ A OGNI DECADE (2 m, 20 cm, 2 cm, 2 mm: suolo.js le calcola tutte, coi granelli
     // booleani che sono le sezioni di quelli della scena a scala batterica): il mondo 3D scende in continuità fin dove entra la scena micro
     const lato5 = largo > 200 ? 0 : largo > 20 ? 100 : Math.max(1e-3, 10 ** Math.ceil(Math.log10(Math.max(largo, 1e-9) / 2))); if (!lato5) { fine.attiva = false; return; }
     let u = stato.lon / (2 * Math.PI) + 0.5; u -= Math.floor(u); const v = Math.max(0, Math.min(0.999999, 0.5 - stato.lat / Math.PI)), t = migliore(u, v, LMAX);
+    if (globalThis.__dbgF % 120 === 1) console.warn('DBG fine2', largo, lato5, t?.L);
     if (!t || t.L < 1) { fine.attiva = false; return; } // (senza una tessera la cella sarebbe di ~100 km: non si fa)
     const lato = 2 * lato5, kc = t.k, campi = fine.campi.get(kc);
     if (!campi) { if (!fine.chiesti.has(kc)) { fine.chiesti.add(kc); fili[0].w.postMessage({ tipo: 'campi', n: kc, L: t.L, tx: t.tx, ty: t.ty }); } return; }
@@ -858,7 +882,7 @@ export function creaPianeta(N, { P, stella = {}, via = null, superficie = () => 
     // (la finestra, leggera: ciò che di lei si usa qui e in suoloFine; il campo è quello calcolato nel filo)
     const fin = { N: d.N, h: d.h, gx0: d.gx0, gy0: d.gy0, x0: d.x0, y0: d.y0, L: d.L, padre: d.padre, tratto: d.tratto, campo: d.campo };
     mettiFine(fin, kc, lato, lon, lat); const F = fine.fin; fine.ms = performance.now() - fine.t0;
-    mettiTinta(F, d.px, d.m, performance.now());
+    mettiTinta(F, d.px, d.m, performance.now()); mettiGranelli(F, d);
   }
   function faiFineQui(campi, lon, lat, lato, kc) {
     const t0 = performance.now();
@@ -882,6 +906,42 @@ export function creaPianeta(N, { P, stella = {}, via = null, superficie = () => 
     if (fine.fin !== F || !fine.tex) return; const a4 = new Uint8Array(4 * m * m), media = [0, 0, 0], lin = (c) => Math.pow(c / 255, 2.2);
     for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const q = j * m + i, o = 4 * ((m - 1 - j) * m + i); for (let c = 0; c < 3; c++) { a4[4 * q + c] = px[o + c]; media[c] += lin(px[o + c]); } a4[4 * q + 3] = 255; } // (l'immagine ha il nord in alto: qui la riga j è quella del tratto, da sud)
     fine.tex.A = N.immagine(m, m, 'rgba8', a4); F.media = media.map((x) => x / (m * m)); fine.msTinta = performance.now() - t1; N.cambia();
+  }
+  // I GRANELLI DEL SUOLO FINE, IN VOLUME: ellissoidi a istanze (un icosaedro suddiviso due volte), ancorati al punto mirato sulla
+  // maglia (N.camera.mira, negli assi del corpo): z = 0 è la superficie lì, i granelli ne sporgono come nel booleano di suolo.js.
+  // Sono gli stessi della scena a scala batterica, che continua lo zoom più sotto.
+  const granelliGL = { vbo: null, vao: null, n: 0, F: null, prg: null, sfera: null };
+  function mettiGranelli(F, d) {
+    if (granelliGL.vbo) { gl.deleteBuffer(granelliGL.vbo); gl.deleteVertexArray(granelliGL.vao); granelliGL.vbo = null; granelliGL.n = 0; } granelliGL.F = null;
+    console.warn('DBG granelli arrivati', d.lato, d.granelli?.length / 13);
+    if (!d.granelli || !d.granelli.length) return;
+    if (!granelliGL.sfera) { // l'icosaedro suddiviso: 162 vertici sulla sfera unitaria
+      const t = (1 + Math.sqrt(5)) / 2; let vs = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map((v) => V.norma(v));
+      let fs = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+      for (let k = 0; k < 2; k++) { const m = new Map(), mezzo = (a, b) => { const c = a < b ? `${a},${b}` : `${b},${a}`; if (!m.has(c)) { vs.push(V.norma(vs[a].map((x, i) => x + vs[b][i]))); m.set(c, vs.length - 1); } return m.get(c); };
+        fs = fs.flatMap(([a, b, c]) => { const ab = mezzo(a, b), bc = mezzo(b, c), ca = mezzo(c, a); return [[a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]]; }); }
+      const vb = gl.createBuffer(), ib = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vs.flat()), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(fs.flat()), gl.STATIC_DRAW); granelliGL.sfera = { vb, ib, n: fs.length * 3 };
+      granelliGL.prg = N.programma(V_GRANELLI, F_GRANELLI, { a_v: 0, a_c: 1, a_assi: 2, a_or: 3, a_col: 4 }); }
+    const vao = gl.createVertexArray(), vbo = gl.createBuffer(); gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, granelliGL.sfera.vb); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, d.granelli, gl.STATIC_DRAW);
+    for (const [loc, n, off] of [[1, 4, 0], [2, 3, 16], [3, 3, 28], [4, 3, 40]]) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 52, off); gl.vertexAttribDivisor(loc, 1); }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, granelliGL.sfera.ib); gl.bindVertexArray(null);
+    Object.assign(granelliGL, { vbo, vao, n: d.granelli.length / 13, F, centro: d.centroGranelli, tratto: d.tratto, lato: d.L });
+  }
+  function disegnaGranelli(S) {
+    const G = granelliGL, m = N.camera.mira; if (G.n && (globalThis.__dbgG = (globalThis.__dbgG || 0) + 1) % 30 === 1) console.warn('DBG disegna', G.n, G.F === fine.fin, fine.attiva, !!m, !!G.tratto); if (!G.n || G.F !== fine.fin || !fine.attiva || !m || !G.tratto) return;
+    const pb = m.A, [lon, lat] = lonLat(tondo(pb)), A = stato.A; // (il pianeta è schiacciato: la latitudine è quella della sfera di tondo, come per l'occhio)
+    const O = V.mv(A, pb).map((x, i) => x + stato.versoC[i]); if (globalThis.__dbgG % 30 === 1) console.warn('DBG O', Math.hypot(...O), G.lato); if (Math.hypot(O[0], O[1], O[2]) > 3 * G.lato) return; // (il punto mirato è lontano dalla finestra dei granelli)
+    let dl = lon / RAD - G.tratto.lon; dl -= 360 * Math.round(dl / 360); const mx = G.tratto.R * G.tratto.coslat * dl * RAD, my = G.tratto.R * (lat / RAD - G.tratto.lat) * RAD;
+    const off = [mx - G.centro[0], my - G.centro[1]]; if (globalThis.__dbgG % 30 === 1) console.warn('DBG off', off, G.lato); if (Math.abs(off[0]) > G.lato / 2 || Math.abs(off[1]) > G.lato / 2) return;
+    const sl = Math.sin(lon), cl = Math.cos(lon), sf = Math.sin(lat), cf = Math.cos(lat), E = V.mv(A, [-sl, 0, -cl]), Nn = V.mv(A, [-sf * cl, cf, sf * sl]), Su = V.mv(A, [cf * cl, sf, -cf * sl]);
+    const u = G.prg.u; gl.useProgram(G.prg.p); gl.bindVertexArray(G.vao); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
+    gl.uniformMatrix4fv(u.u_proj, false, S.proj); gl.uniformMatrix3fv(u.u_vista, false, S.vista); gl.uniform1f(u.u_fc, S.fc);
+    gl.uniform3f(u.u_O, O[0], O[1], O[2]); gl.uniformMatrix3fv(u.u_enu, false, [...E, ...Nn, ...Su]); gl.uniform2f(u.u_off, off[0], off[1]);
+    gl.uniform3fv(u.u_sole, stato.sole); gl.uniform3fv(u.u_luce, coloreLuce); gl.uniform1f(u.u_espo, espo(S));
+    gl.drawElementsInstanced(gl.TRIANGLES, G.sfera.n, gl.UNSIGNED_SHORT, 0, G.n); gl.disable(gl.CULL_FACE); gl.bindVertexArray(null);
   }
   function liberaFine() { if (fine.tex) { for (const k of ['G', 'A']) if (fine.tex[k]) gl.deleteTexture(fine.tex[k]); fine.tex = null; } }
   // ---------- la griglia di una pezza (uguale per tutte): 33 × 17 vertici più l'orlo
@@ -1050,6 +1110,8 @@ export function creaPianeta(N, { P, stella = {}, via = null, superficie = () => 
       const A = S.assetto(corpoPianeta), versoC = S.versoCorpo(corpoPianeta, stato.versoC), At = V.trasposta(A);
       stato.A = A; stato.occhioCorpo = V.mv(At, V.per(versoC, -1)); stato.occhioTondo = tondo(stato.occhioCorpo); stato.assiCorpo = V.mm(At, S.assi);
       stato.quota = V.lungo(stato.occhioCorpo) - quotaLungo(V.norma(stato.occhioCorpo));
+      // (come nucleo.js: sotto la quota del corpo ma sopra la maglia disegnata, verso cui scende lo zoom, conta la distanza dal punto mirato)
+      { const m = N.camera.mira; if (!(stato.quota > (N.opzioni.quotaMinima ?? 0)) && m) { const dm = V.lungo(V.meno(stato.occhioCorpo, m.A)); if (dm < 1e3) stato.quota = Math.max(stato.quota, dm); } }
       lista = []; visita(0, 0, 0, S); distribuisci();
       lista.sort((a, b) => (a.t.k || 0) - (b.t.k || 0) || a.dist - b.dist); pezze = lista.length; triangoli = pezze * (griglia.n / 3);
       const [lon, lat] = lonLat(stato.occhioTondo); stato.lon = lon; stato.lat = lat; aggiornaOnde(lon, lat, S.t); aggiornaTessereOnde(S); aggiornaVortici(lon, lat, S.t); if (falsiAccesi()) scalaFalsi(lon, lat); aggiornaFine(S);
@@ -1116,6 +1178,7 @@ export function creaPianeta(N, { P, stella = {}, via = null, superficie = () => 
         gl.drawElements(gl.TRIANGLES, griglia.n, gl.UNSIGNED_SHORT, 0);
       }
       gl.disable(gl.CULL_FACE); gl.bindVertexArray(null);
+      disegnaGranelli(S);
     },
   };
   // (il rumore delle nuvole è trascinato dal vento per un periodo e poi ricomincia sfumando: il periodo dura almeno sei
