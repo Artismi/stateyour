@@ -46,9 +46,12 @@ export function biosfera(luogo, catalogo, { mare = {}, T, area = BIOSFERA.area, 
   if (!(T > 0)) throw new Error("serve l'età della radice T (milioni di anni)");
   const fonti = necessita(mare), ci = new Set(fonti.map((f) => f.cibo));
   const eco = ecosistema(catalogo.filter((s) => ci.has(s.cibo)), { mare, giorni });
-  const gilde = eco.specie.filter((s) => s.vive).sort((a, b) => b.biomassa - a.biomassa).map((s) => ({
-    voce: s, nome: s.nome, cibo: s.cibo, modo: s.modo, R: s.R, Cb: s.Cb, individui: s.N, biomassa: s.biomassa,
-    specie: Math.max(1, Math.floor((s.N * area) / mvp)),
+  // una gilda è un modo di vivere (cibo e modo), non un corpo: i corpi vivi dello stesso modo sono la stessa gilda (la regola di Tilman
+  // li separa solo col tempo); la rappresenta il corpo con R* più basso, e gli individui sono di tutti
+  const per = new Map(); for (const s of eco.specie.filter((s) => s.vive)) { const k = s.cibo + ' ' + s.modo, g = per.get(k); if (!g) per.set(k, { voce: s, N: s.N, biomassa: s.biomassa }); else { g.N += s.N; g.biomassa += s.biomassa; if (s.R < g.voce.R) g.voce = s; } }
+  const gilde = [...per.values()].sort((a, b) => b.biomassa - a.biomassa).map(({ voce: s, N, biomassa }) => ({
+    voce: s, nome: s.nome, cibo: s.cibo, modo: s.modo, R: s.R, Cb: s.Cb, individui: N, biomassa,
+    specie: Math.max(1, Math.floor((N * area) / mvp)),
     perche: `vive di ${s.cibo} ${s.modo === 'fermo' ? 'stando fermo' : 'nuotando'}: sul suo cibo ha il R* più basso (${s.R.toPrecision(3)})`,
   }));
   if (!gilde.length) return { luogo, fonti, gilde, eco, tronco: null, quante: 0, perche: 'nessun corpo prende più di quanto spende: il luogo non regge vita animale' };
@@ -110,6 +113,9 @@ export function fosforoDelPianeta(P, v) {
 export const REDFIELD = 106;
 // la Terra con la stessa regola: fosforo dell'oceano 2·10⁻⁶ mol/kg (il valore vero di test_elementi [R]), 106 C per P, 1025 kg/m³
 export const K_TERRA = 2e-6 * REDFIELD * 1025;
+// il fuoco: sopra circa il 35% di ossigeno la materia organica brucia anche bagnata e il carbonio sepolto cala (Watson, Lovelock e
+// Margulis 1978; Lenton 2001 [R]): atmosfera.js non lo ha, qui è un tetto dichiarato alla pressione d'ossigeno dell'aria
+export const FUOCO = 0.35; // frazione dell'aria
 
 const h_ = 6.62607015e-34, c_ = 2.99792458e8, k_ = 1.380649e-23, NA = 6.02214076e23, SIGMA = 5.670374419e-8;
 // mol di fotoni tra 400 e 700 nm per joule di luce di una stella a temperatura Ts (corpo nero; la fotosintesi usa quella banda, McCree 1972 [R])
@@ -131,11 +137,11 @@ export function mareDelPianeta(P, stella, luogo, { rami = {}, K = null, chiave =
   // pianeta porta copepodi e carbonio sciolto in proporzione, e il carbonio sepolto che libera ossigeno (F_B di atmosfera.js) pure
   const vivo = fo ? K / K_TERRA : 1;
   const evOss = `${luogo}/vita/fotosintesi_ossigenica`, oss = (rami[evOss] ?? 0) | 0, aria = ossigenoDelPianeta(luogo, { ...NOMINALI, FB: NOMINALI.FB * vivo }, rami);
-  const pO2 = Math.max(P.atmosfera?.pO2 ?? 0, oss && aria.ossico ? pO2DaInventario(aria.Ostar) : 0), O2 = ossigenoSciolto(pO2, T) / VITA.O0;
+  const tetto = FUOCO * (cl.pressione ?? 1e5) / 1e5, dalRamo = oss && aria.ossico ? Math.min(pO2DaInventario(aria.Ostar), tetto) : 0, pO2 = Math.max(P.atmosfera?.pO2 ?? 0, dalRamo), O2 = ossigenoSciolto(pO2, T) / VITA.O0;
   return {
     T, luce: I / LUCE_TERRA, I, pO2, O2, K, fosforo: fo, evOss, vivo, mare: { luce: I / LUCE_TERRA, mu, K, Z0: MARE.Z0 * vivo, D0: MARE.D0 * vivo },
     perche: [`acqua ${cl.acqua ?? 'assente'} a ${(T - 273.15).toFixed(0)} °C`, `luce in superficie ${I.toPrecision(3)} µmol/m²/s (${((100 * I) / LUCE_TERRA).toFixed(0)}% della Terra) da una stella di ${Ts.toFixed(0)} K`,
-      `le alghe crescono ${mu.toPrecision(2)} al giorno (calore e luce)`, fo ? `fosforo sciolto ${fo.mol.toPrecision(2)} mol/kg${fo.limite ? ` (lo limita: ${fo.limite}, pH ${fo.pH.toFixed(1)})` : ''}: alghe al più ${K.toPrecision(2)} mol C/m³` : `alghe al più ${K} mol C/m³ (scelto: questo pianeta non ha la sua chimica)`, `ossigeno nell'aria ${pO2.toPrecision(2)} bar, sciolto ${(O2 * 100).toPrecision(2)}% di quello con cui sono calcolati i corpi${oss ? ` (ramo: la fotosintesi lo libera; con le alghe che il fosforo permette il carbonio sepolto è ${(100 * vivo).toPrecision(2)}% della Terra, K_oxy ${aria.Koxy.toPrecision(2)})` : ''}`],
+      `le alghe crescono ${mu.toPrecision(2)} al giorno (calore e luce)`, fo ? `fosforo sciolto ${fo.mol.toPrecision(2)} mol/kg${fo.limite ? ` (lo limita: ${fo.limite}, pH ${fo.pH.toFixed(1)})` : ''}: alghe al più ${K.toPrecision(2)} mol C/m³` : `alghe al più ${K} mol C/m³ (scelto: questo pianeta non ha la sua chimica)`, `ossigeno nell'aria ${pO2.toPrecision(2)} bar, sciolto ${(O2 * 100).toPrecision(2)}% di quello con cui sono calcolati i corpi${oss ? ` (ramo: la fotosintesi lo libera; con le alghe che il fosforo permette il carbonio sepolto è ${(100 * vivo).toPrecision(2)}% della Terra, K_oxy ${aria.Koxy.toPrecision(2)}${oss && aria.ossico && pO2DaInventario(aria.Ostar) > tetto ? `; il fuoco lo ferma al ${100 * FUOCO}% dell'aria` : ''})` : ''}`],
   };
 }
 

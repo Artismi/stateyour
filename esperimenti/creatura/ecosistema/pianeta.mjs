@@ -1,10 +1,10 @@
-// node pianeta.mjs <catalogo.json> [stella] [fotosintesi 0|1]: il sistema intero letto dal primo pianeta con acqua liquida della stella
+// node pianeta.mjs <catalogo.json> [stella] [fotosintesi 0|1] [pianeta]: il sistema intero letto dal primo pianeta con acqua liquida della stella
 // (galassia 0 del cosmo 1), con la vita nata (ramo abiogenesi = 1) e il ramo della fotosintesi che libera ossigeno.
 import fs from 'node:fs'; import * as CO from '../../../src/camera/cosmo.js'; import { biosferaDelPianeta } from '../../../src/vita/biosfera.js'; import { misuraCorpo } from '../../../src/vita/misura_corpo.js';
 // i corpi del catalogo (specie2.mjs: ogni voce ha il suo file) si rivalutano nelle condizioni del pianeta: nessun corpo si rifà da zero
 const letti = new Map(), leggi = (f) => { if (!letti.has(f)) letti.set(f, [JSON.parse(fs.readFileSync(f + '.json', 'utf8')), JSON.parse(fs.readFileSync(f + '.stato', 'utf8'))]); return letti.get(f); };
 const rivaluta = (v, qui) => misuraCorpo(...leggi(v.file), qui);
-const [cat, s = 0, oss = 1] = process.argv.slice(2), S = CO.sistema(1, 0, +s), P = S.pianeti.find((p) => p.clima?.acqua === 'liquida');
+const [cat, s = 0, oss = 1, pid = null] = process.argv.slice(2), S = CO.sistema(1, 0, +s), P = pid != null ? S.pianeti.find((p) => p.id === +pid) : S.pianeti.find((p) => p.clima?.acqua === 'liquida');
 if (!P) { console.log('nessun pianeta con acqua liquida attorno alla stella', s); process.exit(0); }
 const L = `cosmo 1/galassia 0/stella ${s}/pianeta ${P.id}`, rami = { [`${L}/vita/abiogenesi`]: 1, [`${L}/vita/fotosintesi_ossigenica`]: +oss };
 const b = biosferaDelPianeta(P, S.stella, L, JSON.parse(fs.readFileSync(cat, 'utf8')), { rami, rivaluta, chiave: { cosmo: 1, galassia: 0, stella: +s, pianeta: P.id } });
