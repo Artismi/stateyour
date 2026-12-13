@@ -1,0 +1,6 @@
+// node culla_vista/monta_mare.mjs <mari.json> <uscita.html> <cartelle creature/>...: la vasca di ogni mare con le specie che sopravvivono
+import fs from 'node:fs'; import { execFileSync } from 'node:child_process';
+const [mari, out, ...dirs] = process.argv.slice(2), M = JSON.parse(fs.readFileSync(mari, 'utf8')), tmp = '_mare/creature'; fs.rmSync('_mare', { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
+const trova = (nome) => { const [cibo, modo, s, vecchio] = nome.split('_'); for (const d of dirs) for (const f of vecchio ? [`${cibo}_${s}.json`] : [`${cibo}_${modo}_${s}.json`]) if ((vecchio ? d.includes('cibo') : !d.includes('cibo')) && fs.existsSync(`${d}/${f}`)) return JSON.parse(fs.readFileSync(`${d}/${f}`, 'utf8')); };
+Object.entries(M).forEach(([mare, e], q) => { const vivi = e.specie.filter((s) => s.vive), mx = Math.max(...vivi.map((s) => s.N)); for (const s of vivi) { const b = trova(s.nome); if (!b) throw Error('manca ' + s.nome); Object.assign(b, { nome: s.cibo, cibo: s.cibo, modo: s.modo, s: q + 1, mare: `${mare} (${vivi.length} specie vive su ${e.specie.length})`, N: s.N, quanti: Math.max(1, Math.round((8 * s.N) / mx)) }); b.pronto = true; fs.writeFileSync(`${tmp}/${q}_${s.nome}.json`, JSON.stringify(b)); } });
+execFileSync('node', ['culla_vista/monta_vasca.mjs', '_mare', out], { stdio: 'inherit' });
