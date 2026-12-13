@@ -1192,7 +1192,7 @@ export function creaPianeta(N, { P, stella = {}, via = null, superficie = () => 
         if (FF) { let dl = z.lon0 - FF.lonA - FF.dLon / 2; dl -= 2 * Math.PI * Math.round(dl / (2 * Math.PI)); const cx = 0.5 + dl / FF.dLon, cy = 0.5 + (z.lat0 - FF.latA - FF.dLat / 2) / FF.dLat, sx = z.dLon / FF.dLon, sy = z.dLat / FF.dLat, tocca = Math.abs(cx - 0.5) < 0.5 + sx / 2 && Math.abs(cy - 0.5) < 0.5 + sy / 2;
           if (tocca) { S.lega(7, FT.G, u.u_pendM); S.lega(8, FT.A || neutro, u.u_terraM); gl.uniform2f(u.u_sfuma, 0, 0); const md = FT.A ? FF.media : [1, 1, 1]; gl.uniform3f(u.u_fineMedia, md[0], md[1], md[2]); gl.uniform4f(u.u_fine, 1, FF.n, 0, 0); gl.uniform4f(u.u_fineG, cx, cy, sx, sy); tess = null; toccava = true; }
           else if (toccava) { gl.uniform4f(u.u_fine, 0, 0, 0, 0); gl.uniform4f(u.u_fineG, -9, -9, 0, 0); toccava = false; } }
-        gl.drawElements(gl.TRIANGLES, griglia.n, gl.UNSIGNED_SHORT, 0);
+        if (!globalThis.__senzaSuolo) gl.drawElements(gl.TRIANGLES, griglia.n, gl.UNSIGNED_SHORT, 0);
       }
       gl.disable(gl.CULL_FACE); gl.bindVertexArray(null);
       disegnaGranelli(S);

@@ -26,6 +26,7 @@
 // è in MOLECOLE[formula].nome. (leggi.js ha una sua piccola MOLECOLE, con le masse dei gas del clima:
 // qui la si legge per sapere quali molecole la gravità trattiene.)
 
+import { MINERALI as MINERALI_USGS } from '../dinamica/minerali.js';
 import { COSTANTI, R_GAS, MOLECOLE as GAS_DEL_CLIMA, statoAcqua, clima, PARTE_FUORI, ACQUA, vaporeSaturo, gravitaDiSuperficie, LIVELLO_GIGANTI } from './leggi.js';
 
 // ---------- 1. GLI ELEMENTI (dati misurati)
@@ -659,10 +660,18 @@ export const D_BASALTO = Object.freeze({ Si: 0.63, Mg: 13, Fe: 4.6, Al: 1.08, Ca
 const VOLATILI_RIMASTI = 0.25, FERRO_TERRA = 0.33, CONTINENTI = 0.3;
 const fondi = (roccia, D, F) => Object.fromEntries(Object.entries(roccia).map(([e, v]) => [e, v / (D[e] + F * (1 - D[e]))]));
 // i colori: per olivina e pirosseno dal termine di magnesio (chiaro) a quello di ferro (scuro)
+// I MINERALI CHE HA ANCHE dinamica/minerali.js (il ramo della terra solida, che scende fino ai centimetri e ai decimetri):
+// la loro polvere ha la riflettanza della USGS Spectral Library v7 [R, Kokaly e altri 2017] a 650/550/450 nm, la stessa che
+// colora le rocce di quel ramo; qui in sRGB (polvere di D_POLVERE). Il plagioclasio delle rocce chiare è l'albite, il
+// feldspato potassico il microclino, il pirosseno l'augite (il termine chiaro); il termine scuro, gli altri minerali e quelli
+// che la libreria non ha restano [L]. Così lo stesso minerale ha lo stesso colore dal pianeta al granello.
+export const USGS_DI = Object.freeze({ olivina: 'olivina', pirosseno: 'augite', plagioclasio: 'albite', 'feldspato potassico': 'microclino', quarzo: 'quarzo', magnetite: 'magnetite', ematite: 'ematite', gesso: 'gesso', calcite: 'calcite', dolomite: 'dolomite', caolinite: 'caolinite', biotite: 'biotite', goethite: 'goethite' });
+export const sRGB = (R) => R.map((x) => Math.round(255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055)));
+const usgs = (nome) => sRGB(MINERALI_USGS[USGS_DI[nome]].R);
 const COLORI = {
-  olivina: [[140, 152, 86], [74, 66, 44]], pirosseno: [[146, 142, 124], [46, 48, 42]], plagioclasio: [206, 204, 197],
-  'feldspato potassico': [218, 186, 168], quarzo: [226, 222, 214], periclasio: [228, 226, 218], 'ferro metallico': [118, 118, 122],
-  magnetite: [38, 38, 42], ematite: [152, 62, 42], 'ghiaccio d\'acqua': [232, 238, 244], salgemma: [240, 236, 228], gesso: [236, 230, 218],
+  olivina: [usgs('olivina'), [74, 66, 44]], pirosseno: [usgs('pirosseno'), [46, 48, 42]], plagioclasio: usgs('plagioclasio'),
+  'feldspato potassico': usgs('feldspato potassico'), quarzo: usgs('quarzo'), periclasio: [228, 226, 218], 'ferro metallico': [118, 118, 122],
+  magnetite: usgs('magnetite'), ematite: usgs('ematite'), 'ghiaccio d\'acqua': [232, 238, 244], salgemma: [240, 236, 228], gesso: usgs('gesso'),
 };
 const FORMULE = { olivina: '(Mg,Fe)2SiO4', pirosseno: '(Mg,Fe,Ca)SiO3', plagioclasio: 'NaAlSi3O8–CaAl2Si2O8', 'feldspato potassico': 'KAlSi3O8', quarzo: 'SiO2', periclasio: '(Mg,Fe)O', 'ferro metallico': 'Fe', magnetite: 'Fe3O4', ematite: 'Fe2O3', 'ghiaccio d\'acqua': 'H2O', salgemma: 'NaCl', gesso: 'CaSO4·2H2O' };
 // la norma di una roccia (atomi) con il suo ferro al grado di ossidazione o → masse dei minerali

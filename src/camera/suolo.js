@@ -84,7 +84,8 @@
 
 import { EROSIONE, tessera } from './geologia.js';
 import { STORIA } from './storia.js';
-import { minerali as mineraliDi, MINERALI_ROCCIA, MOLECOLE, coloreRoccia, sciolto as scioltoIn, acidoDelSuolo } from './chimica.js';
+import { minerali as mineraliDi, MINERALI_ROCCIA, MOLECOLE, coloreRoccia, sciolto as scioltoIn, acidoDelSuolo, USGS_DI, sRGB } from './chimica.js';
+import { MINERALI as MIN_USGS, FINI as FINI_USGS, D_POLVERE, Q_GRANA, wGrana, aW, aR } from '../dinamica/minerali.js';
 import { MATERIALI, atomi as atomiDelReticolo, RETICOLI } from './materia.js';
 import { sorgente, reticolo } from './eventi.js';
 import { pesoDiscreto } from './eredita.js';
@@ -326,15 +327,24 @@ function suoloDelPadre(padre) {
 // log-normale in φ = −log₂(d) (mediana in volume d50, scarto sigma), con la sua massa, il suo minerale e la sua densità
 const ALTERA = { quarzo: [['quarzo', 1]], plagioclasio: [['albite', 0.6], ['anortite', 0.4]], 'feldspato potassico': [['ortoclasio', 1]], pirosseno: [['pirosseno', 1]], olivina: [['olivina', 1]] };
 const CAOLINITE_DA = { albite: [0.5, 0.2622], anortite: [1, 0.2782], ortoclasio: [0.5, 0.2783] }; // mol di caolinite per mol, kg/mol del minerale
+// IL COLORE DI UN MINERALE ALLA GRANA d (m), come in dinamica/minerali.js (il ramo che colora le rocce fino ai decimetri):
+// la riflettanza USGS della polvere [R, Kokaly e altri 2017] riportata dalla polvere misurata (D_POLVERE) alla grana d con la
+// lastra equivalente di Hapke e l'esponente tarato Q_GRANA; argille e pigmenti (FINI) stanno già alla loro grana. Così il
+// granello di quarzo è più chiaro della roccia di quarzo che si vede da lontano, per la stessa legge. null se la libreria
+// non ha il minerale.
+export function coloreAllaGrana(nome, d) {
+  const u = USGS_DI[nome] || (MIN_USGS[nome] ? nome : null), M = u && MIN_USGS[u]; if (!M) return null;
+  return sRGB(M.R.map((R) => (u in FINI_USGS ? R : aR(wGrana(aW(R), M.n, D_POLVERE, Math.max(1e-3, d * 1e6), Q_GRANA)))));
+}
 export function granulometria(R, { T = 288, anni = 1e4, pCO2 = 2.8e-4 } = {}) {
   const aH = acidoDelSuolo(pCO2, T), classi = []; let argilla = 0;
   for (const m of R.minerali) {
     const vie = ALTERA[m.nome]; let fs = 0, kao = 0;
     if (vie && T > 271) for (const [nome, x] of vie) { const f = scioltoIn(nome, T, anni, aH); fs += x * f; if (CAOLINITE_DA[nome]) kao += x * f * ((CAOLINITE_DA[nome][0] * 0.25816) / CAOLINITE_DA[nome][1]); }
     const resta = m.frazione * (1 - fs); argilla += m.frazione * kao;
-    if (resta > 1e-6) classi.push({ nome: m.nome, minerale: m.nome, d50: R.grano * Math.cbrt(Math.max(1e-6, 1 - fs)), sigma: SUOLO.sigmaGrani, massa: resta, rho: m.rho, colore: m.colore || [180, 170, 150], sciolto: fs });
+    if (resta > 1e-6) classi.push({ nome: m.nome, minerale: m.nome, d50: R.grano * Math.cbrt(Math.max(1e-6, 1 - fs)), sigma: SUOLO.sigmaGrani, massa: resta, rho: m.rho, colore: coloreAllaGrana(m.nome, R.grano * Math.cbrt(Math.max(1e-6, 1 - fs))) || m.colore || [180, 170, 150], sciolto: fs });
   }
-  if (argilla > 1e-6) classi.push({ nome: 'caolinite', minerale: 'caolinite', d50: SUOLO.argilla, sigma: SUOLO.sigmaArgilla, massa: argilla, rho: 2650, colore: [232, 224, 206], argilla: true });
+  if (argilla > 1e-6) classi.push({ nome: 'caolinite', minerale: 'caolinite', d50: SUOLO.argilla, sigma: SUOLO.sigmaArgilla, massa: argilla, rho: 2650, colore: coloreAllaGrana('caolinite', SUOLO.argilla), argilla: true });
   const tot = classi.reduce((a, c) => a + c.massa, 0); for (const c of classi) c.massa /= tot;
   let vol = 0, inv = 0; for (const c of classi) { const v = c.massa / c.rho, sl = c.sigma * Math.LN2; vol += v; inv += (v / c.d50) * Math.exp(0.5 * sl * sl); }
   const rhoSolido = 1 / classi.reduce((a, c) => a + c.massa / c.rho, 0);
