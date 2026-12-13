@@ -346,7 +346,11 @@ export function creaNucleo(tela, opzioni = {}) {
     const c = cam.corpo; if (c.colpisci) return c.colpisci(o, d);
     if (!c.solido) return Infinity; const b = -V.scal(o, d), q = b * b - V.scal(o, o) + c.raggio * c.raggio; return q < 0 || b - Math.sqrt(q) < 0 ? Infinity : b - Math.sqrt(q);
   }
-  const quota = () => (cam.corpo ? V.lungo(cam.pos) - quotaSuolo(cam.corpo, V.norma(nelCorpo(tempo.t).p)) : 0);
+  // la quota: sopra la superficie del corpo; ma la maglia disegnata (il rilievo fine) può stare sotto quella superficie, e lo zoom
+  // scende verso il punto mirato sulla maglia (cam.perno): sotto la superficie del corpo la quota è la distanza da quel punto
+  // (cam.mira: il punto mirato negli assi del corpo, che gira; oltre 1 km [L] non è più la maglia sotto la camera)
+  const quota = () => { if (!cam.corpo) return 0; const p = nelCorpo(tempo.t).p, q = V.lungo(p) - quotaSuolo(cam.corpo, V.norma(p)); if (q > O.quotaMinima || !cam.mira || cam.mira.corpo !== cam.corpo) return q;
+    const d = V.lungo(V.meno(p, cam.mira.A)); return d < 1e3 ? Math.max(q, d) : q; };
 
   // --- i gesti (tutti lavorano negli assi del corpo e poi riportano la camera nel suo riferimento)
   // ---------- LA ROTELLA (src/camera/navigazione.js: la stessa in tutte le viste). Come in Google Earth: uno scatto cambia
@@ -429,13 +433,8 @@ export function creaNucleo(tela, opzioni = {}) {
     const t = tempo.t; let p = zoomVerso(g.P0, g.A, s);
     // (lo spazio non va oltre `distanzaFuori` raggi del corpo radice, se la camera non si attacca da sé: lì la scala finisce)
     if (!O.attaccoDaSe && g.rif === cam.corpo && V.lungo(p) > O.distanzaFuori * g.rif.raggio) { let lo = 0, hi = s; for (let i = 0; i < 60; i++) { const m = 0.5 * (lo + hi); if (V.lungo(zoomVerso(g.P0, g.A, m)) > O.distanzaFuori * g.rif.raggio) hi = m; else lo = m; } zoomApplica(g, lo); if (O.alFuori) O.alFuori(); return lo; }
-    // (il punto mirato sta sulla maglia disegnata, che col rilievo fine può stare sotto la quota del corpo: la camera si ferma a
-    // quotaMinima sopra il suolo, come quando si muove, invece di passarci sotto e staccarsi dal corpo)
-    // Solo vicino al punto mirato: entro 10 volte quanto la maglia sta sotto la quota lì [L]; più lontano il cammino che taglia
-    // una collina della quota (la maglia grossa è più bassa) non deve far saltare la camera sulla collina
-    if (g.rif.quota) { const rA = V.lungo(g.A), sotto = quotaSuolo(g.rif, V.per(g.A, 1 / (rA || 1))) + O.quotaMinima - rA, r = V.lungo(p);
-      if (sotto > 0 && V.lungo(V.meno(p, g.A)) < 10 * sotto) { const suolo = quotaSuolo(g.rif, V.per(p, 1 / (r || 1))); if (r < suolo + O.quotaMinima) p = V.per(p, (suolo + O.quotaMinima) / (r || 1)); } }
     if (cam.corpo !== g.rif) riattacca(g.rif);
+    cam.mira = { corpo: g.rif, A: g.A.slice() };
     const Ar = assettoDi(g.rif, t); cam.solidale = false; cam.pos = V.mv(Ar, p); cam.assi = V.mm(Ar, g.a0); cam.perno = V.mv(Ar, g.A);
     scegliRiferimento(t); scegliCorpo(); if (cam.corpo !== g.rif) cam.perno = null; cambia();
   }
@@ -548,7 +547,7 @@ export function creaNucleo(tela, opzioni = {}) {
   }
   // dove si è: longitudine, latitudine (radianti), quota dal suolo, direzione dello sguardo
   function dove() { const c = nelCorpo(tempo.t), r = V.lungo(c.p), rad = V.per(c.p, 1 / r), su = suDi(c.p), av = V.per(colonna(c.a, 2), -1), g = cam.corpo.lonLat ? cam.corpo.lonLat(c.p) : [Math.atan2(-rad[2], rad[0]), Math.asin(rad[1])], lon = g[0], lat = g[1], est = [-Math.sin(lon), 0, -Math.cos(lon)], nord = V.vett(su, est);
-    return { lon, lat, quota: r - quotaSuolo(cam.corpo, rad), distanza: r, direzione: Math.atan2(V.scal(av, est), V.scal(av, nord)), alza: Math.asin(Math.max(-1, Math.min(1, V.scal(av, su)))) }; }
+    return { lon, lat, quota: quota(), distanza: r, direzione: Math.atan2(V.scal(av, est), V.scal(av, nord)), alza: Math.asin(Math.max(-1, Math.min(1, V.scal(av, su)))) }; }
   // che cosa c'è sotto un punto della tela: { lon, lat, distanza } sul corpo a cui si è attaccati, o null
   function sotto(x, y) { const c = nelCorpo(tempo.t), d = raggio(x, y, c), s = tocca(c.p, d); if (!isFinite(s)) return null; const p = V.somma(c.p, V.per(d, s)), q = V.norma(p), g = cam.corpo.lonLat ? cam.corpo.lonLat(p) : [Math.atan2(-q[2], q[0]), Math.asin(q[1])]; return { lon: g[0], lat: g[1], distanza: s }; }
 

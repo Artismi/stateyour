@@ -269,7 +269,7 @@ export function contestoMareDelPianeta(stato, lon, lat, { P = null, pianeta = 'p
   let camp = null; try { camp = campioneAcqua(stato, { lon, lat, profondita: 0, latoM: 2e-4, acqua: true, fondoM: q.fondoM ?? fondoM }); } catch { camp = null; }
   if (camp && !camp.asciutto) oggetti.push(...particelleSospese(camp));
   return { indirizzo: `${pianeta}/mare ${lon.toFixed(4)},${lat.toFixed(4)}/campione`, nome: 'acqua di mare', tipo: 'mare', T: q.T, porosita: 1, densita: 1, argilla: { quota: 0, nome: '—', colore: '#ffffff' }, classi: [], minerali: [], acqua,
-    aria: { nome: 'acqua di mare', pressione: 1e5 }, vita: { mb: M, radice: false, aggregati: false, liberi: 1 }, lato: 600e-6, scatola: [2000, 2000, 2000], oggetti, // (un cubo di 600 µm: un batterio ogni ~70 µm, e guardando di sbieco attraverso l'acqua se ne vedono centinaia, come al microscopio [L]) virus: m ? { perGrammo: m.virus, coda: 0.3 } : null,
+    aria: { nome: 'acqua di mare', pressione: 1e5 }, vita: { mb: M, radice: false, aggregati: false, liberi: 1 }, lato: 600e-6, scatola: [2000, 2000, 2000], riferimento: P?.raggioM ? riferimentoDelPianeta(pianeta, lon, lat, P.raggioM, 'mare') : null, oggetti, // (un cubo di 600 µm: un batterio ogni ~70 µm, e guardando di sbieco attraverso l'acqua se ne vedono centinaia, come al microscopio [L]) virus: m ? { perGrammo: m.virus, coda: 0.3 } : null,
     descrizione: vv ? `L'acqua di mare in questo punto (${(q.T - 273.15).toFixed(0)} °C, produzione ${vv.NPP.toFixed(0)} g C m⁻² l'anno; ${m.cellule.toExponential(1)} batteri e ${m.virus.toExponential(1)} virus per mL)` : `L'acqua di mare in questo punto (${(q.T - 273.15).toFixed(0)} °C): nessuna vita, i rami sono chiusi` };
 }
 
@@ -308,6 +308,8 @@ export function tipoDelPunto(S, lon, lat) {
 // I GRANELLI DI UN MATERIALE SENZA TRATTO DI SUOLO (ghiaccio, neve, sale, sedimento, roccia): lo stesso booleano indirizzato
 // (suolo.js booleano3D) nel riferimento metrico del pianeta, x = R·cos(lat₀)·lon, y = R·lat, con lat₀ la fascia di 0,01° del
 // punto (dentro una fascia il riferimento è uno solo: le finestre vicine vedono gli stessi granelli)
+// (il riferimento da solo: per le cellule del mare, che non hanno granelli)
+function riferimentoDelPianeta(pianeta, lon, lat, R, nome) { const RADG = Math.PI / 180, latQ = Math.round(lat * 100) / 100; return { centro: [R * Math.cos(latQ * RADG) * lon * RADG, R * lat * RADG], chiave: `${pianeta}/${nome}/fascia ${latQ.toFixed(2)}` }; }
 function granelliDelPianeta({ pianeta, lon, lat, R, nome, classi, phi }) {
   const RADG = Math.PI / 180, latQ = Math.round(lat * 100) / 100, x = R * Math.cos(latQ * RADG) * lon * RADG, y = R * lat * RADG, chiave = `${pianeta}/grani ${nome}/fascia ${latQ.toFixed(2)}`, caso = sorgente(chiave);
   const cls = classi.map((c) => ({ nome: c.nome, parte: c.quota, d50: c.d50, sl: c.sigma, minerali: c.minerali }));
