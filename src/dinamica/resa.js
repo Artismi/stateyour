@@ -505,7 +505,12 @@ fn sdRoccia(p: vec3<f32>, d0: f32, fp: f32) -> f32 {
   // ondeggiano, si spezzano e cambiano lungo la verticale invece di essere piani dritti
   let wq = vec3<f32>(3.0 * rum(p / 40.0 + vec3<f32>(21.0)) + 1.0 * rum(p / 12.0 + vec3<f32>(31.0)), 3.0 * rum(p / 40.0 + vec3<f32>(22.0)) + 1.0 * rum(p / 12.0 + vec3<f32>(32.0)), 1.5 * rum(p / 40.0 + vec3<f32>(23.0)) + 0.6 * rum(p / 12.0 + vec3<f32>(33.0)))
          + (0.35 * rum(p / 4.0 + vec3<f32>(41.0)) + 0.12 * rum(p / 1.3 + vec3<f32>(51.0))) * vec3<f32>(1.0, 1.0, 0.6) * smoothstep(fp, 3.0 * fp, 1.3);
-  let x1 = dot(p.xy, n1) + wq.x; let x2 = dot(p.xy, n2) + wq.y;
+  // direzioni che cambiano fino a ±15° da un gruppo di strati (~40 m) all'altro, indipendenti per le due famiglie (non più
+  // ortogonali), e tracce che curvano su 120 m (8 m di freccia)
+  let gq = i32(floor((p.z + 20.0 * rum(vec3<f32>(p.xy / 300.0, 71.0))) / 40.0));
+  let a1 = a + 0.26 * h2(vec2<i32>(gq, 72)); let a2 = a + 1.57 + 0.26 * h2(vec2<i32>(gq, 73));
+  let curva = 8.0 * vec2<f32>(rum(p / 120.0 + vec3<f32>(74.0)), rum(p / 120.0 + vec3<f32>(75.0)));
+  let x1 = dot(p.xy, vec2<f32>(cos(a1), sin(a1))) + wq.x + curva.x; let x2 = dot(p.xy, vec2<f32>(cos(a2), sin(a2))) + wq.y + curva.y;
   let zs = p.z + 0.06 * dot(p.xy, vec2<f32>(cos(a + 1.0), sin(a + 1.0))) + wq.z;
   let et = eta(p);
   // giunti di strato principali a spessore variabile (5–25 m): la quota si deforma con un rumore lento della quota stessa
@@ -513,17 +518,28 @@ fn sdRoccia(p: vec3<f32>, d0: f32, fp: f32) -> f32 {
   let f1 = famiglia(x1, 28.0 * bc.x, 101, et); let f2 = famiglia(x2, 45.0 * bc.x, 202, et); let fb = famiglia(zsw, 14.0 * bc.x, 303, et);
   // una frattura verticale è aperta solo su alcuni strati principali (persistenza ~60 %); il giunto di strato su alcune fasce
   let ap1 = h3(vec3<i32>(i32(f1.x), i32(fb.x), 11)) > -0.2; let ap2 = h3(vec3<i32>(i32(f2.x), i32(fb.x), 12)) > -0.2;
-  let apb = h3(vec3<i32>(i32(fb.x), i32(f1.x) / 3, 13)) > 0.0;
-  var d = d0 + bc.z + f1.z + f2.z + fb.z;
+  let apb = h3(vec3<i32>(i32(fb.x), i32(f1.x) / 3, 13)) > 0.4;   // giunti di strato aperti ~30 %
+  var d = d0 + bc.z + f1.z + f2.z + 0.5 * fb.z;
   // placca: ondulazione continua
   d += 0.9 * bc.y * rum(vec3<f32>(p.x / 25.0, p.y / 25.0, zs / 25.0)) * smoothstep(2.0 * fp, 6.0 * fp, 25.0)
      + 0.35 * bc.y * rum(vec3<f32>(p / 8.0) + vec3<f32>(5.0)) * smoothstep(2.0 * fp, 6.0 * fp, 8.0);
   // fessure lungo le fratture (sotto 2 pixel l'intaglio si sfuma nella media)
   let vf = smoothstep(0.5 * fp, 2.0 * fp, 1.0);
-  d += vf * max(fessura(f1.y, i32(f1.x), 101, ap1), max(fessura(f2.y, i32(f2.x), 202, ap2), 0.7 * fessura(fb.y, i32(fb.x), 303, apb)));
+  d += vf * max(fessura(f1.y, i32(f1.x), 101, ap1), max(fessura(f2.y, i32(f2.x), 202, ap2), 0.35 * fessura(fb.y, i32(fb.x), 303, apb)));
   // fessure minori (passo 7 m, solo intaglio, persistenza 40 %)
-  let fm = famiglia(x1 * 0.8 + x2 * 0.6, 7.0, 404, et); let apm = h3(vec3<i32>(i32(fm.x), i32(floor(zs / 5.0)), 14)) > 0.2;
-  d += vf * 0.5 * fessura(fm.y, i32(fm.x), 404, apm);
+  // rete di fratture minori (dossier 24): non più linee parallele ma celle poligonali irregolari (Voronoi 3D allungato 1,6
+  // in verticale, a 9 e 3,5 m) con faccia propria inclinata e rientro A·u²; la fessura corre lungo i lati, aperta su ~60 %
+  // delle celle: le fratture si interrompono l'una contro l'altra con angoli vari, come nelle reti vere
+  var sv = 9.0; var Av = 1.1;
+  for (var o = 0; o < 2; o++) { let wv = smoothstep(1.5 * fp, 4.0 * fp, sv); if (wv <= 0.0) { break; }
+    let q = vec3<f32>(x1 / sv, x2 / (1.25 * sv), zs / (1.6 * sv)) + vec3<f32>(f32(o) * 17.0);
+    let v = voronoi(q); let u = 0.5 + 0.5 * h3(v.id + vec3<i32>(3, o, 1));
+    let dir = normalize(vec3<f32>(h3(v.id + vec3<i32>(5, 1, o)), h3(v.id + vec3<i32>(o, 2, 6)), h3(v.id + vec3<i32>(7, o, 3))) + vec3<f32>(0.001));
+    let lato = 0.5 * (v.f2 - v.f1) * sv;                                                  // ~distanza dal lato della cella (m)
+    let apc = h3(v.id + vec3<i32>(8, 8, o)) > -0.2;
+    let wc = (0.12 + 0.35 * et) * sv / 9.0;
+    d += wv * (Av * u * u + 0.12 * Av * (dot(v.r, dir) + 1.0) + select(0.0, (0.5 + 0.5 * u) * Av * 0.6 * pow(max(0.0, 1.0 - lato / wc), 1.5), apc));
+    sv *= 0.39; Av *= 0.38; }
   // nicchie di crollo: celle fra fratture che rientrano (sopra resta il tetto)
   let cid = vec3<i32>(i32(f1.x), i32(f2.x), i32(fb.x));
   if (h3(cid + vec3<i32>(7, 7, 7)) > 0.87) { d += 1.0 + 2.5 * (0.5 + 0.5 * h3(cid + vec3<i32>(8, 8, 8))); }
