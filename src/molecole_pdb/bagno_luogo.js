@@ -14,6 +14,15 @@ import { serie } from '../camera/eredita.js';
 import { cellaDi, VICINI } from './minerali_celle.js';
 
 const IONE = { 'SO4(2-)': 'SO42-', 'CO3(2-)': 'CO32-', 'H+': 'H3O+', 'HPO4(2-)': 'HPO42-' };
+// i soluti che la vita del luogo tiene nell'acqua dei pori (vita/microbioma.js luogo.pori, mol/L, coi loro riferimenti) aggiunti al
+// campione della geochimica: ciò che la geochimica ha già (solfato, nitrato…) resta il suo. Lo zucchero è glucosio, l'acetato è lo ione
+// (pKa 4,76: nei pori a pH > 6 è quasi tutto ione), Fe2 è Fe²⁺ libero, HS è HS⁻ (pKa₁ di H₂S 7,0: il resto è H₂S, non separato qui).
+const SOLUTI_VITA = { glucosio: ['C6H12O6', 0], acetato: ['CH3COO-', 1], NO3: ['NO3-', 1], NH4: ['NH4+', 1], NO2: ['NO2-', 1], SO4: ['SO42-', 1], Fe2: ['Fe2+', 1], HS: ['HS-', 1], H2: ['H2', 0], CH4: ['CH4', 0] };
+export function conSolutiDellaVita(camp, pori) {
+  if (!camp || !pori) return camp; const NA = 6.02214076e23, ioni = { ...(camp.ioni || {}) }, gas = { ...(camp.gas || {}) }, ce = (k) => Object.keys(ioni).some((x) => (IONE[x] || x) === k) || k in gas;
+  for (const [k, c] of Object.entries(pori)) { const v = SOLUTI_VITA[k]; if (!v || !(c > 0) || ce(v[0])) continue; (v[1] ? ioni : gas)[v[0]] = { perM3: c * 1000 * NA }; }
+  return { ...camp, ioni, gas };
+}
 export function faseAtmosfera(gas, { volume = 1 } = {}) {
   const specie = {}; for (const [k, x] of Object.entries(gas || {})) if (x > 0) specie[k] = x;
   return { nome: 'gas', stato: 'gas', volume, specie };

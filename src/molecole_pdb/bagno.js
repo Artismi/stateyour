@@ -38,7 +38,9 @@ const raggio = (e) => RAGGIO[e] ?? 1.9;
 export const SMILES = { N2: 'N#N', O2: 'O=O', CO2: 'O=C=O', H2O: 'O', CH4: 'C', NH3: 'N', H2: '[H][H]', CO: '[C-]#[O+]', SO2: 'O=S=O', H2S: 'S', HCN: 'C#N',
   C2H6: 'CC', C2H4: 'C=C', C2H2: 'C#C', C3H8: 'CCC', N2O: 'N#[N+][O-]', O3: '[O-][O+]=O', HCl: 'Cl', CH3OH: 'CO', HCHO: 'C=O', CH2O: 'C=O', H2CO: 'C=O', CS2: 'S=C=S', COS: 'O=C=S', OCS: 'O=C=S',
   'SO42-': '[O-]S(=O)(=O)[O-]', SO4: '[O-]S(=O)(=O)[O-]', 'HSO4-': 'OS(=O)(=O)[O-]', 'HCO3-': 'OC(=O)[O-]', 'CO32-': '[O-]C(=O)[O-]', 'OH-': '[OH-]', 'H3O+': '[OH3+]', 'NO3-': '[O-][N+](=O)[O-]',
-  'NH4+': '[NH4+]', H4SiO4: 'O[Si](O)(O)O', 'H3SiO4-': 'O[Si](O)(O)[O-]', 'HPO42-': 'OP(=O)([O-])[O-]', 'H2PO4-': 'OP(=O)(O)[O-]', 'B(OH)3': 'OB(O)O', 'B(OH)4-': 'O[B-](O)(O)O' };
+  'NH4+': '[NH4+]', H4SiO4: 'O[Si](O)(O)O', 'H3SiO4-': 'O[Si](O)(O)[O-]', 'HPO42-': 'OP(=O)([O-])[O-]', 'H2PO4-': 'OP(=O)(O)[O-]', 'B(OH)3': 'OB(O)O', 'B(OH)4-': 'O[B-](O)(O)O',
+  // i soluti che la vita del luogo tiene nei pori (vita/microbioma.js luogo.pori): lo zucchero degli essudati, i prodotti della fermentazione e della scala redox
+  C6H12O6: 'OC[C@H]1OC(O)[C@H](O)[C@@H](O)[C@@H]1O', 'CH3COO-': 'CC(=O)[O-]', CH3COOH: 'CC(=O)O', 'NO2-': 'N(=O)[O-]', 'HS-': '[SH-]' };
 // «Na+», «Mg2+», «Cl-», «Ar», «Fe»: un atomo solo
 const MONO = /^([A-Z][a-z]?)(\d?)([+-]?)$/;
 const memoria = new Map();

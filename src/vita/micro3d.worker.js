@@ -7,6 +7,7 @@
 import { sistema } from '../camera/cosmo.js';
 import { contestoDelPunto } from '../camera/campione.js';
 import { scenaMicro } from './micro3d.js';
+import { conSolutiDellaVita } from '../molecole_pdb/bagno_luogo.js';
 
 let B = null;
 self.onmessage = (e) => {
@@ -16,7 +17,7 @@ self.onmessage = (e) => {
     // IL BAGNO SOTTO LA SCENA (laboratorio.js luogoMicro): nel suolo l'acqua dei pori di suolo.js (acquaDelPunto, a metà del
     // campione sotto la superficie: la pioggia che ha sciolto quei minerali per il tempo che ci resta), piena quanto θ/φ, e i
     // minerali dei granelli nelle loro parti in volume
-    const bagnoDi = (C) => !C.acquaDeiPori ? null : { campione: C.acquaDeiPori(C.lato / 2), saturazione: Math.min(1, (C.acqua?.theta ?? 1) / Math.max(1e-6, C.porosita)),
+    const bagnoDi = (C) => !C.acquaDeiPori ? null : { campione: conSolutiDellaVita(C.acquaDeiPori(C.lato / 2), C.vita?.mb?.luogo?.pori), saturazione: Math.min(1, (C.acqua?.theta ?? 1) / Math.max(1e-6, C.porosita)),
       minerali: C.classi.map((c) => ({ nome: c.minerali[0][0], frazione: c.quota })) };
     if (d.tipo !== 'scena') return; if (!B) throw new Error('manca il pianeta');
     const t0 = performance.now();

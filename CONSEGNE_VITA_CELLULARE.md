@@ -191,3 +191,8 @@ Il browser (Playwright + Chromium già installati): servire la radice del reposi
 - **Unito** l'ultimo commit di `claude/dinamica-reversibile` (blocchi da 45 m in `dinamica/resa.js`, fuori dall'app).
 - **Non unito:** `claude/vita-anatomia` e `claude/vita` vanno in conflitto fra loro su `src/vita/creatura.js` e `research_notes/Vita/24_creatura.md`, e le creature non sono ancora agganciate al simulatore. La loro unione tocca chi le scrive.
 - **Resta:** in swiftshader la scena micro è troppo lenta per scendere a rotella fino al bagno (la catena si è fermata a 2 µm); va vista su una GPU vera. Le frange di Fourier a 20 nm nella caolinite non si vedono: da controllare.
+
+## Quarto aggancio: la chimica della vita nell'acqua del bagno (13 dicembre)
+- L'acqua dei pori che scende nel bagno dalla scena micro porta anche i soluti che la vita del luogo tiene nei pori (`vita/microbioma.js luogo.pori`, coi loro riferimenti): glucosio degli essudati, acetato, nitrito, ammonio, Fe²⁺, HS⁻, H₂. `bagno_luogo.js conSolutiDellaVita` li aggiunge al campione della geochimica senza toccare ciò che quella ha già (solfato, nitrato…). Le strutture 3D vengono da SMILES (openchemlib + MMFF94s).
+- Sono rari, e il bagno li conta con la loro abbondanza vera: il glucosio a 1 µM è 1,8·10⁻⁸ delle molecole, uno ogni 200 cubi d'acqua da 20 nm.
+- **Il passo dopo:** la sostanza organica legata ai minerali (circa 1 mg C/m² di superficie [R: Kaiser e Guggenberger 2003]). Va composta nelle sue classi (carboidrati, proteine, lignina, lipidi, carbone [R: modello di Baldock e altri 2004, dall'NMR del ¹³C]) e deposta sulle pareti dei grani nel bagno. È lì che a scala di nanometri le molecole organiche del suolo sono tante e diverse.
