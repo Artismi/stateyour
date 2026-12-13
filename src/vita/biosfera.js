@@ -220,7 +220,27 @@ export function formaDellaNicchia(n, { c, T, O2, catalogo, rivaluta }) {
   return { tipo: 'corpo', Re, cibo, modo: m.modo, da: v.nome, R: m.R, U: m.U, ...m.forma, confronto: prove.map((p) => `${p.m.modo} R* ${p.m.R.toPrecision(3)}`).join(', '),
     perche: `Reynolds ${Re.toPrecision(2)}; mangia prede di livello ${livPrede.toFixed(1)}: ${cibo}; ${m.modo === 'fermo' ? 'sta fermo' : 'nuota'}, che a questa taglia spende meno` };
 }
-export function biosferaIntera(P, stella, luogo, { rami = {}, chiave = null, area = BIOSFERA.area, mvp = BIOSFERA.mvp, prof = 1, opz = {}, catalogo = null, rivaluta = null } = {}) {
+// IL CORPO DI OGNI SPECIE, DAI SUOI CARATTERI (tratti.js): taglia, composizione, proporzioni, tessuti e modo evolvono lungo l'albero
+// della nicchia, tirati verso l'ottimo che la fisica ha dato alla nicchia. deriva e memoria sono i parametri adattabili.
+import { trattiSullAlbero } from './tratti.js';
+export const CARATTERI = Object.freeze({
+  nomi: ['ln raggio', 'luce', 'bocca', 'ln lungo/largo', 'ln alto/largo', 'assorbe', 'digerisce', 'contrae', 'sostiene', 'trasporta', 'nuota'],
+  deriva: [0.3, 0.5, 0.5, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 1], // scarti tipici dall'ottimo (ln o logit) [L: parametro adattabile]
+  memoria: 10, // Ma per dimezzare uno scarto [L: parametro adattabile]
+});
+const logit = (p) => Math.log(p / (1 - p)), sig = (x) => 1 / (1 + Math.exp(-x)), chiuso = (p) => Math.min(0.98, Math.max(0.02, p));
+export function ottimoDellaNicchia(n) {
+  const fo = n.forma?.tipo === 'corpo' ? n.forma : null, t = fo?.tessuti ?? { assorbe: 0.2, digerisce: 0.2, contrae: 0.2, sostiene: 0.2, trasporta: 0.2 };
+  const lt = ['assorbe', 'digerisce', 'contrae', 'sostiene', 'trasporta'].map((k) => Math.log(Math.max(t[k] ?? 0, 1e-3))), mt = lt.reduce((a, b) => a + b) / 5;
+  return [Math.log(n.raggio), logit(chiuso(n.phiL / 0.9)), logit(chiuso(n.phiF / 0.9)), fo ? Math.log(fo.lungo / fo.largo) : 0, fo ? Math.log(fo.alto / fo.largo) : 0, ...lt.map((x) => x - mt), fo ? (fo.modo === 'nuota' ? 2 : -2) : 0];
+}
+export function corpoDaiCaratteri(x, T) {
+  const r = Math.exp(x[0]), a = 2 * r * Math.exp(-(x[3] + x[4]) / 3), e = x.slice(5, 10).map(Math.exp), se = e.reduce((p, q) => p + q);
+  const nu = viscosita(T, 35) / 1025, Re = (4 * r * r * 10) / nu, mm = (v) => +(v * 1e3).toPrecision(3);
+  return { raggio: r, Re, cellula: Re < 1, lungo: mm(a * Math.exp(x[3])), largo: mm(a), alto: mm(a * Math.exp(x[4])), luce: +(0.9 * sig(x[1])).toFixed(3), bocca: +(0.9 * sig(x[2])).toFixed(3),
+    tessuti: Object.fromEntries(['assorbe', 'digerisce', 'contrae', 'sostiene', 'trasporta'].map((k, i) => [k, +(e[i] / se).toFixed(3)])), modo: Re < 1 ? 'cellula' : x[10] > 0 ? 'nuota' : 'sta fermo' };
+}
+export function biosferaIntera(P, stella, luogo, { rami = {}, chiave = null, area = BIOSFERA.area, mvp = BIOSFERA.mvp, prof = 1, opz = {}, catalogo = null, rivaluta = null, deriva = CARATTERI.deriva, memoria = CARATTERI.memoria } = {}) {
   const albero = alberoDelPianeta(P, stella, luogo), m = mareDelPianeta(P, stella, luogo, { rami, chiave }), perche = [...m.perche];
   const fine = (motivo, extra = {}) => ({ luogo, mare: m, nicchie: [], quante: 0, perche: [...perche, motivo], ...extra });
   if (!albero.esiste) return fine(albero.perche);
@@ -228,7 +248,20 @@ export function biosferaIntera(P, stella, luogo, { rami = {}, chiave = null, are
   const rMax = m.pO2 > 0 ? raggioMassimo({ pO2: m.pO2, T: m.T }) : 0;
   if (!(rMax > 1e-6)) return fine(`senza ossigeno nessun corpo più grande di un microbo: la vita resta nei tappeti (il ramo ${m.evOss} libererebbe ossigeno)`, { evento: m.evOss });
   const Ptot = m.fosforo ? m.fosforo.mol * m.fosforo.rho : m.mare.K / REDFIELD;
-  const c = comunita({ I: m.I, T: m.T, Ptot }, opz), per = new Map();
+  // i corpi entrano nella comunità: per ogni taglia sopra Reynolds 1, il corpo che mangia (filtra o caccia, fermo o nuotante) con R* più
+  // basso a quella taglia; R* è in mol C/m³ di cibo per tutti, quindi si confrontano. Valgono entro un fattore 10 dalla taglia a cui sono
+  // stati trovati [L: la rivalutazione è del secondo ordine solo vicino]; fuori resta la legge della taglia.
+  let corpi = null;
+  if (catalogo && rivaluta) {
+    const nu = viscosita(m.T, 35) / 1025, memo = new Map(), cand = []; for (const ci of ['acqua', 'preda']) { const mig = new Map(); for (const v of catalogo.filter((v) => v.cibo === ci)) { const g = mig.get(v.modo); if (!g || v.R < g.R) mig.set(v.modo, v); } cand.push(...mig.values()); }
+    corpi = (t) => {
+      if ((4 * t.r * t.r * 10) / nu < 1 || t.r < 3e-4 || t.r > 3e-2) return null;
+      if (!memo.has(t.k)) { const p = cand.map((v) => ({ v, x: rivaluta(v, { T: m.T, O2: m.O2, raggio: t.r }) })).filter((p) => p.x.R > 0 && isFinite(p.x.R)).sort((a, b) => a.x.R - b.x.R)[0];
+        memo.set(t.k, p ? { aF: (p.x.tot / (p.x.R * p.x.Cb)) * 86400, resp: (p.x.tot / p.x.Cb) * 86400, nome: `${p.x.cibo} ${p.x.modo}` } : null); }
+      return memo.get(t.k);
+    };
+  }
+  const c = comunita({ I: m.I, T: m.T, Ptot }, { ...opz, corpi }), per = new Map();
   for (const v of c.vivi) { if (v.B <= 1e-6) continue; const g = per.get(v.k); if (!g) per.set(v.k, { v, B: v.B, tutti: [v] }); else { g.B += v.B; g.tutti.push(v); if (v.B > g.v.B) g.v = v; } }
   const nicchie = [...per.values()].sort((a, b) => a.v.massa - b.v.massa).map(({ v, B, tutti }) => {
     const individui = (B * prof) / v.massa; // per m²
@@ -237,6 +270,13 @@ export function biosferaIntera(P, stella, luogo, { rami = {}, chiave = null, are
   });
   if (!nicchie.length) return fine('nessuna composizione si mantiene con questa luce e questo fosforo');
   if (catalogo && rivaluta) for (const n of nicchie) n.forma = formaDellaNicchia(n, { c, T: m.T, O2: m.O2, catalogo, rivaluta });
-  const { da, tronco, parenti } = alberaGilde(luogo, nicchie, albero.T);
-  return { luogo, mare: m, comunita: c, nicchie, quante: da, tronco, parenti, rMax, perche: [...perche, `l'ossigeno sciolto basta, per diffusione, a corpi fino a ${(rMax * 1e3).toPrecision(2)} mm di raggio (chi è più grande deve portarlo dentro col sangue)`] };
+  const { da, tronco, gi, parenti } = alberaGilde(luogo, nicchie, albero.T), rami_ = new Map();
+  const specie = (j) => {
+    const g = gi(j); if (g < 0) throw new Error(`le specie vanno da 0 a ${da - 1}`); const n = nicchie[g];
+    if (!rami_.has(g)) rami_.set(g, trattiSullAlbero(n.albero, `${luogo}/vita/${n.chiave}`, { theta: ottimoDellaNicchia(n), deriva, memoria }));
+    const x = rami_.get(g).tratto(j - n.da), i = j - n.da;
+    return { j, indirizzo: `${luogo}/vita/specie ${j}`, nicchia: n.nome, caratteri: Object.fromEntries(CARATTERI.nomi.map((k, q) => [k, +x[q].toFixed(3)])), corpo: corpoDaiCaratteri(x, m.T),
+      sorella: n.specie > 1 ? Math.min(i > 0 ? n.albero.antenato(i - 1, i) : Infinity, i < n.specie - 1 ? n.albero.antenato(i, i + 1) : Infinity) : null };
+  };
+  return { luogo, mare: m, comunita: c, nicchie, quante: da, tronco, parenti, specie, rMax, perche: [...perche, `l'ossigeno sciolto basta, per diffusione, a corpi fino a ${(rMax * 1e3).toPrecision(2)} mm di raggio (chi è più grande deve portarlo dentro col sangue)`] };
 }

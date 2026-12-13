@@ -1,0 +1,54 @@
+
+cosmo 1/galassia 0/stella 10/pianeta 5
+  perché: acqua liquida a 28 °C
+  perché: luce in superficie 6.73 µmol/m²/s (2% della Terra) da una stella di 3316 K
+  perché: le alghe crescono 0.075 al giorno (calore e luce)
+  perché: fosforo sciolto 0.0000038 mol/kg: alghe al più 0.41 mol C/m³
+  perché: ossigeno nell'aria 2.3 bar, sciolto 1.1e+3% di quello con cui sono calcolati i corpi (ramo: la fotosintesi lo libera; con le alghe che il fosforo permette il carbonio sepolto è 1.9e+2% della Terra, K_oxy 6.3)
+  perché: l'ossigeno sciolto basta, per diffusione, a corpi fino a 1.1 mm di raggio (chi è più grande deve portarlo dentro col sangue)
+  4 nicchie, 107289513369145 specie su 1 km², radice 8153 Ma
+     0.49 µm  luce 0 bocca 0  livello 1.0   4.5e+11 per m²  107220779785411 specie  separata 4504 Ma
+              forma: cellula — Reynolds 0.000011: a questa taglia l'acqua è come miele, il corpo è una cellula
+       30 µm  luce 0.3 bocca 0  livello 1.0    2.8e+8 per m²  67218746525 specie  separata 3892 Ma
+              forma: cellula — Reynolds 0.040: a questa taglia l'acqua è come miele, il corpo è una cellula
+       49 µm  luce 0.3 bocca 0.6  livello 1.6    6.3e+6 per m²  1514834241 specie  separata 3888 Ma
+              forma: cellula — Reynolds 0.11: a questa taglia l'acqua è come miele, il corpo è una cellula
+   1.8e+3 µm  luce 0.3 bocca 0.6  livello 2.3        12 per m²    2968 specie  separata 3888 Ma
+              forma: acqua nuota, 6.2×4.87×5.76 mm, sostiene 0.536 contrae 0.007 trasporta 0.155, R* 0.104 (nuota R* 0.104, fermo R* 0.107) — Reynolds 1.4e+2; mangia prede di livello 1.3: acqua; nuota, che a questa taglia spende meno
+     specie 0 (0.49 µm): cellula, 0.00222×0.00117×0.00131 mm, luce 0.017 bocca 0.011, tessuti 0.171/0.265/0.141/0.208/0.216, sorella da 0.20 Ma
+     specie 1 (0.49 µm): cellula, 0.00223×0.0011×0.00115 mm, luce 0.015 bocca 0.011, tessuti 0.178/0.224/0.15/0.201/0.247, sorella da 0.20 Ma
+     specie 53610389892705 (0.49 µm): cellula, 0.000892×0.00115×0.00239 mm, luce 0.016 bocca 0.004, tessuti 0.19/0.145/0.179/0.279/0.207, sorella da 0.12 Ma
+     specie 107220779785410 (0.49 µm): cellula, 0.000583×0.00108×0.000674 mm, luce 0.01 bocca 0.011, tessuti 0.291/0.127/0.151/0.132/0.301, sorella da 1.2 Ma
+     specie 107220779785411 (30 µm): cellula, 0.0807×0.0448×0.0612 mm, luce 0.311 bocca 0.021, tessuti 0.346/0.22/0.143/0.185/0.106, sorella da 1.1 Ma
+     specie 107220779785412 (30 µm): cellula, 0.0634×0.0405×0.0571 mm, luce 0.322 bocca 0.017, tessuti 0.302/0.251/0.16/0.16/0.127, sorella da 1.1 Ma
+     specie 107254389158673 (30 µm): cellula, 0.0743×0.0449×0.0481 mm, luce 0.346 bocca 0.016, tessuti 0.148/0.143/0.19/0.233/0.286, sorella da 0.074 Ma
+     specie 107287998531935 (30 µm): cellula, 0.0543×0.0441×0.0701 mm, luce 0.47 bocca 0.01, tessuti 0.142/0.215/0.24/0.156/0.246, sorella da 12 Ma
+     specie 107287998531936 (49 µm): cellula, 0.099×0.102×0.116 mm, luce 0.407 bocca 0.624, tessuti 0.088/0.311/0.244/0.271/0.087, sorella da 1.8 Ma
+     specie 107287998531937 (49 µm): cellula, 0.0653×0.0806×0.105 mm, luce 0.401 bocca 0.567, tessuti 0.074/0.316/0.236/0.263/0.112, sorella da 1.8 Ma
+     specie 107288755949056 (49 µm): cellula, 0.11×0.12×0.134 mm, luce 0.332 bocca 0.527, tessuti 0.165/0.26/0.141/0.162/0.273, sorella da 0.27 Ma
+     specie 107289513366176 (49 µm): cellula, 0.076×0.0749×0.101 mm, luce 0.465 bocca 0.489, tessuti 0.191/0.155/0.145/0.269/0.241, sorella da 0.74 Ma
+     specie 107289513366177 (1.8e+3 µm): nuota, 3.87×3.7×3.71 mm, luce 0.481 bocca 0.756, tessuti 0.189/0.28/0.008/0.306/0.218, sorella da 4.3 Ma
+     specie 107289513366178 (1.8e+3 µm): nuota, 3.8×3.11×2.92 mm, luce 0.401 bocca 0.644, tessuti 0.136/0.121/0.008/0.616/0.119, sorella da 4.3 Ma
+     specie 107289513367661 (1.8e+3 µm): nuota, 5.23×3.19×3.77 mm, luce 0.399 bocca 0.64, tessuti 0.12/0.146/0.012/0.586/0.137, sorella da 0.076 Ma
+     specie 107289513369144 (1.8e+3 µm): nuota, 7.77×5.87×5.38 mm, luce 0.255 bocca 0.516, tessuti 0.13/0.143/0.007/0.574/0.147, sorella da 6.6 Ma
+
+cosmo 1/galassia 0/stella 29/pianeta 10
+  perché: acqua liquida a 15 °C
+  perché: luce in superficie 79.4 µmol/m²/s (20% della Terra) da una stella di 4769 K
+  perché: le alghe crescono 0.28 al giorno (calore e luce)
+  perché: fosforo sciolto 0.000019 mol/kg: alghe al più 2.0 mol C/m³
+  perché: ossigeno nell'aria 0.71 bar, sciolto 4.1e+2% di quello con cui sono calcolati i corpi (ramo: la fotosintesi lo libera; con le alghe che il fosforo permette il carbonio sepolto è 9.3e+2% della Terra, K_oxy 31; il fuoco lo ferma al 35% dell'aria)
+  perché: l'ossigeno sciolto basta, per diffusione, a corpi fino a 1.3 mm di raggio (chi è più grande deve portarlo dentro col sangue)
+  2 nicchie, 3542696025984325 specie su 1 km², radice 8790 Ma
+     0.49 µm  luce 0.6 bocca 0  livello 1.0   1.5e+13 per m²  3542413151032398 specie  separata 5014 Ma
+              forma: cellula — Reynolds 0.0000081: a questa taglia l'acqua è come miele, il corpo è una cellula
+       30 µm  luce 0 bocca 0.6  livello 1.8    1.2e+9 per m²  282874951927 specie  separata 5014 Ma
+              forma: cellula — Reynolds 0.029: a questa taglia l'acqua è come miele, il corpo è una cellula
+     specie 0 (0.49 µm): cellula, 0.00111×0.000827×0.000894 mm, luce 0.506 bocca 0.024, tessuti 0.173/0.158/0.175/0.224/0.271, sorella da 0.82 Ma
+     specie 1 (0.49 µm): cellula, 0.00115×0.000865×0.000944 mm, luce 0.417 bocca 0.035, tessuti 0.138/0.167/0.216/0.203/0.276, sorella da 0.70 Ma
+     specie 1771206575516199 (0.49 µm): cellula, 0.000784×0.000706×0.00071 mm, luce 0.682 bocca 0.014, tessuti 0.158/0.168/0.254/0.224/0.197, sorella da 2.9 Ma
+     specie 3542413151032397 (0.49 µm): cellula, 0.00029×0.000534×0.000521 mm, luce 0.598 bocca 0.013, tessuti 0.148/0.293/0.116/0.175/0.268, sorella da 13 Ma
+     specie 3542413151032398 (30 µm): cellula, 0.0624×0.0597×0.0661 mm, luce 0.012 bocca 0.701, tessuti 0.244/0.117/0.179/0.251/0.209, sorella da 0.67 Ma
+     specie 3542413151032399 (30 µm): cellula, 0.0843×0.078×0.0886 mm, luce 0.009 bocca 0.693, tessuti 0.229/0.133/0.207/0.231/0.2, sorella da 0.67 Ma
+     specie 3542554588508361 (30 µm): cellula, 0.0538×0.0373×0.0261 mm, luce 0.006 bocca 0.464, tessuti 0.17/0.158/0.238/0.238/0.197, sorella da 4.4 Ma
+     specie 3542696025984324 (30 µm): cellula, 0.0805×0.0829×0.0726 mm, luce 0.011 bocca 0.455, tessuti 0.277/0.113/0.231/0.229/0.15, sorella da 4.2 Ma

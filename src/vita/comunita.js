@@ -52,6 +52,10 @@ export function comunita({ I, T, Ptot }, o = {}) {
     t.aD = (4 * Math.PI * C.Dd * (T / 298.15) * r * S * resto) / t.m; // carbonio sciolto: gli stessi trasportatori
     t.aF = (C.pulisce * (t.phiF / C.quote.at(-1))) / C.rhoC; // m³/(mol C·giorno): pieno quando l'apparato per mangiare ha la parte più grande
     t.mu = C.mu0 * fT * (t.m / C.m0) ** C.esp; t.resp = C.costo * t.mu;
+    // IL CORPO CALCOLATO: sopra Reynolds 1 chi mangia ha il corpo di creatura.js (o.corpi, da biosfera.js); il corpo dice quanta acqua
+    // pulisce per carbonio (spesa / (R*·carbonio)) e quanto spende (spesa / carbonio): prendono il posto della legge della taglia, e la
+    // crescita massima segue la spesa con lo stesso rapporto (mantenimento = costo × μmax)
+    if (t.phiF > 0 && o.corpi) { const c = o.corpi(t); if (c) { t.aF = c.aF * (t.phiF / C.quote.at(-1)); t.resp = c.resp; t.mu = c.resp / C.costo; t.corpo = c.nome; } }
   }
   const pref = Array.from({ length: nb }, (_, i) => Float64Array.from({ length: nb }, (_, j) => Math.exp(-((lnm[i] - lnm[j] - C.rapporto) ** 2) / (2 * C.larga ** 2))));
   // stato: biomasse (mol C/m³), fosfato N (mol P/m³), carbonio sciolto D (mol C/m³), detrito F (mol C/m³, con il suo P)
@@ -84,7 +88,7 @@ export function comunita({ I, T, Ptot }, o = {}) {
     if (passo % Math.round(5 / dt) === 0) storia.push({ t, N, D, F, tot: B.reduce((a, b) => a + b, 0) });
   }
   const P = N + (B.reduce((a, b) => a + b, 0) + F) / C.redfield;
-  const vivi = tipi.map((q, s) => ({ massa: q.m, raggio: q.r, phiL: q.phiL, phiF: q.phiF, mangia: !!q.mangia, B: B[s], cresce: q.cresce, k: q.k, s }))
+  const vivi = tipi.map((q, s) => ({ massa: q.m, raggio: q.r, phiL: q.phiL, phiF: q.phiF, mangia: !!q.mangia, corpo: q.corpo ?? null, B: B[s], cresce: q.cresce, k: q.k, s }))
     .filter((v) => v.B > (o.soglia ?? 1e-8)).sort((a, b) => a.massa - b.massa || a.phiL - b.phiL);
   // il livello trofico di ogni taglia, da ciò che mangia davvero: 1 per chi fa da sé (luce, sciolto); chi mangia: la sua parte di
   // carbonio da altri corpi × (1 + il livello medio delle prede, pesato come le mangia)
