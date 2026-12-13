@@ -53,7 +53,7 @@ export function luogoDelModello({ indirizzo, lato, mezzo, pianeta = null, campio
     fasi = [{ nome: g.nome, stato: 'solido', volume: 1 - porosita, minerale: vicino ?? g.nome, xFe: g.xFe || 0, formula: g.formula, densita: g.densita }];
     if (porosita > 0) { if (saturazione > 0) fasi.push(campione ? faseAcqua(campione, { volume: porosita * saturazione }) : { nome: 'acqua dei pori', stato: 'liquido', volume: porosita * saturazione, specie: { H2O: 1 } });
       if (saturazione < 1) fasi.push(faseAtmosfera(aria, { volume: porosita * (1 - saturazione) })); }
-    if (organico && porosita > 0) fasi.push(organico); // (la sostanza organica sulle pareti dei pori: organica_suolo.js faseOrganica; il volume lo misura il bagno)
+    if (organico && porosita > 0) { fasi.push(organico); dove += `; sulle pareti dei pori la sostanza organica legata ai minerali (${Object.keys(organico.specie).length} molecole: zuccheri, peptidi, lignina, lipidi, carbone)`; } // (la sostanza organica sulle pareti dei pori: organica_suolo.js faseOrganica; il volume lo misura il bagno)
   } else throw new Error(`bagno_luogo: mezzo «${mezzo}» sconosciuto`);
   return { indirizzo, lato, T, P, fasi, dove, coloreSopra };
 }

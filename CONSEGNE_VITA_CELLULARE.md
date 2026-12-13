@@ -196,3 +196,15 @@ Il browser (Playwright + Chromium già installati): servire la radice del reposi
 - L'acqua dei pori che scende nel bagno dalla scena micro porta anche i soluti che la vita del luogo tiene nei pori (`vita/microbioma.js luogo.pori`, coi loro riferimenti): glucosio degli essudati, acetato, nitrito, ammonio, Fe²⁺, HS⁻, H₂. `bagno_luogo.js conSolutiDellaVita` li aggiunge al campione della geochimica senza toccare ciò che quella ha già (solfato, nitrato…). Le strutture 3D vengono da SMILES (openchemlib + MMFF94s).
 - Sono rari, e il bagno li conta con la loro abbondanza vera: il glucosio a 1 µM è 1,8·10⁻⁸ delle molecole, uno ogni 200 cubi d'acqua da 20 nm.
 - **Il passo dopo:** la sostanza organica legata ai minerali (circa 1 mg C/m² di superficie [R: Kaiser e Guggenberger 2003]). Va composta nelle sue classi (carboidrati, proteine, lignina, lipidi, carbone [R: modello di Baldock e altri 2004, dall'NMR del ¹³C]) e deposta sulle pareti dei grani nel bagno. È lì che a scala di nanometri le molecole organiche del suolo sono tante e diverse.
+
+## Quinto aggancio: la sostanza organica sulle pareti dei grani (13 dicembre)
+- `src/molecole_pdb/organica_suolo.js`: la sostanza organica legata ai minerali come guscio sulla parete di ogni poro.
+  - Il carico è 0,75 mg C/m² (Mayer 1994, a memoria); con 1,4 g/cm³ (Rühlmann 2006) il guscio è spesso 1,0 nm.
+  - Le classi sono quelle di Baldock 2004 (carboidrati, proteine, lignina, lipidi, carbone pirogenico).
+  - Ogni classe è fatta di 16 molecole vere in tutto: cellobiosio, xilobiosio, N-acetilglucosammina, acido galatturonico; tre tripeptidi; un dimero della lignina (GGE), alcol coniferilico, acidi vanillico e siringico; acidi palmitico e stearico, n-nonacosano; pirene e coronene.
+  - Il rivestimento è continuo invece che a chiazze, e le molecole sono neutre: dichiarato.
+- `bagno_pieno.js`: una fase «organico» (fuori dai fluidi). `faseIn` la mette fra rp − ro e rp; l'acqua e l'aria si dividono il resto del poro.
+- Le strutture 3D sono calcolate una volta (`strumenti/genera_organica_3d.mjs` → `organica_suolo_3d.js`): la preparazione del bagno scende da 15 s a 0,3 s.
+- Scendendo dalla scena micro nel suolo (`laboratorio.js luogoMicro`, quando c'è la vita del suolo), il bagno ha il guscio.
+- Foto a 20, 6 e 2,5 nm sulla parete di un poro nel quarzo: `prove/bagno_resa2/organica_pareti.jpg`. Le prove del bagno passano.
+- **Resta:** le chiazze; la sostanza organica particolata e le cellule (membrane, proteine dal PDB); il carico legato al carbonio organico del suolo del modello, che ancora non c'è.
