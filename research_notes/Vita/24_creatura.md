@@ -259,3 +259,32 @@ Il tessuto che assorbe, dove l'acqua lo attraversa, la spinge da davanti a dietr
 
 - Derivate controllate con ciglia normali e con ciglia 100 volte più forti e costose: scarto massimo 0,6%.
 - Previsioni Q1–Q4 invariate. Si ricalcolano gli otto corpi con più giri (griglie 5 e 8, giri 160 e 240).
+
+## La nicchia evolve, gli ottimi sono infiniti (13 dicembre)
+
+Richiesta: regole con parametri adattabili, non modelli; milioni di specie diverse; «per ogni nicchia esistono infiniti ottimi possibili».
+
+- **Nicchie** (`biosfera.js`, `biosferaIntera`): ogni punto dei tratti (taglia × luce × bocca) che la comunità tiene in vita con almeno una popolazione minima vitale. Sono 39 su 10/5 e 43 su 29/10, prima erano 11 e 10 (una per taglia).
+- **Salti** (`tratti.js`, opzione `salti`): lungo una linea la nicchia cambia a istanti di Poisson (ritmo 0,01/Ma [L]). Dopo un salto la linea è tirata verso l'ottimo della nicchia nuova. Quale nicchia si sceglie lo decide `scegliConPosto`: si propone una nicchia vicina in massa e composizione e la si accetta con min(1, posto nuovo / posto vecchio) (Metropolis). All'equilibrio ogni nicchia ha tante specie quante ne regge. Con ritmo 0 tutto è identico a prima, numero per numero.
+- **Infiniti ottimi** (`CARATTERI.cresta`): ogni linea ha un ottimo suo, che vaga lento (memoria 300 Ma) lungo la cresta delle forme che rendono uguale. Taglia, luce e bocca non vagano. Proporzioni, tessuti e modo vagano con ampiezze dichiarate [L], da sostituire con le direzioni piatte di R* quando i corpi saranno rivalutati in ogni direzione.
+
+**Prove** (`test_vita_tratti`):
+
+| prova | esito |
+|---|---|
+| S1 (stessa nicchia con l'età) | verde |
+| S2 (media sull'ottimo) | **rossa**: chi è entrato da poco non ha ancora raggiunto l'ottimo |
+| S2b (con il ritardo ρ/(ρ+α), scritta dopo) | verde |
+| S3, S4, S5 (posto e sorelle) | verdi |
+| T3 | resta rossa come prima |
+
+**Esito** (`esperimenti/creatura/ecosistema/salti_due_pianeti.txt`, 300 specie a caso per pianeta, senza i corpi in memoria):
+- La quota di specie per nicchia segue il posto (per esempio 0,937 previste e 0,940 trovate).
+- Dentro una nicchia lo scarto di ln lungo/largo è 0,8, circa un fattore 2.
+- In 5–8 nicchie convivono chi nuota e chi sta fermo.
+- Con i salti il 40–50% delle specie vive fuori dalla nicchia d'origine: le nicchie hanno origini miste, cioè convergenza.
+
+**Limiti:**
+- I salti sono contati solo sull'ultimo ramo.
+- La cresta non legge ancora R*.
+- Qui i file `.stato` dei corpi non c'erano: le forme delle nicchie sopra Reynolds 1 vengono dai caratteri, non da `creatura.js`.

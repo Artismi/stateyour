@@ -222,11 +222,23 @@ export function formaDellaNicchia(n, { c, T, O2, catalogo, rivaluta }) {
 }
 // IL CORPO DI OGNI SPECIE, DAI SUOI CARATTERI (tratti.js): taglia, composizione, proporzioni, tessuti e modo evolvono lungo l'albero
 // della nicchia, tirati verso l'ottimo che la fisica ha dato alla nicchia. deriva e memoria sono i parametri adattabili.
-import { trattiSullAlbero } from './tratti.js';
+import { trattiSullAlbero, scegliConPosto } from './tratti.js';
 export const CARATTERI = Object.freeze({
   nomi: ['ln raggio', 'luce', 'bocca', 'ln lungo/largo', 'ln alto/largo', 'assorbe', 'digerisce', 'contrae', 'sostiene', 'trasporta', 'nuota'],
   deriva: [0.3, 0.5, 0.5, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 1], // scarti tipici dall'ottimo (ln o logit) [L: parametro adattabile]
   memoria: 10, // Ma per dimezzare uno scarto [L: parametro adattabile]
+  // I SALTI DI NICCHIA: una linea entra in un'altra nicchia che il luogo tiene in vita (tratti.js, salti). ritmo: salti per Ma lungo una
+  // linea [L, ordine di grandezza: le analisi a regimi trovano decine di cambi d'ottimo su alberi di centinaia di specie e ~100 Ma, cioè
+  // ~10⁻² per Ma per linea, Uyeda e Harmon 2014 R]; passo: quante decadi di massa un salto attraversa tipicamente, e quota: quanto
+  // cambia la composizione (luce, bocca) [L]. Sono parametri adattabili come deriva e memoria.
+  ritmo: 0.01, passo: 1, quota: 0.3,
+  // GLI INFINITI OTTIMI DI UNA NICCHIA. La fisica fissa quanto la nicchia rende (R*), non una forma sola: molte forme rendono uguale (una
+  // cresta, non un picco: «many-to-one», Wainwright e altri 2005, Integr. Comp. Biol. 45, 256; Alfaro e altri 2005 [R]). Ogni linea ha
+  // il suo ottimo, che si muove lento lungo la cresta (l'ottimo che si muove: Hansen, Pienaar e Orzack 2008, Evolution 62, 1965 [R]):
+  // un secondo processo sull'albero, largo (ampiezza, in unità del carattere) e lento (memoria della cresta, Ma). La taglia e la
+  // composizione (luce, bocca) fanno la nicchia: lì la cresta è stretta (0). Proporzioni, tessuti e modo vagano [L: ampiezze e memoria
+  // dichiarate, da sostituire con le direzioni piatte di R* quando i corpi sono rivalutati in ogni direzione].
+  cresta: [0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2], memoriaCresta: 300,
 });
 const logit = (p) => Math.log(p / (1 - p)), sig = (x) => 1 / (1 + Math.exp(-x)), chiuso = (p) => Math.min(0.98, Math.max(0.02, p));
 export function ottimoDellaNicchia(n) {
@@ -240,7 +252,7 @@ export function corpoDaiCaratteri(x, T) {
   return { raggio: r, Re, cellula: Re < 1, lungo: mm(a * Math.exp(x[3])), largo: mm(a), alto: mm(a * Math.exp(x[4])), luce: +(0.9 * sig(x[1])).toFixed(3), bocca: +(0.9 * sig(x[2])).toFixed(3),
     tessuti: Object.fromEntries(['assorbe', 'digerisce', 'contrae', 'sostiene', 'trasporta'].map((k, i) => [k, +(e[i] / se).toFixed(3)])), modo: Re < 1 ? 'cellula' : x[10] > 0 ? 'nuota' : 'sta fermo' };
 }
-export function biosferaIntera(P, stella, luogo, { rami = {}, chiave = null, area = BIOSFERA.area, mvp = BIOSFERA.mvp, prof = 1, opz = {}, catalogo = null, rivaluta = null, deriva = CARATTERI.deriva, memoria = CARATTERI.memoria } = {}) {
+export function biosferaIntera(P, stella, luogo, { rami = {}, chiave = null, area = BIOSFERA.area, mvp = BIOSFERA.mvp, prof = 1, opz = {}, catalogo = null, rivaluta = null, deriva = CARATTERI.deriva, memoria = CARATTERI.memoria, ritmo = CARATTERI.ritmo, passo = CARATTERI.passo, quota = CARATTERI.quota, cresta = CARATTERI.cresta, memoriaCresta = CARATTERI.memoriaCresta } = {}) {
   const albero = alberoDelPianeta(P, stella, luogo), m = mareDelPianeta(P, stella, luogo, { rami, chiave }), perche = [...m.perche];
   const fine = (motivo, extra = {}) => ({ luogo, mare: m, nicchie: [], quante: 0, perche: [...perche, motivo], ...extra });
   if (!albero.esiste) return fine(albero.perche);
@@ -261,21 +273,27 @@ export function biosferaIntera(P, stella, luogo, { rami = {}, chiave = null, are
       return memo.get(t.k);
     };
   }
-  const c = comunita({ I: m.I, T: m.T, Ptot }, { ...opz, corpi }), per = new Map();
-  for (const v of c.vivi) { if (v.B <= 1e-6) continue; const g = per.get(v.k); if (!g) per.set(v.k, { v, B: v.B, tutti: [v] }); else { g.B += v.B; g.tutti.push(v); if (v.B > g.v.B) g.v = v; } }
-  const nicchie = [...per.values()].sort((a, b) => a.v.massa - b.v.massa).map(({ v, B, tutti }) => {
-    const individui = (B * prof) / v.massa; // per m²
-    return { k: v.k, chiave: `taglia ${v.k}`, nome: `${(v.raggio * 1e6).toPrecision(2)} µm`, raggio: v.raggio, massa: v.massa, phiL: v.phiL, phiF: v.phiF, livello: v.livello, biomassa: B, individui,
-      composizioni: tutti.length, specie: Math.max(1, Math.floor((individui * area) / mvp)), grandePerOssigeno: v.raggio > rMax };
-  });
+  // LE NICCHIE: ogni punto dei tratti (taglia e composizione) che la comunità tiene in vita con abbastanza individui per almeno una
+  // popolazione minima vitale sull'area: dove meno, nessuna specie ci si mantiene.
+  const c = comunita({ I: m.I, T: m.T, Ptot }, { ...opz, corpi });
+  const nicchie = c.vivi.map((v) => { const individui = (v.B * prof) / v.massa; return { k: v.k, chiave: `taglia ${v.k} luce ${v.phiL} bocca ${v.phiF}`, nome: `${(v.raggio * 1e6).toPrecision(2)} µm luce ${v.phiL} bocca ${v.phiF}`, raggio: v.raggio, massa: v.massa, phiL: v.phiL, phiF: v.phiF, livello: v.livello, biomassa: v.B, individui,
+    specie: Math.floor((individui * area) / mvp), grandePerOssigeno: v.raggio > rMax }; }).filter((n) => n.specie >= 1).sort((a, b) => a.massa - b.massa || a.phiL - b.phiL || a.phiF - b.phiF);
   if (!nicchie.length) return fine('nessuna composizione si mantiene con questa luce e questo fosforo');
-  if (catalogo && rivaluta) for (const n of nicchie) n.forma = formaDellaNicchia(n, { c, T: m.T, O2: m.O2, catalogo, rivaluta });
   const { da, tronco, gi, parenti } = alberaGilde(luogo, nicchie, albero.T), rami_ = new Map();
+  // I SALTI tra le nicchie: vicino(a, b) = exp(−|Δ decadi di massa|/passo − (|Δluce| + |Δbocca|)/quota), i passi piccoli i più facili
+  // (Simpson 1944 [R]); si entra dove c'è posto (scegliConPosto: all'equilibrio ogni nicchia ha tante specie quante ne regge).
+  const formaN = (z) => { const Z = nicchie[z]; if (Z.forma === undefined) Z.forma = catalogo && rivaluta ? formaDellaNicchia(Z, { c, T: m.T, O2: m.O2, catalogo, rivaluta }) : null; return Z; };
+  const vicino = nicchie.map((a) => nicchie.map((b) => (a === b ? 0 : Math.exp(-Math.abs(Math.log10(b.massa / a.massa)) / passo - (Math.abs(b.phiL - a.phiL) + Math.abs(b.phiF - a.phiF)) / quota))));
+  const scegli = scegliConPosto(vicino, nicchie.map((n) => n.specie)), creste = new Map();
   const specie = (j) => {
-    const g = gi(j); if (g < 0) throw new Error(`le specie vanno da 0 a ${da - 1}`); const n = nicchie[g];
-    if (!rami_.has(g)) rami_.set(g, trattiSullAlbero(n.albero, `${luogo}/vita/${n.chiave}`, { theta: ottimoDellaNicchia(n), deriva, memoria }));
-    const x = rami_.get(g).tratto(j - n.da), i = j - n.da;
-    return { j, indirizzo: `${luogo}/vita/specie ${j}`, nicchia: n.nome, caratteri: Object.fromEntries(CARATTERI.nomi.map((k, q) => [k, +x[q].toFixed(3)])), corpo: corpoDaiCaratteri(x, m.T),
+    const g = gi(j); if (g < 0) throw new Error(`le specie vanno da 0 a ${da - 1}`); const n = nicchie[g], i = j - n.da;
+    if (!rami_.has(g)) {
+      rami_.set(g, trattiSullAlbero(n.albero, `${luogo}/vita/${n.chiave}`, { theta: ottimoDellaNicchia(formaN(g)), deriva, memoria, salti: ritmo > 0 ? { ritmo, zona0: g, scegli, theta: (z) => ottimoDellaNicchia(formaN(z)) } : null }));
+      creste.set(g, cresta.some((a) => a > 0) ? trattiSullAlbero(n.albero, `${luogo}/vita/${n.chiave}/cresta`, { theta: cresta.map(() => 0), deriva: cresta.map((a) => Math.max(a, 1e-12)), memoria: memoriaCresta }) : null);
+    }
+    const r = rami_.get(g).specie(i), dc = creste.get(g)?.tratto(i), x = dc ? r.x.map((v, q) => v + dc[q]) : r.x, Z = formaN(r.zona ?? g);
+    return { j, indirizzo: `${luogo}/vita/specie ${j}`, nicchia: n.nome, oggi: Z.nome, zona: r.zona ?? g, livello: Z.livello, forma: Z.forma ?? null, salti: r.salti,
+      caratteri: Object.fromEntries(CARATTERI.nomi.map((k, q) => [k, +x[q].toFixed(3)])), corpo: corpoDaiCaratteri(x, m.T),
       sorella: n.specie > 1 ? Math.min(i > 0 ? n.albero.antenato(i - 1, i) : Infinity, i < n.specie - 1 ? n.albero.antenato(i, i + 1) : Infinity) : null };
   };
   return { luogo, mare: m, comunita: c, nicchie, quante: da, tronco, parenti, specie, rMax, perche: [...perche, `l'ossigeno sciolto basta, per diffusione, a corpi fino a ${(rMax * 1e3).toPrecision(2)} mm di raggio (chi è più grande deve portarlo dentro col sangue)`] };

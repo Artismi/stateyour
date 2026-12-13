@@ -1,0 +1,44 @@
+
+cosmo 1/galassia 0/stella 10/pianeta 5
+  ritmo 0/Ma: 3.33e+13 specie, 39 nicchie (ognuna regge almeno una specie); su 300 specie a caso ne abitano 37 diverse, 0 vivono fuori dalla nicchia d'origine; taglia: scarto 1.71 decadi (21 s comunità, 16 s specie)
+    le più abitate: 0.49 µm luce 0 bocca 0 (155); 38 µm luce 0.3 bocca 0.6 (12); 4.9e+3 µm luce 0.3 bocca 0.6 (11); 4.9e+3 µm luce 0.6 bocca 0.3 (7); 2.3e+3 µm luce 0 bocca 0.6 (7); 2.3e+3 µm luce 0.3 bocca 0.3 (7); 30 µm luce 0.3 bocca 0.3 (6); 6.4e+3 µm luce 0.3 bocca 0.3 (6)
+    dentro una nicchia (15 con ≥5 specie): scarto di ln lungo/largo 0.62, del muscolo (logit) 0.66; nicchie dove alcune nuotano e altre stanno ferme: 5
+    posto contro trovate (prime 5 per posto): 0.49 µm luce 0 bocca 0 1.000/1.000; 38 µm luce 0.3 bocca 0.6 0.000/0.000; 38 µm luce 0.3 bocca 0.3 0.000/0.000; 23 µm luce 0.6 bocca 0 0.000/0.000; 30 µm luce 0.3 bocca 0.3 0.000/0.000
+  ritmo 0.01/Ma: 3.33e+13 specie, 39 nicchie (ognuna regge almeno una specie); su 300 specie a caso ne abitano 14 diverse, 127 vivono fuori dalla nicchia d'origine; taglia: scarto 1.65 decadi (7 s comunità, 16 s specie)
+    le più abitate: 0.49 µm luce 0 bocca 0 (158); 38 µm luce 0.3 bocca 0.6 (32); 3.0e+3 µm luce 0 bocca 0.6 (22); 3.0e+3 µm luce 0.3 bocca 0.6 (21); 38 µm luce 0.3 bocca 0.3 (20); 3.8e+3 µm luce 0.3 bocca 0.6 (15); 3.8e+3 µm luce 0 bocca 0.6 (8); 3.0e+3 µm luce 0.3 bocca 0.3 (6)
+    dentro una nicchia (10 con ≥5 specie): scarto di ln lungo/largo 0.80, del muscolo (logit) 0.83; nicchie dove alcune nuotano e altre stanno ferme: 5
+    posto contro trovate (prime 5 per posto): 0.49 µm luce 0 bocca 0 1.000/1.000; 38 µm luce 0.3 bocca 0.6 0.000/0.000; 38 µm luce 0.3 bocca 0.3 0.000/0.000; 23 µm luce 0.6 bocca 0 0.000/0.000; 30 µm luce 0.3 bocca 0.3 0.000/0.000
+    specie 33296135621209: nata in 4.9e+3 µm luce 0.3 bocca 0.6, oggi 3.0e+3 µm luce 0.3 bocca 0.6, livello 2.1, 0 salti sul suo ultimo ramo — nuota, 2.3×4.48×14.2 mm, luce 0.526 bocca 0.629
+    specie 33284090917505: nata in 30 µm luce 0.3 bocca 0.3, oggi 38 µm luce 0.3 bocca 0.6, livello 1.0, 0 salti sul suo ultimo ramo — cellula, 0.234×0.154×0.0296 mm, luce 0.371 bocca 0.66
+    specie 33296135621655: nata in 6.4e+3 µm luce 0.3 bocca 0.3, oggi 3.0e+3 µm luce 0 bocca 0.6, livello 2.1, 0 salti sul suo ultimo ramo — nuota, 6.22×11.5×18.2 mm, luce 0.01 bocca 0.493
+    specie 33284290007153: nata in 38 µm luce 0.3 bocca 0, oggi 38 µm luce 0.3 bocca 0.6, livello 1.0, 0 salti sul suo ultimo ramo — cellula, 0.149×0.182×0.0427 mm, luce 0.334 bocca 0.681
+    specie 33296135620744: nata in 4.9e+3 µm luce 0 bocca 0.6, oggi 3.0e+3 µm luce 0 bocca 0.3, livello 2.1, 0 salti sul suo ultimo ramo — nuota, 9.86×4.44×3.42 mm, luce 0.019 bocca 0.139
+    specie 33284285707895: nata in 30 µm luce 0.6 bocca 0, oggi 38 µm luce 0.3 bocca 0.6, livello 1.0, 0 salti sul suo ultimo ramo — cellula, 0.0386×0.152×0.0546 mm, luce 0.215 bocca 0.682
+    specie 33296135621513: nata in 4.9e+3 µm luce 0.6 bocca 0.3, oggi 3.8e+3 µm luce 0.3 bocca 0.6, livello 2.9, 0 salti sul suo ultimo ramo — nuota, 10.5×4.93×4.46 mm, luce 0.426 bocca 0.515
+    specie 33296135621022: nata in 4.9e+3 µm luce 0.3 bocca 0.3, oggi 3.0e+3 µm luce 0 bocca 0.6, livello 2.1, 0 salti sul suo ultimo ramo — sta fermo, 5.12×3.98×4.56 mm, luce 0.025 bocca 0.636
+    specie 33296135621554: nata in 4.9e+3 µm luce 0.6 bocca 0.3, oggi 3.8e+3 µm luce 0.3 bocca 0.6, livello 2.9, 0 salti sul suo ultimo ramo — nuota, 10.1×5.58×8.61 mm, luce 0.522 bocca 0.619
+    specie 33284270934163: nata in 30 µm luce 0.3 bocca 0.6, oggi 38 µm luce 0.3 bocca 0.6, livello 1.0, 0 salti sul suo ultimo ramo — cellula, 0.0862×0.211×0.118 mm, luce 0.381 bocca 0.666
+    specie 33296135621219: nata in 4.9e+3 µm luce 0.3 bocca 0.6, oggi 3.0e+3 µm luce 0.3 bocca 0.6, livello 2.1, 0 salti sul suo ultimo ramo — sta fermo, 2.87×4.86×22 mm, luce 0.54 bocca 0.633
+    specie 33296135621509: nata in 4.9e+3 µm luce 0.6 bocca 0.3, oggi 3.8e+3 µm luce 0.3 bocca 0.6, livello 2.9, 0 salti sul suo ultimo ramo — nuota, 17.3×4.51×5.13 mm, luce 0.518 bocca 0.623
+
+cosmo 1/galassia 0/stella 29/pianeta 10
+  ritmo 0/Ma: 1.55e+13 specie, 43 nicchie (ognuna regge almeno una specie); su 300 specie a caso ne abitano 41 diverse, 0 vivono fuori dalla nicchia d'origine; taglia: scarto 1.10 decadi (20 s comunità, 14 s specie)
+    le più abitate: 6.4 µm luce 0.3 bocca 0 (143); 1.4e+3 µm luce 0 bocca 0.3 (10); 1.4e+3 µm luce 0.3 bocca 0.3 (8); 8.2 µm luce 0 bocca 0.6 (8); 4.9e+2 µm luce 0.3 bocca 0.6 (7); 8.2 µm luce 0.3 bocca 0.6 (7); 6.4 µm luce 0.3 bocca 0.3 (7); 1.4e+3 µm luce 0 bocca 0.6 (7)
+    dentro una nicchia (15 con ≥5 specie): scarto di ln lungo/largo 0.67, del muscolo (logit) 0.65; nicchie dove alcune nuotano e altre stanno ferme: 8
+    posto contro trovate (prime 5 per posto): 6.4 µm luce 0.3 bocca 0 0.937/0.920; 6.4 µm luce 0.3 bocca 0.3 0.028/0.033; 8.2 µm luce 0.3 bocca 0.6 0.025/0.027; 8.2 µm luce 0 bocca 0.6 0.008/0.020; 4.9 µm luce 0.3 bocca 0 0.001/0.000
+  ritmo 0.01/Ma: 1.55e+13 specie, 43 nicchie (ognuna regge almeno una specie); su 300 specie a caso ne abitano 16 diverse, 151 vivono fuori dalla nicchia d'origine; taglia: scarto 1.01 decadi (7 s comunità, 15 s specie)
+    le più abitate: 6.4 µm luce 0.3 bocca 0 (161); 6.4e+2 µm luce 0.3 bocca 0.6 (30); 8.2e+2 µm luce 0.3 bocca 0.3 (14); 8.2e+2 µm luce 0.3 bocca 0.6 (13); 8.2 µm luce 0.3 bocca 0.6 (13); 6.4e+2 µm luce 0 bocca 0.6 (13); 8.2e+2 µm luce 0 bocca 0.3 (11); 8.2e+2 µm luce 0 bocca 0.6 (11)
+    dentro una nicchia (12 con ≥5 specie): scarto di ln lungo/largo 0.83, del muscolo (logit) 0.89; nicchie dove alcune nuotano e altre stanno ferme: 8
+    posto contro trovate (prime 5 per posto): 6.4 µm luce 0.3 bocca 0 0.937/0.940; 6.4 µm luce 0.3 bocca 0.3 0.028/0.033; 8.2 µm luce 0.3 bocca 0.6 0.025/0.027; 8.2 µm luce 0 bocca 0.6 0.008/0.000; 4.9 µm luce 0.3 bocca 0 0.001/0.000
+    specie 15526590202902: nata in 1.4e+3 µm luce 0 bocca 0.3, oggi 6.4e+2 µm luce 0.3 bocca 0.6, livello 1.7, 0 salti sul suo ultimo ramo — nuota, 2.44×1.15×0.209 mm, luce 0.278 bocca 0.472
+    specie 15526572371105: nata in 4.9e+2 µm luce 0.3 bocca 0.6, oggi 8.2e+2 µm luce 0 bocca 0.3, livello 2.0, 1 salti sul suo ultimo ramo — nuota, 3.15×1.66×1 mm, luce 0.058 bocca 0.355
+    specie 15526577966986: nata in 6.4e+2 µm luce 0.3 bocca 0.3, oggi 8.2e+2 µm luce 0.3 bocca 0.6, livello 2.0, 0 salti sul suo ultimo ramo — sta fermo, 0.258×3.24×2.11 mm, luce 0.257 bocca 0.618
+    specie 15526590202904: nata in 1.4e+3 µm luce 0 bocca 0.3, oggi 6.4e+2 µm luce 0.3 bocca 0.6, livello 1.7, 0 salti sul suo ultimo ramo — nuota, 2.51×1.47×0.389 mm, luce 0.28 bocca 0.586
+    specie 15526572371111: nata in 4.9e+2 µm luce 0.3 bocca 0.6, oggi 8.2e+2 µm luce 0 bocca 0.3, livello 2.0, 0 salti sul suo ultimo ramo — nuota, 3.92×1.05×1.39 mm, luce 0.053 bocca 0.19
+    specie 15526590205959: nata in 2.3e+3 µm luce 0 bocca 0.6, oggi 8.2e+2 µm luce 0.3 bocca 0.6, livello 2.0, 5 salti sul suo ultimo ramo — sta fermo, 2.09×1.17×0.852 mm, luce 0.308 bocca 0.705
+    specie 15526590204054: nata in 1.4e+3 µm luce 0.3 bocca 0.3, oggi 6.4e+2 µm luce 0 bocca 0.3, livello 1.7, 0 salti sul suo ultimo ramo — nuota, 6.75×1.46×0.177 mm, luce 0.023 bocca 0.245
+    specie 15526572371171: nata in 4.9e+2 µm luce 0.6 bocca 0.3, oggi 6.4e+2 µm luce 0 bocca 0.3, livello 1.7, 5 salti sul suo ultimo ramo — nuota, 0.906×1.34×4.22 mm, luce 0.022 bocca 0.356
+    specie 15526572371165: nata in 4.9e+2 µm luce 0.3 bocca 0.6, oggi 8.2e+2 µm luce 0 bocca 0.6, livello 2.0, 0 salti sul suo ultimo ramo — sta fermo, 4.09×3.33×1.34 mm, luce 0.008 bocca 0.695
+    specie 15526590204585: nata in 1.4e+3 µm luce 0.3 bocca 0.6, oggi 8.2e+2 µm luce 0 bocca 0.3, livello 2.0, 0 salti sul suo ultimo ramo — sta fermo, 1.97×0.916×2.11 mm, luce 0.021 bocca 0.225
+    specie 15526590204341: nata in 1.4e+3 µm luce 0.3 bocca 0.3, oggi 8.2e+2 µm luce 0.3 bocca 0.3, livello 2.0, 0 salti sul suo ultimo ramo — sta fermo, 4.46×4.7×0.31 mm, luce 0.276 bocca 0.258
+    specie 15330799652236: nata in 8.2 µm luce 0.3 bocca 0.6, oggi 6.4 µm luce 0.3 bocca 0, livello 1.0, 0 salti sul suo ultimo ramo — cellula, 0.0277×0.00937×0.0344 mm, luce 0.183 bocca 0.021
