@@ -208,3 +208,9 @@ Il browser (Playwright + Chromium già installati): servire la radice del reposi
 - Scendendo dalla scena micro nel suolo (`laboratorio.js luogoMicro`, quando c'è la vita del suolo), il bagno ha il guscio.
 - Foto a 20, 6 e 2,5 nm sulla parete di un poro nel quarzo: `prove/bagno_resa2/organica_pareti.jpg`. Le prove del bagno passano.
 - **Resta:** le chiazze; la sostanza organica particolata e le cellule (membrane, proteine dal PDB); il carico legato al carbonio organico del suolo del modello, che ancora non c'è.
+
+## Sesto aggancio: dentro la cellula (13 dicembre)
+- `micro3d.js` restituisce anche le cellule (capsule: due capi, raggio, gilda). `laboratorio.js cellaSottoMira`: se la mira è dentro una cellula, il bagno è il suo citoplasma.
+- `src/molecole_pdb/citoplasma.js`: i 12 metaboliti più abbondanti di E. coli su glucosio (Bennett e altri 2009, a memoria): glutammato 96 mM, glutatione, fruttosio-1,6-bisfosfato, ATP, UDP-GlcNAc, UTP, G6P, GTP, aspartato, valina, glutammina, alanina. Sono nella carica a pH 7,6; K⁺ chiude la carica (303 mM, dentro gli 0,2–0,6 M di Epstein 2003). Le strutture 3D sono già calcolate (`organica_suolo_3d.js`, 28 molecole in tutto).
+- Le prove passano; in 12 celle del bagno ci sono 4 glutammati (attesi 4,8) e la carica è zero.
+- **Il limite che si vede:** senza le proteine (300 g/L, il 20% del volume) il citoplasma a 3–8 nm sembra acqua con qualche ione. Il passo dopo sono le proteine vere coi codici PDB di `vita/molecole.js CITOPLASMA_BATTERIO` (EF-Tu, GAPDH, enolasi; i ribosomi da 25 nm a parte, perché superano la cella del bagno).
