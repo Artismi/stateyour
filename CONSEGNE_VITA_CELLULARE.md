@@ -124,11 +124,36 @@ Il browser (Playwright + Chromium già installati): servire la radice del reposi
 - **Ghiaccio di mare, neve, sale, sedimento, roccia**: granelli da `booleano3D` (suolo.js, gli stessi eventi di
   granelli3D) nel riferimento metrico del pianeta (fasce di 0,01° di latitudine: `granelliDelPianeta` in campione.js).
 
+## Fatto dopo, nello stesso giorno («sì» ai granelli nel 3D; «collegalo» al ramo della terra solida)
+
+- **Correzione del punto sopra**: la quota col punto mirato era sbagliata e nascondeva l'errore vero. Lo zoom puntava a un
+  punto preso prima che arrivassero le tessere (la sfera nuda): col terreno arrivato, quel punto stava 2,1 km sotto il
+  suolo (seme 1010) e la camera vi entrava, senza più pezze da disegnare. Ora (`nucleo.js zoomApplica`) l'àncora di un
+  gesto sul suolo segue il suolo: quando la quota sotto di lei cambia, il gesto riparte da dove si è, con l'àncora
+  riportata sul suolo lungo la verticale (e la camera con lei, se è vicina). Tolta la correzione della quota.
+- **La quota è quella della maglia disegnata** (`pianeta.js quotaMaglia`): i triangoli della pezza che contiene il punto,
+  con la stessa tessera e lo stesso verso della diagonale del vertice; la funzione bilineare differiva di centimetri.
+  Anche `colpisci` (il punto toccato dallo zoom) la usa.
+- **I granelli nel mondo 3D**: il filo delle tessere (`tessere.worker.js`, finestre di 20 cm e meno) manda i granelli di
+  `granelli3D` vicini alla superficie (più grossi di L/250 e di 30 µm, al più 40 000); `pianeta.js` li disegna come
+  ellissoidi a istanze (icosaedro suddiviso), ancorati al punto mirato, nella stessa luce del suolo lì (diretta passata
+  dall'aria e diffusa del cielo, come per l'occhio). Nella loro finestra la maglia grossa non si disegna (le sue quote in
+  32 bit a 2 km sbagliano di decimi di millimetro e li copriva): sotto di loro un disco della tinta media.
+  Nel browser (swiftshader, seme 1010) la discesa resta nel mondo 3D fino a 6 µm, poi la scena micro. **Da vedere su una GPU vera.**
+- **Unione col ramo `claude/dinamica-reversibile`** (terra solida, rocce, suoli, minerali; la sua resa arriva ai
+  centimetri e ai decimetri). Primo aggancio: i minerali che hanno tutti e due prendono la riflettanza USGS di
+  `src/dinamica/minerali.js` (`chimica.js COLORI`, `USGS_DI`), e il granello la riporta alla sua grana con la lastra di
+  Hapke e `Q_GRANA` (`suolo.js coloreAllaGrana`): lo stesso minerale ha lo stesso colore dalla parete al granello.
+  Prove di chimica, coerenza, coerenza tra le scale, minerali, suolo: invariate.
+
 ## Che cosa manca ancora
 
-1. **Il suolo fine nel mondo 3D è solo tinta e pendenza** su una maglia grossa: sotto il centimetro bisognerebbe
-   disegnare i granelli di `granelli3D` come geometria (istanze di ellissoidi) nello stesso 3D, così la scena micro non è
-   più una scatola a parte ma la stessa materia vista più da vicino. Va verificato su GPU che la scala delle finestre funzioni.
+0. **Gli altri agganci col ramo della terra solida**: il tipo di suolo e lo spessore (`suoli.js classifica`, Leptosol
+   sotto 25 cm: sotto i granelli la roccia), la roccia nuda oltre la pendenza critica (`versanti.js ROERING`), i blocchi e
+   i giunti (`blocchi.js`) e il ghiaione come granelli grossi; la miscela dei colori qui è Kubelka–Munk, là Hapke.
+
+1. **Granelli nel 3D**: si fermano alla finestra di 2 mm (granelli sopra 30 µm); sotto, la scena micro. Manca il
+   passaggio senza stacco fra le due (la scena micro è ancora una scatola sua).
 2. **Prova automatica delle colonie sovrapposte**: due scene che si sovrappongono dovrebbero avere le stesse colonie dove
    hanno gli stessi granelli (oggi lo garantisce la costruzione, ma la finestra p0 e il bordo cambiano qualcosa).
 3. **Virus, ife, protisti, fototrofi e oggetti del mare** usano ancora il caso della scena, non l'indirizzo.
@@ -143,5 +168,7 @@ Il browser (Playwright + Chromium già installati): servire la radice del reposi
 - `src/tre/vista_micro.js`, `strumenti/vista_suolo.modello.html` — la vista e lo shader
 - `src/camera/laboratorio.js` — la catena delle viste (`VISTE.mondo.passa`, `VISTE.micro`, `luogoMicro`)
 - `src/tre/nucleo.js` — la quota sotto la superficie del corpo (`cam.mira`); `src/tre/bolla.js` — la grandezza fino a 1 µm
-- `src/tre/pianeta.js` — la finestra del suolo fine a ogni decade sotto i 20 m
+- `src/tre/pianeta.js` — la finestra del suolo fine a ogni decade sotto i 20 m; `quotaMaglia`; i granelli a istanze
+- `src/tre/tessere.worker.js` — i granelli della finestra fine
+- `src/camera/chimica.js` — i colori USGS dei minerali
 - `test/test_suolo.mjs` — prova I
