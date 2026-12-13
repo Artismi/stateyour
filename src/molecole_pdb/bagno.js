@@ -24,6 +24,8 @@
 //     Data 35:285) [a memoria].
 import { costruisci } from './costruttore.js';
 import { cellaDi } from './minerali_celle.js';
+import { SMILES_ORGANICI } from './organica_suolo.js';
+import { PRONTE } from './organica_suolo_3d.js';
 import { impacchetta, quaternioneCaso, ruota, minimoRelativo, coordinate } from './bagno_moto.js';
 import { serie, pesoDiscreto, separa } from '../camera/eredita.js';
 import { ELEMENTI as EL } from '../camera/elementi.js';
@@ -41,6 +43,7 @@ export const SMILES = { N2: 'N#N', O2: 'O=O', CO2: 'O=C=O', H2O: 'O', CH4: 'C', 
   'NH4+': '[NH4+]', H4SiO4: 'O[Si](O)(O)O', 'H3SiO4-': 'O[Si](O)(O)[O-]', 'HPO42-': 'OP(=O)([O-])[O-]', 'H2PO4-': 'OP(=O)(O)[O-]', 'B(OH)3': 'OB(O)O', 'B(OH)4-': 'O[B-](O)(O)O',
   // i soluti che la vita del luogo tiene nei pori (vita/microbioma.js luogo.pori): lo zucchero degli essudati, i prodotti della fermentazione e della scala redox
   C6H12O6: 'OC[C@H]1OC(O)[C@H](O)[C@@H](O)[C@@H]1O', 'CH3COO-': 'CC(=O)[O-]', CH3COOH: 'CC(=O)O', 'NO2-': 'N(=O)[O-]', 'HS-': '[SH-]' };
+Object.assign(SMILES, SMILES_ORGANICI); // (le molecole della sostanza organica legata ai minerali: organica_suolo.js)
 // «Na+», «Mg2+», «Cl-», «Ar», «Fe»: un atomo solo
 const MONO = /^([A-Z][a-z]?)(\d?)([+-]?)$/;
 const memoria = new Map();
@@ -51,7 +54,7 @@ export async function specie3D(nome) {
     if (m && !SMILES[nome]) { const z = (m[3] === '-' ? -1 : m[3] === '+' ? 1 : 0) * (+m[2] || 1); return { nome, n: 1, b: [0, 0, 0], el: [m[1].toUpperCase()], cariche: [z], metodo: 'un atomo', chiave: nome }; }
     const sm = SMILES[nome]; if (!sm) throw new Error(`bagno: la specie «${nome}» non ha un grafo (aggiungerla a SMILES)`);
     if (sm === '[H][H]') return { nome, n: 2, b: [-0.3705, 0, 0, 0.3705, 0, 0], el: ['H', 'H'], cariche: [0, 0], metodo: 'H–H 0,741 Å (Huber e Herzberg 1979)', chiave: sm };
-    const c = await costruisci(sm), b = []; let cx = 0, cy = 0, cz = 0, mt = 0;
+    const P = PRONTE[sm], c = P ? { ...P, x: Float32Array.from(P.x), y: Float32Array.from(P.y), z: Float32Array.from(P.z), cariche: Int8Array.from(P.cariche), legami: Uint32Array.from(P.legami), ordini: Uint8Array.from(P.ordini), aromatici: Uint8Array.from(P.aromatici) } : await costruisci(sm), b = []; /* (quelle già calcolate: organica_suolo_3d.js) */ let cx = 0, cy = 0, cz = 0, mt = 0;
     for (let i = 0; i < c.n; i++) { const w = massa(c.elementi[i]); cx += w * c.x[i]; cy += w * c.y[i]; cz += w * c.z[i]; mt += w; }
     for (let i = 0; i < c.n; i++) b.push(c.x[i] - cx / mt, c.y[i] - cy / mt, c.z[i] - cz / mt);
     return { nome, n: c.n, b, el: c.elementi, cariche: Array.from(c.cariche), legami: c.legami, metodo: c.metodo, chiave: c.chiave };

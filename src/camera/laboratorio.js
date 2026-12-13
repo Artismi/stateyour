@@ -17,6 +17,7 @@ import { Z5_ROCCIA, Z4_ROCCIA, disegnaMappa, mappaDopo, colpisciMappa, camSuRegi
 import { PASSO, creaRotella, creaContatore, creaCatena } from './navigazione.js';
 import { cambiaGradino } from './mappa.js';
 import { creaVistaMicro } from '../tre/vista_micro.js';
+import { faseOrganica } from '../molecole_pdb/organica_suolo.js';
 import { luogoDelModello } from '../molecole_pdb/bagno_luogo.js';
 import { campioneAcqua } from './mare.js';
 import { GRADINI, gradinoVita } from '../vita/vita_mare.js';
@@ -256,7 +257,7 @@ function luogoMicro() { // il luogo del bagno sotto la scena: l'acqua del mare d
   // nel poro, lontano dai granelli più di 1 µm [L], e il poro è per lo più pieno: l'acqua dei pori (campione.js acquaDeiPori)
   if (g && !g.dentro && g.distM > 1e-6 && B?.campione && B.saturazione >= 0.5) { const l = luogoDelModello({ indirizzo: `${ind}/poro`, lato: 0, mezzo: 'acqua', pianeta: p.S.P, campione: B.campione, coloreSopra: sopra }); l.dove = `l'acqua del poro, a ${(g.distM * 1e6).toFixed(1)} µm dal granello di ${g.nome}`; return l; }
   const mins = g?.nome ? [{ nome: g.nome, frazione: 1 }] : B ? B.minerali : (infoMicro?.minerali?.length ? infoMicro.minerali : ['quarzo']).map((nome) => ({ nome, frazione: 1 }));
-  const l = luogoDelModello({ indirizzo: g ? `${ind}/granello` : ind, lato: 0, mezzo: 'roccia', pianeta: p.S.P, minerali: mins, porosita: phi, saturazione: B ? B.saturazione : 1, campione: B?.campione ?? null, coloreSopra: sopra });
+  const l = luogoDelModello({ indirizzo: g ? `${ind}/granello` : ind, lato: 0, mezzo: 'roccia', pianeta: p.S.P, minerali: mins, porosita: phi, saturazione: B ? B.saturazione : 1, campione: B?.campione ?? null, coloreSopra: sopra, organico: B ? faseOrganica() : null }); // (nel suolo: la sostanza organica sulle pareti dei pori)
   if (g?.nome) l.granoM = g.dM; // (un granello del suolo è di solito un cristallo solo: la taglia dei grani del bagno è la sua)
   return l;
 }

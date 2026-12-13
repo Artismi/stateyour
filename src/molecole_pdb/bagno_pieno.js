@@ -55,7 +55,7 @@ const chiave = (i, j, k) => `${i},${j},${k}`;
 // ---------- 1. il mezzo dal luogo (bagno_luogo.js)
 export async function preparaMezzo(luogo, opz = {}) {
   const I = { ...IMPOSTAZIONI, ...opz }, { indirizzo, T, P } = luogo, fasi = [];
-  for (const f of luogo.fasi.filter((x) => x.volume > 0)) {
+  for (const f of luogo.fasi.filter((x) => x.volume > 0 || x.stato === 'organico')) {
     const x = { nome: f.nome, stato: f.stato, volume: f.volume }, t = f.stato === 'solido' ? cellaDi(f.minerale) : null;
     if (t?.atomi) { const { A, V } = matriceCella(t.cella), at = cellaPiena(t).atomi.map((a) => ({ e: a.e.toUpperCase(), f: a.f })), gh = t.protoni === 'Bernal-Fowler';
       x.reticolo = { atomi: at, A, Ainv: inversa(A), ghiaccio: gh }; x.atomiPerA3 = (at.length * (gh ? 3 : 1)) / V; x.struttura = `cella vera: ${t.minerale}, ${t.gruppo} (${t.fonte})`;
@@ -70,14 +70,18 @@ export async function preparaMezzo(luogo, opz = {}) {
     if (x.specie) { let c = 0; for (const s of x.specie) { c += s.y; s.cum = c; s.m = s.sp.el.reduce((a, e) => a + massa(e), 0); }
       x.unita = unitaNeutre(x.specie);
       x.atomiPerA3 = x.n * x.specie.reduce((a, s) => a + s.y * s.sp.n, 0); x.composizione = {}; for (const s of x.specie) for (const e of s.sp.el) x.composizione[e] = (x.composizione[e] || 0) + x.n * s.y; }
+    if (f.stato === 'organico') { x.spessoreA = f.spessoreA; x.struttura = f.legge; }
     fasi.push(x);
   }
-  const solido = fasi.findIndex((f) => f.reticolo || (f.stato === 'solido')), tot = fasi.reduce((a, f) => a + f.volume, 0);
-  const fluidi = fasi.map((_, i) => i).filter((i) => i !== solido).sort((a, b) => (fasi[a].stato === 'liquido' ? 0 : 1) - (fasi[b].stato === 'liquido' ? 0 : 1));
+  const solido = fasi.findIndex((f) => f.reticolo || (f.stato === 'solido')), tot = fasi.reduce((a, f) => a + (f.stato === 'organico' ? 0 : f.volume), 0), organico = fasi.findIndex((f) => f.stato === 'organico');
+  const fluidi = fasi.map((_, i) => i).filter((i) => i !== solido && i !== organico).sort((a, b) => (fasi[a].stato === 'liquido' ? 0 : 1) - (fasi[b].stato === 'liquido' ? 0 : 1));
   const phi = solido >= 0 ? 1 - fasi[solido].volume / tot : 1, vF = fluidi.reduce((a, i) => a + fasi[i].volume, 0), sat = vF > 0 ? fluidi.filter((i) => fasi[i].stato === 'liquido').reduce((a, i) => a + fasi[i].volume, 0) / vF : 0;
   const rho = fasi.reduce((a, f) => a + (f.volume / tot) * f.atomiPerA3, 0), L = Math.max(12, Math.min(300, Math.cbrt(I.atomiPerCella / Math.max(rho, 1e-12))));
   const rp = solido >= 0 && phi > 0 && fluidi.length ? I.poroA * Math.cbrt((3 * Math.min(phi, 0.5)) / (4 * Math.PI)) : 0;
-  const M = { luogo, I, indirizzo, T, P, fasi, solido, fluidi, phi, sat, rho, L, rp, rw: rp * Math.cbrt(Math.max(0, 1 - sat)), Lp: I.poroA, Lg: luogo.granoM > 0 ? Math.max(200, luogo.granoM * 1e10) : I.granoA,
+  // la sostanza organica legata ai minerali: un guscio di spessore ro sulla parete di ogni poro, dalla parte del poro (organica_suolo.js);
+  // il suo volume è quello del guscio (la parte dei pori che occupa), e l'acqua e l'aria si dividono il resto del poro
+  const ro = organico >= 0 && rp > 0 ? Math.min(0.5 * rp, fasi[organico].spessoreA) : 0; if (organico >= 0) fasi[organico].volume = ro > 0 ? phi * (1 - ((rp - ro) / rp) ** 3) : 0;
+  const M = { luogo, I, indirizzo, T, P, fasi, solido, fluidi, organico, ro, phi, sat, rho, L, rp, rw: (rp - ro) * Math.cbrt(Math.max(0, 1 - sat)), Lp: I.poroA, Lg: luogo.granoM > 0 ? Math.max(200, luogo.granoM * 1e10) : I.granoA,
     pori: new Map(), grani: new Map(), iniziali: new Map(), rilassate: new Map(), finite: new Map() };
   // il grano del punto ha l'orientamento del padre (una rotazione attorno alla verticale della vista, z)
   if (solido >= 0) M.granoOrigine = semeVicino(M, 0, 0, 0).k;
@@ -151,7 +155,7 @@ export function distanzaPoro(M, x, y, z) {
 export function faseIn(M, x, y, z) {
   if (M.solido < 0) return M.fluidi.length > 1 ? (z < 0 ? M.fluidi[0] : M.fluidi[1]) : M.fluidi[0];
   if (!(M.rp > 0)) return M.solido;
-  const d = distanzaPoro(M, x, y, z); if (d >= M.rp) return M.solido;
+  const d = distanzaPoro(M, x, y, z); if (d >= M.rp) return M.solido; if (M.ro > 0 && d >= M.rp - M.ro) return M.organico;
   return M.fluidi.length > 1 && d < M.rw ? M.fluidi[1] : M.fluidi[0];
 }
 export function grano(M, a, b, c) {

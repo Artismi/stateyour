@@ -42,7 +42,7 @@ export function granoDi(lista, indirizzo) {
 
 // → luogo per bagno.js
 // mezzo: ciò che la finestra di sopra mostra in quel punto ('aria', 'acqua', 'roccia', 'gas'); i dati del modello come sono
-export function luogoDelModello({ indirizzo, lato, mezzo, pianeta = null, campione = null, minerali = null, porosita = 0, saturazione = 1, superficie = null, gas = null, coloreSopra = null }) {
+export function luogoDelModello({ indirizzo, lato, mezzo, pianeta = null, campione = null, minerali = null, porosita = 0, saturazione = 1, superficie = null, gas = null, coloreSopra = null, organico = null }) {
   const T0 = pianeta?.clima?.T ?? campione?.T ?? gas?.T, P0 = pianeta?.clima?.pressione ?? 1e5, aria = pianeta?.atmosfera?.gas;
   let fasi = [], T = T0, P = P0, dove = mezzo;
   if (mezzo === 'aria') fasi = [faseAtmosfera(aria)];
@@ -53,6 +53,7 @@ export function luogoDelModello({ indirizzo, lato, mezzo, pianeta = null, campio
     fasi = [{ nome: g.nome, stato: 'solido', volume: 1 - porosita, minerale: vicino ?? g.nome, xFe: g.xFe || 0, formula: g.formula, densita: g.densita }];
     if (porosita > 0) { if (saturazione > 0) fasi.push(campione ? faseAcqua(campione, { volume: porosita * saturazione }) : { nome: 'acqua dei pori', stato: 'liquido', volume: porosita * saturazione, specie: { H2O: 1 } });
       if (saturazione < 1) fasi.push(faseAtmosfera(aria, { volume: porosita * (1 - saturazione) })); }
+    if (organico && porosita > 0) fasi.push(organico); // (la sostanza organica sulle pareti dei pori: organica_suolo.js faseOrganica; il volume lo misura il bagno)
   } else throw new Error(`bagno_luogo: mezzo «${mezzo}» sconosciuto`);
   return { indirizzo, lato, T, P, fasi, dove, coloreSopra };
 }
