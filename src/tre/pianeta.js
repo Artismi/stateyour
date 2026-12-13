@@ -1223,7 +1223,7 @@ export function creaPianeta(N, { P, stella = {}, via = null, superficie = () => 
     nome: 'aria',
     get pronte() { return pronte; }, // (per le prove)
     dopo(S, da) {
-      if (!aria) return false; const acc = accumuloAttivo(N), firma = `${arrivate}|${pezze}|${base.pronta}`, fermo = acc && ferma(S) && firma === firmaAT, dove = gl.getParameter(gl.FRAMEBUFFER_BINDING); firmaAT = firma;
+      if (!aria || globalThis.__senzaAria) return false; const acc = accumuloAttivo(N), firma = `${arrivate}|${pezze}|${base.pronta}`, fermo = acc && ferma(S) && firma === firmaAT, dove = gl.getParameter(gl.FRAMEBUFFER_BINDING); firmaAT = firma;
       const W = S.W, H = S.H, rifai = fermo && !pronte;
       // (le immagini di Add e Tot si fanno PRIMA di legare quelle che il programma legge)
       if (rifai && (!acA || acA.W !== W || acA.H !== H)) { if (acA) { gl.deleteTexture(acA.add); gl.deleteTexture(acA.tot); gl.deleteFramebuffer(acA.f); } const add = N.immagine(W, H, FORMATO_AT, null, { filtro: gl.NEAREST }), tot = N.immagine(W, H, FORMATO_AT, null, { filtro: gl.NEAREST }), f = N.telaio(add, null); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, tot, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, dove); acA = { W, H, add, tot, f }; }
