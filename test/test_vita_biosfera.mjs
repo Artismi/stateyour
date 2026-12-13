@@ -19,4 +19,7 @@ ok(ultra, 'i tempi di parentela sono ultrametrici'); ok(sotto, `nessun antenato 
 const senza = necessita({ cade: 1 }).map((f) => f.cibo);
 ok(!senza.includes('acqua') && !senza.includes('fondo'), `se le alghe affondano più in fretta di quanto crescono non ci sono filtratori né detrito: ${senza.join(', ')}`);
 for (const G of b.gilde) console.log(`  ${G.nome.padEnd(24)} specie ${String(G.specie).padStart(6)}  separata ${G.separata.toFixed(0)} Ma  corona ${G.corona.toFixed(0)} Ma`);
+const chiesti = []; const bc = biosfera(luogo, cat, { ...o, corpo: (v, q) => { chiesti.push(q.raggio); return { ...v, R: v.R * (1 + ((q.raggio - 3e-3) / 3e-3) ** 2), Cb: v.Cb * (q.raggio / 3e-3) ** 3 }; } });
+const sx = bc.specie(j); bc.specie(j);
+ok(chiesti.length === 1 && sx.R >= bc.gilde.find((G) => G.nome === sx.gilda).R && Math.abs(sx.massa / (12 * bc.gilde.find((G) => G.nome === sx.gilda).Cb * (sx.raggio / 3e-3) ** 3) - 1) < 1e-12, 'ogni specie ha il suo corpo alla sua taglia, rivalutato una volta sola');
 process.exit(rossi ? 1 : 0);
