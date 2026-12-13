@@ -945,8 +945,9 @@ export function creaPianeta(N, { P, stella = {}, via = null, superficie = () => 
     // quelli che arrivano entro un ventesimo del lato dalla superficie, e sotto di loro ci sono altri granelli: li fa un
     // disco piatto a quella profondità, del colore medio della finestra (la tinta: la media dei granelli tutti), nello
     // stesso riferimento dei granelli. (Un'istanza in più: asse corto lungo la verticale.)
-    const L = d.L, md = F.media || [0.2, 0.18, 0.15], tutti = new Float32Array(d.granelli.length + 13); tutti.set(d.granelli);
-    tutti.set([0, 0, -0.05 * L, 1.5 * L, 1e-3, 1, 1, 0, 0, 1, ...md.map((x) => Math.sqrt(x))], d.granelli.length);
+    // Dove il suolo è più sottile (tessere.worker.js: lo spessore di Heimsath nel punto) il fondo è la roccia, alla sua quota.
+    const L = d.L, fo = d.fondoGranelli, md = fo?.roccia ? fo.colore : F.media || [0.2, 0.18, 0.15], tutti = new Float32Array(d.granelli.length + 13); tutti.set(d.granelli);
+    tutti.set([0, 0, fo ? fo.z : -0.05 * L, 1.5 * L, 1e-3, 1, 1, 0, 0, 1, ...md.map((x) => Math.sqrt(x))], d.granelli.length);
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo); gl.bufferData(gl.ARRAY_BUFFER, tutti, gl.STATIC_DRAW);
     for (const [loc, n, off] of [[1, 4, 0], [2, 3, 16], [3, 3, 28], [4, 3, 40]]) { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 52, off); gl.vertexAttribDivisor(loc, 1); }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, granelliGL.sfera.ib); gl.bindVertexArray(null);

@@ -222,7 +222,10 @@ export function vitaDelSuolo(P, padre, { pianeta, rami = {}, statoAcqua, theta, 
   const I = (P.Lw / (16 * Math.PI * P.aM ** 2)) * (1 - (P.clima?.albedo ?? 0.3));
   const X = biomassaTappeto({ tipo, T, Tstella, I }), O0 = pO2 > 0 ? ossigenoSciolto(pO2, T) : 0, Sb = 0.05; // mol/m³: il solfuro sotto il tappeto, come la prova di vita.js [L]
   const pr = profilo({ tipo, X, rho: centro(RHO_TAPPETO), T, Tstella, I, O0, Sb, Kpar: centro(K_PAR_TAPPETO) });
-  const spessore = X / centro(RHO_TAPPETO), umido = frazioneBagnata({ pioggia: padre.pioggia ?? 0, theta, T, I, pres, acqua: spessore * padre.suolo.phi });
+  // (nel suolo il tappeto sta nei pori, fra i granelli: la densità di carbonio dello strato è quella del tappeto per la
+  // porosità; prima lo si contava come un tappeto senza granelli, e dove i pori sono stretti — l'argilla nei vuoti dei
+  // grossi, φ 0,09 — le cellule occupavano più volume dei pori)
+  const spessore = X / (centro(RHO_TAPPETO) * Math.max(1e-3, padre.suolo.phi)), umido = frazioneBagnata({ pioggia: padre.pioggia ?? 0, theta, T, I, pres, acqua: spessore * padre.suolo.phi });
   const NPP = Math.max(0, pr.flussoSu + pr.flussoSolfuro) * (1 - (padre.gelo ?? 0)) * umido; // C-mol m⁻² s⁻¹
   const euc = ((rami[`${pianeta}/vita/eucarioti`] ?? 0) | 0) === 1 && pO2 > 0.01; // gli eucarioti respirano ossigeno [R: Mills et al. 2014, ≥ 0,1–1% PAL]
   if (euc && pO2 > 0.01 && ((rami[`${pianeta}/vita/piante`] ?? 0) | 0) === 1) {

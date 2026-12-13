@@ -85,6 +85,9 @@
 import { EROSIONE, tessera } from './geologia.js';
 import { STORIA } from './storia.js';
 import { minerali as mineraliDi, MINERALI_ROCCIA, MOLECOLE, coloreRoccia, sciolto as scioltoIn, acidoDelSuolo, USGS_DI, sRGB } from './chimica.js';
+import { classifica as classificaSuolo, SUOLI } from '../dinamica/suoli.js';
+import { LITOLOGIE } from '../dinamica/litologie.js';
+import { ROERING } from '../dinamica/versanti.js';
 import { MINERALI as MIN_USGS, FINI as FINI_USGS, D_POLVERE, Q_GRANA, wGrana, aW, aR } from '../dinamica/minerali.js';
 import { MATERIALI, atomi as atomiDelReticolo, RETICOLI } from './materia.js';
 import { sorgente, reticolo } from './eventi.js';
@@ -116,7 +119,8 @@ export const MINERALI_SUOLO = Object.freeze({
   gesso: { K: 42, G: 15, aV: 6e-5, KIC: 0.3 }, "ghiaccio d'acqua": { K: 8.7, G: 3.5, aV: 1.5e-4, KIC: 0.1 },
 });
 export const SOLIDUS_GRANITO = 923; // K: il solidus del granito bagnato [R, Tuttle e Bowen 1958]
-export const SUOLO = Object.freeze({ h0: 0.5, eMin: 0.01, hMax: 20, poroGrano: 0.2, argilla: 1e-6, sigmaArgilla: 1.0, sigmaGrani: 0.7, rugositaLuce: [-1, 1, 1.414] });
+export const SUOLO = Object.freeze({ h0: SUOLI.h0, // (h₀ di Heimsath, lo stesso del ramo della terra solida: dinamica/suoli.js)
+  eMin: 0.01, hMax: 20, poroGrano: 0.2, argilla: 1e-6, sigmaArgilla: 1.0, sigmaGrani: 0.7, rugositaLuce: [-1, 1, 1.414] });
 
 // la roccia: { tipo, minerali [{ nome, frazione (massa), v (volume) }], rho (kg/m³), E, nu (dalle medie di Hill), aV, KIC, Tfuso,
 // phi0, L, grano (m), c (apertura: b = c·√l), lMin, lMax, k0 (m²) }. «Tsup» la temperatura della superficie, «g», «lMax» la
@@ -237,6 +241,10 @@ export function sezioneVersante(col, { ell, nx = 40, nz = 60, profondo = null, t
 // ======================================================================================================================
 // 3. IL PADRE: la cella della mappa e chi la calcola
 // ======================================================================================================================
+// la pendenza di una cella della tessera: la media quadratica dei gradienti (differenze centrali) sulle 5×5 celle attorno
+// (giro: la griglia si chiude in longitudine). È la S del padre, quella che decide la roccia nuda (spessoreSuolo).
+export const pendenzaCella = (A, Wa, Ha, ii, jj, ddx, ddy, giro = false) => { let s2 = 0, m = 0; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const x = ii + a, y = jj + b; if (y < 1 || y > Ha - 2) continue; const xx = giro ? ((x % Wa) + Wa) % Wa : x; if (!giro && (xx < 1 || xx > Wa - 2)) continue;
+  const xm = giro ? (xx - 1 + Wa) % Wa : xx - 1, xp = giro ? (xx + 1) % Wa : xx + 1, gx = (A[y * Wa + xp] - A[y * Wa + xm]) / (2 * ddx), gy = (A[(y - 1) * Wa + xx] - A[(y + 1) * Wa + xx]) / (2 * ddy); s2 += gx * gx + gy * gy; m++; } return m ? Math.sqrt(s2 / m) : 0; };
 // S = { k (la radice: l'indirizzo del pianeta), P, se (la superficie erosa), cl (il clima), seme } — quello di mappa.js superficieDi.
 // → null sull'acqua; altrimenti il padre: la cella, le pendenze, la roccia, il clima, l'erosione, lo spettro, il suolo, la colonna
 // (uv: il punto nelle coordinate della mappa, [u, v], quando chi chiede lo ha già così — mappa.js —: da lì a lon, lat e di nuovo a
@@ -249,8 +257,7 @@ export function padreSuolo(S, lon, lat, { livello = LIVELLO_PADRE, tessera: tt =
   if (t.alt[c] < t.mare || (t.lago && t.lago[c] > 0)) return null;
   const Rp = P.raggioM, I = tx * W + i, J = ty * H + j, lonC = ((I + 0.5) / (W * n)) * 360 - 180, latC = 90 - ((J + 0.5) / (H * n)) * 180, cosl = Math.max(0.05, Math.cos(latC * RAD));
   const dx = (DUE_PI * Rp * cosl) / (W * n), dy = (Math.PI * Rp) / (H * n), D = Math.sqrt(dx * dy);
-  const pend = (A, Wa, Ha, ii, jj, ddx, ddy, giro) => { let s2 = 0, m = 0; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const x = ii + a, y = jj + b; if (y < 1 || y > Ha - 2) continue; const xx = giro ? ((x % Wa) + Wa) % Wa : x; if (!giro && (xx < 1 || xx > Wa - 2)) continue;
-    const xm = giro ? (xx - 1 + Wa) % Wa : xx - 1, xp = giro ? (xx + 1) % Wa : xx + 1, gx = (A[y * Wa + xp] - A[y * Wa + xm]) / (2 * ddx), gy = (A[(y - 1) * Wa + xx] - A[(y + 1) * Wa + xx]) / (2 * ddy); s2 += gx * gx + gy * gy; m++; } return m ? Math.sqrt(s2 / m) : 0; };
+  const pend = pendenzaCella;
   // (la pendenza a una scala più grossa: la mappa intera; se il padre è la mappa intera, la stessa a passi di quattro celle)
   const pendA = (A, Wa, Ha, ii, jj, ddx, ddy, giro, passo) => { if (passo === 1) return pend(A, Wa, Ha, ii, jj, ddx, ddy, giro); return pendPasso(A, Wa, Ha, ii, jj, ddx, ddy, giro, passo); };
   const pendPasso = (A, Wa, Ha, ii, jj, ddx, ddy, giro, p) => { let s2 = 0, m = 0; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const y = jj + b * p; if (y < p || y > Ha - 1 - p) continue; const x = ((ii + a * p) % Wa + Wa) % Wa;
@@ -294,7 +301,11 @@ export function spettroRilievo(padre) {
 
 // ---------- IL SUOLO DEL PADRE: lo spessore medio (sull'insieme delle curvature della cella), la granulometria, i pori, l'acqua
 // h(E): il bilancio di Heimsath. E ≥ P₀·ρr/ρs → roccia nuda; E ≤ E_min → h al tetto
+// OLTRE LA PENDENZA CRITICA il suolo non sta: nel creep non lineare di Roering e altri 1999 il flusso K·S/(1 − (S/Sc)²)
+// diverge per S → Sc (dinamica/versanti.js ROERING, Sc = 1,25 [R], lo stesso del ramo della terra solida, dove la sua resa
+// mette la roccia nuda oltre Sc). La pendenza è quella della cella (la media quadratica su 5×5 celle della tessera).
 export function spessoreSuolo(padre, kappa) {
+  if (padre.S >= ROERING.Sc) return 0;
   const P0 = EROSIONE.suolo, r = padre.rapportoDensita ?? 1, E = padre.Ecella - padre.Kd * kappa, Emin = Math.max(SUOLO.eMin * padre.Ecella, P0 * r * Math.exp(-SUOLO.hMax));
   if (E >= P0 * r) return 0; return SUOLO.h0 * Math.log((P0 * r) / Math.max(E, Emin));
 }
@@ -752,11 +763,21 @@ const fmt = (x) => (!Number.isFinite(x) ? String(x) : x === 0 ? '0' : Math.abs(x
 const lung = (m) => (m >= 1000 ? `${fmt(m / 1000)} km` : m >= 1 ? `${fmt(m)} m` : m >= 1e-2 ? `${fmt(m * 100)} cm` : m >= 1e-3 ? `${fmt(m * 1000)} mm` : m >= 1e-6 ? `${fmt(m * 1e6)} µm` : `${fmt(m * 1e9)} nm`);
 const tempo = (a) => (a >= 1e6 ? `${fmt(a / 1e6)} milioni di anni` : a >= 1 ? `${fmt(a)} anni` : a * 365.25 >= 1 ? `${fmt(a * 365.25)} giorni` : `${fmt(a * 8766)} ore`);
 const NOMI_ROCCIA = { granito: 'granito', basalto: 'basalto', sedimento: 'roccia sedimentaria' };
+// IL TIPO DI SUOLO (classi WRB 2015, semplificate) con i criteri del ramo della terra solida (dinamica/suoli.js classifica:
+// Leptosol se la roccia è entro 25 cm, poi la famiglia della roccia madre da dinamica/litologie.js, la pendenza, l'aridità).
+// La famiglia: quella della litologia con lo stesso nome (granito → cristallino, basalto → vulcanico); il sedimento è misto.
+// Arido: pioggia sotto 250 mm/anno [R, a memoria: il limite usuale dei climi aridi]. Il deposito (alluvioni) qui non si
+// conta (0): lo spessore viene dal bilancio di Heimsath, non da una storia di depositi.
+export function tipoDiSuolo(padre, h = padre.suolo.h, pend = padre.S) {
+  const fam = LITOLOGIE[padre.tipo]?.famiglia ?? (padre.tipo === 'sedimento' ? 'misto' : null);
+  return classificaSuolo(h, 0, fam, pend, (padre.pioggia ?? 1) < 0.25);
+}
 export function descriviSuolo(fin) {
   const P = fin.padre, su = P.suolo, R = P.roccia, col = P.colonna, A = fin.acquaPori, parti = [];
   parti.push(`Una finestra di ${lung(fin.L)} sul suolo (${fin.N}×${fin.N} punti, un punto ${lung(fin.h)}), nella cella di ${lung(P.D)} della mappa`);
   parti.push(`la pendenza della cella ${fmt(100 * P.S)}%; il rilievo sotto la cella è autoaffine con H = ${fmt(P.H)} (dalle pendenze della cella e della mappa) e liscio sotto ${lung(P.lc)} (i pendii contro i fiumi): scarto ${lung(Math.sqrt(P.spettro.sigma2))} sotto la cella, ${lung(Math.sqrt(fin.bande.filter((B) => 2 ** B.b <= fin.L).reduce((a, B) => a + B.varianza, 0)))} nelle onde più corte della finestra (le più lunghe la inclinano)`);
   parti.push(`${NOMI_ROCCIA[P.tipo]} di questo pianeta (cristalli di ${lung(R.grano)}): φ₀ = ${fmt(R.phi0)} dalla contrazione col raffreddamento da ${fmt(R.Tfuso - ZERO_CELSIUS)} °C, Athy L = ${lung(R.L)} dalla chiusura delle crepe (g = ${fmt(R.g)} m/s²); crepe a ogni scala, dal grano alla cella (${fmt(R.A2)} tracce per m² più lunghe di un metro, aperte ${lung(R.apertura(1))}: più sottili di un punto, si vedono solo dove sono larghe almeno un centesimo di punto)`);
+  parti.push(`il suolo è un ${tipoDiSuolo(P)} (WRB, coi criteri di dinamica/suoli.js)`);
   parti.push(`il suolo è spesso ${lung(su.h)} in media (Heimsath: la roccia si fa suolo al più ${fmt(EROSIONE.suolo * 1000)} mm/anno, la cella si abbassa di ${fmt(P.Ecella * 1e6)} m per milione di anni); granelli: ${su.gsd.classi.filter((c) => c.massa > 0.02).map((c) => `${c.nome} ${fmt(100 * c.massa)}% (${lung(c.d50)})`).join(', ')}; pori ${fmt(100 * su.phi)}%, permeabilità ${fmt(su.k)} m²`);
   parti.push(`la pioggia ${fmt(P.pioggia * 1000)} mm/anno, ne scende ${fmt(P.ricarica * 1000)}: la falda è a ${lung(col.falda)}${col.falda > 0 ? `, sopra i pori sono pieni al ${fmt(100 * su.theta)}%` : ''}; l'acqua resta ${tempo(col.residenza(fin.profonditaM))} a ${lung(fin.profonditaM)}, ${tempo(col.residenza(100))} a 100 m, ${tempo(col.residenza(1000))} a 1 km; ${fmt(col.temperatura(1000) - ZERO_CELSIUS)} °C a 1 km (${fmt(col.gradiente)} K/km)`);
   const io = Object.entries(A.ioni).filter(([f, x]) => x > 1e-9 && f !== 'H+' && f !== 'OH-').sort((a, b) => b[1] - a[1]).slice(0, 4).map(([f, x]) => `${f} ${fmt(x * 1000)} mmol/L`);

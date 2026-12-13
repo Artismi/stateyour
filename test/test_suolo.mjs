@@ -58,6 +58,12 @@ prova('lo spettro del rilievo fine: la sua funzione di struttura alla lag della 
 });
 
 // =====================================================================================================================
+prova('la roccia nuda oltre la pendenza critica di Roering (dinamica/versanti.js, Sc = 1,25) e il tipo di suolo (dinamica/suoli.js)', () => {
+  const Sc = 1.25, ripido = { ...PA, S: Sc }, appena = { ...PA, S: Sc * (1 - 1e-9) };
+  assert.equal(SU.spessoreSuolo(ripido, 0), 0, 'a S = Sc il suolo non sta'); assert.ok(SU.spessoreSuolo(appena, 0) > 0, 'appena sotto Sc il bilancio di Heimsath');
+  assert.ok(PA.S < Sc && su.h > 0, 'il punto delle prove tiene il suolo'); assert.equal(SU.tipoDiSuolo(PA, 0.2), 'Leptosol'); assert.equal(SU.tipoDiSuolo(PA, 0), 'Leptosol');
+  console.log(`      il punto: pendenza ${num(PA.S)} (Sc ${Sc}), suolo ${num(su.h)} m: ${SU.tipoDiSuolo(PA)}; con 20 cm sarebbe ${SU.tipoDiSuolo(PA, 0.2)}`);
+});
 console.log('B. due finestre sovrapposte vedono lo stesso suolo');
 const F1 = SU.finestraSuolo(S, { lon: PT.lon, lat: PT.lat, latoM: 1 }), tr = F1.tratto, [xc, yc] = SU.nelTrattoSuolo(tr, PT.lon, PT.lat);
 prova('il rilievo fine, lo spessore del suolo e i granelli nella parte in comune: scarto zero (le stesse tessere, le stesse celle, gli stessi punti)', () => {
