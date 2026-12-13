@@ -146,11 +146,19 @@ Il browser (Playwright + Chromium già installati): servire la radice del reposi
   Hapke e `Q_GRANA` (`suolo.js coloreAllaGrana`): lo stesso minerale ha lo stesso colore dalla parete al granello.
   Prove di chimica, coerenza, coerenza tra le scale, minerali, suolo: invariate.
 
+- **Secondo aggancio col ramo della terra solida** («continua»): oltre la pendenza critica di Roering (`dinamica/versanti.js`
+  ROERING, Sc 1,25) il suolo non sta (`suolo.js spessoreSuolo` dà 0: roccia nuda); il tipo di suolo WRB coi criteri di
+  `dinamica/suoli.js` (`tipoDiSuolo`, la famiglia da `litologie.js`), nella descrizione; h₀ di Heimsath uno solo
+  (`SUOLO.h0 = SUOLI.h0`). Nel 3D i granelli stanno sopra lo spessore del suolo del punto e sotto un suolo sottile il fondo
+  è la roccia, col suo colore. Il tappeto fototrofo sta nei pori (spessore / φ): dove l'argilla stringe i pori (φ 0,09)
+  le cellule occupavano più dei pori. `test/terra_asciutta.mjs` prende la cella più ripida che tiene il suolo (la vecchia,
+  pendenza 2,84, ora è roccia nuda); prova nuova in test_suolo. Fallisce da prima, uguale: test_vita_microbioma (foglia).
+
 ## Che cosa manca ancora
 
-0. **Gli altri agganci col ramo della terra solida**: il tipo di suolo e lo spessore (`suoli.js classifica`, Leptosol
-   sotto 25 cm: sotto i granelli la roccia), la roccia nuda oltre la pendenza critica (`versanti.js ROERING`), i blocchi e
-   i giunti (`blocchi.js`) e il ghiaione come granelli grossi; la miscela dei colori qui è Kubelka–Munk, là Hapke.
+0. **Gli altri agganci col ramo della terra solida**: i blocchi e i giunti (`blocchi.js`: banchi × giunti a 1,3 volte il
+   banco, nel granito ~5 m) sulla roccia nuda, che qui è solo un disco del suo colore; il ghiaione come granelli grossi
+   (sul pianeta non c'è la simulazione che lo stacca dalle pareti); la miscela dei colori qui è Kubelka–Munk, là Hapke.
 
 1. **Granelli nel 3D**: si fermano alla finestra di 2 mm (granelli sopra 30 µm); sotto, la scena micro. Manca il
    passaggio senza stacco fra le due (la scena micro è ancora una scatola sua).
