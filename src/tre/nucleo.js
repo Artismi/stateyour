@@ -431,7 +431,10 @@ export function creaNucleo(tela, opzioni = {}) {
     if (!O.attaccoDaSe && g.rif === cam.corpo && V.lungo(p) > O.distanzaFuori * g.rif.raggio) { let lo = 0, hi = s; for (let i = 0; i < 60; i++) { const m = 0.5 * (lo + hi); if (V.lungo(zoomVerso(g.P0, g.A, m)) > O.distanzaFuori * g.rif.raggio) hi = m; else lo = m; } zoomApplica(g, lo); if (O.alFuori) O.alFuori(); return lo; }
     // (il punto mirato sta sulla maglia disegnata, che col rilievo fine può stare sotto la quota del corpo: la camera si ferma a
     // quotaMinima sopra il suolo, come quando si muove, invece di passarci sotto e staccarsi dal corpo)
-    if (g.rif.quota) { const r = V.lungo(p), suolo = quotaSuolo(g.rif, V.per(p, 1 / (r || 1))); if (r < suolo + O.quotaMinima) p = V.per(p, (suolo + O.quotaMinima) / (r || 1)); }
+    // Solo vicino al punto mirato: entro 10 volte quanto la maglia sta sotto la quota lì [L]; più lontano il cammino che taglia
+    // una collina della quota (la maglia grossa è più bassa) non deve far saltare la camera sulla collina
+    if (g.rif.quota) { const rA = V.lungo(g.A), sotto = quotaSuolo(g.rif, V.per(g.A, 1 / (rA || 1))) + O.quotaMinima - rA, r = V.lungo(p);
+      if (sotto > 0 && V.lungo(V.meno(p, g.A)) < 10 * sotto) { const suolo = quotaSuolo(g.rif, V.per(p, 1 / (r || 1))); if (r < suolo + O.quotaMinima) p = V.per(p, (suolo + O.quotaMinima) / (r || 1)); } }
     if (cam.corpo !== g.rif) riattacca(g.rif);
     const Ar = assettoDi(g.rif, t); cam.solidale = false; cam.pos = V.mv(Ar, p); cam.assi = V.mm(Ar, g.a0); cam.perno = V.mv(Ar, g.A);
     scegliRiferimento(t); scegliCorpo(); if (cam.corpo !== g.rif) cam.perno = null; cambia();

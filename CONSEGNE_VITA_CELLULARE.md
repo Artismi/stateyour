@@ -108,7 +108,12 @@ Il browser (Playwright + Chromium già installati): servire la radice del reposi
 
 ## Che cosa manca (in ordine)
 
-1. **Provare nel browser la discesa mondo → micro dopo l'ultimo commit.** Prima di questo commit la camera, aspettando la
+1. **La discesa mondo → micro nel browser (seme 1010, `catena.mjs`-style):** ora la quota resta positiva e si entra nella
+   micro direttamente dal mondo 3D. Restano da guardare: (a) a ~26 m il suolo del mondo 3D appare come un colore piatto
+   (forse le tessere fini non ancora caricate in swiftshader); (b) all'ingresso nella micro (~95 µm) lo schermo è tutto
+   beige: la camera è dentro il rivestimento d'argilla o un granello; va portata in un poro (`dati.fuoco`, `vista_micro.js`);
+   (c) l'ingresso usa ora la distanza dal punto mirato quando la camera è ferma a quotaMinima (da riverificare).
+   Storia: **Provare nel browser la discesa mondo → micro dopo l'ultimo commit.** Prima di questo commit la camera, aspettando la
    scena micro (45 s), passava sotto la maglia fine del suolo e si staccava dal pianeta («una regione», scala 15 km). Ora
    lo zoom si ferma a quotaMinima sopra il suolo e la scena si chiede da 30 m: da verificare che si entri nella micro senza
    il buco. Una prova precedente era arrivata fino agli atomi (micro a ~200 µm, poi «gli atomi»).

@@ -609,7 +609,7 @@ const VISTE = {
       const dA = Math.hypot(g.P0[0] - g.A[0], g.P0[1] - g.A[1], g.P0[2] - g.A[2]) * Math.exp(s);
       mondo3d.zoomApplica(g, s); const g2 = mondo3d.zoomInizio(g.x, g.y), P = mondo3d.camera.pos;
       if (g2 && g2.tipo === 'suolo' && g2.rif === g.rif) { const dB = Math.hypot(g2.P0[0] - g2.A[0], g2.P0[1] - g2.A[1], g2.P0[2] - g2.A[2]); if (dB - dA > (1 - Math.exp(-PASSO)) * dA) return VISTE.mondo; }
-      const dq = mondo3d.dove().quota, d = dq > 0 ? Math.min(dA, dq) : dA; if (!(d < 30) || !P) return null;
+      const dq = mondo3d.dove().quota, d = dq > 2e-4 ? Math.min(dA, dq) : dA; // (ferma a quotaMinima sopra la quota, la camera guarda ancora il punto mirato a dA) if (!(d < 30) || !P) return null;
       const q = g.A, ll = g.rif.lonLat ? g.rif.lonLat(q) : [Math.atan2(-q[2], q[0]), Math.asin(q[1] / Math.hypot(q[0], q[1], q[2]))], punto = { lon: ll[0], lat: ll[1] };
       // TUTTO IN 3D: sotto i trenta metri si prepara la scena a scala batterica del punto sotto il cursore (micro3d.worker.js, in
       // secondo piano); quando il suolo inquadrato è largo quanto il campione, si entra nella scena, alla stessa grandezza
