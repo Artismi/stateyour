@@ -26,6 +26,21 @@ import { ecosistema, MARE } from './ecosistema.js';
 import { alberoVita, TASSI } from '../camera/albero_vita.js';
 import { serie } from '../camera/eredita.js';
 
+// L'ALBERO DI UN INSIEME DI NICCHIE: prima quando ogni nicchia si è separata dalle altre (una specie per nicchia è una parte ρ di
+// tutte: stesso processo con nascita ρ·λ, Lambert e Stadler 2013), poi dentro ogni nicchia il suo albero, non più antico. g.specie, g.nome
+export function alberaGilde(luogo, gilde, T) {
+  let da = 0; for (const g of gilde) { g.da = da; da += g.specie; g.a = da - 1; }
+  const r = TASSI.nascita - TASSI.morte, rho = gilde.length / da, tronco = alberoVita(`${luogo}/vita`, { T, foglie: gilde.length, tassi: { nascita: rho * TASSI.nascita, morte: rho * TASSI.nascita - r } });
+  for (const [k, g] of gilde.entries()) {
+    g.separata = Math.min(k > 0 ? tronco.antenato(k - 1, k) : T, k < gilde.length - 1 ? tronco.antenato(k, k + 1) : T);
+    g.albero = alberoVita(`${luogo}/vita/${g.chiave ?? g.cibo + ' ' + g.modo}`, { T: g.separata, foglie: g.specie });
+    g.corona = g.specie > 1 ? g.albero.antenato(0, g.specie - 1) : 0; // l'antenato comune delle specie della nicchia
+  }
+  const gi = (j) => gilde.findIndex((g) => j >= g.da && j <= g.a);
+  const parenti = (i, j) => { const a = gi(i), c = gi(j); if (a < 0 || c < 0) throw new Error(`le specie vanno da 0 a ${da - 1}`); return a === c ? gilde[a].albero.antenato(i - gilde[a].da, j - gilde[a].da) : tronco.antenato(a, c); };
+  return { da, tronco, gi, parenti };
+}
+
 export const BIOSFERA = Object.freeze({ mvp: 4169, area: 1e6, sigma: 0.5, finestra: Math.log(3), passi: 6 });
 // finestra: chi mangia prede o particelle prende bocconi in una banda di grandezze larga circa un fattore 3 attorno al suo rapporto
 // preferito (Hansen, Bjørnsen e Hansen 1994, Limnol. Oceanogr. 39, 395 [R]); lo spettro del cibo ha la stessa biomassa per ogni banda
@@ -79,15 +94,7 @@ export function biosfera(luogo, catalogo, { mare = {}, T, area = BIOSFERA.area, 
     g.nicchie = n; g.F0 = F0; g.raggi = ks.length ? ks.map((k) => r0 * Math.exp(finestra * k)) : null; g.specie = Math.max(1, Math.min(g.specie, ks.length || 1));
     g.nicchia = `senza questa gilda il cibo sarebbe ${F0.toPrecision(3)}; diviso in ${n} bande di grandezza, ogni banda regge una taglia: ${ks.map((k) => (r0 * Math.exp(finestra * k) * 1e3).toFixed(1)).sort((a, b) => a - b).join(', ')} mm`;
   }
-  let da = 0; for (const g of gilde) { g.da = da; da += g.specie; g.a = da - 1; }
-  const r = TASSI.nascita - TASSI.morte, rho = gilde.length / da, tronco = alberoVita(`${luogo}/vita`, { T, foglie: gilde.length, tassi: { nascita: rho * TASSI.nascita, morte: rho * TASSI.nascita - r } });
-  for (const [k, g] of gilde.entries()) {
-    g.separata = Math.min(k > 0 ? tronco.antenato(k - 1, k) : T, k < gilde.length - 1 ? tronco.antenato(k, k + 1) : T);
-    g.albero = alberoVita(`${luogo}/vita/${g.cibo} ${g.modo}`, { T: g.separata, foglie: g.specie });
-    g.corona = g.specie > 1 ? g.albero.antenato(0, g.specie - 1) : 0; // l'antenato comune delle specie della gilda
-  }
-  const gi = (j) => gilde.findIndex((g) => j >= g.da && j <= g.a);
-  const parenti = (i, j) => { const a = gi(i), c = gi(j); if (a < 0 || c < 0) throw new Error(`le specie vanno da 0 a ${da - 1}`); return a === c ? gilde[a].albero.antenato(i - gilde[a].da, j - gilde[a].da) : tronco.antenato(a, c); };
+  const { da, tronco, gi, parenti } = alberaGilde(luogo, gilde, T);
   const gildaDi = (j) => gilde[gi(j)];
   const memoria = new Map();
   const specie = (j) => {
@@ -185,4 +192,30 @@ export function biosferaDelPianeta(P, stella, luogo, catalogo, { rami = {}, K, c
   if (!qui.length) return { ...fine(`i corpi vanno calcolati per ${(m.T - 273.15).toFixed(1)} °C e ossigeno ${m.O2.toPrecision(3)}: nessuno in memoria`), mancano };
   const b = biosfera(luogo, qui, { mare: m.mare, T: albero.T, area, mvp, sigma, giorni, corpo: rivaluta ? (v, o) => rivaluta(v, { T: m.T, O2: m.O2, ...o }) : null });
   return { ...b, mare: m, mancano, perche: [...perche, `l'albero può avere al più ${albero.T.toFixed(0)} milioni di anni: ${albero.perche}`] };
+}
+
+// ---------- LA BIOSFERA INTERA DI UN PIANETA, SENZA GILDE (comunita.js). Dal pianeta: luce, calore, fosforo del mare, ossigeno.
+// L'ossigeno limita la taglia di chi lo prende per diffusione (raggioMassimo, ecosistemi.js): senza ossigeno questa comunità non c'è
+// (la vita resta nei tappeti di microbi, tappeti.js). Le nicchie sono le taglie che restano, con la composizione che vi domina; ogni
+// nicchia ha tante specie quante la popolazione minima vitale permette sull'area, e l'albero è quello di alberaGilde.
+import { comunita } from './comunita.js';
+import { raggioMassimo } from './ecosistemi.js';
+export function biosferaIntera(P, stella, luogo, { rami = {}, chiave = null, area = BIOSFERA.area, mvp = BIOSFERA.mvp, prof = 1, opz = {} } = {}) {
+  const albero = alberoDelPianeta(P, stella, luogo), m = mareDelPianeta(P, stella, luogo, { rami, chiave }), perche = [...m.perche];
+  const fine = (motivo, extra = {}) => ({ luogo, mare: m, nicchie: [], quante: 0, perche: [...perche, motivo], ...extra });
+  if (!albero.esiste) return fine(albero.perche);
+  const evVita = `${luogo}/vita/abiogenesi`; if (!((rami[evVita] ?? 0) | 0)) return fine(`la vita qui è un ramo (${evVita}, peso ignoto): in questo mondo non è nata`, { evento: evVita });
+  const rMax = m.pO2 > 0 ? raggioMassimo({ pO2: m.pO2, T: m.T }) : 0;
+  if (!(rMax > 1e-6)) return fine(`senza ossigeno nessun corpo più grande di un microbo: la vita resta nei tappeti (il ramo ${m.evOss} libererebbe ossigeno)`, { evento: m.evOss });
+  const Ptot = m.fosforo ? m.fosforo.mol * m.fosforo.rho : m.mare.K / REDFIELD;
+  const c = comunita({ I: m.I, T: m.T, Ptot }, opz), per = new Map();
+  for (const v of c.vivi) { if (v.B <= 1e-6) continue; const g = per.get(v.k); if (!g) per.set(v.k, { v, B: v.B, tutti: [v] }); else { g.B += v.B; g.tutti.push(v); if (v.B > g.v.B) g.v = v; } }
+  const nicchie = [...per.values()].sort((a, b) => a.v.massa - b.v.massa).map(({ v, B, tutti }) => {
+    const individui = (B * prof) / v.massa; // per m²
+    return { chiave: `taglia ${v.k}`, nome: `${(v.raggio * 1e6).toPrecision(2)} µm`, raggio: v.raggio, massa: v.massa, phiL: v.phiL, phiF: v.phiF, livello: v.livello, biomassa: B, individui,
+      composizioni: tutti.length, specie: Math.max(1, Math.floor((individui * area) / mvp)), grandePerOssigeno: v.raggio > rMax };
+  });
+  if (!nicchie.length) return fine('nessuna composizione si mantiene con questa luce e questo fosforo');
+  const { da, tronco, parenti } = alberaGilde(luogo, nicchie, albero.T);
+  return { luogo, mare: m, comunita: c, nicchie, quante: da, tronco, parenti, rMax, perche: [...perche, `l'ossigeno sciolto basta, per diffusione, a corpi fino a ${(rMax * 1e3).toPrecision(2)} mm di raggio (chi è più grande deve portarlo dentro col sangue)`] };
 }
