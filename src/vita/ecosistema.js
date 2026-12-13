@@ -23,10 +23,10 @@ const GIORNO = 86400;
 
 /** specie: [{ nome, cibo, modo, R, tot [mol C/s], Cb [mol C], impronta [m²] }]. Restituisce la storia e lo stato finale. */
 export function ecosistema(specie, o = {}) {
-  const M = { ...MARE, ...o.mare }, dt = o.dt ?? 0.02, giorni = o.giorni ?? 1500, luceFondo = Math.exp(-M.Kd * M.prof);
+  const M = { ...MARE, ...o.mare }, dt = o.dt ?? 0.02, giorni = o.giorni ?? 1500, luce = M.luce ?? 1, luceFondo = luce * Math.exp(-M.Kd * M.prof); // luce: in superficie, rispetto a quella con cui sono calcolati i corpi (1 se non data)
   let P = o.P ?? M.K / 10, Z = o.Z ?? 1e-3, D = o.D ?? M.D0, F = o.F ?? 0.01; // alghe, copepodi, sciolto [mol C/m³]; detrito [mol C/m²]
   const lnN = specie.map((s) => Math.log(o.N0 ?? 1) /* ogni specie parte da un individuo per m² */), storia = [];
-  const cibo = (s) => (s.cibo === 'acqua' ? P : s.cibo === 'preda' ? Z : s.cibo === 'sciolto' ? D : s.cibo === 'fondo' ? F : s.modo === 'fermo' ? luceFondo : 1);
+  const cibo = (s) => (s.cibo === 'acqua' ? P : s.cibo === 'preda' ? Z : s.cibo === 'sciolto' ? D : s.cibo === 'fondo' ? F : s.modo === 'fermo' ? luceFondo : luce);
   for (let t = 0, passo = 0; t <= giorni + 1e-9; t += dt, passo++) {
     const N = lnN.map(Math.exp), libero = Math.max(0, 1 - specie.reduce((a, s, i) => a + (s.modo === 'fermo' ? N[i] * s.impronta : 0), 0));
     // consumo dei corpi: per ogni cibo, il tasso (1/giorno, per unità di cibo) con cui viene tolto

@@ -1,0 +1,10 @@
+// node pianeta.mjs <catalogo.json> [stella] [fotosintesi 0|1]: il sistema intero letto dal primo pianeta con acqua liquida della stella
+// (galassia 0 del cosmo 1), con la vita nata (ramo abiogenesi = 1) e il ramo della fotosintesi che libera ossigeno.
+import fs from 'node:fs'; import * as CO from '../../../src/camera/cosmo.js'; import { biosferaDelPianeta } from '../../../src/vita/biosfera.js';
+const [cat, s = 0, oss = 1] = process.argv.slice(2), S = CO.sistema(1, 0, +s), P = S.pianeti.find((p) => p.clima?.acqua === 'liquida');
+if (!P) { console.log('nessun pianeta con acqua liquida attorno alla stella', s); process.exit(0); }
+const L = `cosmo 1/galassia 0/stella ${s}/pianeta ${P.id}`, rami = { [`${L}/vita/abiogenesi`]: 1, [`${L}/vita/fotosintesi_ossigenica`]: +oss };
+const b = biosferaDelPianeta(P, S.stella, L, JSON.parse(fs.readFileSync(cat, 'utf8')), { rami });
+console.log(L); for (const p of b.perche) console.log('  perché:', p);
+for (const g of b.gilde) console.log(`  gilda ${g.nome.padEnd(24)} ${String(g.specie).padStart(5)} specie, separata ${g.separata.toFixed(0)} Ma, corona ${g.corona.toFixed(0)} Ma — ${g.perche}`);
+if (b.quante) console.log(`  ${b.quante} specie su 1 km²`); for (const m of b.mancano) console.log('  manca:', m.comando);
