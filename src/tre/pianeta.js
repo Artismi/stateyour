@@ -713,11 +713,11 @@ void main() {
 }`;
 const F_GRANELLI = `
 in vec3 v_n; in vec3 v_col; in float v_w;
-uniform float u_fc; uniform vec3 u_sole, u_luce; uniform float u_espo;
+uniform float u_fc; uniform vec3 u_sole, u_luce, u_amb; uniform float u_espo; // la luce diretta passata dall'aria e quella diffusa del cielo, come per l'occhio lì
 out vec4 o_col;
 void main() {
   vec3 n = normalize(v_n); float l = max(dot(n, u_sole), 0.0);
-  o_col = vec4(v_col * u_luce * (l + 0.15) * u_espo, 1.0); // [L: il cielo un settimo della luce diretta]
+  o_col = vec4(v_col * (u_luce * l + u_amb) * u_espo, 1.0);
   ${GLSL_PROFONDITA_F}
 }`;
 export function creaPianeta(N, { P, stella = {}, via = null, superficie = () => null, opzioni = {}, corpi = null } = {}) {
@@ -905,7 +905,7 @@ export function creaPianeta(N, { P, stella = {}, via = null, superficie = () => 
   function mettiTinta(F, px, m, t1) {
     if (fine.fin !== F || !fine.tex) return; const a4 = new Uint8Array(4 * m * m), media = [0, 0, 0], lin = (c) => Math.pow(c / 255, 2.2);
     for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const q = j * m + i, o = 4 * ((m - 1 - j) * m + i); for (let c = 0; c < 3; c++) { a4[4 * q + c] = px[o + c]; media[c] += lin(px[o + c]); } a4[4 * q + 3] = 255; } // (l'immagine ha il nord in alto: qui la riga j è quella del tratto, da sud)
-    fine.tex.A = N.immagine(m, m, 'rgba8', a4); F.media = media.map((x) => x / (m * m)); fine.msTinta = performance.now() - t1; N.cambia();
+    fine.tex.A = N.immagine(m, m, 'rgba8', a4); F.media = media.map((x) => x / (m * m)); console.warn('DBG tinta', F.lato, F.media); fine.msTinta = performance.now() - t1; N.cambia();
   }
   // I GRANELLI DEL SUOLO FINE, IN VOLUME: ellissoidi a istanze (un icosaedro suddiviso due volte), ancorati al punto mirato sulla
   // maglia (N.camera.mira, negli assi del corpo): z = 0 è la superficie lì, i granelli ne sporgono come nel booleano di suolo.js.
@@ -940,7 +940,7 @@ export function creaPianeta(N, { P, stella = {}, via = null, superficie = () => 
     const u = G.prg.u; gl.useProgram(G.prg.p); gl.bindVertexArray(G.vao); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
     gl.uniformMatrix4fv(u.u_proj, false, S.proj); gl.uniformMatrix3fv(u.u_vista, false, S.vista); gl.uniform1f(u.u_fc, S.fc);
     gl.uniform3f(u.u_O, O[0], O[1], O[2]); gl.uniformMatrix3fv(u.u_enu, false, [...E, ...Nn, ...Su]); gl.uniform2f(u.u_off, off[0], off[1]);
-    gl.uniform3fv(u.u_sole, stato.sole); gl.uniform3fv(u.u_luce, coloreLuce); gl.uniform1f(u.u_espo, espo(S));
+    const lg = stato.luceGr || { dir: coloreLuce, amb: coloreLuce.map((c) => c / 7) }; gl.uniform3fv(u.u_sole, stato.sole); gl.uniform3fv(u.u_luce, lg.dir); gl.uniform3fv(u.u_amb, lg.amb); gl.uniform1f(u.u_espo, espo(S));
     gl.drawElementsInstanced(gl.TRIANGLES, G.sfera.n, gl.UNSIGNED_SHORT, 0, G.n); gl.disable(gl.CULL_FACE); gl.bindVertexArray(null);
   }
   function liberaFine() { if (fine.tex) { for (const k of ['G', 'A']) if (fine.tex[k]) gl.deleteTexture(fine.tex[k]); fine.tex = null; } }
@@ -1128,7 +1128,7 @@ export function creaPianeta(N, { P, stella = {}, via = null, superficie = () => 
       if (aria && tabCPU && V.lungo(stato.occhioCorpo) < 400 * R) { const ro = V.lungo(stato.occhioTondo), so = V.norma(tondo(sole)), mus = (stato.occhioTondo[0] * so[0] + stato.occhioTondo[1] * so[1] + stato.occhioTondo[2] * so[2]) / ro;
         const x = Math.max(0, Math.min(30.999, (Math.max(-1, Math.min(1, mus)) * 0.5 + 0.5) * 31)), y = Math.max(0, Math.min(30.999, Math.sqrt(Math.max(0, Math.min(1, (ro - R) / aria.cima))) * 31)), i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, M = tabCPU.ms;
         const psi = (c) => (M[4 * (j * 32 + i) + c] * (1 - u) + M[4 * (j * 32 + i + 1) + c] * u) * (1 - v) + (M[4 * ((j + 1) * 32 + i) + c] * (1 - u) + M[4 * ((j + 1) * 32 + i + 1) + c] * u) * v;
-        const dir = luceDiretta(ro, mus), b = [0, 1, 2].map((c) => coloreLuce[c] * (Math.max(0, mus) * dir[c] + Math.PI * psi(c)));
+        const dir = luceDiretta(ro, mus), b = [0, 1, 2].map((c) => coloreLuce[c] * (Math.max(0, mus) * dir[c] + Math.PI * psi(c))); stato.luceGr = { dir: [0, 1, 2].map((c) => coloreLuce[c] * dir[c]), amb: [0, 1, 2].map((c) => coloreLuce[c] * Math.PI * psi(c)) }; // (anche per i granelli in volume: la stessa luce del suolo lì)
         if (b[0] + b[1] + b[2] > 1e-6 * (coloreLuce[0] + coloreLuce[1] + coloreLuce[2])) S.proponiBianco(b); }
     },
     disegna(S, passata) {
@@ -1261,7 +1261,7 @@ export function creaPianeta(N, { P, stella = {}, via = null, superficie = () => 
       }
       if (passata === 'solido') {
         const u = prgSfera.u; gl.useProgram(prgSfera.p); gl.bindVertexArray(quadrato.vao);
-        gl.uniformMatrix4fv(u.u_proj, false, S.proj); gl.uniformMatrix3fv(u.u_vista, false, S.vista); gl.uniform1f(u.u_fc, S.fc); gl.uniform3fv(u.u_sole, stato.sole); gl.uniform3fv(u.u_luce, coloreLuce); gl.uniform1f(u.u_espo, espo(S)); gl.uniform1f(u.u_notte, (S.luceGalassia || 0) / 4 / stato.E);
+        gl.uniformMatrix4fv(u.u_proj, false, S.proj); gl.uniformMatrix3fv(u.u_vista, false, S.vista); gl.uniform1f(u.u_fc, S.fc); const lg = stato.luceGr || { dir: coloreLuce, amb: coloreLuce.map((c) => c / 7) }; gl.uniform3fv(u.u_sole, stato.sole); gl.uniform3fv(u.u_luce, lg.dir); gl.uniform3fv(u.u_amb, lg.amb); gl.uniform1f(u.u_espo, espo(S)); gl.uniform1f(u.u_notte, (S.luceGalassia || 0) / 4 / stato.E);
         gl.uniform4f(u.u_asse, 0, 1, 0, 0); gl.uniform2f(u.u_minimo, (1.6 * S.tanY * 2) / S.H, 0); gl.uniform4f(u.u_ombra, stato.versoC[0], stato.versoC[1], stato.versoC[2], R);
         const sfera = (c, raggio, tinta, brilla) => { const v = S.versoCorpo(c); gl.uniform4f(u.u_sfera, v[0], v[1], v[2], raggio); gl.uniform4f(u.u_tinta, tinta[0], tinta[1], tinta[2], brilla); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
         // la stella: la sua superficie è (distanza / raggio)² volte più luminosa di un foglio bianco che illumina
