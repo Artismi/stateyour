@@ -469,11 +469,50 @@ fn livelloFratture(p: vec3<f32>, s: f32, A: f32, k: i32) -> f32 {
   let rr = clamp(lr, -vec3<f32>(s, 1.7 * s, T), vec3<f32>(s, 1.7 * s, T)); let rmax = length(vec3<f32>(s, 1.7 * s, T));
   return dr + select(0.0, 0.12 * (dot(rr, dir) + rmax), aperta);
 }
+// PLACCHE (dossier 24). La parete dolomitica è fatta di placche: superfici continue di decine di metri, rotte da poche
+// fratture lunghe. Il rilievo sotto i 10 m sta in pochi elementi, non in ogni cella:
+//  · placca: ondulazione continua (rumore a 25 e 8 m);
+//  · fratture rade: due famiglie verticali (passo medio 28 e 45 m, irregolare ±45 %) e i giunti di strato principali
+//    (passo 14 m); attraversandole la placca fa un piccolo gradino (passeggiata casuale di ±0,8 m: le placche vicine sono
+//    quasi complanari) e lungo la traccia c'è la fessura (V larga 0,3–1,2 m, profonda 0,4–2 m, aperta a tratti);
+//  · fessure minori: passo 7 m, solo intaglio, persistenza 40 %;
+//  · nicchie di crollo: una cella su quindici fra le fratture rientra di 1–3,5 m (sopra resta il tetto).
+// Ampiezze scelte per l'RMS misurato ≈ 0,17·L sotto 10 m [misurato su LiDAR]; spaziature [a memoria, DEBOLI].
+fn famiglia(x: f32, passo: f32, seme: i32) -> vec3<f32> {        // (indice della fascia, distanza dalla frattura più vicina, gradino cumulato)
+  var i = i32(floor(x / passo)); let c0 = (f32(i) + 0.45 * h2(vec2<i32>(i, seme))) * passo; if (x < c0) { i -= 1; }
+  let a = (f32(i) + 0.45 * h2(vec2<i32>(i, seme))) * passo; let b = (f32(i + 1) + 0.45 * h2(vec2<i32>(i + 1, seme))) * passo;
+  let dist = min(x - a, b - x);
+  // gradino: somma di salti ±0,8 m su ~8 fratture precedenti (passeggiata casuale locale, continua a meno dei salti)
+  var g = 0.0; for (var q = 0; q < 8; q++) { g += 0.8 * h2(vec2<i32>(i - q, seme + 500)); }
+  return vec3<f32>(f32(i), dist, 0.35 * g);
+}
+fn fessura(dist: f32, id: i32, seme: i32, aperta: bool) -> f32 {
+  if (!aperta) { return 0.0; }
+  let w = 0.3 + 0.9 * (0.5 + 0.5 * h2(vec2<i32>(id, seme + 1))); let dp = 0.4 + 1.6 * (0.5 + 0.5 * h2(vec2<i32>(id, seme + 2)));
+  return dp * max(0.0, 1.0 - dist / w);
+}
 fn sdRoccia(p: vec3<f32>, d0: f32, fp: f32) -> f32 {
-  let bc = banco(p); var d = d0 + bc.z;                                         // i banchi sottili rientrano (cenge)
-  var s = 10.0 * bc.x; var A = 3.0 * bc.y;
-  for (var o = 0; o < 3; o++) { let w = smoothstep(1.5 * fp, 4.0 * fp, s); if (w <= 0.0) { break; }
-    d += w * livelloFratture(p, s, A, o); s *= 0.4; A *= 0.3; }
+  let bc = banco(p);
+  let a = P.dirG; let n1 = vec2<f32>(cos(a), sin(a)); let n2 = vec2<f32>(-n1.y, n1.x);
+  let x1 = dot(p.xy, n1) + 3.0 * rum(vec3<f32>(p.xy / 60.0, 21.0)); let x2 = dot(p.xy, n2) + 3.0 * rum(vec3<f32>(p.xy / 60.0, 22.0));
+  let zs = p.z + 0.06 * dot(p.xy, vec2<f32>(cos(a + 1.0), sin(a + 1.0))) + 1.5 * rum(vec3<f32>(p.xy / 90.0, 23.0));
+  let f1 = famiglia(x1, 28.0 * bc.x, 101); let f2 = famiglia(x2, 45.0 * bc.x, 202); let fb = famiglia(zs, 14.0 * bc.x, 303);
+  // una frattura verticale è aperta solo su alcuni strati principali (persistenza ~60 %); il giunto di strato su alcune fasce
+  let ap1 = h3(vec3<i32>(i32(f1.x), i32(fb.x), 11)) > -0.2; let ap2 = h3(vec3<i32>(i32(f2.x), i32(fb.x), 12)) > -0.2;
+  let apb = h3(vec3<i32>(i32(fb.x), i32(f1.x) / 3, 13)) > 0.0;
+  var d = d0 + bc.z + f1.z + f2.z + fb.z;
+  // placca: ondulazione continua
+  d += 0.9 * bc.y * rum(vec3<f32>(p.x / 25.0, p.y / 25.0, zs / 25.0)) * smoothstep(2.0 * fp, 6.0 * fp, 25.0)
+     + 0.35 * bc.y * rum(vec3<f32>(p / 8.0) + vec3<f32>(5.0)) * smoothstep(2.0 * fp, 6.0 * fp, 8.0);
+  // fessure lungo le fratture (sotto 2 pixel l'intaglio si sfuma nella media)
+  let vf = smoothstep(0.5 * fp, 2.0 * fp, 1.0);
+  d += vf * max(fessura(f1.y, i32(f1.x), 101, ap1), max(fessura(f2.y, i32(f2.x), 202, ap2), 0.7 * fessura(fb.y, i32(fb.x), 303, apb)));
+  // fessure minori (passo 7 m, solo intaglio, persistenza 40 %)
+  let fm = famiglia(x1 * 0.8 + x2 * 0.6, 7.0, 404); let apm = h3(vec3<i32>(i32(fm.x), i32(floor(zs / 5.0)), 14)) > 0.2;
+  d += vf * 0.5 * fessura(fm.y, i32(fm.x), 404, apm);
+  // nicchie di crollo: celle fra fratture che rientrano (sopra resta il tetto)
+  let cid = vec3<i32>(i32(f1.x), i32(f2.x), i32(fb.x));
+  if (h3(cid + vec3<i32>(7, 7, 7)) > 0.87) { d += 1.0 + 2.5 * (0.5 + 0.5 * h3(cid + vec3<i32>(8, 8, 8))); }
   return d - 0.1 * frattale(p, P.bR, fp);
 }
 fn rocciaFoto(p: vec3<f32>) -> bool { if (P.foto < 0.5) { return false; } let g = campo(p.x, p.y); return g.x <= 0.0 && g.y <= 0.5 && fraRoccia(p) >= 0.5; }
