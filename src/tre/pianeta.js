@@ -1132,7 +1132,7 @@ export function creaPianeta(N, { P, stella = {}, via = null, superficie = () => 
         if (b[0] + b[1] + b[2] > 1e-6 * (coloreLuce[0] + coloreLuce[1] + coloreLuce[2])) S.proponiBianco(b); }
     },
     disegna(S, passata) {
-      if (passata !== 'solido') return; const P_ = prgSuolo, u = P_.u, A = stato.A; gl.useProgram(P_.p); gl.bindVertexArray(griglia.vao); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
+      if (passata !== 'solido') return; const P_ = prgSuolo, u = P_.u, A = stato.A; gl.useProgram(P_.p); gl.bindVertexArray(griglia.vao); gl.enable(gl.CULL_FACE); gl.cullFace(globalThis.__davanti ? gl.FRONT : gl.BACK);
       gl.uniformMatrix4fv(u.u_proj, false, S.proj); gl.uniformMatrix3fv(u.u_vista, false, S.vista); gl.uniform1f(u.u_fc, S.fc);
       gl.uniform3fv(u.u_sole, stato.sole); gl.uniform3fv(u.u_luce, coloreLuce); gl.uniform1f(u.u_orma, 1 / S.fuoco); gl.uniform1f(u.u_disco, discoStella());
       S.lega(13, texCielo, u.u_cieloT); S.lega(14, texMS, u.u_ms);
