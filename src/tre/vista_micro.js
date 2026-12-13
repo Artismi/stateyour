@@ -67,6 +67,11 @@ export async function creaVistaMicro(contenitore, D, { mU }) {
     larghezza: () => ((2 * V.d) / V.zoom) * mU * (cv.clientWidth / Math.max(1, cv.clientHeight)),
     zoomInizio(x, y) { return { ta0: [...V.ta], d0: V.d, A: ancora(x, y) }; },
     zoomApplica(g, s) { const k = Math.exp(s); V.ta = g.A.map((a, i) => a + (g.ta0[i] - a) * k); V.d = g.d0 * k; inclina(); },
+    // il colore medio (sRGB 0–255) della parte centrale dello schermo (un terzo per lato): il «colore di sopra» per chi scende nel bagno
+    mediaColore(f = 1 / 3) { const w = Math.max(1, Math.round(cv.width * f)), h = Math.max(1, Math.round(cv.height * f)), px = new Uint8Array(w * h * 4);
+      gl.readPixels(Math.round((cv.width - w) / 2), Math.round((cv.height - h) / 2), w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }, srgb = (x) => 255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055), m = [0, 0, 0];
+      for (let i = 0; i < px.length; i += 4) for (let k = 0; k < 3; k++) m[k] += lin(px[i + k]); return m.map((x) => Math.round(srgb(x / (w * h)))); },
     sospendi(si) { sospesa = !!si; if (!si && !giro) giro = requestAnimationFrame(anima); },
     libera() { viva = false; if (giro) cancelAnimationFrame(giro); gl.getExtension('WEBGL_lose_context')?.loseContext(); cv.remove(); },
   };

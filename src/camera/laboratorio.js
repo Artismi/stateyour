@@ -241,12 +241,24 @@ async function preparaMicro(m) {
 }
 function mostraMicro(mpp) { if (!vistaMicro) return false; vistaMicro.camera.d = vistaMicro.dDaMpp(mpp); vistaMicro.camera.ta = [vistaMicro.box[0] / 2, vistaMicro.box[1] / 2, -vistaMicro.box[2] * 0.15]; vistaMicro.camera.elU = 0; telaMicroBox.style.visibility = 'visible'; vistaMicro.sospendi(false); return true; }
 function nascondiMicro() { if (telaMicroBox) telaMicroBox.style.visibility = 'hidden'; vistaMicro?.sospendi(true); }
-function luogoMicro() { // il luogo del bagno sotto la scena: l'acqua del mare di quel punto, o un grano del suolo coi suoi pori pieni
+// il granello della scena micro che il bersaglio della camera tocca (micro3d.js grani: centro e raggio nelle unità della scatola,
+// l'indice del minerale): dentro un granello si scende nel suo cristallo, con la sua taglia; fuori, nel poro. → null se non ci sono granelli
+function granoSottoMira() {
+  const G = infoMicro?.grani, t = vistaMicro?.camera.ta, U = infoMicro?.U; if (!G?.length || !t || !(U > 0)) return null; let g = null, dmin = Infinity;
+  for (const q of G) { const d = Math.hypot(t[0] - q[0], t[1] - q[1], t[2] - q[2]) - q[3]; if (d < dmin) { dmin = d; g = q; } }
+  return { dentro: dmin < 0, nome: infoMicro.minerali?.[g[4]] ?? null, dM: (2 * g[3] / U) * 1e-6, distM: (dmin / U) * 1e-6 };
+}
+function luogoMicro() { // il luogo del bagno sotto la scena: l'acqua del mare di quel punto, il granello sotto la mira coi suoi pori pieni, o l'acqua del poro
   const c = camMappa, p = c && puntoMicro(c); if (!p) return null; const ind = `${p.S.k}/micro/${p.lon.toFixed(5)},${p.lat.toFixed(5)}`;
-  if (infoMicro?.acqua && p.S.mare?.esiste) return luogoDelModello({ indirizzo: ind, lato: 0, mezzo: 'acqua', pianeta: p.S.P, campione: campioneAcqua(p.S.mare, { lon: p.lon, lat: p.lat, latoM: 1e-8, acqua: true }) });
-  const B = infoMicro?.bagno; if (B) return luogoDelModello({ indirizzo: ind, lato: 0, mezzo: 'roccia', pianeta: p.S.P, minerali: B.minerali, porosita: Math.max(0.05, Math.min(0.45, infoMicro.porosita)), saturazione: B.saturazione, campione: B.campione }); // (il suolo: la sua acqua dei pori)
-  const mins = (infoMicro?.minerali?.length ? infoMicro.minerali : ['quarzo']).map((nome) => ({ nome, frazione: 1 }));
-  return luogoDelModello({ indirizzo: ind, lato: 0, mezzo: 'roccia', pianeta: p.S.P, minerali: mins, porosita: Math.max(0.05, Math.min(0.45, infoMicro?.porosita ?? 0.3)), saturazione: 1 });
+  let sopra = null; try { sopra = vistaMicro?.mediaColore() ?? null; } catch { sopra = null; } // (il colore della scena da cui si scende: l'ottica degli atomi parte da lì, ΔE 0 da lontano)
+  if (infoMicro?.acqua && p.S.mare?.esiste) return luogoDelModello({ indirizzo: ind, lato: 0, mezzo: 'acqua', pianeta: p.S.P, campione: campioneAcqua(p.S.mare, { lon: p.lon, lat: p.lat, latoM: 1e-8, acqua: true }), coloreSopra: sopra });
+  const B = infoMicro?.bagno, g = granoSottoMira(), phi = Math.max(0.05, Math.min(0.45, infoMicro?.porosita ?? 0.3));
+  // nel poro, lontano dai granelli più di 1 µm [L], e il poro è per lo più pieno: l'acqua dei pori (campione.js acquaDeiPori)
+  if (g && !g.dentro && g.distM > 1e-6 && B?.campione && B.saturazione >= 0.5) { const l = luogoDelModello({ indirizzo: `${ind}/poro`, lato: 0, mezzo: 'acqua', pianeta: p.S.P, campione: B.campione, coloreSopra: sopra }); l.dove = `l'acqua del poro, a ${(g.distM * 1e6).toFixed(1)} µm dal granello di ${g.nome}`; return l; }
+  const mins = g?.nome ? [{ nome: g.nome, frazione: 1 }] : B ? B.minerali : (infoMicro?.minerali?.length ? infoMicro.minerali : ['quarzo']).map((nome) => ({ nome, frazione: 1 }));
+  const l = luogoDelModello({ indirizzo: g ? `${ind}/granello` : ind, lato: 0, mezzo: 'roccia', pianeta: p.S.P, minerali: mins, porosita: phi, saturazione: B ? B.saturazione : 1, campione: B?.campione ?? null, coloreSopra: sopra });
+  if (g?.nome) l.granoM = g.dM; // (un granello del suolo è di solito un cristallo solo: la taglia dei grani del bagno è la sua)
+  return l;
 }
 // ---------- SOTTO GLI ATOMI: LA SCALA QUANTISTICA (src/tre/quanti.js, creaQuanti(N, { atomo, luogo, scala }): un altro
 // modulo). Si monta sopra gli atomi, alla grandezza a cui si è arrivati (scala: l'altezza dello schermo, in metri), con

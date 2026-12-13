@@ -11,7 +11,7 @@
 //     pieno d'acqua per la saturazione data e d'aria per il resto (le interfacce minerale/acqua e acqua/aria);
 //   · un gas dato per densità numerica (il mezzo interstellare, vuoto_mezzo.js): una fase gas con n al posto di P.
 import { serie } from '../camera/eredita.js';
-import { cellaDi } from './minerali_celle.js';
+import { cellaDi, VICINI } from './minerali_celle.js';
 
 const IONE = { 'SO4(2-)': 'SO42-', 'CO3(2-)': 'CO32-', 'H+': 'H3O+', 'HPO4(2-)': 'HPO42-' };
 export function faseAtmosfera(gas, { volume = 1 } = {}) {
@@ -40,8 +40,8 @@ export function luogoDelModello({ indirizzo, lato, mezzo, pianeta = null, campio
   else if (mezzo === 'gas') { fasi = [{ nome: gas.nome || 'gas', stato: 'gas', volume: 1, specie: gas.specie, n: gas.n }]; T = gas.T; }
   else if (mezzo === 'acqua') { T = campione.T; P = campione.pressione ?? P0; fasi = [faseAcqua(campione, { volume: superficie ? 1 - superficie : 1 })]; if (superficie) fasi.push(faseAtmosfera(aria, { volume: superficie })); }
   else if (mezzo === 'roccia') {
-    const g = granoDi(minerali, indirizzo); dove = `roccia: un grano di ${g.nome}`;
-    fasi = [{ nome: g.nome, stato: 'solido', volume: 1 - porosita, minerale: g.nome, xFe: g.xFe || 0, formula: g.formula, densita: g.densita }];
+    const g = granoDi(minerali, indirizzo), vicino = !cellaDi(g.nome) && VICINI[g.nome] ? VICINI[g.nome] : null; dove = `roccia: un grano di ${g.nome}${vicino ? ` (il reticolo è quello del parente più vicino che ha una cella: ${vicino})` : ''}`;
+    fasi = [{ nome: g.nome, stato: 'solido', volume: 1 - porosita, minerale: vicino ?? g.nome, xFe: g.xFe || 0, formula: g.formula, densita: g.densita }];
     if (porosita > 0) { if (saturazione > 0) fasi.push(campione ? faseAcqua(campione, { volume: porosita * saturazione }) : { nome: 'acqua dei pori', stato: 'liquido', volume: porosita * saturazione, specie: { H2O: 1 } });
       if (saturazione < 1) fasi.push(faseAtmosfera(aria, { volume: porosita * (1 - saturazione) })); }
   } else throw new Error(`bagno_luogo: mezzo «${mezzo}» sconosciuto`);

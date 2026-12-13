@@ -68,4 +68,8 @@ export const CELLE = {
 };
 // i nomi della chimica che non sono chiavi qui (sinonimi e varianti)
 export const SINONIMI = { halite: 'salgemma', forsterite: 'olivina', fayalite: 'olivina', diopside: 'pirosseno', enstatite: 'pirosseno', albite: 'plagioclasio', ortoclasio: 'feldspato potassico', 'ghiaccio': "ghiaccio d'acqua", argilla: 'caolinite' };
+// i minerali dei suoli e delle rocce che non hanno ancora la loro cella: il parente più vicino che ce l'ha (A MANO, dichiarato:
+// stessa famiglia strutturale o chimica — feldspato generico → plagioclasio, il più comune; miche e illite → caolinite, un fillosilicato
+// (1:1 invece di 2:1); anfiboli → pirosseno, catene; ossidrossidi di ferro → ematite; aragonite → calcite). Il bagno dice che è un parente.
+export const VICINI = { feldspato: 'plagioclasio', mica: 'caolinite', biotite: 'caolinite', muscovite: 'caolinite', illite: 'caolinite', smectite: 'caolinite', clorite: 'caolinite', orneblenda: 'pirosseno', anfibolo: 'pirosseno', augite: 'pirosseno', goethite: 'ematite', limonite: 'ematite', ferridrite: 'ematite', aragonite: 'calcite', microclino: 'feldspato potassico', serpentino: 'olivina', 'frammenti di roccia': 'quarzo', 'vetro vulcanico': 'quarzo' };
 export const cellaDi = (nome) => CELLE[nome] || CELLE[SINONIMI[nome]] || null;
