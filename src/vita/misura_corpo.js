@@ -17,5 +17,5 @@ export function misuraCorpo(b, stato, qui = {}) {
   const ext = [Infinity, -Infinity, Infinity, -Infinity, Infinity, -Infinity]; r.d.forEach((v, q) => { if (v < 0.5) return; const p = [q % X, ((q / X) | 0) % Y, (q / (X * Y)) | 0]; for (let a = 0; a < 3; a++) { ext[2 * a] = Math.min(ext[2 * a], p[a]); ext[2 * a + 1] = Math.max(ext[2 * a + 1], p[a]); } });
   const mm = (a) => +(((ext[2 * a + 1] - ext[2 * a] + 1) * h * 1e3) * (a === 1 && !fermo ? 2 : 1)).toPrecision(3), tess = ['T', 'Z', 'M', 'S', 'B'].map((k) => r.P[k].reduce((x, y) => x + y, 0)), tt = tess.reduce((x, y) => x + y, 0) || 1;
   const forma = { lungo: mm(0), largo: mm(1), alto: mm(2), tessuti: Object.fromEntries(['assorbe', 'digerisce', 'contrae', 'sostiene', 'trasporta'].map((k, i) => [k, +(tess[i] / tt).toFixed(3)])) };
-  return { cibo, modo, T, O2, raggio: R0, forma, da: { T: b.T ?? 298.15, O2: b.O2 ?? 1, raggio: 3e-3 }, R: r.R, tot, Cb, impronta, U: r.U, resa: r.resa, residuo: r.residuo };
+  return { ...(qui.corpo ? { corpo: r } : {}), cibo, modo, T, O2, raggio: R0, forma, da: { T: b.T ?? 298.15, O2: b.O2 ?? 1, raggio: 3e-3 }, R: r.R, tot, Cb, impronta, U: r.U, resa: r.resa, residuo: r.residuo };
 }
