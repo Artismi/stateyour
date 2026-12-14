@@ -1,6 +1,6 @@
 # Passaggio di consegne — avanguardia R&S (ramo `claude/dinamica-reversibile`)
 
-Ultimo commit: 54cf4a7, albero pulito. Il lavoro è stato messo in pausa su richiesta.
+Aggiornato dopo il filone resa fotografica (dossier 24). Albero pulito al commit indicato da `git log -1`.
 
 ## Regole del ramo (invariate)
 - Push solo su `claude/dinamica-reversibile`. Il ramo principale `claude/nice-galileo-diiwk4` è del coordinatore (un'altra chat).
@@ -47,7 +47,27 @@ Ultimo commit: 54cf4a7, albero pulito. Il lavoro è stato messo in pausa su rich
 | ghiaccio.js | SIA Glen n = 3, Halfar, A(T) di Cuffey e Paterson, scivolamento di Weertman ed erosione (Cook 2020) nel passo | I0 I1 I2 passano; **I3 I4 scritte, non concluse** |
 | vento.js | soglia e portata di saltazione (Kok 2012) | nessuna prova (formule chiuse) |
 
-## Lavoro aperto, in ordine
+## Ultimo filone: resa fotografica delle Dolomiti (dossier 24)
+Tutto è in `research_notes/Ricerca e sviluppo/24_resa_fotografica_e_roccia.md`: metodo, comandi, misure LiDAR, tentativi
+falliti e lavoro aperto. In sintesi:
+- **Moduli**:
+  - `src/dinamica/amplifica.js`: rilievo ibrido, gradoni, falde;
+  - `src/dinamica/scenografia.js`: canaloni, nicchie, torri e guglie pesati dai processi;
+  - `src/dinamica/resa.js`: con `foto=1`, roccia come campo di distanza (placche, fratture finite, rete eterogenea, età
+    della superficie) e atmosfera.
+- **Strumenti**: `strumenti/amplifica.mjs`, `strumenti/resa_dem.mjs` (CAMERA=piede, SOLE_AZ/ALT), `strumenti/esemplari.py`,
+  `strumenti/rugosita_pareti.py`.
+- **Vincolo dell'utente**: solo codice procedurale; foto e LiDAR per misurare, mai copiati. L'utente vuole risposte brevi,
+  niente giri a vuoto, e un'immagine a ogni passo.
+- **Prossimo passo**: spezzare l'ondulazione liscia di 20–100 m della forma di base ("tenda"); misurare l'RMS della parete
+  resa contro il LiDAR (prova da scrivere, soglia fissata prima).
+- **Dati fuori dal repo** (possono sparire), in /tmp/claude-0/s/159991626620/scratchpad:
+  - `lidar/*.tif`, `lidar/esemplari5.bin`
+  - `foto/`
+  - `amp31.json` (rilievo di riferimento; si rigenera col comando del dossier 24 §2)
+- Render: 8–10 minuti, uno alla volta (due insieme esauriscono la memoria), lanciati con `setsid nohup`.
+
+## Lavoro aperto (filoni precedenti), in ordine
 1. **G3** (`test/test_conduzione.mjs`). La prova chiede y_L(80 Ma) = 116 ± 0,5 km e il modulo dà 116,88.
    - Cause sospette, non verificate: T&S arrotondano 2,32 (il valore esatto è 2·erf⁻¹(0,9) = 2,326), e non si sa quale anno usino in secondi.
    - Rileggere eq. 4.126 e il testo vicino nel PDF: https://sseh.uchicago.edu/doc/Geodynamics_Turcotte_Schubert.pdf.
