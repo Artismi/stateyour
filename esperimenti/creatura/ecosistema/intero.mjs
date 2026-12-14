@@ -1,7 +1,10 @@
 // node intero.mjs stella:pianeta ...: la biosfera intera (senza gilde) di ogni pianeta, con la vita nata e la fotosintesi che libera ossigeno
-import * as CO from '../../../src/camera/cosmo.js'; import { biosferaIntera } from '../../../src/vita/biosfera.js'; import { misuraCorpo } from '../../../src/vita/misura_corpo.js'; import fs from 'node:fs';
+import * as CO from '../../../src/camera/cosmo.js'; import { biosferaIntera } from '../../../src/vita/biosfera.js'; import { misuraCorpo } from '../../../src/vita/misura_corpo.js'; import fs from 'node:fs'; import zlib from 'node:zlib';
 // i corpi in memoria (specie2.mjs): CATALOGO=… ; senza, le nicchie restano senza forma
-const catalogo = process.env.CATALOGO ? JSON.parse(fs.readFileSync(process.env.CATALOGO, 'utf8')) : null, letti = new Map(), leggi = (f) => { if (!letti.has(f)) letti.set(f, [JSON.parse(fs.readFileSync(f + '.json', 'utf8')), JSON.parse(fs.readFileSync(f + '.stato', 'utf8'))]); return letti.get(f); };
+// il catalogo (catalogo/catalogo.json): i percorsi dei corpi sono relativi alla sua cartella; i file possono essere compressi (.gz)
+const catalogo = process.env.CATALOGO ? JSON.parse(fs.readFileSync(process.env.CATALOGO, 'utf8')) : null, base = process.env.CATALOGO ? process.env.CATALOGO.replace(/[^/]*$/, '') : '', letti = new Map();
+const testo = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : zlib.gunzipSync(fs.readFileSync(f + '.gz')).toString('utf8'));
+const leggi = (f) => { const g = f.startsWith('/') ? f : base + f; if (!letti.has(g)) letti.set(g, [JSON.parse(testo(g + '.json')), JSON.parse(testo(g + '.stato'))]); return letti.get(g); };
 const rivaluta = (v, qui) => misuraCorpo(...leggi(v.file), qui);
 for (const sp of process.argv.slice(2)) {
   const [s, p] = sp.split(':').map(Number), S = CO.sistema(1, 0, s), P = S.pianeti.find((x) => x.id === p), L = `cosmo 1/galassia 0/stella ${s}/pianeta ${p}`;
