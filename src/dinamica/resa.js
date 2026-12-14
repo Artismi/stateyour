@@ -516,7 +516,7 @@ fn gradino(sd: f32, id: i32, op: f32, w: f32, seme: i32) -> f32 {
 fn fessura(dist: f32, id: i32, seme: i32, op: f32) -> f32 {
   if (op <= 0.0) { return 0.0; }
   let w = 0.3 + 0.9 * (0.5 + 0.5 * h2(vec2<i32>(id, seme + 1))); let dp = 0.4 + 1.6 * (0.5 + 0.5 * h2(vec2<i32>(id, seme + 2)));
-  return op * dp * pow(max(0.0, 1.0 - dist / (w * (0.4 + 0.6 * op))), 1.5);   // profilo arrotondato al fondo, labbri smussati
+  return op * dp * pow(max(0.0, 1.0 - dist / (w * (0.4 + 0.6 * op))), 0.8);   // V viva   // profilo arrotondato al fondo, labbri smussati
 }
 fn sdRoccia(p: vec3<f32>, d0: f32, fp: f32) -> f32 {
   let bc = banco(p);
@@ -539,9 +539,9 @@ fn sdRoccia(p: vec3<f32>, d0: f32, fp: f32) -> f32 {
   // aperture lungo la traccia: le verticali a segmenti lungo la quota (lseg 30 m) e lungo la direzione; i giunti di strato a
   // segmenti orizzontali (lseg 25 m, solo 30 %)
   let op1 = apertura(i32(f1.x), zs + 0.3 * x2, 30.0, 0.55, 101); let op2 = apertura(i32(f2.x), zs + 0.3 * x1, 30.0, 0.45, 202);
-  let opb = apertura(i32(fb.x), x1 + 0.5 * x2, 25.0, 0.3, 303);
-  let wg = 0.08 + 1.4 * et;
-  var d = d0 + bc.z + gradino(f1.z, i32(f1.x), op1, wg, 101) + gradino(f2.z, i32(f2.x), op2, wg, 202) + 0.5 * gradino(fb.z, i32(fb.x), opb, wg, 303);
+  let opb = apertura(i32(fb.x), x1 + 0.5 * x2, 18.0, 0.15, 303);   // giunti di strato: pochi e corti (righe orizzontali)
+  let wg = 0.04 + 0.5 * et;   // gradini stretti: la dolomia si rompe a spigolo vivo
+  var d = d0 + bc.z + gradino(f1.z, i32(f1.x), op1, wg, 101) + gradino(f2.z, i32(f2.x), op2, wg, 202) + 0.25 * gradino(fb.z, i32(fb.x), opb, wg, 303);
   // placca: ondulazione continua
   d += 0.9 * bc.y * rum(vec3<f32>(p.x / 25.0, p.y / 25.0, zs / 25.0)) * smoothstep(2.0 * fp, 6.0 * fp, 25.0)
      + 0.35 * bc.y * rum(vec3<f32>(p / 8.0) + vec3<f32>(5.0)) * smoothstep(2.0 * fp, 6.0 * fp, 8.0);
@@ -560,19 +560,20 @@ fn sdRoccia(p: vec3<f32>, d0: f32, fp: f32) -> f32 {
   // in rigature ondulate
   let zona = voronoi(p / vec3<f32>(150.0, 150.0, 110.0) + vec3<f32>(85.0)).id;
   let allung = 1.0 + 1.2 * (0.5 + 0.5 * h3(zona + vec3<i32>(1, 2, 3))); let rot = 0.5 * h3(zona + vec3<i32>(4, 5, 6));
+  let tau = 0.6 * h3(zona + vec3<i32>(7, 8, 9)); let ct = cos(tau); let st2 = sin(tau);   // asse di allungamento inclinato ±35° per zona
   let cr = cos(rot); let sr = sin(rot); let xr = cr * x1 - sr * x2; let yr = sr * x1 + cr * x2;
   var sv = 25.0; var Av = 2.6;
   for (var o = 0; o < 4; o++) {
     let wv = smoothstep(1.5 * fp, 4.0 * fp, sv); if (wv <= 0.0) { break; }
     let soglia = select(select(select(0.6, 0.35, o == 2), 0.15, o == 1), 0.35, o == 0);
     let wd = smoothstep(soglia, soglia + 0.35, dens); if (wd <= 0.0) { sv *= 0.37; Av *= 0.37; continue; }
-    let q = vec3<f32>(xr / sv, yr / (1.2 * sv), zs / (allung * sv)) + vec3<f32>(f32(o) * 17.0);
+    let q = vec3<f32>((ct * xr - st2 * zs) / sv, yr / (1.2 * sv), (st2 * xr + ct * zs) / (allung * sv)) + vec3<f32>(f32(o) * 17.0);
     let v = voronoi(q); let u = 0.5 + 0.5 * h3(v.id + vec3<i32>(3, o, 1));
     let dir = normalize(vec3<f32>(h3(v.id + vec3<i32>(5, 1, o)), h3(v.id + vec3<i32>(o, 2, 6)), h3(v.id + vec3<i32>(7, o, 3))) + vec3<f32>(0.001));
     let lato = 0.5 * (v.f2 - v.f1) * sv;
     let apc = h3(v.id + vec3<i32>(8, 8, o)) > -0.2;
-    let wc = (0.12 + 0.35 * et) * sv / 9.0;
-    d += wv * wd * (Av * u * u + 0.12 * Av * (dot(v.r, dir) + 1.0) + select(0.0, (0.5 + 0.5 * u) * Av * 0.6 * pow(max(0.0, 1.0 - lato / wc), 1.5), apc));
+    let wc = (0.06 + 0.18 * et) * sv / 9.0;
+    d += wv * wd * (Av * u * u + 0.25 * Av * (dot(v.r, dir) + 1.0) + select(0.0, (0.5 + 0.5 * u) * Av * 0.6 * pow(max(0.0, 1.0 - lato / wc), 0.8), apc));
     sv *= 0.37; Av *= 0.37; }
   // nicchie di crollo: celle fra fratture che rientrano (sopra resta il tetto)
   let cid = vec3<i32>(i32(f1.x), i32(f2.x), i32(fb.x));
@@ -580,7 +581,11 @@ fn sdRoccia(p: vec3<f32>, d0: f32, fp: f32) -> f32 {
   // bordi sbreccati: entro 1,5 m da una frattura aperta la roccia è scheggiata (rumore a 0,7 m, solo verso l'interno)
   let vic = 1.0 - smoothstep(0.0, 1.5, min(select(9.0, f1.y, op1 > 0.3), min(select(9.0, f2.y, op2 > 0.3), select(9.0, fb.y, opb > 0.3))));
   d += et * vic * 0.35 * (0.5 + 0.5 * rum(p / 0.7 + vec3<f32>(61.0))) * smoothstep(fp, 3.0 * fp, 0.7);   // solo sulla roccia vecchia
-  return d - 0.1 * frattale(p, P.bR, fp);
+  // sfaccettatura fine (0,6 m): piani di frattura piccoli ovunque, per gli spigoli vivi sotto il metro
+  { let wv = smoothstep(1.5 * fp, 4.0 * fp, 0.6); if (wv > 0.0) { let v = voronoi(p / 0.6 + vec3<f32>(97.0));
+      let dir = normalize(vec3<f32>(h3(v.id + vec3<i32>(1, 9, 9)), h3(v.id + vec3<i32>(9, 1, 9)), h3(v.id + vec3<i32>(9, 9, 1))) + vec3<f32>(0.001));
+      d += wv * 0.6 * (0.12 * (0.5 + 0.5 * h3(v.id)) + 0.1 * (dot(v.r, dir) + 1.0)); } }
+  return d - 0.05 * frattale(p, P.bR, fp);
 }
 fn rocciaFoto(p: vec3<f32>) -> bool { if (P.foto < 0.5) { return false; } let g = campo(p.x, p.y); return g.x <= 0.0 && g.y <= 0.5 && fraRoccia(p) >= 0.5; }
 // distanza con segno (approssimata) dalla superficie spostata; lontano dalla superficie la sola quota
