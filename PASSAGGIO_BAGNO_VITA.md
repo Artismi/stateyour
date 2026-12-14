@@ -1,6 +1,6 @@
-# Passaggio di consegne: dal pianeta al bagno molecolare, con la vita dentro (14 dicembre 2026)
+# Che cosa ho fatto: dal pianeta al bagno molecolare, con la vita dentro (14 dicembre 2026)
 
-Questo documento serve a chi riprende il lavoro in un'altra chat. Il diario completo, giorno per giorno, è in `CONSEGNE_VITA_CELLULARE.md`; qui c'è solo l'essenziale.
+Il resoconto di questa chat. Il diario completo, giorno per giorno, è in `CONSEGNE_VITA_CELLULARE.md`.
 
 ## Dove
 - **Repository:** `Artismi/stateyour`
@@ -10,7 +10,7 @@ Questo documento serve a chi riprende il lavoro in un'altra chat. Il diario comp
   - `claude/dinamica-reversibile` fino a 4e4b07f.
 - **Cosa non contiene:** `claude/vita` e `claude/vita-anatomia`. Vanno in conflitto fra loro su `src/vita/creatura.js`, e l'unione spetta a chi li scrive.
 
-## La catena delle scale, così com'è collegata oggi
+## Come ho collegato le scale
 1. **Pianeta 3D** (`src/tre/pianeta.js`).
    - Sotto i 20 cm compaiono i granelli del suolo come oggetti 3D istanziati: il modello booleano `suolo.js granelli3D`, con indirizzo per cella del tratto.
    - Colori USGS con la correzione di Hapke (`dinamica/minerali.js`).
@@ -29,19 +29,18 @@ Questo documento serve a chi riprende il lavoro in un'altra chat. Il diario comp
 
 Le strutture 3D delle molecole (28 in tutto) sono già calcolate in `src/molecole_pdb/organica_suolo_3d.js`. Per rigenerarle: `node strumenti/genera_organica_3d.mjs`.
 
-## Da fare, in ordine
-1. **Proteine vere nel citoplasma.** Senza proteine il citoplasma sembra acqua: le proteine sono 300 g/L, il 20% del volume.
-   - Specie e codici PDB sono in `src/vita/molecole.js CITOPLASMA_BATTERIO`: EF-Tu 1EFC, GAPDH 1DC4, enolasi 1E9I, GroEL 1AON, RNA polimerasi 4YG2.
-   - Le strutture si prendono con `molecole_pdb/fonti.js`, la memoria del deposito, e vanno precalcolate.
-   - I ribosomi (4YBB, 25 nm) superano la cella del bagno (`M.L` ≈ 20 Å): servono corpi più grandi della cella, oppure un caso a parte.
-2. **Membrana e parete della cellula.** Quando la mira è sul bordo della capsula: doppio strato lipidico, periplasma e peptidoglicano, coi numeri di `vita/molecole.js BATTERIO`.
-3. **Il guscio organico a chiazze**, non continuo (Ransom 1997; Kaiser e Guggenberger 2003), e il suo carico legato al carbonio organico del suolo (il modello del suolo non lo calcola ancora).
-4. **Le frange di Fourier a 20 nm nella caolinite non si vedono.** Nell'ematite sì: da controllare.
-5. **Verificare la discesa completa su una GPU vera.** In swiftshader la scena micro è troppo lenta per scendere a rotella: la catena si ferma a 2 µm.
-6. **Dal ramo della dinamica restano da fare:**
-   - blocchi e giunti sulla roccia nuda;
-   - detriti di falda come granelli grandi;
-   - Hapke contro Kubelka–Munk per il colore dei miscugli.
+## Che cosa non ho fatto, e che cosa ho visto
+- **Il citoplasma non ha le proteine.** Senza le proteine, che sono 300 g/L e il 20% del volume, a 3–8 nm sembra acqua con qualche ione e qualche metabolite.
+  - Le specie e i loro codici PDB ci sono già in `src/vita/molecole.js CITOPLASMA_BATTERIO`: EF-Tu 1EFC, GAPDH 1DC4, enolasi 1E9I, GroEL 1AON, RNA polimerasi 4YG2.
+  - Il ribosoma (4YBB, 25 nm) è più grande della cella del bagno, che misura circa 20 Å.
+- **Membrana, periplasma e parete della cellula non ci sono.** Quando la mira è dentro la capsula il bagno è tutto citoplasma, anche sul bordo.
+- **Il guscio organico è continuo, non a chiazze come in natura**, e il suo carico è una costante. Il modello del suolo non calcola il carbonio organico.
+- **Le frange di Fourier a 20 nm:** nella caolinite non le ho viste, nell'ematite sì. Non ho cercato la causa.
+- **La discesa completa a rotella** dal pianeta al bagno non l'ho vista: in swiftshader la scena micro è troppo lenta e la catena si ferma a 2 µm. Il bagno l'ho provato montandolo direttamente, con lo stesso luogo che costruisce `luogoMicro`.
+- **Dal ramo della dinamica non ho collegato:**
+  - blocchi e giunti sulla roccia nuda;
+  - detriti di falda;
+  - Hapke contro Kubelka–Munk.
 
 ## Prove
 - **Le prove del bagno:** `node test/test_bagno_pieno.mjs`, `node test/test_bagno_resa.mjs`, `node test/test_bagno.mjs`. Passano.
@@ -53,16 +52,11 @@ Le strutture 3D delle molecole (28 in tutto) sono già calcolate in `src/molecol
   - `test_vita_microbioma`.
 - **Foto e prove nel browser:** in `prove/bagno_resa2/` ci sono `dal_micro.mjs` e `organica_pareti.mjs`, con le loro foto `.jpg`. Girano con Playwright e swiftshader.
 
-## Regole (dell'utente)
-- Ogni numero è segnato: [R] se viene dalla letteratura, [L] o «A MANO, dichiarato» se è una scelta. «[a memoria]» vuol dire una fonte non riletta.
-- Le soglie delle prove non si allargano mai: se una prova non torna, si cerca la causa.
-- Il caso viene solo dagli indirizzi (`serie`, `eredita.js`), mai da Math.random.
-- Tutto in 3D, niente 2D. Tutto collegato da una scala all'altra.
-- Resoconti brevi, in italiano, senza sprechi.
-- Commit con la firma Co-Authored-By. Push sul proprio ramo, mai su quelli delle altre chat.
-- Le altre chat al lavoro:
-  - `dinamica-reversibile`: terra solida, `src/dinamica/`;
-  - `vita` e `vita-anatomia`: creature, `src/vita/`;
-  - Copibolo, nel repo `Artismi/mader`.
-
-  I loro file si leggono soltanto.
+## Come ho lavorato
+- **Numeri:** ogni numero ha il suo segno.
+  - [R]: viene dalla letteratura;
+  - [L] o «A MANO, dichiarato»: è una scelta;
+  - «[a memoria]»: la fonte è ricordata, non riletta. Sono così Mayer, Rühlmann, Baldock, Bennett ed Epstein.
+- **Soglie:** nessuna soglia di prova è stata allargata.
+- **Caso:** viene solo dagli indirizzi.
+- **Altri rami:** i file delle altre chat li ho solo letti. Sono `dinamica-reversibile` (`src/dinamica/`), `vita` e `vita-anatomia` (`src/vita/creatura.js`), e Copibolo nel repo `Artismi/mader`. Ho unito solo `dinamica-reversibile` nel mio ramo.
