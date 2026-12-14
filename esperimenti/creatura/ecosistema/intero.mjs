@@ -5,10 +5,16 @@ import * as CO from '../../../src/camera/cosmo.js'; import { biosferaIntera } fr
 const catalogo = process.env.CATALOGO ? JSON.parse(fs.readFileSync(process.env.CATALOGO, 'utf8')) : null, base = process.env.CATALOGO ? process.env.CATALOGO.replace(/[^/]*$/, '') : '', letti = new Map();
 const testo = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : zlib.gunzipSync(fs.readFileSync(f + '.gz')).toString('utf8'));
 const leggi = (f) => { const g = f.startsWith('/') ? f : base + f; if (!letti.has(g)) letti.set(g, [JSON.parse(testo(g + '.json')), JSON.parse(testo(g + '.stato'))]); return letti.get(g); };
-const rivaluta = (v, qui) => misuraCorpo(...leggi(v.file), qui);
+// GIRI=n: i corpi si riadattano alla taglia di ogni nicchia per n giri; ogni corpo riadattato resta su disco (MEMORIA, cartella) per
+// corpo di partenza, taglia, temperatura al grado e ossigeno a due cifre, e non si rifà
+const GIRI = +(process.env.GIRI ?? 0), MEM = process.env.MEMORIA ?? 'memoria_corpi'; if (GIRI) fs.mkdirSync(MEM, { recursive: true });
+const rivaluta = (v, qui) => { if (!qui.giri) { const m = misuraCorpo(...leggi(v.file), qui); if (GIRI && qui.raggio) console.error(`  rivalutato ${v.file.split(/[\/\\]/).slice(-3).join('_')} r ${qui.raggio.toPrecision(3)}: R* ${m.R.toPrecision(3)}`); return m; }
+  const nome = `${MEM}/${v.file.split(/[\/\\]/).slice(-3).join('_')}_r${qui.raggio.toPrecision(3)}_T${Math.round(qui.T)}_O${qui.O2.toPrecision(2)}_g${qui.giri}.json`;
+  if (fs.existsSync(nome)) return JSON.parse(fs.readFileSync(nome, 'utf8'));
+  const t = Date.now(), m = misuraCorpo(...leggi(v.file), qui); fs.writeFileSync(nome, JSON.stringify(m)); console.error(`  corpo ${nome}: R* ${m.R.toPrecision(3)} in ${((Date.now() - t) / 1000).toFixed(0)} s`); return m; };
 for (const sp of process.argv.slice(2)) {
   const [s, p] = sp.split(':').map(Number), S = CO.sistema(1, 0, s), P = S.pianeti.find((x) => x.id === p), L = `cosmo 1/galassia 0/stella ${s}/pianeta ${p}`;
-  const b = biosferaIntera(P, S.stella, L, { rami: { [`${L}/vita/abiogenesi`]: 1, [`${L}/vita/fotosintesi_ossigenica`]: 1 }, chiave: { cosmo: 1, galassia: 0, stella: s, pianeta: p }, catalogo, rivaluta });
+  const b = biosferaIntera(P, S.stella, L, { rami: { [`${L}/vita/abiogenesi`]: 1, [`${L}/vita/fotosintesi_ossigenica`]: 1 }, chiave: { cosmo: 1, galassia: 0, stella: s, pianeta: p }, catalogo, rivaluta, giri: GIRI });
   console.log(`\n${L}`); for (const x of b.perche) console.log('  perché:', x);
   if (!b.quante) continue;
   console.log(`  ${b.nicchie.length} nicchie, ${b.quante} specie su 1 km², radice ${b.tronco.T.toFixed(0)} Ma`);

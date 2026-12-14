@@ -266,7 +266,7 @@ export function corpoDaiCaratteri(x, T) {
   return { raggio: r, Re, cellula: Re < 1, lungo: mm(a * Math.exp(x[3])), largo: mm(a), alto: mm(a * Math.exp(x[4])), luce: +(0.9 * sig(x[1])).toFixed(3), bocca: +(0.9 * sig(x[2])).toFixed(3),
     tessuti: Object.fromEntries(['assorbe', 'digerisce', 'contrae', 'sostiene', 'trasporta'].map((k, i) => [k, +(e[i] / se).toFixed(3)])), modo: Re < 1 ? 'cellula' : x[10] > 0 ? 'nuota' : 'sta fermo' };
 }
-export function biosferaIntera(P, stella, luogo, { rami = {}, chiave = null, area = null, mvp = BIOSFERA.mvp, prof = MARE_PIANETA.strato, opz = {}, catalogo = null, rivaluta = null, geni = GENI, deriva = CARATTERI.deriva, memoria = CARATTERI.memoria, ritmo = CARATTERI.ritmo, passo = CARATTERI.passo, quota = CARATTERI.quota, cresta = CARATTERI.cresta, memoriaCresta = CARATTERI.memoriaCresta } = {}) {
+export function biosferaIntera(P, stella, luogo, { rami = {}, chiave = null, area = null, mvp = BIOSFERA.mvp, prof = MARE_PIANETA.strato, opz = {}, catalogo = null, rivaluta = null, geni = GENI, deriva = CARATTERI.deriva, memoria = CARATTERI.memoria, ritmo = CARATTERI.ritmo, passo = CARATTERI.passo, quota = CARATTERI.quota, cresta = CARATTERI.cresta, memoriaCresta = CARATTERI.memoriaCresta, giri = 0 } = {}) {
   const albero = alberoDelPianeta(P, stella, luogo), m = mareDelPianeta(P, stella, luogo, { rami, chiave }), perche = [...m.perche];
   const fine = (motivo, extra = {}) => ({ luogo, mare: m, nicchie: [], quante: 0, perche: [...perche, motivo], ...extra });
   if (!albero.esiste) return fine(albero.perche);
@@ -283,6 +283,9 @@ export function biosferaIntera(P, stella, luogo, { rami = {}, chiave = null, are
     corpi = (t) => {
       if ((4 * t.r * t.r * 10) / nu < 1 || t.r < 3e-4 || t.r > 3e-2) return null;
       if (!memo.has(t.k)) { const cand = []; for (const ci of ['acqua', 'preda']) cand.push(...piuVicini(catalogo.filter((v) => v.cibo === ci), t.r, m)); const p = cand.map((v) => ({ v, x: rivaluta(v, { T: m.T, O2: m.O2, raggio: t.r }) })).filter((p) => p.x.R > 0 && isFinite(p.x.R)).sort((a, b) => a.x.R - b.x.R)[0];
+        // giri > 0: il migliore a quella taglia non è solo rivalutato ma riadattato (la ricerca di creatura.js riparte da lui per quei
+        // giri): la comunità usa il corpo che a quella taglia, temperatura e ossigeno spende meno, non quello trovato altrove
+        if (p && giri > 0) { const y = rivaluta(p.v, { T: m.T, O2: m.O2, raggio: t.r, giri }); if (y.R > 0 && y.R < p.x.R) { p.prima = p.x.R; p.x = y; } }
         memo.set(t.k, p ? { aF: (p.x.tot / (p.x.R * p.x.Cb)) * 86400, resp: (p.x.tot / p.x.Cb) * 86400, nome: `${p.x.cibo} ${p.x.modo}` } : null); }
       return memo.get(t.k);
     };
