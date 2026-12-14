@@ -162,11 +162,21 @@ struct Bl { id: vec3<i32>, r: vec3<f32>, dc: f32, h: vec3<f32> };
 // CARATTERE DEL BANCO (dossier 24): la parete è una pila di banchi spessi 15–60 m, ognuno con la sua tessitura. Ritorna
 // (scala dei blocchi, ampiezza del rilievo, rientro del banco in m): massiccio (blocchi ×2, rilievo ×0,5: lastre lisce),
 // normale, fratturato (blocchi ×0,7, rilievo ×1,6) o a strati sottili (blocchi ×0,4, rientra di 2–4 m: la cengia nasce lì).
+fn carattere(b: i32) -> vec3<f32> {
+  let u = 0.5 + 0.5 * h2(vec2<i32>(b, 31));
+  if (u < 0.3) { return vec3<f32>(2.0, 0.5, 0.0); } if (u < 0.55) { return vec3<f32>(1.0, 1.0, 0.0); } if (u < 0.8) { return vec3<f32>(0.7, 1.6, 0.0); }
+  return vec3<f32>(0.4, 0.8, 3.0);
+}
 fn banco(p: vec3<f32>) -> vec3<f32> {
-  let zb = p.z / 35.0 + 0.4 * rum(vec3<f32>(p.xy / 400.0, 11.0)); let b = i32(floor(zb)); let u = 0.5 + 0.5 * h2(vec2<i32>(b, 31));
-  let bordo = smoothstep(0.0, 0.06, fract(zb)) * smoothstep(1.0, 0.94, fract(zb));     // fra due banchi il passaggio è netto ma non a gradino
-  var c = vec3<f32>(1.0, 1.0, 0.0);
-  if (u < 0.3) { c = vec3<f32>(2.0, 0.5, 0.0); } else if (u < 0.55) { c = vec3<f32>(1.0, 1.0, 0.0); } else if (u < 0.8) { c = vec3<f32>(0.7, 1.6, 0.0); } else { c = vec3<f32>(0.4, 0.8, 3.0 * bordo); }
+  // il carattere passa da un banco al successivo in modo graduale (ultimo 30 % del banco): prima il cambio netto disegnava
+  // uno spigolo orizzontale lungo tutta la parete. Il rientro dei banchi sottili (cengia) c'è solo a tratti (~45 %, 60 m)
+  let zb = p.z / 35.0 + 0.4 * rum(vec3<f32>(p.xy / 400.0, 11.0)); let b = i32(floor(zb)); let f = fract(zb);
+  // scala dei blocchi: intera per banco, con confine frastagliato (±0,3 banchi, rumore a 15 e 5 m) invece che sfumata (la
+  // scala sfumata comprimeva la rete di fratture in fasce puntinate); ampiezza e rientro sfumano
+  let bs = i32(floor(zb + 0.3 * rum(p / 15.0 + vec3<f32>(13.0)) + 0.12 * rum(p / 5.0 + vec3<f32>(14.0))));
+  var c = mix(carattere(b), carattere(b + 1), smoothstep(0.7, 1.0, f)); c.x = carattere(bs).x;
+  let tratto = smoothstep(0.05, 0.45, rum(vec3<f32>(p.xy / 60.0, f32(b) * 3.1)));
+  c.z = c.z * tratto * smoothstep(0.0, 0.15, f) * smoothstep(1.0, 0.85, f);
   return c;
 }
 fn bloccoGiunti(p: vec3<f32>, s: f32) -> Bl {
@@ -191,15 +201,16 @@ fn coloreDolomia(p: vec3<f32>, base: vec3<f32>, fp: f32) -> vec3<f32> {
   // chiazze ocra e grigie a 120 e 35 m (rumore allungato in verticale: le macchie colano)
   // la parte grande resta a macchie (120 m); a scala di blocco (18 m) un blocco su cinque è una cicatrice di crollo recente,
   // ocra-arancio a spigoli vivi (ossidi non ancora coperti dalla patina grigia) [a memoria, DEBOLE]
-  let bo = bloccoGiunti(p, 18.0); let cic = select(0.0, 1.0, h3(bo.id + vec3<i32>(4, 4, 4)) > 0.6) * vis(18.0, fp) + 0.2 * (1.0 - vis(18.0, fp));
+  let cic = select(0.2 * (1.0 - vis(18.0, fp)) + select(0.0, 1.0, h3(bloccoGiunti(p, 18.0).id + vec3<i32>(4, 4, 4)) > 0.6) * vis(18.0, fp), 1.0 - eta(p), P.foto > 0.5);
   let o = 0.7 * rum(vec3<f32>(p.xy / 120.0, p.z / 300.0)) + 1.2 * cic - 0.3;
   // patina della dolomia esposta: grigio-bruna calda, con chiazze arancio (ossidi di ferro dove la roccia è caduta da poco)
   // e grigio-azzurre (superfici vecchie); escursione ±20 % come nelle foto di Sella e Sassolungo [misurato a occhio, DEBOLE]
   c = c * vec3<f32>(1.0, 0.94, 0.84) * mix(vec3<f32>(0.78, 0.80, 0.85), vec3<f32>(1.18, 0.98, 0.76), smoothstep(-0.6, 1.2, o));
   // bancate: spessore 2–6 m, ±8 %
   let zb = p.z / 4.0 + 0.8 * rum(p / 40.0); let hb = h2(vec2<i32>(i32(floor(zb)), 5));
-  c = c * (1.0 + 0.08 * wv * hb * vis(4.0, fp));
-  c = c * (1.0 + 0.07 * wv * h2(vec2<i32>(i32(floor(p.z / 35.0 + 0.4 * rum(vec3<f32>(p.xy / 400.0, 11.0)))), 37))); // tinta del banco ±7 %
+  c = c * (1.0 + mix(0.08, 0.04 * smoothstep(0.0, 0.6, rum(vec3<f32>(p.xy / 50.0, zb))), P.foto) * wv * hb * vis(4.0, fp)); // con FOTO a tratti
+  { let zt = p.z / 35.0 + 0.4 * rum(vec3<f32>(p.xy / 400.0, 11.0)); let bt = i32(floor(zt));                 // tinta del banco ±7 %, sfumata fra banchi
+    c = c * (1.0 + 0.07 * wv * mix(h2(vec2<i32>(bt, 37)), h2(vec2<i32>(bt + 1, 37)), smoothstep(0.6, 1.0, fract(zt)))); }
   // colature nere: rumore 3D stirato × 40 in verticale, strette (3–12 m) e lunghe; ~20 % della parete
   let s1 = rum(vec3<f32>(p.xy / 3.0, p.z / 120.0) + 1.7); let s2 = rum(vec3<f32>(p.xy / 12.0, p.z / 300.0) + 9.1);
   let w1 = vis(3.0, fp); let w2 = vis(12.0, fp);
@@ -217,13 +228,14 @@ fn coloreDolomia(p: vec3<f32>, base: vec3<f32>, fp: f32) -> vec3<f32> {
   c = c * mix(vec3<f32>(1.0), vec3<f32>(1.04, 1.0, 0.93), 0.6 * sud);
   // blocchi dei giunti (strati + due famiglie verticali, bloccoGiunti) a 5 e 1,5 m: tinta del blocco ±10 %, fessura come
   // ombra larga almeno 0,6 pixel (non una riga nera). Prima era un Voronoi: mosaico di fango secco, non dolomia (dossier 24)
-  for (var o = 0; o < 2; o++) { let sb = select(1.5, 5.0, o == 0); let w = vis(sb, fp); if (w <= 0.0) { continue; }
+  for (var o = 0; o < 2; o++) { let sb = select(1.5, 5.0, o == 0); let w = vis(sb, fp) * (1.0 - P.foto); if (w <= 0.0) { continue; } // con FOTO le fessure le fa la geometria
     let bl = bloccoGiunti(p + vec3<f32>(f32(o) * 31.0), sb);
     let crk = 1.0 - smoothstep(0.0, max(0.04 * sb, 0.6 * fp), bl.dc);
     c = c * mix(1.0, (1.0 + 0.10 * h3(bl.id)) * (1.0 - 0.25 * crk), w * mix(0.3, 1.0, wv)); }
   // cenge: ogni 25–60 m una fascia di 2–4 m più chiara (detrito e neve sui ripiani)
   let zc = p.z / 40.0 + 0.6 * rum(vec3<f32>(p.xy / 200.0, 3.0)); let fc = fract(zc); let lc = smoothstep(0.0, 0.03, fc) * smoothstep(0.09, 0.05, fc);
-  c = c * (1.0 + wv * (0.25 * lc * vis(3.0, fp) + 0.025 * (1.0 - vis(3.0, fp))));
+  let tc = mix(1.0, smoothstep(0.1, 0.6, rum(vec3<f32>(p.xy / 80.0, floor(zc) * 2.3))), P.foto);   // con FOTO cenge a tratti
+  c = c * (1.0 + wv * tc * (0.25 * lc * vis(3.0, fp) + 0.025 * (1.0 - vis(3.0, fp))));
   return c;
 }
 // scanalature verticali (canali e costole di 4–30 m): gradiente orizzontale di uno spostamento stirato in verticale
@@ -428,25 +440,152 @@ fn dettaglio(p: vec3<f32>, fp: f32) -> vec3<f32> {
 // livelli: blocchi da 18 m e da 6 m (×carattere del banco). Ne vengono facce verticali, spigoli, fessure profonde, gradini e
 // tettini con strapiombo, che una mappa di quote non può avere. Tre livelli: 45 m (pilastri, sporgenza fino a 10 m), 18, 6 m. Un blocco su sei manca (crollato): lì affiora il nucleo.
 fn sdBox(q: vec3<f32>, b: vec3<f32>, r: f32) -> f32 { let d = abs(q) - b + vec3<f32>(r); return length(max(d, vec3<f32>(0.0))) + min(max(d.x, max(d.y, d.z)), 0.0) - r; }
-fn livelloBlocchi(p: vec3<f32>, d0: f32, s: f32, aMax: f32, k: i32) -> f32 {
-  let bl = bloccoGiunti(p + vec3<f32>(f32(k) * 83.0), s);
-  if (h3(bl.id + vec3<i32>(9, k, 2)) < -0.66) { return 1e3; }                 // crollato
-  let a = aMax * (0.25 + 0.75 * (0.5 + 0.5 * h3(bl.id + vec3<i32>(1, 1, k))));
-  let g = max(0.12, 0.025 * s) * (0.6 + 0.8 * (0.5 + 0.5 * h3(bl.id + vec3<i32>(5, k, 5))));
-  let tilt = 0.08 * dot(bl.r, normalize(vec3<f32>(h3(bl.id + vec3<i32>(2, 7, k)), h3(bl.id + vec3<i32>(8, k, 3)), 0.5 * h3(bl.id + vec3<i32>(k, 6, 2))) + vec3<f32>(0.001)));
-  return max(d0 - a - tilt, sdBox(bl.r, bl.h - vec3<f32>(g), min(0.3, 0.05 * s)));
+// Rugosità misurata sulle pareti LiDAR 2,5 m di Sassolungo, Odle e Sella (strumenti/rugosita_pareti.py, [misurato]):
+// RMS orizzontale del rilievo ≈ 0,17·L (L = 10 m: 1,3–1,7 m; 5 m: 0,5–0,9 m; 40 m: 7,2–7,8 m). La forma sopra 10 m la dà
+// già il rilievo amplificato (2,2 m a 10 m, 8,5 a 40); lo shader aggiunge solo le scale 10, 4 e 1,6 m, con ampiezza scelta
+// perché l'RMS di ogni livello sia ~0,16·L (A·u², u uniforme → RMS 0,45·A). Per sottrazione: in ogni cella dei giunti la
+// faccia è un piano inclinato fino a ±14° che rientra nella roccia di A·u² (u² : quasi tutte poco, poche molto); una cella
+// su dieci rientra del doppio (blocco caduto: sopra resta il tetto). Spigoli vivi, nessun arrotondamento: sono fratture.
+// Fratture non a mattoni: (1) strati di spessore molto variabile (confini su griglia sfasata ±45 %: spessori 0,1–1,9 volte la
+// media); (2) giunti verticali persistenti: la loro posizione cambia solo ogni 3–6 strati, quindi attraversano più strati
+// di fila come nelle pareti vere; (3) il rientro di una cella è un campo liscio (scala 4 celle) letto al suo centro più una
+// parte propria; i giunti chiusi (metà) non fanno gradino. Ne restano grandi superfici continue rotte da pochi gradini.
+fn confine(k: i32, T: f32, seme: i32) -> f32 { return (f32(k) + 0.45 * h2(vec2<i32>(k, seme))) * T; }
+fn livelloFratture(p: vec3<f32>, s: f32, A: f32, k: i32) -> f32 {
+  let T = 0.5 * s;                                                               // spessore medio dello strato
+  // strati: leggera immersione (fino a ~4°) e ondulazione su 6 s
+  let zs = p.z + 0.07 * dot(p.xy, vec2<f32>(cos(P.dirG + 1.0), sin(P.dirG + 1.0))) + 0.15 * T * rum(vec3<f32>(p.xy / (6.0 * s), 12.0 + f32(k)));
+  var b = i32(floor(zs / T)); if (zs < confine(b, T, 40 + k)) { b -= 1; } else if (zs >= confine(b + 1, T, 40 + k)) { b += 1; }
+  let g = i32(floor(f32(b) / (3.0 + 3.0 * (0.5 + 0.5 * h2(vec2<i32>(b / 6, 50 + k))))));   // gruppo di strati con gli stessi giunti
+  // giunti: direzione ±10° per gruppo di strati, pendenza 75–90° (normale con componente verticale fino a 0,27); terza
+  // famiglia di taglio obliqua, immersa ~60°, a passo 2,5 s: spezza la griglia ortogonale
+  let a = P.dirG + 0.17 * h2(vec2<i32>(g, 51 + k)); let n1 = vec2<f32>(cos(a), sin(a)); let n2 = vec2<f32>(-n1.y, n1.x);
+  let N1 = normalize(vec3<f32>(n1, 0.27 * h2(vec2<i32>(g, 52 + k)))); let N2 = normalize(vec3<f32>(n2, 0.27 * h2(vec2<i32>(g, 53 + k))));
+  let a3 = a + 0.6 + 0.3 * h2(vec2<i32>(g, 54 + k)); let N3 = vec3<f32>(0.87 * cos(a3), 0.87 * sin(a3), 0.5);
+  let u = dot(p, N1) / s; let v = dot(p, N2) / (1.7 * s); let w3 = dot(p, N3) / (2.5 * s);
+  var i3 = i32(floor(w3)); if (w3 < f32(i3) + 0.45 * h2(vec2<i32>(i3, 80 + g))) { i3 -= 1; }
+  var i1 = i32(floor(u)); if (u < f32(i1) + 0.45 * h2(vec2<i32>(i1, 60 + g))) { i1 -= 1; }
+  var i2 = i32(floor(v)); if (v < f32(i2) + 0.45 * h2(vec2<i32>(i2, 70 + g))) { i2 -= 1; }
+  let id = vec3<i32>(b + 7919 * i3, i1, i2);
+  // posizione nella cella in coordinate locali (m) e centro della cella ricavato da lì (il vecchio centro orizzontale,
+  // con giunti inclinati, a 3000 m di quota cadeva a centinaia di metri: facce impazzite)
+  let lr = vec3<f32>((u - f32(i1) - 0.5) * s, (v - f32(i2) - 0.5) * 1.7 * s, (zs / T - f32(b) - 0.5) * T);
+  let cen = p - lr.x * N1 - lr.y * N2 - vec3<f32>(0.0, 0.0, lr.z);
+  let liscio = 0.5 + 0.5 * rum(cen / (4.0 * s) + vec3<f32>(f32(k) * 7.0));       // rientro coerente fra celle vicine
+  let aperta = h3(id + vec3<i32>(3, 3, k)) > 0.0;
+  let u0 = 0.5 + 0.5 * h3(id + vec3<i32>(1, 1, k));
+  var dr = A * liscio * liscio; if (aperta) { dr = A * (0.6 * liscio * liscio + 0.4 * u0 * u0); }
+  if (h3(id + vec3<i32>(9, k, 2)) > 0.85) { dr += A * (0.8 + 0.6 * u0); }        // blocco caduto: sopra resta il tetto
+  // faccia leggermente inclinata, solo verso l'interno (prima poteva sporgere fino a 2 m: pezzi in volo sulle creste)
+  let dir = normalize(vec3<f32>(h3(id + vec3<i32>(2, 7, k)), h3(id + vec3<i32>(8, k, 3)), h3(id + vec3<i32>(k, 6, 2))) + vec3<f32>(0.001));
+  let rr = clamp(lr, -vec3<f32>(s, 1.7 * s, T), vec3<f32>(s, 1.7 * s, T)); let rmax = length(vec3<f32>(s, 1.7 * s, T));
+  return dr + select(0.0, 0.12 * (dot(rr, dir) + rmax), aperta);
+}
+// PLACCHE (dossier 24). La parete dolomitica è fatta di placche: superfici continue di decine di metri, rotte da poche
+// fratture lunghe. Il rilievo sotto i 10 m sta in pochi elementi, non in ogni cella:
+//  · placca: ondulazione continua (rumore a 25 e 8 m);
+//  · fratture rade: due famiglie verticali (passo medio 28 e 45 m, irregolare ±45 %) e i giunti di strato principali
+//    (passo 14 m); attraversandole la placca fa un piccolo gradino (passeggiata casuale di ±0,8 m: le placche vicine sono
+//    quasi complanari) e lungo la traccia c'è la fessura (V larga 0,3–1,2 m, profonda 0,4–2 m, aperta a tratti);
+//  · fessure minori: passo 7 m, solo intaglio, persistenza 40 %;
+//  · nicchie di crollo: una cella su quindici fra le fratture rientra di 1–3,5 m (sopra resta il tetto).
+// Ampiezze scelte per l'RMS misurato ≈ 0,17·L sotto 10 m [misurato su LiDAR]; spaziature [a memoria, DEBOLI].
+// ETÀ DELLA SUPERFICIE (dossier 24): 0 = frattura fresca (crollo recente: spigoli vivi, colore ocra-arancio degli ossidi
+// non ancora patinati), 1 = superficie vecchia (spigoli arrotondati e sbreccati dall'alterazione, patina grigia). I crolli
+// recenti sono a chiazze (70 e 20 m), ~30 % della parete [a memoria, DEBOLE].
+fn eta(p: vec3<f32>) -> f32 { return smoothstep(-0.35, 0.45, rum(p / 70.0 + vec3<f32>(91.0)) + 0.4 * rum(p / 20.0 + vec3<f32>(92.0))); }
+fn famiglia(x: f32, passo: f32, seme: i32, et: f32) -> vec3<f32> {        // (indice del piano più vicino, distanza, distanza con segno)
+  var i = i32(floor(x / passo)); let c0 = (f32(i) + 0.45 * h2(vec2<i32>(i, seme))) * passo; if (x < c0) { i -= 1; }
+  let a = (f32(i) + 0.45 * h2(vec2<i32>(i, seme))) * passo; let b = (f32(i + 1) + 0.45 * h2(vec2<i32>(i + 1, seme))) * passo;
+  if (x - a < b - x) { return vec3<f32>(f32(i), x - a, x - a); }
+  return vec3<f32>(f32(i + 1), b - x, x - b);
+}
+// FRATTURE DI LUNGHEZZA FINITA (dossier 24): ogni piano è aperto solo a segmenti lunghi lseg (5–50 m, sfasati), aperti
+// con probabilità pa; ai capi la frattura si assottiglia a punta (20 % del segmento). Ritorna l'apertura 0–1 nel punto.
+fn apertura(id: i32, lungo: f32, lseg: f32, pa: f32, seme: i32) -> f32 {
+  let l = lseg * (0.3 + 1.4 * (0.5 + 0.5 * h2(vec2<i32>(id, seme + 3))));
+  let tt = lungo / l + h2(vec2<i32>(id, seme + 4)); let sg = i32(floor(tt)); let fr = fract(tt);
+  if (0.5 + 0.5 * h3(vec3<i32>(id, sg, seme + 5)) > pa) { return 0.0; }
+  return smoothstep(0.0, 0.2, fr) * smoothstep(1.0, 0.8, fr);
+}
+// gradino locale: le due labbra della frattura sono spostate di ±j/2 solo entro ~6 m, e lo spostamento segue l'apertura
+// (zero ai capi): le placche restano complanari lontano dalle fratture, niente gradini che corrono per tutta la parete
+fn gradino(sd: f32, id: i32, op: f32, w: f32, seme: i32) -> f32 {
+  let j = 0.7 * h2(vec2<i32>(id, seme + 500)); return 0.5 * j * op * clamp(sd / max(w, 0.05), -1.0, 1.0) * exp(-abs(sd) / 6.0);
+}
+fn fessura(dist: f32, id: i32, seme: i32, op: f32) -> f32 {
+  if (op <= 0.0) { return 0.0; }
+  let w = 0.3 + 0.9 * (0.5 + 0.5 * h2(vec2<i32>(id, seme + 1))); let dp = 0.4 + 1.6 * (0.5 + 0.5 * h2(vec2<i32>(id, seme + 2)));
+  return op * dp * pow(max(0.0, 1.0 - dist / (w * (0.4 + 0.6 * op))), 0.8);   // V viva   // profilo arrotondato al fondo, labbri smussati
 }
 fn sdRoccia(p: vec3<f32>, d0: f32, fp: f32) -> f32 {
-  let bc = banco(p); var d = d0 + 0.5 + bc.z;                                   // nucleo (rientra di più nei banchi sottili)
-  let s0 = 45.0 * bc.x; let s1 = 18.0 * bc.x; let s2 = 6.0 * bc.x; let a0 = 10.0 * bc.y; let a1 = 5.0 * bc.y; let a2 = 1.2 * bc.y;
-  // sotto ~3 impronte di pixel il livello si sostituisce con la sua sporgenza media (niente sfarfallio)
-  let w1 = smoothstep(2.0 * fp, 5.0 * fp, s1 * 0.5); let w2 = smoothstep(2.0 * fp, 5.0 * fp, s2 * 0.5);
-  let w0 = smoothstep(2.0 * fp, 5.0 * fp, s0 * 0.5);
-  var l0 = d0 - 0.5 * a0; if (w0 > 0.0) { l0 = mix(l0, livelloBlocchi(p, d0, s0, a0, 2), w0); }
-  var l1 = d0 - 0.5 * a1; if (w1 > 0.0) { l1 = mix(l1, livelloBlocchi(p, d0, s1, a1, 0), w1); }
-  var l2 = d0 - 0.5 * a2; if (w2 > 0.0) { l2 = mix(l2, livelloBlocchi(p, d0, s2, a2, 1), w2); }
-  d = min(d, min(l0, min(l1, l2)));
-  return d - 0.15 * frattale(p, P.bR, fp);                                      // grana fine
+  let bc = banco(p);
+  let a = P.dirG; let n1 = vec2<f32>(cos(a), sin(a)); let n2 = vec2<f32>(-n1.y, n1.x);
+  // tracce delle fratture irregolari: deformazione 3D a quattro ottave (40, 12, 4, 1,3 m; ampiezza ~8 % della scala), così
+  // ondeggiano, si spezzano e cambiano lungo la verticale invece di essere piani dritti
+  let wq = vec3<f32>(3.0 * rum(p / 40.0 + vec3<f32>(21.0)) + 1.0 * rum(p / 12.0 + vec3<f32>(31.0)), 3.0 * rum(p / 40.0 + vec3<f32>(22.0)) + 1.0 * rum(p / 12.0 + vec3<f32>(32.0)), 1.5 * rum(p / 40.0 + vec3<f32>(23.0)) + 0.6 * rum(p / 12.0 + vec3<f32>(33.0)))
+         + (0.35 * rum(p / 4.0 + vec3<f32>(41.0)) + 0.12 * rum(p / 1.3 + vec3<f32>(51.0))) * vec3<f32>(1.0, 1.0, 0.6) * smoothstep(fp, 3.0 * fp, 1.3);
+  // direzioni che cambiano fino a ±15° da un gruppo di strati (~40 m) all'altro, indipendenti per le due famiglie (non più
+  // ortogonali), e tracce che curvano su 120 m (8 m di freccia)
+  let gq = i32(floor((p.z + 20.0 * rum(vec3<f32>(p.xy / 300.0, 71.0))) / 40.0));
+  let a1 = a + 0.26 * h2(vec2<i32>(gq, 72)); let a2 = a + 1.57 + 0.26 * h2(vec2<i32>(gq, 73));
+  let curva = 8.0 * vec2<f32>(rum(p / 120.0 + vec3<f32>(74.0)), rum(p / 120.0 + vec3<f32>(75.0)));
+  let x1 = dot(p.xy, vec2<f32>(cos(a1), sin(a1))) + wq.x + curva.x; let x2 = dot(p.xy, vec2<f32>(cos(a2), sin(a2))) + wq.y + curva.y;
+  let zs = p.z + 0.06 * dot(p.xy, vec2<f32>(cos(a + 1.0), sin(a + 1.0))) + wq.z;
+  let et = eta(p);
+  // giunti di strato principali a spessore variabile (5–25 m): la quota si deforma con un rumore lento della quota stessa
+  let zsw = zs + 9.0 * rum(vec3<f32>(p.xy / 500.0, zs / 45.0 + 17.0));
+  let f1 = famiglia(x1, 28.0 * bc.x, 101, et); let f2 = famiglia(x2, 45.0 * bc.x, 202, et); let fb = famiglia(zsw, 14.0 * bc.x, 303, et);
+  // aperture lungo la traccia: le verticali a segmenti lungo la quota (lseg 30 m) e lungo la direzione; i giunti di strato a
+  // segmenti orizzontali (lseg 25 m, solo 30 %)
+  let op1 = apertura(i32(f1.x), zs + 0.3 * x2, 30.0, 0.55, 101); let op2 = apertura(i32(f2.x), zs + 0.3 * x1, 30.0, 0.45, 202);
+  let opb = apertura(i32(fb.x), x1 + 0.5 * x2, 18.0, 0.15, 303);   // giunti di strato: pochi e corti (righe orizzontali)
+  let wg = 0.04 + 0.5 * et;   // gradini stretti: la dolomia si rompe a spigolo vivo
+  var d = d0 + bc.z + gradino(f1.z, i32(f1.x), op1, wg, 101) + gradino(f2.z, i32(f2.x), op2, wg, 202) + 0.25 * gradino(fb.z, i32(fb.x), opb, wg, 303);
+  // placca: ondulazione continua
+  d += 0.9 * bc.y * rum(vec3<f32>(p.x / 25.0, p.y / 25.0, zs / 25.0)) * smoothstep(2.0 * fp, 6.0 * fp, 25.0)
+     + 0.35 * bc.y * rum(vec3<f32>(p / 8.0) + vec3<f32>(5.0)) * smoothstep(2.0 * fp, 6.0 * fp, 8.0);
+  // fessure lungo le fratture (sotto 2 pixel l'intaglio si sfuma nella media)
+  let vf = smoothstep(0.5 * fp, 2.0 * fp, 1.0);
+  d += vf * max(fessura(f1.y, i32(f1.x), 101, op1), max(fessura(f2.y, i32(f2.x), 202, op2), 0.35 * fessura(fb.y, i32(fb.x), 303, opb)));
+  // fessure minori (passo 7 m, solo intaglio, persistenza 40 %)
+  // rete di fratture minori (dossier 24), eterogenea: una DENSITÀ di fratturazione decide dove compaiono le quattro scale
+  // (25, 9, 3,5, 1,4 m): zone massicce (densità bassa: solo placche) e zone fratturate (tutte le scale), più fitte entro ~6 m
+  // dalle fratture grandi aperte (zona di danneggiamento). Celle Voronoi 3D con allungamento (1–2,2) e orientamento che
+  // cambiano da zona a zona (150 m); ogni cella ha faccia propria e la fessura sui lati, aperta al 60 %. Il livello da 25 m
+  // spezza le pieghe verticali lisce della forma di base (effetto tenda). Pesi e soglie [a memoria, DEBOLI].
+  let dann = max(op1 * exp(-f1.y / 6.0), op2 * exp(-f2.y / 6.0));
+  let dens = clamp(smoothstep(-0.5, 0.7, rum(p / 90.0 + vec3<f32>(81.0)) + 0.5 * rum(p / 30.0 + vec3<f32>(82.0))) + 0.6 * dann, 0.0, 1.0);
+  // allungamento e orientamento costanti per zona (celle irregolari di ~150 m): variati con continuità comprimevano la rete
+  // in rigature ondulate
+  let zona = voronoi(p / vec3<f32>(150.0, 150.0, 110.0) + vec3<f32>(85.0)).id;
+  let allung = 1.0 + 1.2 * (0.5 + 0.5 * h3(zona + vec3<i32>(1, 2, 3))); let rot = 0.5 * h3(zona + vec3<i32>(4, 5, 6));
+  let tau = 0.6 * h3(zona + vec3<i32>(7, 8, 9)); let ct = cos(tau); let st2 = sin(tau);   // asse di allungamento inclinato ±35° per zona
+  let cr = cos(rot); let sr = sin(rot); let xr = cr * x1 - sr * x2; let yr = sr * x1 + cr * x2;
+  var sv = 25.0; var Av = 2.6;
+  for (var o = 0; o < 4; o++) {
+    let wv = smoothstep(1.5 * fp, 4.0 * fp, sv); if (wv <= 0.0) { break; }
+    let soglia = select(select(select(0.6, 0.35, o == 2), 0.15, o == 1), 0.35, o == 0);
+    let wd = smoothstep(soglia, soglia + 0.35, dens); if (wd <= 0.0) { sv *= 0.37; Av *= 0.37; continue; }
+    let q = vec3<f32>((ct * xr - st2 * zs) / sv, yr / (1.2 * sv), (st2 * xr + ct * zs) / (allung * sv)) + vec3<f32>(f32(o) * 17.0);
+    let v = voronoi(q); let u = 0.5 + 0.5 * h3(v.id + vec3<i32>(3, o, 1));
+    let dir = normalize(vec3<f32>(h3(v.id + vec3<i32>(5, 1, o)), h3(v.id + vec3<i32>(o, 2, 6)), h3(v.id + vec3<i32>(7, o, 3))) + vec3<f32>(0.001));
+    let lato = 0.5 * (v.f2 - v.f1) * sv;
+    let apc = h3(v.id + vec3<i32>(8, 8, o)) > -0.2;
+    let wc = (0.06 + 0.18 * et) * sv / 9.0;
+    d += wv * wd * (Av * u * u + 0.25 * Av * (dot(v.r, dir) + 1.0) + select(0.0, (0.5 + 0.5 * u) * Av * 0.6 * pow(max(0.0, 1.0 - lato / wc), 0.8), apc));
+    sv *= 0.37; Av *= 0.37; }
+  // nicchie di crollo: celle fra fratture che rientrano (sopra resta il tetto)
+  let cid = vec3<i32>(i32(f1.x), i32(f2.x), i32(fb.x));
+  if (h3(cid + vec3<i32>(7, 7, 7)) > 0.87) { d += 1.0 + 2.5 * (0.5 + 0.5 * h3(cid + vec3<i32>(8, 8, 8))); }
+  // bordi sbreccati: entro 1,5 m da una frattura aperta la roccia è scheggiata (rumore a 0,7 m, solo verso l'interno)
+  let vic = 1.0 - smoothstep(0.0, 1.5, min(select(9.0, f1.y, op1 > 0.3), min(select(9.0, f2.y, op2 > 0.3), select(9.0, fb.y, opb > 0.3))));
+  d += et * vic * 0.35 * (0.5 + 0.5 * rum(p / 0.7 + vec3<f32>(61.0))) * smoothstep(fp, 3.0 * fp, 0.7);   // solo sulla roccia vecchia
+  // sfaccettatura fine (0,6 m): piani di frattura piccoli ovunque, per gli spigoli vivi sotto il metro
+  { let wv = smoothstep(1.5 * fp, 4.0 * fp, 0.6); if (wv > 0.0) { let v = voronoi(p / 0.6 + vec3<f32>(97.0));
+      let dir = normalize(vec3<f32>(h3(v.id + vec3<i32>(1, 9, 9)), h3(v.id + vec3<i32>(9, 1, 9)), h3(v.id + vec3<i32>(9, 9, 1))) + vec3<f32>(0.001));
+      d += wv * 0.6 * (0.12 * (0.5 + 0.5 * h3(v.id)) + 0.1 * (dot(v.r, dir) + 1.0)); } }
+  return d - 0.05 * frattale(p, P.bR, fp);
 }
 fn rocciaFoto(p: vec3<f32>) -> bool { if (P.foto < 0.5) { return false; } let g = campo(p.x, p.y); return g.x <= 0.0 && g.y <= 0.5 && fraRoccia(p) >= 0.5; }
 // distanza con segno (approssimata) dalla superficie spostata; lontano dalla superficie la sola quota
@@ -619,7 +758,9 @@ export async function rendi(device, { Z, n, lato, occhio, guarda, sole, fov = 0.
   const rb = device.createBuffer({ size: Math.max(16, (rocce ? rocce.length : 4) * 4), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }); if (rocce) device.queue.writeBuffer(rb, 0, Float32Array.from(rocce));
   const ib = device.createBuffer({ size: W * H * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
   const lb = device.createBuffer({ size: W * H * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
-  const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: WGSL }), entryPoint: 'main' } });
+  const modulo = device.createShaderModule({ code: WGSL });
+  if (modulo.getCompilationInfo) { const ci = await modulo.getCompilationInfo(); const er = ci.messages.filter((m) => m.type === 'error'); if (er.length) throw new Error(er.map((m) => `WGSL ${m.lineNum}:${m.linePos} ${m.message}`).join('\n')); }
+  const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: modulo, entryPoint: 'main' } });
   const bg = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ub } }, { binding: 1, resource: { buffer: zb } }, { binding: 2, resource: { buffer: ib } }, { binding: 3, resource: { buffer: ob } }, { binding: 4, resource: { buffer: gb } }, { binding: 5, resource: { buffer: pb } }, { binding: 6, resource: { buffer: sb } }, { binding: 7, resource: { buffer: sub } }, { binding: 8, resource: { buffer: rb } }] });
   const enc = device.createCommandEncoder(), pass = enc.beginComputePass();
   pass.setPipeline(pipe); pass.setBindGroup(0, bg); pass.dispatchWorkgroups(Math.ceil(W / 8), Math.ceil(H / 8)); pass.end();
