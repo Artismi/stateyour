@@ -14,9 +14,11 @@ const b = biosferaIntera(P, S.stella, L, { rami: { [`${L}/vita/abiogenesi`]: 1, 
 const SC = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_', c = (A) => A.map((x) => SC[Math.max(0, Math.min(63, Math.round(x * 0.63)))]).join('').replace(/0{6,}/g, (m) => '~' + m.length + '~');
 const D = [], nm = (x) => +x.toPrecision(3);
 for (const n of b.nicchie) {
-  const scelte = [...new Set([0, 1, ...Array.from({ length: quante - 2 }, (_, k) => Math.floor(((k + 1) * n.specie) / (quante - 1)))])].filter((i) => i < n.specie);
-  for (const i of scelte) {
-    const x = b.specie(n.da + i), fo = x.forma; if (!fo || fo.tipo !== 'corpo') continue;
+  // le specie che OGGI vivono in una nicchia con un corpo (chi è saltato tra le cellule non ha un corpo da mostrare): si scorrono gli
+  // indirizzi della nicchia d'origine, a passi regolari, finché se ne trovano quante (o si sono guardate 400 specie)
+  const passo = Math.max(1, Math.floor(n.specie / 400)); let prese = 0;
+  for (let i = 0, guardate = 0; i < n.specie && prese < quante && guardate < 400; i += i < 2 ? 1 : passo, guardate++) {
+    const x = b.specie(n.da + i), fo = x.forma; if (!fo || fo.tipo !== 'corpo') continue; prese++;
     const v = catalogo.find((q) => q.nome === fo.da), [B] = leggi(v.file), k = x.corpo.raggio / (v.raggio ?? fo.raggio ?? 3e-3);
     const r = [x.corpo.lungo / fo.lungo, x.corpo.largo / fo.largo, x.corpo.alto / fo.alto], g = Math.cbrt(r[0] * r[1] * r[2]), sc = r.map((q) => q / g);
     const [X, Y, Z] = B.n, e = [X, 0, Y, 0, Z, 0]; B.d.forEach((q, w) => { if (q < 50) return; const a = w % X, j = (w / X | 0) % Y, z = w / (X * Y) | 0; e[0] = Math.min(e[0], a); e[1] = Math.max(e[1], a); e[2] = Math.min(e[2], j); e[3] = Math.max(e[3], j + 1); e[4] = Math.min(e[4], z); e[5] = Math.max(e[5], z); });

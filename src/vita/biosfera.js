@@ -207,14 +207,21 @@ import { raggioMassimo } from './ecosistemi.js';
 // (fermo o nuotante) è quello che a quella taglia ha R* più basso. Reynolds con la velocità di 10 lunghezze al secondo [R ordine:
 // cellule e piccoli animali nuotano 1–20 lunghezze/s, Kiørboe 2011] e la viscosità dell'acqua alla sua temperatura (mare.js).
 import { viscosita } from '../camera/mare.js';
+// IL CORPO PIÙ VICINO. Un corpo si rivaluta bene solo vicino a dove è stato calcolato (teorema dell'inviluppo, misura_corpo.js): per
+// ogni modo (fermo, nuota) si prende il corpo calcolato più vicino in taglia e condizioni (distanza in logaritmo di raggio, ossigeno e
+// temperatura), e a parità di distanza (entro un fattore 1,2) quello col cibo minimo più basso. da: dove il corpo è stato trovato.
+export function piuVicini(voci, raggio, { T, O2 }) {
+  const dist = (v) => { const d = v.da ?? {}; return Math.abs(Math.log((d.raggio ?? v.raggio ?? 3e-3) / raggio)) + Math.abs(Math.log((d.O2 ?? v.O2 ?? 1) / (O2 ?? 1))) + Math.abs((d.T ?? v.T ?? 298.15) - (T ?? 298.15)) / 10; };
+  const per = new Map(); for (const v of voci) { const g = per.get(v.modo), dv = dist(v); if (!g || dv < g.d - Math.log(1.2) || (Math.abs(dv - g.d) <= Math.log(1.2) && v.R < g.v.R)) per.set(v.modo, { v, d: dv }); }
+  return [...per.values()].map((x) => x.v);
+}
 export function formaDellaNicchia(n, { c, T, O2, catalogo, rivaluta }) {
   const nu = viscosita(T, 35) / 1025, Re = (2 * n.raggio * 10 * 2 * n.raggio) / nu;
   if (Re < 1) return { tipo: 'cellula', Re, perche: `Reynolds ${Re.toPrecision(2)}: a questa taglia l'acqua è come miele, il corpo è una cellula` };
   const nb = c.lnm.length, preda = new Float64Array(nb); c.tipi.forEach((q, s) => { preda[q.k] += c.B[s]; });
   let w = 0, x = 0; for (let j = 0; j < nb; j++) { const a = c.pref[n.k][j] * preda[j]; w += a; x += a * c.livello[j]; }
   const livPrede = w > 0 ? x / w : 1, cibo = n.phiF > 0 ? (livPrede > 1.5 ? 'preda' : 'acqua') : n.phiL > 0 ? 'luce' : 'sciolto';
-  const migliori = new Map(); for (const v of catalogo.filter((v) => v.cibo === cibo)) { const g = migliori.get(v.modo); if (!g || v.R < g.R) migliori.set(v.modo, v); }
-  const prove = [...migliori.values()].map((v) => ({ v, m: rivaluta(v, { T, O2, raggio: n.raggio }) })).sort((a, b) => a.m.R - b.m.R);
+  const prove = piuVicini(catalogo.filter((v) => v.cibo === cibo), n.raggio, { T, O2 }).map((v) => ({ v, m: rivaluta(v, { T, O2, raggio: n.raggio }) })).sort((a, b) => a.m.R - b.m.R);
   if (!prove.length) return { tipo: 'nessun corpo in memoria', Re, cibo };
   const { v, m } = prove[0];
   return { tipo: 'corpo', Re, cibo, modo: m.modo, da: v.nome, R: m.R, U: m.U, ...m.forma, confronto: prove.map((p) => `${p.m.modo} R* ${p.m.R.toPrecision(3)}`).join(', '),
@@ -265,10 +272,10 @@ export function biosferaIntera(P, stella, luogo, { rami = {}, chiave = null, are
   // stati trovati [L: la rivalutazione è del secondo ordine solo vicino]; fuori resta la legge della taglia.
   let corpi = null;
   if (catalogo && rivaluta) {
-    const nu = viscosita(m.T, 35) / 1025, memo = new Map(), cand = []; for (const ci of ['acqua', 'preda']) { const mig = new Map(); for (const v of catalogo.filter((v) => v.cibo === ci)) { const g = mig.get(v.modo); if (!g || v.R < g.R) mig.set(v.modo, v); } cand.push(...mig.values()); }
+    const nu = viscosita(m.T, 35) / 1025, memo = new Map();
     corpi = (t) => {
       if ((4 * t.r * t.r * 10) / nu < 1 || t.r < 3e-4 || t.r > 3e-2) return null;
-      if (!memo.has(t.k)) { const p = cand.map((v) => ({ v, x: rivaluta(v, { T: m.T, O2: m.O2, raggio: t.r }) })).filter((p) => p.x.R > 0 && isFinite(p.x.R)).sort((a, b) => a.x.R - b.x.R)[0];
+      if (!memo.has(t.k)) { const cand = []; for (const ci of ['acqua', 'preda']) cand.push(...piuVicini(catalogo.filter((v) => v.cibo === ci), t.r, m)); const p = cand.map((v) => ({ v, x: rivaluta(v, { T: m.T, O2: m.O2, raggio: t.r }) })).filter((p) => p.x.R > 0 && isFinite(p.x.R)).sort((a, b) => a.x.R - b.x.R)[0];
         memo.set(t.k, p ? { aF: (p.x.tot / (p.x.R * p.x.Cb)) * 86400, resp: (p.x.tot / p.x.Cb) * 86400, nome: `${p.x.cibo} ${p.x.modo}` } : null); }
       return memo.get(t.k);
     };
