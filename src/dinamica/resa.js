@@ -549,19 +549,31 @@ fn sdRoccia(p: vec3<f32>, d0: f32, fp: f32) -> f32 {
   let vf = smoothstep(0.5 * fp, 2.0 * fp, 1.0);
   d += vf * max(fessura(f1.y, i32(f1.x), 101, op1), max(fessura(f2.y, i32(f2.x), 202, op2), 0.35 * fessura(fb.y, i32(fb.x), 303, opb)));
   // fessure minori (passo 7 m, solo intaglio, persistenza 40 %)
-  // rete di fratture minori (dossier 24): non più linee parallele ma celle poligonali irregolari (Voronoi 3D allungato 1,6
-  // in verticale, a 9 e 3,5 m) con faccia propria inclinata e rientro A·u²; la fessura corre lungo i lati, aperta su ~60 %
-  // delle celle: le fratture si interrompono l'una contro l'altra con angoli vari, come nelle reti vere
-  var sv = 9.0; var Av = 1.1;
-  for (var o = 0; o < 2; o++) { let wv = smoothstep(1.5 * fp, 4.0 * fp, sv); if (wv <= 0.0) { break; }
-    let q = vec3<f32>(x1 / sv, x2 / (1.25 * sv), zs / (1.6 * sv)) + vec3<f32>(f32(o) * 17.0);
+  // rete di fratture minori (dossier 24), eterogenea: una DENSITÀ di fratturazione decide dove compaiono le quattro scale
+  // (25, 9, 3,5, 1,4 m): zone massicce (densità bassa: solo placche) e zone fratturate (tutte le scale), più fitte entro ~6 m
+  // dalle fratture grandi aperte (zona di danneggiamento). Celle Voronoi 3D con allungamento (1–2,2) e orientamento che
+  // cambiano da zona a zona (150 m); ogni cella ha faccia propria e la fessura sui lati, aperta al 60 %. Il livello da 25 m
+  // spezza le pieghe verticali lisce della forma di base (effetto tenda). Pesi e soglie [a memoria, DEBOLI].
+  let dann = max(op1 * exp(-f1.y / 6.0), op2 * exp(-f2.y / 6.0));
+  let dens = clamp(smoothstep(-0.5, 0.7, rum(p / 90.0 + vec3<f32>(81.0)) + 0.5 * rum(p / 30.0 + vec3<f32>(82.0))) + 0.6 * dann, 0.0, 1.0);
+  // allungamento e orientamento costanti per zona (celle irregolari di ~150 m): variati con continuità comprimevano la rete
+  // in rigature ondulate
+  let zona = voronoi(p / vec3<f32>(150.0, 150.0, 110.0) + vec3<f32>(85.0)).id;
+  let allung = 1.0 + 1.2 * (0.5 + 0.5 * h3(zona + vec3<i32>(1, 2, 3))); let rot = 0.5 * h3(zona + vec3<i32>(4, 5, 6));
+  let cr = cos(rot); let sr = sin(rot); let xr = cr * x1 - sr * x2; let yr = sr * x1 + cr * x2;
+  var sv = 25.0; var Av = 2.6;
+  for (var o = 0; o < 4; o++) {
+    let wv = smoothstep(1.5 * fp, 4.0 * fp, sv); if (wv <= 0.0) { break; }
+    let soglia = select(select(select(0.6, 0.35, o == 2), 0.15, o == 1), 0.35, o == 0);
+    let wd = smoothstep(soglia, soglia + 0.35, dens); if (wd <= 0.0) { sv *= 0.37; Av *= 0.37; continue; }
+    let q = vec3<f32>(xr / sv, yr / (1.2 * sv), zs / (allung * sv)) + vec3<f32>(f32(o) * 17.0);
     let v = voronoi(q); let u = 0.5 + 0.5 * h3(v.id + vec3<i32>(3, o, 1));
     let dir = normalize(vec3<f32>(h3(v.id + vec3<i32>(5, 1, o)), h3(v.id + vec3<i32>(o, 2, 6)), h3(v.id + vec3<i32>(7, o, 3))) + vec3<f32>(0.001));
-    let lato = 0.5 * (v.f2 - v.f1) * sv;                                                  // ~distanza dal lato della cella (m)
+    let lato = 0.5 * (v.f2 - v.f1) * sv;
     let apc = h3(v.id + vec3<i32>(8, 8, o)) > -0.2;
     let wc = (0.12 + 0.35 * et) * sv / 9.0;
-    d += wv * (Av * u * u + 0.12 * Av * (dot(v.r, dir) + 1.0) + select(0.0, (0.5 + 0.5 * u) * Av * 0.6 * pow(max(0.0, 1.0 - lato / wc), 1.5), apc));
-    sv *= 0.39; Av *= 0.38; }
+    d += wv * wd * (Av * u * u + 0.12 * Av * (dot(v.r, dir) + 1.0) + select(0.0, (0.5 + 0.5 * u) * Av * 0.6 * pow(max(0.0, 1.0 - lato / wc), 1.5), apc));
+    sv *= 0.37; Av *= 0.37; }
   // nicchie di crollo: celle fra fratture che rientrano (sopra resta il tetto)
   let cid = vec3<i32>(i32(f1.x), i32(f2.x), i32(fb.x));
   if (h3(cid + vec3<i32>(7, 7, 7)) > 0.87) { d += 1.0 + 2.5 * (0.5 + 0.5 * h3(cid + vec3<i32>(8, 8, 8))); }
