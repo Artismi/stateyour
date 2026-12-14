@@ -1,0 +1,111 @@
+prima {
+  muscolo: 2.1737941397445526e-9,
+  osso: 1.1939110172952671e-9,
+  corsa: 0.03211883528344334,
+  corsaFasi: 0.03208833984937519,
+  serve: 2.3592510357396418e-8,
+  corsaMigliore: 0.0369364672442898,
+  HzMigliore: 29
+}
+0 U 26 Hz 23.5 spinta 1.37  P 1.30 chiesto 2.174 musc 2.174 osso 1.051 nuovo 0.11 dm 0.085 do 0.143 celle 3589 res 2e-7 s 27
+1 U 37 Hz 24.7 spinta 1.00  P 1.34 chiesto 2.174 musc 2.174 osso 0.878 nuovo 0.13 dm 0.074 do 0.232 celle 3589 res 1e-7 s 42
+2 U 41 Hz 25.9 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 0.784 nuovo 0.18 dm 0.053 do 0.211 celle 3589 res 1e-7 s 57
+3 U 47 Hz 27.2 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 0.786 nuovo 0.22 dm 0.055 do 0.188 celle 3589 res 2e-7 s 73
+4 U 53 Hz 28.6 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 0.803 nuovo 0.27 dm 0.061 do 0.148 celle 3589 res 1e-7 s 92
+5 U 58 Hz 30.0 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 0.822 nuovo 0.34 dm 0.073 do 0.108 celle 3589 res 2e-7 s 109
+6 U 64 Hz 31.5 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 0.850 nuovo 0.39 dm 0.073 do 0.096 celle 3589 res 1e-7 s 127
+7 U 69 Hz 33.1 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 0.886 nuovo 0.46 dm 0.081 do 0.082 celle 3589 res 1e-7 s 150
+8 U 75 Hz 34.7 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 0.924 nuovo 0.52 dm 0.086 do 0.071 celle 3589 res 2e-7 s 170
+9 U 81 Hz 36.5 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 0.965 nuovo 0.59 dm 0.099 do 0.066 celle 3589 res 1e-7 s 188
+10 U 88 Hz 38.3 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 0.993 nuovo 0.67 dm 0.112 do 0.052 celle 3589 res 1e-7 s 207
+11 U 94 Hz 40.2 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.017 nuovo 0.76 dm 0.119 do 0.046 celle 3589 res 1e-7 s 225
+12 U 100 Hz 42.2 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.038 nuovo 0.83 dm 0.117 do 0.040 celle 3589 res 1e-7 s 240
+13 U 106 Hz 44.4 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.058 nuovo 0.92 dm 0.126 do 0.036 celle 3589 res 1e-7 s 255
+14 U 112 Hz 46.6 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.071 nuovo 1.00 dm 0.124 do 0.027 celle 3589 res 8e-8 s 273
+15 U 116 Hz 48.9 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.084 nuovo 1.08 dm 0.109 do 0.025 celle 3615 res 8e-8 s 295
+16 U 120 Hz 51.3 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.092 nuovo 1.15 dm 0.097 do 0.018 celle 3615 res 6e-8 s 311
+17 U 123 Hz 53.9 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.099 nuovo 1.20 dm 0.092 do 0.017 celle 3615 res 6e-8 s 329
+18 U 125 Hz 56.6 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.105 nuovo 1.24 dm 0.082 do 0.014 celle 3624 res 5e-8 s 345
+19 U 127 Hz 56.6 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.111 nuovo 1.28 dm 0.072 do 0.013 celle 3624 res 5e-8 s 361
+20 U 129 Hz 59.4 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.116 nuovo 1.30 dm 0.057 do 0.011 celle 3624 res 5e-8 s 377
+21 U 131 Hz 59.4 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.121 nuovo 1.31 dm 0.043 do 0.010 celle 3629 res 6e-8 s 398
+22 U 132 Hz 59.4 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.125 nuovo 1.33 dm 0.038 do 0.009 celle 3629 res 4e-8 s 417
+23 U 133 Hz 59.4 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.129 nuovo 1.34 dm 0.037 do 0.009 celle 3629 res 4e-8 s 432
+24 U 134 Hz 59.4 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.133 nuovo 1.36 dm 0.036 do 0.008 celle 3632 res 4e-8 s 448
+25 U 135 Hz 62.4 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.136 nuovo 1.39 dm 0.037 do 0.007 celle 3632 res 5e-8 s 463
+26 U 135 Hz 62.4 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.137 nuovo 1.41 dm 0.038 do 0.007 celle 3632 res 3e-8 s 478
+27 U 136 Hz 62.4 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.139 nuovo 1.43 dm 0.050 do 0.006 celle 3631 res 5e-8 s 492
+28 U 137 Hz 62.4 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.139 nuovo 1.45 dm 0.042 do 0.005 celle 3631 res 2e-8 s 508
+29 U 138 Hz 62.4 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.139 nuovo 1.46 dm 0.040 do 0.005 celle 3631 res 3e-8 s 523
+30 U 138 Hz 62.4 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.139 nuovo 1.48 dm 0.038 do 0.005 celle 3635 res 3e-8 s 542
+31 U 139 Hz 62.4 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.138 nuovo 1.49 dm 0.034 do 0.006 celle 3635 res 3e-8 s 562
+32 U 139 Hz 62.4 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.136 nuovo 1.50 dm 0.032 do 0.007 celle 3635 res 3e-8 s 577
+33 U 140 Hz 62.4 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.134 nuovo 1.50 dm 0.030 do 0.008 celle 3638 res 2e-8 s 593
+34 U 140 Hz 62.4 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.130 nuovo 1.51 dm 0.028 do 0.009 celle 3638 res 3e-8 s 609
+35 U 135 Hz 62.4 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.128 nuovo 8.28 dm 0.059 do 0.011 celle 2973 res 4e-8 s 622
+36 U 137 Hz 65.5 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.123 nuovo 8.28 dm 0.049 do 0.012 celle 2973 res 3e-8 s 634
+37 U 137 Hz 65.5 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.115 nuovo 8.28 dm 0.052 do 0.014 celle 2973 res 3e-8 s 646
+38 U 138 Hz 68.8 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.107 nuovo 8.28 dm 0.046 do 0.016 celle 2973 res 1e-8 s 658
+39 U 138 Hz 68.8 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.096 nuovo 8.28 dm 0.054 do 0.018 celle 2973 res 1e-8 s 669
+40 U 138 Hz 68.8 spinta 1.00 ANNULLA P 1.16 chiesto 2.174 musc 2.174 osso 1.094 nuovo 8.28 dm 0.051 do 0.016 celle 2973 res 1e-8 s 687
+41 U 138 Hz 68.8 spinta 1.00  P 1.18 chiesto 2.174 musc 2.174 osso 1.087 nuovo 8.28 dm 0.044 do 0.012 celle 2973 res 2e-8 s 698
+42 U 137 Hz 68.8 spinta 1.00  P 1.21 chiesto 2.174 musc 2.174 osso 1.081 nuovo 8.28 dm 0.040 do 0.012 celle 2973 res 2e-8 s 710
+43 U 137 Hz 72.2 spinta 1.00  P 1.24 chiesto 2.174 musc 2.174 osso 1.077 nuovo 8.28 dm 0.036 do 0.014 celle 2973 res 3e-8 s 721
+44 U 137 Hz 72.2 spinta 1.00  P 1.28 chiesto 2.174 musc 2.174 osso 1.071 nuovo 8.28 dm 0.034 do 0.015 celle 2973 res 2e-8 s 732
+45 U 137 Hz 72.2 spinta 1.00  P 1.32 chiesto 2.174 musc 2.174 osso 1.066 nuovo 8.28 dm 0.030 do 0.017 celle 2973 res 3e-8 s 744
+46 U 137 Hz 72.2 spinta 1.00  P 1.37 chiesto 2.174 musc 2.174 osso 1.061 nuovo 8.28 dm 0.026 do 0.018 celle 2973 res 1e-8 s 757
+47 U 137 Hz 75.9 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.059 nuovo 8.28 dm 0.022 do 0.017 celle 2973 res 2e-8 s 768
+48 U 138 Hz 75.9 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.055 nuovo 8.28 dm 0.024 do 0.014 celle 2973 res 3e-8 s 781
+49 U 137 Hz 75.9 spinta 1.00  P 1.40 chiesto 2.174 musc 2.174 osso 1.052 nuovo 8.28 dm 0.025 do 0.012 celle 2973 res 2e-8 s 793
+50 U 137 Hz 75.9 spinta 1.00 ANNULLA P 1.16 chiesto 2.174 musc 2.174 osso 1.050 nuovo 8.28 dm 0.022 do 0.010 celle 2973 res 2e-8 s 813
+51 U 137 Hz 75.9 spinta 1.00  P 1.18 chiesto 2.174 musc 2.174 osso 1.048 nuovo 8.28 dm 0.024 do 0.008 celle 2973 res 1e-8 s 825
+52 U 136 Hz 75.9 spinta 1.00  P 1.21 chiesto 2.174 musc 2.174 osso 1.047 nuovo 8.28 dm 0.026 do 0.007 celle 2973 res 3e-8 s 836
+53 U 135 Hz 75.9 spinta 1.00  P 1.24 chiesto 2.174 musc 2.174 osso 1.047 nuovo 8.28 dm 0.026 do 0.008 celle 2973 res 3e-8 s 848
+54 U 135 Hz 75.9 spinta 1.00 ANNULLA P 1.10 chiesto 2.174 musc 2.174 osso 1.045 nuovo 8.28 dm 0.016 do 0.006 celle 2973 res 3e-8 s 868
+55 U 135 Hz 75.9 spinta 1.00 ANNULLA P 1.04 chiesto 2.174 musc 2.174 osso 1.045 nuovo 8.28 dm 0.010 do 0.005 celle 2973 res 3e-8 s 887
+56 U 135 Hz 79.6 spinta 1.00  P 1.04 chiesto 2.174 musc 2.174 osso 1.046 nuovo 8.28 dm 0.010 do 0.005 celle 2973 res 1e-8 s 898
+57 U 135 Hz 79.6 spinta 1.00 ANNULLA P 1.02 chiesto 2.174 musc 2.174 osso 1.045 nuovo 8.28 dm 0.008 do 0.003 celle 2973 res 1e-8 s 916
+58 U 135 Hz 79.6 spinta 1.00 ANNULLA P 1.02 chiesto 2.174 musc 2.174 osso 1.045 nuovo 8.28 dm 0.008 do 0.003 celle 2973 res 1e-8 s 933
+59 U 135 Hz 79.6 spinta 1.00 ANNULLA P 1.02 chiesto 2.174 musc 2.174 osso 1.045 nuovo 8.28 dm 0.008 do 0.003 celle 2973 res 1e-8 s 951
+60 U 135 Hz 79.6 spinta 1.00 ANNULLA P 1.02 chiesto 2.174 musc 2.174 osso 1.045 nuovo 8.28 dm 0.008 do 0.003 celle 2973 res 1e-8 s 969
+corsa 3D 0.13809011233039198 trave 0.06809682945927165 voluta 0.184 prima {
+  muscolo: 2.1737941397445526e-9,
+  osso: 1.1939110172952671e-9,
+  corsa: 0.03211883528344334,
+  corsaFasi: 0.03208833984937519,
+  serve: 2.3592510357396418e-8,
+  corsaMigliore: 0.0369364672442898,
+  HzMigliore: 29
+}
+                                ..                          
+                              ###.                          
+                                ##         .ooo..           
+               o.....ooo.       .#       .o.ooo...          
+            .ooo.....ooo.......###o   #oooo.oooo..          
+           ..ooo....oooooo....###o.  o#oo....ooo.           
+            .oo....o..o.......o#... oo##ooo..o.oo           
+           .oo#o.oooooooooo.##M8MM.MM.o##.o.o#o.#           
+          ..o##o....ooo#ooo...M#..    ..#o.oo.oo#           
+          ...##oo....o#oooo....#..... ..##.o..oo#           
+          ...##o.....o#o.o....##MMMMMMM..##ooo..#           
+           ..ooo......oo...MMM##8MMMMMMMMM#.....#           
+           .o#o.......oo.....M#.#.MMMMMMMM#ooooo#           
+           ..oo......ooo....... ##......####oooo#           
+           ..ooo.....ooo.       ##    #oooooooooo           
+              o.....             #     o####oooo.           
+                                ##          ooo..           
+                               #o.                          
+                                ..                          
+
+           ..o#oo                                           
+          ...o#o...                                         
+          ...o#o.......                                     
+          ...ooo....oo# .                                   
+           ..o#o...ooo##.                                   
+           .o##o..oooooo#..                                 
+           .oo#o..oo.ooooo..                                
+           .oo#o..oooooooo..                                
+           .oo#o..o.oooooo.M#.       .MMMM..o#.             
+           .o##o.oo..o#oooo.88MMMMMMMM8M.o#oo#o..           
+           .o##o.oo..##o.ooo##8###MMM#########o##.          
+

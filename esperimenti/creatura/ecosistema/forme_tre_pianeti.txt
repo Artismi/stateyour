@@ -1,0 +1,73 @@
+
+cosmo 1/galassia 0/stella 29/pianeta 10
+  10 nicchie, 14766380043180 specie su 1 km², radice 8790 Ma
+      4.9 µm  luce 0.3 bocca 0  livello 1.0    7.5e+7 per m²  17960950308 specie  separata 3668 Ma
+              forma: cellula — Reynolds 0.00081: a questa taglia l'acqua è come miele, il corpo è una cellula
+      6.4 µm  luce 0.3 bocca 0  livello 1.0   5.9e+10 per m²  14167776405944 specie  separata 3497 Ma
+              forma: cellula — Reynolds 0.0014: a questa taglia l'acqua è come miele, il corpo è una cellula
+      8.2 µm  luce 0.3 bocca 0.6  livello 1.2    2.4e+9 per m²  580623798223 specie  separata 3497 Ma
+              forma: cellula — Reynolds 0.0023: a questa taglia l'acqua è come miele, il corpo è una cellula
+   4.9e+2 µm  luce 0.3 bocca 0.6  livello 1.7       1.4 per m²     345 specie  separata 3862 Ma
+              forma: acqua fermo, 1.72×1.42×1.29 mm, sostiene 0.85 contrae 0.002 trasporta 0.058, R* 2.56 (fermo R* 2.56, nuota R* 36.2) — Reynolds 8.1; mangia prede di livello 1.1: acqua; sta fermo, che a questa taglia spende meno
+   6.4e+2 µm  luce 0.3 bocca 0.6  livello 1.7    5.5e+4 per m²  13177658 specie  separata 3512 Ma
+              forma: acqua fermo, 2.23×1.83×1.67 mm, sostiene 0.85 contrae 0.002 trasporta 0.058, R* 0.758 (fermo R* 0.758, nuota R* 8.84) — Reynolds 14; mangia prede di livello 1.3: acqua; sta fermo, che a questa taglia spende meno
+   8.2e+2 µm  luce 0.3 bocca 0.6  livello 2.1    2.3e+4 per m²  5560870 specie  separata 3512 Ma
+              forma: preda nuota, 3.49×1.85×2.67 mm, sostiene 0.63 contrae 0.019 trasporta 0.161, R* 0.455 (nuota R* 0.455) — Reynolds 23; mangia prede di livello 1.7: preda; nuota, che a questa taglia spende meno
+   1.1e+3 µm  luce 0.3 bocca 0.6  livello 2.5    6.1e+2 per m²  146713 specie  separata 3649 Ma
+              forma: preda nuota, 4.51×2.39×3.45 mm, sostiene 0.63 contrae 0.019 trasporta 0.161, R* 0.0513 (nuota R* 0.0513) — Reynolds 38; mangia prede di livello 1.8: preda; nuota, che a questa taglia spende meno
+   1.4e+3 µm  luce 0.3 bocca 0.6  livello 2.7        13 per m²    3020 specie  separata 4034 Ma
+              forma: preda nuota, 5.83×3.09×4.46 mm, sostiene 0.63 contrae 0.019 trasporta 0.161, R* 0.00720 (nuota R* 0.00720) — Reynolds 63; mangia prede di livello 1.8: preda; nuota, che a questa taglia spende meno
+   1.8e+3 µm  luce 0.3 bocca 0.6  livello 2.8      0.40 per m²      95 specie  separata 3515 Ma
+              forma: preda nuota, 7.53×3.98×5.76 mm, sostiene 0.63 contrae 0.019 trasporta 0.161, R* 0.00146 (nuota R* 0.00146) — Reynolds 1.1e+2; mangia prede di livello 1.8: preda; nuota, che a questa taglia spende meno
+   2.3e+3 µm  luce 0.3 bocca 0.6  livello 2.8     0.020 per m²       4 specie  separata 3515 Ma
+              forma: preda nuota, 9.72×5.15×7.43 mm, sostiene 0.63 contrae 0.019 trasporta 0.161, R* 0.000510 (nuota R* 0.000510) — Reynolds 1.8e+2; mangia prede di livello 1.8: preda; nuota, che a questa taglia spende meno
+
+cosmo 1/galassia 0/stella 10/pianeta 5
+  11 nicchie, 33288796814176 specie su 1 km², radice 8153 Ma
+     0.49 µm  luce 0 bocca 0  livello 1.0   1.4e+11 per m²  33275458132600 specie  separata 4385 Ma
+              forma: cellula — Reynolds 0.000011: a questa taglia l'acqua è come miele, il corpo è una cellula
+       23 µm  luce 0.6 bocca 0  livello 1.0    4.4e+6 per m²  1052494425 specie  separata 3896 Ma
+              forma: cellula — Reynolds 0.024: a questa taglia l'acqua è come miele, il corpo è una cellula
+       30 µm  luce 0.3 bocca 0.3  livello 1.0    1.8e+6 per m²  443721907 specie  separata 3896 Ma
+              forma: cellula — Reynolds 0.040: a questa taglia l'acqua è come miele, il corpo è una cellula
+       38 µm  luce 0.3 bocca 0.6  livello 1.0    4.9e+7 per m²  11842430947 specie  separata 3723 Ma
+              forma: cellula — Reynolds 0.067: a questa taglia l'acqua è come miele, il corpo è una cellula
+   2.3e+3 µm  luce 0.3 bocca 0.6  livello 2.0      0.29 per m²      70 specie  separata 3483 Ma
+              forma: acqua nuota, 8.01×6.29×7.43 mm, sostiene 0.536 contrae 0.007 trasporta 0.155, R* 0.0766 (nuota R* 0.0766, fermo R* 0.109) — Reynolds 2.4e+2; mangia prede di livello 1.0: acqua; nuota, che a questa taglia spende meno
+   3.0e+3 µm  luce 0.3 bocca 0.6  livello 2.1        92 per m²   22055 specie  separata 3483 Ma
+              forma: acqua nuota, 10.3×8.12×9.6 mm, sostiene 0.536 contrae 0.007 trasporta 0.155, R* 0.0727 (nuota R* 0.0727, fermo R* 0.128) — Reynolds 4.0e+2; mangia prede di livello 1.2: acqua; nuota, che a questa taglia spende meno
+   3.8e+3 µm  luce 0.3 bocca 0.6  livello 2.9        45 per m²   10907 specie  separata 3570 Ma
+              forma: preda nuota, 16.2×8.58×12.4 mm, sostiene 0.63 contrae 0.019 trasporta 0.161, R* 0.000357 (nuota R* 0.000357) — Reynolds 6.7e+2; mangia prede di livello 2.0: preda; nuota, che a questa taglia spende meno
+   4.9e+3 µm  luce 0.3 bocca 0.6  livello 3.2       5.1 per m²    1224 specie  separata 3570 Ma
+              forma: preda nuota, 20.9×11.1×16 mm, sostiene 0.63 contrae 0.019 trasporta 0.161, R* 0.000385 (nuota R* 0.000385) — Reynolds 1.1e+3; mangia prede di livello 2.2: preda; nuota, che a questa taglia spende meno
+   6.4e+3 µm  luce 0.3 bocca 0.6  livello 3.2      0.17 per m²      39 specie  separata 3147 Ma
+              forma: preda nuota, 27×14.3×20.7 mm, sostiene 0.63 contrae 0.019 trasporta 0.161, R* 0.000557 (nuota R* 0.000557) — Reynolds 1.9e+3; mangia prede di livello 2.2: preda; nuota, che a questa taglia spende meno
+   8.2e+3 µm  luce 0.3 bocca 0.6  livello 3.3    0.0054 per m²       1 specie  separata 3147 Ma
+              forma: preda nuota, 34.9×18.5×26.7 mm, sostiene 0.63 contrae 0.019 trasporta 0.161, R* 0.00110 (nuota R* 0.00110) — Reynolds 3.1e+3; mangia prede di livello 2.3: preda; nuota, che a questa taglia spende meno
+   1.1e+4 µm  luce 0.3 bocca 0.6  livello 3.3   0.00025 per m²       1 specie  separata 3793 Ma
+              forma: preda nuota, 45.1×23.9×34.5 mm, sostiene 0.63 contrae 0.019 trasporta 0.161, R* 0.00293 (nuota R* 0.00293) — Reynolds 5.2e+3; mangia prede di livello 2.3: preda; nuota, che a questa taglia spende meno
+
+cosmo 1/galassia 0/stella 13/pianeta 0
+  10 nicchie, 22582497214251 specie su 1 km², radice 3792 Ma
+     0.49 µm  luce 0 bocca 0  livello 1.0   9.3e+10 per m²  22393011347828 specie  separata 3530 Ma
+              forma: cellula — Reynolds 0.0000095: a questa taglia l'acqua è come miele, il corpo è una cellula
+       11 µm  luce 0.6 bocca 0.3  livello 1.0    6.9e+6 per m²  1663263902 specie  separata 3530 Ma
+              forma: cellula — Reynolds 0.0044: a questa taglia l'acqua è come miele, il corpo è una cellula
+       14 µm  luce 0.6 bocca 0.3  livello 1.0    7.8e+8 per m²  187821907543 specie  separata 3669 Ma
+              forma: cellula — Reynolds 0.0073: a questa taglia l'acqua è come miele, il corpo è una cellula
+   8.2e+2 µm  luce 0.3 bocca 0.6  livello 1.9    2.5e+2 per m²   59880 specie  separata 3153 Ma
+              forma: acqua fermo, 2.88×2.36×2.16 mm, sostiene 0.85 contrae 0.002 trasporta 0.058, R* 0.347 (fermo R* 0.347, nuota R* 2.17) — Reynolds 26; mangia prede di livello 1.0: acqua; sta fermo, che a questa taglia spende meno
+   1.1e+3 µm  luce 0.3 bocca 0.6  livello 2.0    1.7e+3 per m²  399057 specie  separata 3153 Ma
+              forma: acqua fermo, 3.72×3.05×2.79 mm, sostiene 0.85 contrae 0.002 trasporta 0.058, R* 0.156 (fermo R* 0.156, nuota R* 0.446) — Reynolds 44; mangia prede di livello 1.2: acqua; sta fermo, che a questa taglia spende meno
+   1.4e+3 µm  luce 0.3 bocca 0.6  livello 2.7    8.7e+2 per m²  207826 specie  separata 3545 Ma
+              forma: preda nuota, 5.83×3.09×4.46 mm, sostiene 0.63 contrae 0.019 trasporta 0.161, R* 0.00858 (nuota R* 0.00858) — Reynolds 73; mangia prede di livello 2.0: preda; nuota, che a questa taglia spende meno
+   1.8e+3 µm  luce 0.3 bocca 0.6  livello 3.0    1.1e+2 per m²   27036 specie  separata 3513 Ma
+              forma: preda nuota, 7.53×3.98×5.76 mm, sostiene 0.63 contrae 0.019 trasporta 0.161, R* 0.00173 (nuota R* 0.00173) — Reynolds 1.2e+2; mangia prede di livello 2.1: preda; nuota, che a questa taglia spende meno
+   2.3e+3 µm  luce 0.3 bocca 0.6  livello 3.1       4.7 per m²    1137 specie  separata 3513 Ma
+              forma: preda nuota, 9.72×5.15×7.43 mm, sostiene 0.63 contrae 0.019 trasporta 0.161, R* 0.000597 (nuota R* 0.000597) — Reynolds 2.0e+2; mangia prede di livello 2.1: preda; nuota, che a questa taglia spende meno
+   3.0e+3 µm  luce 0.3 bocca 0.6  livello 3.2      0.17 per m²      41 specie  separata 3676 Ma
+              forma: preda nuota, 12.6×6.65×9.6 mm, sostiene 0.63 contrae 0.019 trasporta 0.161, R* 0.000341 (nuota R* 0.000341) — Reynolds 3.4e+2; mangia prede di livello 2.2: preda; nuota, che a questa taglia spende meno
+   3.8e+3 µm  luce 0.3 bocca 0.6  livello 3.2    0.0082 per m²       1 specie  separata 3689 Ma
+              forma: preda nuota, 16.2×8.58×12.4 mm, sostiene 0.63 contrae 0.019 trasporta 0.161, R* 0.000277 (nuota R* 0.000277) — Reynolds 5.7e+2; mangia prede di livello 2.2: preda; nuota, che a questa taglia spende meno
+
+[exited with code 0]

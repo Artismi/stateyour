@@ -169,3 +169,122 @@ Corretto lungo la strada:
 La regola è stata cambiata dopo aver visto i primi risultati (divieto d'osso → prezzo; rigidità ∝ densità³ → ∝ quota): le previsioni non erano fissate prima.
 
 **Limiti.** Non provato su una griglia più fine. Rigidità ∝ quota è il limite superiore. Le lamine stanno sotto la maglia (0,27 mm) e sono disegnate più spesse. I muscoli non si spostano per sfruttare le ossa, e il nuoto non è ricalcolato con ossa e grasso. La pelle è solo superficie. Le immagini delle cellule sono riferimenti terrestri (dossier 22); mancano condrocita ed enterocita.
+
+# Passo 6 — Muscoli e ossa crescono insieme
+
+Previsioni scritte prima di ogni calcolo (11 dicembre). Si confronta con i muscoli fermi del passo 5, a parità di nuotata richiesta:
+
+- **P1** Servono almeno il 30% in meno di muscoli.
+- **P2** Almeno il 60% dei tendini finisce sull'osso (media delle quattro).
+- **P3** Nasce un osso assiale: lungo almeno il 60% del tratto fra stomaco e coda.
+- **P4** Nel modello del nuoto (`creatura.js`) il corpo nuovo scatta almeno veloce come il vecchio.
+- Vertebre distinte: nessuna previsione, si conta che cosa nasce.
+
+## Risultati del passo 6 (11 dicembre)
+
+`src/vita/insieme.js`, prova `test/test_vita_insieme.mjs` (8 controlli verdi). Calcolo: `esperimenti/creatura/insieme/cresci.mjs`, risultati e registri in `esperimenti/creatura/insieme/risultati/`, vista `esperimenti/creatura/creature_tessuti.html` → ora `creature_insieme.html`.
+
+Corpo 3D e acqua (Lighthill, come `creatura.js`) risolti insieme. Spinta = resistenza dà la velocità. Con il volume di muscolo del passo 5 fisso, muscoli, osso, frequenza e uno strato nuovo sopra il corpo crescono dove la creatura scatta più veloce (aggiunto esatto). Un passo che rallenta si annulla e si rifà più piccolo. Il calcolo si ferma quando nessun passo, per quanto piccolo, la rende più veloce.
+
+| creatura | scatto passo 5 (nel 3D) | al battito migliore | scatto passo 6 | battiti/s | osso mm³ | tendini sull'osso |
+|---|---|---|---|---|---|---|
+| 1 | 88 mm/s | 91 | **111** | 64 | 1,63 | 39% |
+| 2 | 55 | 60 | **154** | 74 | 0,73 | 39% |
+| 3 | 42 | 50 | **128** | 95 | 0,77 | 43% |
+| 4 | 32 | 37 | **138** | 69 | 1,11 | 23% |
+
+**Previsioni.**
+- **P1** (≥30% di muscolo in meno a pari nuotata): **confermata, ma stimata**. Con U³ ∝ muscolo, per lo scatto di prima basterebbe il 50%, 5%, 4% e 1% del muscolo. La stima usa la legge di scala, non un calcolo a muscolo ridotto.
+- **P2** (≥60% dei tendini sull'osso): **smentita**, media 36% (era 30% nel passo 5).
+- **P3** (osso assiale su ≥60% del tratto fra stomaco e coda): **non giudicata**. Le fette con una lamina oltre 2 µm sono il 63–93% del tratto, ma la misura non controlla che l'osso sia uno solo e lungo l'asse.
+- **P4**: la misura scelta non va bene, perché la trave di `creatura.js` ignora ossa e scorrimento. Numeri della trave: 84, 69, 75 e 68 mm/s.
+- **Vertebre**: non nascono pezzi ripetuti e separati.
+
+**Cambiato dopo aver visto i risultati.** Nell'ordine:
+1. Obiettivo: da ampiezza dell'onda a scatto a muscolo fisso.
+2. Tetto del battito a 100 Hz (larve di pesce, [R]).
+3. Lo strato nuovo, invece di sparire o restare velo, diventa corpo pieno se ha almeno l'1,5% di muscolo o una lamina d'osso oltre 0,3 µm (scelte).
+4. Passi annullati se rallentano (0,5% sul precedente, 2% sul migliore).
+5. Corretto un errore: all'inizio si toglievano il 45–65% delle ossa del passo 5 e il 10% dei muscoli, e la creatura 1 finiva più lenta di prima.
+
+Le corse prima di quest'ultima correzione non valgono.
+
+**Limiti.** I muscoli tirano solo lungo x. Piccole deformazioni. Il sangue non si adegua. Ottimo locale. Griglia non raffinata. La resa della bocca (10%, dossier 25) non è toccata.
+
+# Passo 7 — Ogni modo di procurarsi il cibo dà una forma
+
+Richiesta dell'utente: «tutti i modi in cui si può procacciare cibo danno origine a una forma». Nel codice non si scrivono bocche, filtri, tentacoli o modi di nutrirsi. Si scrive solo **com'è fatto il cibo**, con la sua fisica, e il corpo evoluto si calcola come nei passi 1–3.
+
+**Che cosa distingue un cibo dall'altro:**
+- dove sta: nell'acqua, sul fondo, sciolto, nella luce;
+- se scappa e a che velocità;
+- se va avvistato o arriva con l'acqua;
+- quanto è grande rispetto ai pori del tessuto.
+
+**I cibi del mare** (dalla rete del dossier 25), in ordine di lavoro:
+1. **Prede che scappano** (copepodi): passi 2–6.
+2. **Cibo portato dall'acqua** (plancton, neve marina): non scappa e non va avvistato. Le particelle viaggiano con l'acqua che attraversa il corpo e il tessuto le trattiene, come un setaccio. L'acqua attraversa il corpo solo se il corpo nuota. Non c'è pompa: le ciglia non sono modellate (limite).
+3. **Cibo sciolto**: entra dalla pelle per diffusione.
+4. **Cibo sul fondo**: serve una parete solida nel modello.
+5. **Prede che arrivano da sole** (agguato): l'incontro dipende dal moto della preda, non da quello del cacciatore.
+6. **Luce per alghe ospiti**.
+
+## Previsioni per il cibo portato dall'acqua (scritte prima di ogni calcolo, 12 dicembre)
+
+Si confrontano, a parità di stirpe, griglia e giri, due corpi: quello per le prede che scappano (passo 3) e quello per il cibo portato dall'acqua. Griglie 5 e 8, giri 160 e 80, stirpi 1–4.
+
+- **Q1** Il corpo che filtra è attraversato: almeno il 5% dell'acqua che entra dal davanti esce dietro passando nel corpo. Nel cacciatore, meno della metà di quella quota.
+- **Q2** Trattiene di più: resa almeno 30%, contro il 10% del cacciatore.
+- **Q3** È più largo di fronte: sezione frontale / lunghezza² maggiore che nel cacciatore, in almeno 3 stirpi su 4.
+- **Q4** Ha meno muscolo del cacciatore, in almeno 3 stirpi su 4.
+
+## Primo esito (anteprima, non a convergenza)
+
+Griglie 5 e 8, giri 160 e 80. Negli ultimi 10 giri il cibo minimo scendeva ancora dell'1–15%: i corpi **non sono finiti**.
+
+| | cibo minimo | resa | acqua che attraversa | sezione / L² | muscolo |
+|---|---|---|---|---|---|
+| prede che scappano (stirpi 1–4) | 0,0016–0,0021 | 10–18% | 0,00–0,03% | 0,31–0,37 | 1,6–1,9% |
+| cibo portato dall'acqua | 0,26–4,1 | 0,01–0,05% | 0,00–0,17% | 0,33–0,46 | 0,6–0,7% |
+
+- **Q3** (più largo di fronte): sì in 3 stirpi su 4. **Q4** (meno muscolo): sì in 4 su 4.
+- **Q1** (attraversato ≥5%) e **Q2** (resa ≥30%): **no**. L'acqua gira attorno al corpo; dentro ci sono cavità chiuse.
+- Il filtratore chiede 150 volte più cibo del cacciatore. Con queste leggi, filtrare non conviene.
+
+**Perché, probabilmente.** L'acqua entra solo se il corpo nuota, e un canale passante non si apre a piccoli passi: finché non buca tutto il corpo, l'acqua non lo usa. Gli animali veri di questa taglia che filtrano muovono l'acqua con ciglia o con una pompa. Qui non ci sono: è la legge mancante, da aggiungere prima di giudicare Q1 e Q2.
+
+## Ciglia (aggiunte dopo l'anteprima, 12 dicembre)
+
+Il tessuto che assorbe, dove l'acqua lo attraversa, la spinge da davanti a dietro a Vc = 0,5 mm/s [R: Sleigh 1962, 0,1–1 mm/s]. Nel modello è un salto di potenziale fra due maglie, Vc·h·quota ciliata, dove la quota ciliata è ½(T₁ + T₂)·w₁·w₂. Funziona solo dove l'acqua passa. Ogni parete ciliata costa 5 volte una superficie di pelle [L]. Valgono per tutti i cibi, quindi anche il cacciatore le ha.
+
+- Derivate controllate con ciglia normali e con ciglia 100 volte più forti e costose: scarto massimo 0,6%.
+- Previsioni Q1–Q4 invariate. Si ricalcolano gli otto corpi con più giri (griglie 5 e 8, giri 160 e 240).
+
+## La nicchia evolve, gli ottimi sono infiniti (13 dicembre)
+
+Richiesta: regole con parametri adattabili, non modelli; milioni di specie diverse; «per ogni nicchia esistono infiniti ottimi possibili».
+
+- **Nicchie** (`biosfera.js`, `biosferaIntera`): ogni punto dei tratti (taglia × luce × bocca) che la comunità tiene in vita con almeno una popolazione minima vitale. Sono 39 su 10/5 e 43 su 29/10, prima erano 11 e 10 (una per taglia).
+- **Salti** (`tratti.js`, opzione `salti`): lungo una linea la nicchia cambia a istanti di Poisson (ritmo 0,01/Ma [L]). Dopo un salto la linea è tirata verso l'ottimo della nicchia nuova. Quale nicchia si sceglie lo decide `scegliConPosto`: si propone una nicchia vicina in massa e composizione e la si accetta con min(1, posto nuovo / posto vecchio) (Metropolis). All'equilibrio ogni nicchia ha tante specie quante ne regge. Con ritmo 0 tutto è identico a prima, numero per numero.
+- **Infiniti ottimi** (`CARATTERI.cresta`): ogni linea ha un ottimo suo, che vaga lento (memoria 300 Ma) lungo la cresta delle forme che rendono uguale. Taglia, luce e bocca non vagano. Proporzioni, tessuti e modo vagano con ampiezze dichiarate [L], da sostituire con le direzioni piatte di R* quando i corpi saranno rivalutati in ogni direzione.
+
+**Prove** (`test_vita_tratti`):
+
+| prova | esito |
+|---|---|
+| S1 (stessa nicchia con l'età) | verde |
+| S2 (media sull'ottimo) | **rossa**: chi è entrato da poco non ha ancora raggiunto l'ottimo |
+| S2b (con il ritardo ρ/(ρ+α), scritta dopo) | verde |
+| S3, S4, S5 (posto e sorelle) | verdi |
+| T3 | resta rossa come prima |
+
+**Esito** (`esperimenti/creatura/ecosistema/salti_due_pianeti.txt`, 300 specie a caso per pianeta, senza i corpi in memoria):
+- La quota di specie per nicchia segue il posto (per esempio 0,937 previste e 0,940 trovate).
+- Dentro una nicchia lo scarto di ln lungo/largo è 0,8, circa un fattore 2.
+- In 5–8 nicchie convivono chi nuota e chi sta fermo.
+- Con i salti il 40–50% delle specie vive fuori dalla nicchia d'origine: le nicchie hanno origini miste, cioè convergenza.
+
+**Limiti:**
+- I salti sono contati solo sull'ultimo ramo.
+- La cresta non legge ancora R*.
+- Qui i file `.stato` dei corpi non c'erano: le forme delle nicchie sopra Reynolds 1 vengono dai caratteri, non da `creatura.js`.
