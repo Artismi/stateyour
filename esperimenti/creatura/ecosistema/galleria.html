@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Creature dei due mari</title>
+<meta name="claude:search" content="Una vasca animata con le specie calcolate dalla biosfera di due pianeti: cellule, filtratori fermi e nuotatori, ognuno disegnato dai suoi caratteri ereditati lungo l'albero della vita. Si cambia pianeta, si filtrano le creature per modo di vivere e si tocca una creatura per leggerne misure, tessuti, nicchia e parentela. Somiglia a un acquario o a una tavola naturalistica.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#04202b;--deep:#021219;--ink:#e6f4f1;--dim:#9fc3c2;--acc:#ffb347;--line:#1d4a55}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+header{padding:20px max(4vw,16px) 10px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+h1{font:600 clamp(30px,4.4vw,48px)/1.05 Fraunces,Georgia,serif;margin:0}
+header p{margin:6px 0 0;color:var(--dim);max-width:62ch}
+nav{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:#073241;color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--acc);color:#1b1100;border-color:var(--acc);font-weight:700}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:0;border-top:1px solid var(--line)}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+#vasca{position:relative;height:min(68vh,640px);min-height:380px;background:linear-gradient(#0b5266,#04202b 55%,#021219)}
+canvas{display:block;width:100%;height:100%;cursor:pointer}
+aside{padding:18px max(2vw,16px);background:var(--deep);border-left:1px solid var(--line)}
+aside h2{font:600 24px/1.1 Fraunces,Georgia,serif;margin:0 0 4px}
+.k{color:var(--dim);font-size:14px}
+.bar{display:grid;grid-template-columns:6.5em minmax(0,1fr) 3em;gap:8px;align-items:center;font-size:14px;margin:3px 0}
+.bar i{display:block;height:10px;border-radius:5px;background:var(--acc)}
+.bar b{font-weight:400;text-align:right;color:var(--dim)}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin:12px 0;font-size:15px}
+dt{color:var(--dim)}dd{margin:0}
+#filtri{padding:10px max(4vw,16px);display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--line)}
+#filtri span{color:var(--dim);font-size:14px;margin-right:4px}
+footer{padding:16px max(4vw,16px) 28px;color:var(--dim);font-size:14px;max-width:90ch}
+#perche{margin:12px 0 0;padding-left:18px;font-size:14px;color:var(--dim)}
+</style>
+</head>
+<body>
+<header>
+ <div><h1>Creature dei due mari</h1>
+ <p id="sotto">Ogni creatura è una specie della biosfera calcolata: tocca per leggerla.</p></div>
+ <nav id="pianeti" aria-label="Pianeta"></nav>
+</header>
+<main>
+ <div id="vasca"><canvas id="c" aria-label="Vasca con le creature del pianeta"></canvas></div>
+ <aside id="scheda" aria-live="polite"><h2>Tocca una creatura</h2><p class="k">Le misure vere sono nella scheda; nella vasca ogni corpo è ingrandito secondo la sua scala, perché da una cellula di mezzo micron a un animale di due centimetri ci sono più di quattro decadi.</p></aside>
+</main>
+<div id="filtri"><span>Mostra</span></div>
+<footer>
+ <p>Come è disegnata: forma e colori vengono solo dai caratteri della specie (proporzioni, luce, bocca, tessuti, modo), non dal corpo calcolato in 3D da creatura.js, che in questa vista non c'è. Il verde è la parte del corpo che lavora con la luce, l'arancio scuro l'apparato per mangiare, il rosso il muscolo, la linea chiara il sostegno.</p>
+</footer>
+<script>
+{
+const D=/*DATI*/[];
+const $=i=>document.getElementById(i),cv=$('c'),cx=cv.getContext('2d');
+const MODI=['cellula','nuota','sta fermo'],TS=['assorbe','digerisce','contrae','sostiene','trasporta'];
+let P=0,filtro=-1,sel=null,crea=[],W=0,H=0,dpr=1,t0=performance.now();
+const quiete=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const rnd=s=>{let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);return()=>((h=Math.imul(h^h>>>15,2246822507)^Math.imul(h^h>>>13,3266489909),(h>>>0)/4294967296))};
+// scala di disegno: logaritmica sul raggio vero (da 0,3 µm a 3 cm)
+const scala=r=>8+13*(Math.log10(r*1e6)+0.5);
+const misura=mm=>mm<1?`${(mm*1000).toPrecision(3)} µm`:`${mm.toPrecision(3)} mm`;
+function prepara(){
+ const p=D[P];crea=p.s.filter(s=>filtro<0||s.m===filtro).map(s=>{const u=rnd(s.j),len=scala(s.r)*Math.sqrt(s.L/Math.max(s.W,1e-9)),hgt=scala(s.r)*Math.sqrt(s.H/Math.max(s.W,1e-9));
+  const fondo=s.m===2;return{s,u,len:Math.min(len,170),hgt:Math.min(hgt,120),x:u()*W,y:fondo?H-8:30+u()*(H*0.75),dir:u()<.5?-1:1,fase:u()*6.28,v:s.m===1?(8+Math.log10(s.Re+1)*10):s.m===0?3:0}});
+ // i fermi in fila sul fondo, i più grandi dietro
+ crea.sort((a,b)=>b.len*b.hgt-a.len*a.hgt);
+}
+function colori(s){const [as,di,co,so,tr]=s.t;return{
+ pelle:`hsl(${185-110*s.lu} ${35+40*s.lu}% ${30+18*s.lu}%)`,luce:`hsla(110,70%,48%,${.25+.75*s.lu/0.9})`,bocca:`hsl(22 70% ${22+20*s.b}%)`,
+ muscolo:`hsla(355,70%,55%,${Math.min(1,co*2.5)})`,sostegno:`hsla(45,60%,88%,${Math.min(1,so*2.5)})`,sangue:`hsla(0,85%,45%,${Math.min(1,tr*2.5)})`,ciglia:`hsla(180,60%,80%,${Math.min(.9,as*2.5)})`,intestino:`hsla(30,60%,40%,${Math.min(.9,di*2.5)})`}}
+// profilo affusolato (NACA a quattro cifre): spessore relativo t = alto/lungo
+const naca=(x,t)=>5*t*(0.2969*Math.sqrt(x)-0.126*x-0.3516*x*x+0.2843*x**3-0.1015*x**4);
+function disegnaNuota(c,k,tm){const s=c.s,C=colori(s),L=c.len,Ht=c.hgt,t=Math.min(.45,Ht/L)*1.0,amp=(.04+.5*s.t[2])*Ht,om=6+s.Re**.15*2;
+ const up=[],dn=[],N=28;for(let i=0;i<=N;i++){const x=i/N,ond=amp*x*x*Math.sin(om*tm-8*x+c.fase),h=Ht*naca(x,1)/(.6)*.5*Math.min(1,t/0.2+.3);up.push([x*L,-h+ond]);dn.push([x*L,h+ond])}
+ cx.save();cx.translate(c.x,c.y);cx.scale(c.dir,1);cx.translate(-L/2,0);
+ // coda: una pinna dove c'è muscolo
+ const e=up[N],cod=Ht*(.3+1.4*s.t[2]);cx.fillStyle=C.pelle;cx.beginPath();cx.moveTo(e[0]-2,e[1]);cx.lineTo(e[0]+cod*.6,e[1]-cod*.5+amp*.6*Math.sin(om*tm+c.fase-8));cx.lineTo(e[0]+cod*.45,e[1]);cx.lineTo(e[0]+cod*.6,e[1]+cod*.5+amp*.6*Math.sin(om*tm+c.fase-8));cx.closePath();cx.fill();
+ cx.beginPath();up.forEach(([x,y],i)=>i?cx.lineTo(x,y):cx.moveTo(x,y));for(let i=N;i>=0;i--)cx.lineTo(dn[i][0],dn[i][1]);cx.closePath();
+ const g=cx.createLinearGradient(0,-Ht/2,0,Ht/2);g.addColorStop(0,C.pelle);g.addColorStop(1,'#021219');cx.fillStyle=g;cx.fill();
+ cx.save();cx.clip();
+ // luce: macchie verdi sul dorso
+ if(s.lu>.05){cx.fillStyle=C.luce;const u=rnd(s.j+'l');for(let i=0;i<18*s.lu+2;i++){const x=u(),k2=Math.floor(x*N);cx.beginPath();cx.arc(x*L,up[k2][1]+Ht*.12,1.2+Ht*.05*u(),0,7);cx.fill()}}
+ // muscolo: bande a V lungo il fianco
+ cx.strokeStyle=C.muscolo;cx.lineWidth=1.2;for(let i=3;i<N-1;i+=2){const [x,y]=up[i],[,y2]=dn[i];cx.beginPath();cx.moveTo(x,y);cx.lineTo(x+L*.025,(y+y2)/2);cx.lineTo(x,y2);cx.stroke()}
+ // intestino e sangue
+ cx.strokeStyle=C.intestino;cx.lineWidth=Math.max(1,Ht*.12);cx.beginPath();for(let i=1;i<N*.8;i++){const [x,y]=up[i],[,y2]=dn[i];i===1?cx.moveTo(x,(y+y2)/2+Ht*.12):cx.lineTo(x,(y+y2)/2+Ht*.12)}cx.stroke();
+ cx.strokeStyle=C.sangue;cx.lineWidth=1;cx.beginPath();for(let i=1;i<N;i++){const [x,y]=up[i];i===1?cx.moveTo(x,y+Ht*.1):cx.lineTo(x,y+Ht*.1)}cx.stroke();
+ // sostegno: asse chiaro
+ cx.strokeStyle=C.sostegno;cx.lineWidth=Math.max(1,Ht*.06);cx.beginPath();for(let i=2;i<N;i++){const [x,y]=up[i],[,y2]=dn[i];i===2?cx.moveTo(x,(y+y2)/2):cx.lineTo(x,(y+y2)/2)}cx.stroke();
+ cx.restore();
+ // ciglia sulla pelle che assorbe
+ if(s.t[0]>.15){cx.strokeStyle=C.ciglia;cx.lineWidth=.8;for(let i=1;i<N;i+=2){const [x,y]=dn[i];cx.beginPath();cx.moveTo(x,y);cx.lineTo(x+2*Math.sin(tm*20+i),y+3);cx.stroke()}}
+ // bocca: un'apertura davanti grande come l'apparato per mangiare
+ cx.fillStyle=C.bocca;cx.beginPath();cx.ellipse(1.5,0,Math.max(1.2,Ht*.06),Math.max(1,Ht*.32*s.b),0,0,7);cx.fill();
+ cx.fillStyle='#e6f4f1';cx.beginPath();cx.arc(L*.12,-Ht*.12,Math.max(1,Ht*.05),0,7);cx.fill();
+ cx.restore();}
+function disegnaFermo(c,tm){const s=c.s,C=colori(s),Hh=Math.max(c.hgt,c.len*.6)*1.2,Wd=Math.min(c.len,c.hgt)*0.7+4;
+ cx.save();cx.translate(c.x,c.y);
+ // gambo sostenuto, corpo a coppa, corona che filtra: più bocca, più tentacoli
+ const sway=Math.sin(tm*1.3+c.fase)*Hh*.04;cx.fillStyle=C.pelle;cx.beginPath();cx.moveTo(-Wd*.22,0);cx.quadraticCurveTo(-Wd*.15+sway*.5,-Hh*.4,-Wd*.5+sway,-Hh*.75);cx.quadraticCurveTo(sway,-Hh*1.02,Wd*.5+sway,-Hh*.75);cx.quadraticCurveTo(Wd*.15+sway*.5,-Hh*.4,Wd*.22,0);cx.closePath();cx.fill();
+ cx.strokeStyle=C.sostegno;cx.lineWidth=Math.max(1,Wd*.06);cx.beginPath();cx.moveTo(0,0);cx.quadraticCurveTo(sway*.5,-Hh*.4,sway,-Hh*.7);cx.stroke();
+ cx.strokeStyle=C.muscolo;cx.lineWidth=1;for(let i=1;i<5;i++){cx.beginPath();cx.moveTo(-Wd*.2,-Hh*i*.15);cx.lineTo(Wd*.2,-Hh*i*.15);cx.stroke()}
+ if(s.lu>.05){cx.fillStyle=C.luce;const u=rnd(s.j+'l');for(let i=0;i<14*s.lu+2;i++){cx.beginPath();cx.arc(sway+(u()-.5)*Wd*.8,-Hh*(.55+.25*u()),1.2+Wd*.04,0,7);cx.fill()}}
+ const nt=Math.round(4+14*s.b);cx.strokeStyle=C.bocca;cx.lineWidth=Math.max(1,Wd*.05);for(let i=0;i<nt;i++){const a=-Math.PI*(.1+.8*i/(nt-1||1)),l=Hh*(.18+.4*s.b),w=Math.sin(tm*2.2+i+c.fase)*.25;cx.beginPath();cx.moveTo(sway,-Hh*.86);cx.quadraticCurveTo(sway+Math.cos(a+w)*l*.6,-Hh*.86+Math.sin(a)*l*.6,sway+Math.cos(a+w*2)*l,-Hh*.86+Math.sin(a+w)*l);cx.stroke()}
+ cx.restore();c.box=[c.x-Wd*.7,c.y-Hh*1.3,Wd*1.4,Hh*1.3];}
+function disegnaCellula(c,tm){const s=c.s,C=colori(s),a=c.len*.36+2,b=c.hgt*.36+2;
+ cx.save();cx.translate(c.x,c.y);cx.rotate(c.fase+Math.sin(tm*.7+c.fase)*.4);
+ if(s.b>.2){cx.strokeStyle=C.ciglia;cx.lineWidth=1;cx.beginPath();for(let i=0;i<=20;i++){const x=a+i*a*.12,y=Math.sin(tm*14-i*.8)*b*.25;i?cx.lineTo(x,y):cx.moveTo(x,y)}cx.stroke()}
+ cx.fillStyle=C.pelle;cx.beginPath();cx.ellipse(0,0,a,b,0,0,7);cx.fill();cx.strokeStyle='rgba(230,244,241,.6)';cx.lineWidth=1;cx.stroke();
+ const u=rnd(s.j+'c');if(s.lu>.05){cx.fillStyle=C.luce;for(let i=0;i<10*s.lu+1;i++){const r=u()*.7,q=u()*6.28;cx.beginPath();cx.ellipse(Math.cos(q)*a*r,Math.sin(q)*b*r,a*.16+1,b*.1+.8,q,0,7);cx.fill()}}
+ if(s.b>.1){cx.fillStyle=C.bocca;for(let i=0;i<4*s.b+1;i++){const r=u()*.5,q=u()*6.28;cx.beginPath();cx.arc(Math.cos(q)*a*r,Math.sin(q)*b*r,Math.max(.8,b*.14),0,7);cx.fill()}}
+ cx.fillStyle='rgba(230,244,241,.35)';cx.beginPath();cx.arc(-a*.2,0,Math.max(.8,b*.2),0,7);cx.fill();
+ cx.restore();c.box=[c.x-a-2,c.y-a-2,2*a+4,2*a+4];}
+function passo(now){const tm=quiete?0:(now-t0)/1000,dt=quiete?0:1/60;
+ cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,W,H);
+ // raggi di luce dall'alto e sabbia
+ cx.fillStyle='rgba(180,230,230,.05)';for(let i=0;i<5;i++){const x=(i*W/4+Math.sin(tm*.2+i)*30);cx.beginPath();cx.moveTo(x,0);cx.lineTo(x+60,0);cx.lineTo(x-40,H);cx.lineTo(x-120,H);cx.fill()}
+ cx.fillStyle='#2b3a36';cx.fillRect(0,H-8,W,8);
+ for(const c of crea){const s=c.s;
+  if(s.m===1){c.x+=c.dir*c.v*dt;c.y+=Math.sin(tm*.5+c.fase)*.15;if(c.x<-c.len)c.x=W+c.len;if(c.x>W+c.len)c.x=-c.len;disegnaNuota(c,0,tm);c.box=[c.x-c.len/2-4,c.y-c.hgt/2-4,c.len+8,c.hgt+8]}
+  else if(s.m===2)disegnaFermo(c,tm);
+  else{c.x+=Math.cos(tm*.3+c.fase)*c.v*dt;c.y+=Math.sin(tm*.23+c.fase*2)*c.v*dt;disegnaCellula(c,tm)}
+  if(sel===c){cx.strokeStyle='#ffb347';cx.lineWidth=2;cx.setLineDash([5,4]);cx.strokeRect(...c.box);cx.setLineDash([])}}
+ if(!quiete)requestAnimationFrame(passo);}
+function scheda(c){const s=c.s,p=D[P],mm=s.r*1e3;
+ const barre=TS.map((k,i)=>`<div class="bar"><span>${k}</span><i style="width:${(100*s.t[i]/Math.max(...s.t)).toFixed(0)}%"></i><b>${Math.round(100*s.t[i])}%</b></div>`).join('');
+ $('scheda').innerHTML=`<h2>Specie ${s.j}</h2><p class="k">${MODI[s.m]}${s.m?'':' (Reynolds '+s.Re+': l’acqua è come miele)'} · livello trofico ${s.v}</p>
+ <dl><dt>Misure</dt><dd>${misura(s.L)} × ${misura(s.W)} × ${misura(s.H)}</dd><dt>Nicchia di oggi</dt><dd>${s.o}</dd><dt>Nata in</dt><dd>${s.n}${s.n===s.o?'':' — la sua linea è saltata'}</dd>
+ <dt>Luce</dt><dd>${Math.round(100*s.lu)}% del corpo</dd><dt>Bocca</dt><dd>${Math.round(100*s.b)}% del corpo</dd><dt>Sorella</dt><dd>${s.so==null?'nessuna':'separata da '+s.so+' milioni di anni'}</dd>
+ <dt>Specie nella nicchia</dt><dd>${s.ns.toLocaleString('it')}</dd></dl><p class="k">Tessuti</p>${barre}`;}
+function scegli(e){const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;let best=null,ba=1e9;
+ for(const c of crea){const [a,b,w,h]=c.box||[0,0,0,0];if(x>=a&&x<=a+w&&y>=b&&y<=b+h&&w*h<ba){best=c;ba=w*h}}if(best){sel=best;scheda(best);if(quiete)passo(0)}}
+function misuraTela(){const r=$('vasca').getBoundingClientRect();dpr=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr}
+function pianeti(){$('pianeti').innerHTML=D.map((p,i)=>`<button id="p${i}" aria-pressed="${i===P}">${p.l.replace('stella ','stella ').replace('/pianeta ',', pianeta ')}</button>`).join('');
+ D.forEach((_,i)=>$('p'+i).onclick=()=>{P=i;sel=null;pianeti();prepara();sotto()});}
+function sotto(){const p=D[P];$('sotto').textContent=`${p.q.toExponential(1).replace('e+',' × 10^')} specie su un km² di mare a ${p.T} °C, in ${p.n} nicchie. Qui ${p.s.length} di loro, quattro per nicchia: tocca una creatura per leggerla.`}
+const F=[['tutte',-1],['cellule',0],['nuotano',1],['stanno ferme',2]];
+$('filtri').insertAdjacentHTML('beforeend',F.map(([n,v])=>`<button id="f${v+1}" aria-pressed="${v===filtro}">${n}</button>`).join(''));
+F.forEach(([,v])=>$('f'+(v+1)).onclick=()=>{filtro=v;F.forEach(([,w])=>$('f'+(w+1)).setAttribute('aria-pressed',w===v));sel=null;prepara();if(quiete)passo(0)});
+cv.addEventListener('click',scegli);
+const ro=new ResizeObserver(()=>{misuraTela();prepara();if(quiete)passo(0)});ro.observe($('vasca'));
+misuraTela();pianeti();sotto();prepara();requestAnimationFrame(passo);
+}
+</script>
+</body>
+</html>
