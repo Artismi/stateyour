@@ -32,4 +32,5 @@ for (const n of b.nicchie) {
 }
 const L_ = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8');
 fs.writeFileSync(out, L_('vasca.html').replace('<title>Mini vasca: un corpo per ogni cibo</title>', `<title>Vasca del pianeta ${s}/${p}</title>`).replace('/*DATI*/', () => JSON.stringify(D)).replace('/*VISTA*/', () => L_('vasca.js')));
+for (const n of b.nicchie) console.log('  nicchia', n.nome, 'livello', n.livello.toFixed(1), 'specie', n.specie, n.forma ? 'corpo ' + (n.forma.da ?? n.forma.tipo) : '');
 console.log(b.nicchie.length, 'nicchie,', D.length, 'specie con corpo; kB', (fs.statSync(out).size / 1e3) | 0);
