@@ -37,15 +37,16 @@ if (!b) {
   const m = misuraCorpo(b, c.stato, { T: o.T, O2: o.O2, raggio: o.raggio }); fs.writeFileSync(`${dir}/${nome}.voce.json`, JSON.stringify({ nome, file: `${dir.replace(/.*creatura\//, '')}/${nome}`, ...m, da: { T: o.T, O2: o.O2, raggio: o.raggio } }));
   console.log(nome, 'CORPO R', b.R, 'U', b.U, 'Hz', b.Hz, 'quote', b.quote.join(' '), 's', s());
 }
-if (fermo || o.ossa === 0) process.exit(0); // ossa e insieme sono scritti per chi nuota (carichi di nuoto, fuga, morso)
+if (o.ossa === 0) process.exit(0); // chi sta fermo: ossa dalla corrente e dal peso col piede fisso (crescita.js, carichiFermo); insieme resta per chi nuota
 // 2. le ossa e i tessuti di sostegno
 let os = leggi(`${nome}.ossa.json`);
 if (!os) {
   const r = ossifica(b, { giri: o.ossa ?? 25, vedi: (t, x) => console.log(nome, 'ossa', t, 'mm³', (x.V * 1e9).toFixed(3), 'cambio', x.d.toFixed(3), 's', s()) }), C = r.C;
-  os = { n: [C.nx, C.ny, C.nz], h: C.h, indici: Array.from(C.indici), osso: Array.from(r.osso, (x) => +x.toPrecision(3)), molle: Array.from(r.molle, (x) => Math.round(x / 1e3)), grasso: Array.from(r.grasso?.grasso ?? [], (x) => +x.toFixed(2)), Vgrasso: (r.grasso?.volume ?? 0) * 1e9, serve: r.serve, k: r.k, forze: [r.L.Fm, r.L.Fpreda, r.L.Fmorso], storia: r.storia };
+  os = { n: [C.nx, C.ny, C.nz], h: C.h, indici: Array.from(C.indici), osso: Array.from(r.osso, (x) => +x.toPrecision(3)), molle: Array.from(r.molle, (x) => Math.round(x / 1e3)), grasso: Array.from(r.grasso?.grasso ?? [], (x) => +x.toFixed(2)), Vgrasso: (r.grasso?.volume ?? 0) * 1e9, serve: r.serve, k: r.k, forze: [r.L.Fm, r.L.Fpreda, r.L.Fmorso], corrente: r.L.Fcorrente, stimolo: Math.max(...r.stimolo) / r.k, storia: r.storia };
   scrivi(`${nome}.ossa.json`, os); console.log(nome, 'OSSA mm³', (os.osso.reduce((a, x) => a + x, 0) * C.h ** 3 * 1e9).toFixed(3), 's', s());
 }
 // 3. muscoli e ossa insieme, nel corpo accoppiato all'acqua
+if (fermo) process.exit(0);
 if (!leggi(`${nome}.insieme.json`)) {
   const osso0 = {}; os.indici.forEach((q, e) => (osso0[q] = os.osso[e]));
   const r = insieme(b, { osso0, giri: o.insieme ?? 80, chiudi: 35, fuori: true, vedi: (t, x) => { if (t % 5 === 0) console.log(nome, 'insieme', t, 'U', (x.U * 1e3).toFixed(0), 'Hz', x.Hz.toFixed(1), 'osso', (x.osso * 1e9).toFixed(3), 's', s()); } }), C = r.C;

@@ -25,15 +25,17 @@ export function cubo(nu) {
 }
 
 /** Elasticità sulle celle piene. celle: [i, j, k]; h lato [m]. */
-export function solido({ nx, ny, nz, celle, h, nu = OSSO.nu }) {
+export function solido({ nx, ny, nz, celle, h, nu = OSSO.nu, intero = false, piede = 1 }) { // intero: chi sta fermo, corpo intero attaccato al fondo per il piede (creatura.js, PIEDE), senza specchio
   const { K, Gx } = cubo(nu), id = new Int32Array((nx + 1) * (ny + 1) * (nz + 1)).fill(-1), nodi = [], M = celle.length, con = new Int32Array(8 * M); let n = 0;
   celle.forEach(([i, j, k], e) => { for (let q = 0; q < 8; q++) { const a = i + (q & 1), b = j + ((q >> 1) & 1), c = k + (q >> 2), z = (c * (ny + 1) + b) * (nx + 1) + a; if (id[z] < 0) { id[z] = n++; nodi.push([a, b, c]); } con[8 * e + q] = id[z]; } });
   const D = 3 * n, f64 = () => new Float64Array(D), massa = new Float64Array(n); for (let q = 0; q < 8 * M; q++) massa[con[q]] += 0.125;
-  const blocco = (pari) => { const b = new Uint8Array(D); nodi.forEach((p, q) => { if (p[1]) return; if (pari) b[3 * q + 1] = 1; else b[3 * q] = b[3 * q + 2] = 1; }); return b; }, BL = [blocco(false), blocco(true)]; // specchio: dispari (il corpo si piega di lato) e pari
+  const fondo = nodi.map((p) => !p[2] && Math.abs(p[0] - nx / 2) <= piede && Math.abs(p[1] - ny / 2) <= piede), presa = fondo.some(Boolean) ? fondo : nodi.map((p) => !p[2]);
+  const blocco = (pari) => { const b = new Uint8Array(D); if (intero) { presa.forEach((s, q) => { if (s) b[3 * q] = b[3 * q + 1] = b[3 * q + 2] = 1; }); return b; } nodi.forEach((p, q) => { if (p[1]) return; if (pari) b[3 * q + 1] = 1; else b[3 * q] = b[3 * q + 2] = 1; }); return b; }, BL = [blocco(false), blocco(true)]; // specchio: dispari (il corpo si piega di lato) e pari
   const ue = new Float64Array(24), fe = new Float64Array(24);
   const per = (E, u, y, bl) => { y.fill(0); for (let e = 0; e < M; e++) { for (let q = 0; q < 8; q++) { const a = 3 * con[8 * e + q]; ue[3 * q] = u[a]; ue[3 * q + 1] = u[a + 1]; ue[3 * q + 2] = u[a + 2]; } const s = E[e] * h; for (let r = 0; r < 24; r++) { let t = 0; const R = 24 * r; for (let c = 0; c < 24; c++) t += K[R + c] * ue[c]; fe[r] = t * s; } for (let q = 0; q < 8; q++) { const a = 3 * con[8 * e + q]; y[a] += fe[3 * q]; y[a + 1] += fe[3 * q + 1]; y[a + 2] += fe[3 * q + 2]; } } for (let i = 0; i < D; i++) if (bl[i]) y[i] = 0; };
   // corpo libero nell'acqua: ciò che resta di forza e momento lo prende l'inerzia
-  const rigidi = [false, true].map((pari) => { const c = [0, 0, 0]; let t = 0; nodi.forEach((p, q) => { t += massa[q]; p.forEach((x, z) => (c[z] += massa[q] * x)); }); const V = [0, 1, 2, 3].slice(0, 3).map(() => f64()); nodi.forEach((p, q) => { const x = p[0] - c[0] / t, y = p[1], z = p[2] - c[2] / t; if (pari) { V[0][3 * q] = 1; V[1][3 * q + 2] = 1; V[2][3 * q] = z; V[2][3 * q + 2] = -x; } else { V[0][3 * q + 1] = 1; V[1][3 * q] = -y; V[1][3 * q + 1] = x; V[2][3 * q + 1] = -z; V[2][3 * q + 2] = y; } });
+  const rigidi = [false, true].map((pari) => { if (intero) return []; // attaccato: il fondo prende forza e momento
+    const c = [0, 0, 0]; let t = 0; nodi.forEach((p, q) => { t += massa[q]; p.forEach((x, z) => (c[z] += massa[q] * x)); }); const V = [0, 1, 2, 3].slice(0, 3).map(() => f64()); nodi.forEach((p, q) => { const x = p[0] - c[0] / t, y = p[1], z = p[2] - c[2] / t; if (pari) { V[0][3 * q] = 1; V[1][3 * q + 2] = 1; V[2][3 * q] = z; V[2][3 * q + 2] = -x; } else { V[0][3 * q + 1] = 1; V[1][3 * q] = -y; V[1][3 * q + 1] = x; V[2][3 * q + 1] = -z; V[2][3 * q + 2] = y; } });
     const pm = (a, b) => { let s = 0; for (let q = 0; q < n; q++) s += massa[q] * (a[3 * q] * b[3 * q] + a[3 * q + 1] * b[3 * q + 1] + a[3 * q + 2] * b[3 * q + 2]); return s; }; V.forEach((v, i) => { for (let j = 0; j < i; j++) { const s = pm(v, V[j]); for (let q = 0; q < D; q++) v[q] -= s * V[j][q]; } const s = Math.sqrt(pm(v, v)); for (let q = 0; q < D; q++) v[q] /= s; }); return V; });
   const libero = (b, pari) => { for (const v of rigidi[+pari]) { let s = 0; for (let q = 0; q < D; q++) s += v[q] * b[q]; for (let q = 0; q < D; q++) b[q] -= s * massa[(q / 3) | 0] * v[q]; } const bl = BL[+pari]; for (let q = 0; q < D; q++) if (bl[q]) b[q] = 0; return b; };
   const dia = f64(), r = f64(), z = f64(), p = f64(), w = f64(); let giri = 0;
@@ -42,7 +44,7 @@ export function solido({ nx, ny, nz, celle, h, nu = OSSO.nu }) {
     per(E, u, w, bl); for (let i = 0; i < D; i++) { r[i] = bl[i] ? 0 : b[i] - w[i]; z[i] = r[i] / dia[i]; p[i] = z[i]; } let rz = dot(r, z); const nb = Math.sqrt(dot(b, b)); let it = 0; for (; it < max && Math.sqrt(dot(r, r)) > tol * nb; it++) { per(E, p, w, bl); const a = rz / dot(p, w); for (let i = 0; i < D; i++) { u[i] += a * p[i]; r[i] -= a * w[i]; z[i] = r[i] / dia[i]; } const q = rz; rz = dot(r, z); const be = rz / q; for (let i = 0; i < D; i++) p[i] = z[i] + be * p[i]; } giri += it; u.residuo = Math.sqrt(dot(r, r)) / nb; return u; }
   /** Soluzione esatta: A = LLᵀ a profilo, una volta per tutti i carichi della stessa parità. Il corpo è libero: tre appoggi tolgono il moto rigido, che non dà sforzi se il carico è in equilibrio. → (b, u) */
   const ordine = [...nodi.keys()].sort((a, c) => nodi[a][0] - nodi[c][0] || nodi[a][2] - nodi[c][2] || nodi[a][1] - nodi[c][1]);
-  const trova = (pari) => { const piano = [...nodi.keys()].filter((q) => !nodi[q][1]), lont = (f) => piano.reduce((a, c) => (f(nodi[c]) > f(nodi[a]) ? c : a)), a = piano[0], A = nodi[a], b = lont((p) => Math.hypot(p[0] - A[0], p[2] - A[2])), B = nodi[b], c = lont((p) => Math.abs((B[0] - A[0]) * (p[2] - A[2]) - (B[2] - A[2]) * (p[0] - A[0]))), perno = pari ? [3 * a, 3 * a + 2, Math.abs(B[0] - A[0]) >= Math.abs(B[2] - A[2]) ? 3 * b + 2 : 3 * b] : [3 * a + 1, 3 * b + 1, 3 * c + 1], num = new Int32Array(D).fill(-1); let m = 0; for (const q of ordine) for (let d = 0; d < 3; d++) if (!BL[+pari][3 * q + d] && !perno.includes(3 * q + d)) num[3 * q + d] = m++;
+  const trova = (pari) => { const piano = intero ? [0] : [...nodi.keys()].filter((q) => !nodi[q][1]), lont = (f) => piano.reduce((a, c) => (f(nodi[c]) > f(nodi[a]) ? c : a)), a = piano[0], A = nodi[a], b = lont((p) => Math.hypot(p[0] - A[0], p[2] - A[2])), B = nodi[b], c = lont((p) => Math.abs((B[0] - A[0]) * (p[2] - A[2]) - (B[2] - A[2]) * (p[0] - A[0]))), perno = intero ? [] : pari ? [3 * a, 3 * a + 2, Math.abs(B[0] - A[0]) >= Math.abs(B[2] - A[2]) ? 3 * b + 2 : 3 * b] : [3 * a + 1, 3 * b + 1, 3 * c + 1], num = new Int32Array(D).fill(-1); let m = 0; for (const q of ordine) for (let d = 0; d < 3; d++) if (!BL[+pari][3 * q + d] && !perno.includes(3 * q + d)) num[3 * q + d] = m++;
     const primo = new Int32Array(m); for (let i = 0; i < m; i++) primo[i] = i; for (let e = 0; e < M; e++) { const g = []; for (let q = 0; q < 8; q++) for (let d = 0; d < 3; d++) g.push(num[3 * con[8 * e + q] + d]); const z = Math.min(...g.filter((x) => x >= 0)); for (const x of g) if (x >= 0) primo[x] = Math.min(primo[x], z); } const ini = new Int32Array(m + 1); for (let i = 0; i < m; i++) ini[i + 1] = ini[i] + i - primo[i] + 1; return { num, m, primo, ini, A: new Float64Array(ini[m]) }; }, profili = [];
   function fattorizza(E, pari) { const { num, m, primo, ini, A } = (profili[+pari] ??= trova(pari)), in_ = (i) => ini[i] - primo[i]; A.fill(0);
     for (let e = 0; e < M; e++) { const s = E[e] * h; for (let r = 0; r < 24; r++) { const i = num[3 * con[8 * e + ((r / 3) | 0)] + (r % 3)]; if (i < 0) continue; for (let c = 0; c < 24; c++) { const j = num[3 * con[8 * e + ((c / 3) | 0)] + (c % 3)]; if (j >= 0 && j <= i) A[in_(i) + j] += s * K[24 * r + c]; } } }
@@ -63,7 +65,7 @@ export function leggi(b, volte = 1) {
   // solo il pezzo principale
   const v = new Uint8Array(N); let migliore = []; for (let s = 0; s < N; s++) { if (v[s] || d[s] < 0.5) continue; const c = [s]; v[s] = 1; for (let a = 0; a < c.length; a++) { const q = c[a], i = q % nx, j = ((q / nx) | 0) % ny, k = (q / (nx * ny)) | 0; for (const [ok, w] of [[i > 0, q - 1], [i < nx - 1, q + 1], [j > 0, q - nx], [j < ny - 1, q + nx], [k > 0, q - nx * ny], [k < nz - 1, q + nx * ny]]) if (ok && !v[w] && d[w] >= 0.5) { v[w] = 1; c.push(w); } } if (c.length > migliore.length) migliore = c; }
   migliore.sort((a, c) => a - c).forEach((c, e) => { cella[c] = e; celle.push([c % nx, ((c / nx) | 0) % ny, (c / (nx * ny)) | 0]); });
-  return { nx, ny, nz, h, d, P, ac, celle, cella, indici: migliore, R0: b.raggio ?? 3e-3, b };
+  return { nx, ny, nz, h, d, P, ac, celle, cella, indici: migliore, R0: b.raggio ?? 3e-3, b, intero: !!b.intero, piede: volte, mezzo: b.intero ? 1 : 2 };
 }
 
 /** I carichi: [{ nome, pari, b (forze nodali), nuoto }]. */
@@ -94,22 +96,37 @@ export function carichi(C, S, V = VITA) {
   return { lista: out, Fm, Fpreda, Fmorso, hill: st.hill, molle: Float64Array.from(indici, (q) => d[q] ** 2 * (V.Em * d[q] + (V.sigma0 / V.eps0) * P[2][q] + V.Es * P[3][q])) };
 }
 
+/** I carichi di chi sta fermo: la corrente da quattro lati (creatura.js: Uc sul corpo), ciascuna col peso in acqua. Il piede è fisso al fondo.
+ *  Resistenza: ½ρU²·A·Cd(Re), Cd della sfera (Clift e Gauvin 1971 [R]), A la sezione vista dalla corrente; spinge sulle facce che la ricevono, in parti uguali (scelta).
+ *  Peso: (ρ carne − ρ acqua)·g per cella, verso il fondo. I muscoli di chi sta fermo non sono un carico qui: pompano acqua, non tirano il corpo (scelta, da rivedere). */
+export function carichiFermo(C, S, V = VITA) {
+  const { nx, ny, nz, h, celle, cella, R0 } = C, rho = RHO.acqua, nu = 1e-6, U = V.Uc, Re = (U * 2 * R0) / nu, Cd = (24 / Re) * (1 + 0.15 * Re ** 0.687) + 0.42 / (1 + 42500 * Re ** -1.16), out = [], passo = [1, nx, nx * ny], dim = [nx, ny, nz];
+  const acqua = (c, a, s) => { const p = c[a] + s; if (p < 0 || p >= dim[a]) return !(a === 2 && p < 0); return cella[(c[2] * ny + c[1]) * nx + c[0] + s * passo[a]] < 0; };
+  const peso = S.f64(), w = (RHO.carne - rho) * 9.81 * h ** 3; for (let e = 0; e < S.M; e++) for (let n = 0; n < 8; n++) peso[3 * S.con[8 * e + n] + 2] -= w / 8;
+  for (const [a, s, nome] of [[0, 1, 'corrente da davanti'], [0, -1, 'corrente da dietro'], [1, 1, 'corrente da destra'], [1, -1, 'corrente da sinistra']]) {
+    const facce = [], ombra = new Set(); celle.forEach((c, e) => { if (acqua(c, a, -s)) facce.push([e, a, -s]); ombra.add(a ? c[0] + ',' + c[2] : c[1] + ',' + c[2]); });
+    const F = 0.5 * rho * U * U * ombra.size * h * h * Cd, t = peso.slice(); for (const [e] of facce) for (let n = 0; n < 8; n++) if (((n >> a) & 1) === (s > 0 ? 0 : 1)) t[3 * S.con[8 * e + n] + a] += (s * F) / facce.length / 4;
+    out.push({ nome, pari: true, b: S.libero(t, true), F }); }
+  const { d, P, indici } = C; return { lista: out, Fm: 0, Fpreda: 0, Fmorso: 0, Re, Cd, Fcorrente: out[0].F, peso: w * S.M, molle: Float64Array.from(indici, (q) => d[q] ** 2 * (V.Em * d[q] + (V.sigma0 / V.eps0) * P[2][q] + V.Es * P[3][q])) };
+}
+
 /** Deposita l'osso. → { C, S, osso (densità per cella), storia, L (carichi), nuoto0 (deformazione del nuoto senza osso) } */
 export function ossifica(b, o = {}) {
-  const C = leggi(b, o.volte ?? 1), S = solido(C), L = carichi(C, S), { M } = S, ro = new Float64Array(M).fill(OSSO.avvio), E = new Float64Array(M), k = (OSSO.E * OSSO.eps ** 2) / 2 / OSSO.rho, e = new Float64Array(M), st = new Float64Array(M), fr = new Float64Array(M), U = L.lista.map(() => S.f64()), storia = [], giri = o.giri ?? 40;
+  const C = leggi(b, o.volte ?? 1), S = solido(C), L = C.intero ? carichiFermo(C, S) : carichi(C, S), { M } = S, ro = new Float64Array(M).fill(OSSO.avvio), E = new Float64Array(M), k = (OSSO.E * OSSO.eps ** 2) / 2 / OSSO.rho, e = new Float64Array(M), st = new Float64Array(M), fr = new Float64Array(M), U = L.lista.map(() => S.f64()), storia = [], giri = o.giri ?? 40;
   const lavoro = (b_, u) => { let s = 0; for (let i = 0; i < S.D; i++) s += b_[i] * u[i]; return s; }, nuoto0 = new Float64Array(M); let piega0 = 0, lam = o.lambda ?? 1e4, grasso = null; const giroGrasso = o.giroGrasso ?? 30, sforzo = new Float64Array(M);
   { const sol = [S.fattorizza(L.molle, false), S.fattorizza(L.molle, true)]; L.lista.forEach((c, q) => { if (!c.nuoto) return; sol[+c.pari](c.b, U[q]); if (!c.pari) piega0 += lavoro(c.b, U[q]); S.energia(U[q], e); for (let i = 0; i < M; i++) nuoto0[i] += e[i]; }); } for (let i = 0; i < M; i++) nuoto0[i] = Math.sqrt(nuoto0[i]); // deformazione equivalente, i due istanti insieme
   // quanto deve piegarsi: ampiezza laterale della trave di creatura.js / ampiezza 3D del corpo senza osso, tolta la parte rigida
   const lin = (A) => { const N = A.length, mx = (N - 1) / 2, my = A.reduce((s, x) => s + x, 0) / N; let p = 0, q = 0; A.forEach((y, i) => { p += (i - mx) * (y - my); q += (i - mx) ** 2; }); return A.reduce((s, y, i) => s + (y - my - (p / q) * (i - mx)) ** 2, 0); };
   let nt = 0, nf = 0; L.lista.forEach((c, q) => { if (c.pari) return; const a = new Float64Array(C.nx + 1), n = a.slice(), v = C.nx / b.n[0], X = [], Y = []; S.nodi.forEach((p, z) => { a[p[0]] += U[q][3 * z + 1]; n[p[0]]++; }); for (let i = 1; i < C.nx; i++) if (n[i]) { const x = i / v - 0.5, g = Math.max(0, Math.min(b.n[0] - 2, Math.floor(x))); X.push(a[i] / n[i]); Y.push(c.H[g] + (x - g) * (c.H[g + 1] - c.H[g])); } nf += lin(X); nt += lin(Y); });
-  const serve = Math.min(1, Math.sqrt(nt / nf)), u0 = U.map((u) => u.slice());
+  const serve = nf ? Math.min(1, Math.sqrt(nt / nf)) : 1, u0 = U.map((u) => u.slice());
   for (let t = 0; t < giri; t++) {
     for (let i = 0; i < M; i++) E[i] = L.molle[i] * (1 - ro[i]) + OSSO.E * ro[i] ** OSSO.p; st.fill(0); fr.fill(0); sforzo.fill(0); let res = 0, piega = 0;
     const sol = [S.fattorizza(E, false), S.fattorizza(E, true)]; L.lista.forEach((c, q) => { sol[+c.pari](c.b, U[q]); res = Math.max(res, U[q].residuo); S.energia(U[q], e); if (!c.pari) piega += lavoro(c.b, U[q]); for (let i = 0; i < M; i++) { const s = (OSSO.E * ro[i] ** (OSSO.p - 1) * e[i]) / 2 / OSSO.rho; if (c.pari) { st[i] = Math.max(st[i], s); sforzo[i] = Math.max(sforzo[i], L.molle[i] * e[i]); } else fr[i] += s; } });
-    const resta = piega / piega0; lam = Math.max(1e-3, Math.min(1e9, lam * Math.max(0.6, Math.min(1.7, (serve / resta) ** (t < 25 ? 1 : 0.5)))));
+    const resta = piega0 ? piega / piega0 : 1; lam = Math.max(1e-3, Math.min(1e9, lam * Math.max(0.6, Math.min(1.7, (serve / resta) ** (t < 25 ? 1 : 0.5)))));
     let V = 0, dV = 0; const passo = t < 38 ? 2 : 1 + 1 / (1 + (t - 38) / 6); for (let i = 0; i < M; i++) { const g = Math.max(1e-9, (st[i] - lam * fr[i]) / k), n = Math.max(OSSO.min, Math.min(1, ro[i] * Math.max(1 / passo, Math.min(passo, g ** 0.5)))); dV += Math.abs(n - ro[i]); ro[i] = n; V += n; }
-    if (t === giroGrasso) { grasso = ingrassa(C, ro, sforzo); for (let i = 0; i < M; i++) L.molle[i] = (1 - grasso.grasso[i]) * L.molle[i] + grasso.grasso[i] * RHO.Egrasso; }
-    storia.push({ V: 2 * V * C.h ** 3, d: dV / V, res, resta, lam }); o.vedi?.(t, storia.at(-1), S.giri); if (t > giroGrasso + 8 && dV / V < 0.01 && Math.abs(resta / serve - 1) < 0.1) break; }
+    if (t === giroGrasso && !C.intero) { // galleggiare serve a chi nuota: chi è attaccato regge il peso col piede
+      grasso = ingrassa(C, ro, sforzo); for (let i = 0; i < M; i++) L.molle[i] = (1 - grasso.grasso[i]) * L.molle[i] + grasso.grasso[i] * RHO.Egrasso; }
+    storia.push({ V: C.mezzo * V * C.h ** 3, d: dV / V, res, resta, lam }); o.vedi?.(t, storia.at(-1), S.giri); if (t > giroGrasso + 8 && dV / V < 0.01 && Math.abs(resta / serve - 1) < 0.1) break; }
   return { C, S, L, osso: ro, grasso, storia, serve, stimolo: st, freno: fr, k, nuoto0, u0, U, molle: L.molle };
 }
 
@@ -117,7 +134,7 @@ export function ossifica(b, o = {}) {
  *  ordine: sforzo del tessuto per cella. → { grasso: quota per cella, volume [m³], eccesso [kg] che resta } */
 export const RHO = Object.freeze({ grasso: 900.7, carne: 1050, acqua: 1000, Egrasso: 3e4 }); // kg/m³ come anatomia.js; Pa, tessuto adiposo come il tessuto molle di creatura.js (scelta)
 export function ingrassa(C, osso, ordine) {
-  const v = 2 * C.h ** 3, M = C.celle.length, g = new Float64Array(M); let peso = 0; for (let e = 0; e < M; e++) peso += v * ((1 - osso[e]) * (RHO.carne - RHO.acqua) + osso[e] * (OSSO.rho - RHO.acqua)); const lista = [...g.keys()].sort((a, b) => ordine[a] - ordine[b]); let V = 0;
+  const v = (C.mezzo ?? 2) * C.h ** 3, M = C.celle.length, g = new Float64Array(M); let peso = 0; for (let e = 0; e < M; e++) peso += v * ((1 - osso[e]) * (RHO.carne - RHO.acqua) + osso[e] * (OSSO.rho - RHO.acqua)); const lista = [...g.keys()].sort((a, b) => ordine[a] - ordine[b]); let V = 0;
   for (const e of lista) { if (peso <= 0) break; const q = C.indici[e], s = Math.min(1 - osso[e], C.P[3][q] / Math.max(0.5, C.d[q])), m = v * (RHO.carne - RHO.grasso), x = Math.min(s, peso / m); g[e] = x; V += x * v; peso -= x * m; }
   return { grasso: g, volume: V, eccesso: peso };
 }
