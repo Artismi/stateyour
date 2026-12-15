@@ -25,6 +25,8 @@
 import { ecosistema, MARE } from './ecosistema.js';
 import { alberoVita, TASSI } from '../camera/albero_vita.js';
 import { serie } from '../camera/eredita.js';
+import { DATI as MARE_PIANETA } from '../camera/mare.js';
+import { GENI, quantiGeni, ondeDellaStirpe } from './corpo_specie.js';
 
 // L'ALBERO DI UN INSIEME DI NICCHIE: prima quando ogni nicchia si è separata dalle altre (una specie per nicchia è una parte ρ di
 // tutte: stesso processo con nascita ρ·λ, Lambert e Stadler 2013), poi dentro ogni nicchia il suo albero, non più antico. g.specie, g.nome
@@ -41,7 +43,12 @@ export function alberaGilde(luogo, gilde, T) {
   return { da, tronco, gi, parenti };
 }
 
-export const BIOSFERA = Object.freeze({ mvp: 4169, area: 1e6, sigma: 0.5, finestra: Math.log(3), passi: 6 });
+export const BIOSFERA = Object.freeze({ mvp: 4169, area: 1e6, sigma: 0.5, finestra: Math.log(3), passi: 6,
+  // DAL LUOGO AL PIANETA: in un luogo (area, 1 km²) una nicchia regge individui·area/mvp specie; il mare intero non è un luogo solo
+  // ma tanti, con specie in parte diverse: le specie crescono con l'area come A^z, z = 0,26 dalla lognormale canonica (Preston 1962,
+  // Ecology 43, 185 e 410 [R]; misurato 0,15–0,35 dentro le province, Rosenzweig 1995 [R]). tetto: oltre 2^48 specie in una nicchia
+  // i numeri delle foglie non sono più interi esatti (succede ai microbi, a cui la popolazione minima vitale non si applica).
+  z: 0.26, tetto: 2 ** 48 });
 // finestra: chi mangia prede o particelle prende bocconi in una banda di grandezze larga circa un fattore 3 attorno al suo rapporto
 // preferito (Hansen, Bjørnsen e Hansen 1994, Limnol. Oceanogr. 39, 395 [R]); lo spettro del cibo ha la stessa biomassa per ogni banda
 // uguale in logaritmo (Sheldon, Prakash e Sutcliffe 1972 [R]). passi: quante bande si cercano per parte attorno al corpo trovato [L].
@@ -259,7 +266,7 @@ export function corpoDaiCaratteri(x, T) {
   return { raggio: r, Re, cellula: Re < 1, lungo: mm(a * Math.exp(x[3])), largo: mm(a), alto: mm(a * Math.exp(x[4])), luce: +(0.9 * sig(x[1])).toFixed(3), bocca: +(0.9 * sig(x[2])).toFixed(3),
     tessuti: Object.fromEntries(['assorbe', 'digerisce', 'contrae', 'sostiene', 'trasporta'].map((k, i) => [k, +(e[i] / se).toFixed(3)])), modo: Re < 1 ? 'cellula' : x[10] > 0 ? 'nuota' : 'sta fermo' };
 }
-export function biosferaIntera(P, stella, luogo, { rami = {}, chiave = null, area = BIOSFERA.area, mvp = BIOSFERA.mvp, prof = 1, opz = {}, catalogo = null, rivaluta = null, deriva = CARATTERI.deriva, memoria = CARATTERI.memoria, ritmo = CARATTERI.ritmo, passo = CARATTERI.passo, quota = CARATTERI.quota, cresta = CARATTERI.cresta, memoriaCresta = CARATTERI.memoriaCresta } = {}) {
+export function biosferaIntera(P, stella, luogo, { rami = {}, chiave = null, area = null, mvp = BIOSFERA.mvp, prof = MARE_PIANETA.strato, opz = {}, catalogo = null, rivaluta = null, geni = GENI, deriva = CARATTERI.deriva, memoria = CARATTERI.memoria, ritmo = CARATTERI.ritmo, passo = CARATTERI.passo, quota = CARATTERI.quota, cresta = CARATTERI.cresta, memoriaCresta = CARATTERI.memoriaCresta, giri = 0 } = {}) {
   const albero = alberoDelPianeta(P, stella, luogo), m = mareDelPianeta(P, stella, luogo, { rami, chiave }), perche = [...m.perche];
   const fine = (motivo, extra = {}) => ({ luogo, mare: m, nicchie: [], quante: 0, perche: [...perche, motivo], ...extra });
   if (!albero.esiste) return fine(albero.perche);
@@ -276,6 +283,9 @@ export function biosferaIntera(P, stella, luogo, { rami = {}, chiave = null, are
     corpi = (t) => {
       if ((4 * t.r * t.r * 10) / nu < 1 || t.r < 3e-4 || t.r > 3e-2) return null;
       if (!memo.has(t.k)) { const cand = []; for (const ci of ['acqua', 'preda']) cand.push(...piuVicini(catalogo.filter((v) => v.cibo === ci), t.r, m)); const p = cand.map((v) => ({ v, x: rivaluta(v, { T: m.T, O2: m.O2, raggio: t.r }) })).filter((p) => p.x.R > 0 && isFinite(p.x.R)).sort((a, b) => a.x.R - b.x.R)[0];
+        // giri > 0: il migliore a quella taglia non è solo rivalutato ma riadattato (la ricerca di creatura.js riparte da lui per quei
+        // giri): la comunità usa il corpo che a quella taglia, temperatura e ossigeno spende meno, non quello trovato altrove
+        if (p && giri > 0) { const y = rivaluta(p.v, { T: m.T, O2: m.O2, raggio: t.r, giri }); if (y.R > 0 && y.R < p.x.R) { p.prima = p.x.R; p.x = y; } }
         memo.set(t.k, p ? { aF: (p.x.tot / (p.x.R * p.x.Cb)) * 86400, resp: (p.x.tot / p.x.Cb) * 86400, nome: `${p.x.cibo} ${p.x.modo}` } : null); }
       return memo.get(t.k);
     };
@@ -283,25 +293,29 @@ export function biosferaIntera(P, stella, luogo, { rami = {}, chiave = null, are
   // LE NICCHIE: ogni punto dei tratti (taglia e composizione) che la comunità tiene in vita con abbastanza individui per almeno una
   // popolazione minima vitale sull'area: dove meno, nessuna specie ci si mantiene.
   const c = comunita({ I: m.I, T: m.T, Ptot }, { ...opz, corpi });
+  // l'area del mare del pianeta (la parte della sfera sotto l'acqua) e lo strato che il vento rimescola (mare.js): lì vive chi galleggia
+  const Aloc = BIOSFERA.area, Amare = area ?? (P.clima?.mare ?? 0) * 4 * Math.PI * (P.raggioM ?? 0) ** 2, scala = Amare > Aloc ? (Amare / Aloc) ** BIOSFERA.z : Amare / Aloc;
   const nicchie = c.vivi.map((v) => { const individui = (v.B * prof) / v.massa; return { k: v.k, chiave: `taglia ${v.k} luce ${v.phiL} bocca ${v.phiF}`, nome: `${(v.raggio * 1e6).toPrecision(2)} µm luce ${v.phiL} bocca ${v.phiF}`, raggio: v.raggio, massa: v.massa, phiL: v.phiL, phiF: v.phiF, livello: v.livello, biomassa: v.B, individui,
-    specie: Math.floor((individui * area) / mvp), grandePerOssigeno: v.raggio > rMax }; }).filter((n) => n.specie >= 1).sort((a, b) => a.massa - b.massa || a.phiL - b.phiL || a.phiF - b.phiF);
+    specie: Math.min(BIOSFERA.tetto, Math.floor(((individui * Aloc) / mvp) * scala)), grandePerOssigeno: v.raggio > rMax }; }).filter((n) => n.specie >= 1).sort((a, b) => a.massa - b.massa || a.phiL - b.phiL || a.phiF - b.phiF);
   if (!nicchie.length) return fine('nessuna composizione si mantiene con questa luce e questo fosforo');
   const { da, tronco, gi, parenti } = alberaGilde(luogo, nicchie, albero.T), rami_ = new Map();
   // I SALTI tra le nicchie: vicino(a, b) = exp(−|Δ decadi di massa|/passo − (|Δluce| + |Δbocca|)/quota), i passi piccoli i più facili
   // (Simpson 1944 [R]); si entra dove c'è posto (scegliConPosto: all'equilibrio ogni nicchia ha tante specie quante ne regge).
   const formaN = (z) => { const Z = nicchie[z]; if (Z.forma === undefined) Z.forma = catalogo && rivaluta ? formaDellaNicchia(Z, { c, T: m.T, O2: m.O2, catalogo, rivaluta }) : null; return Z; };
   const vicino = nicchie.map((a) => nicchie.map((b) => (a === b ? 0 : Math.exp(-Math.abs(Math.log10(b.massa / a.massa)) / passo - (Math.abs(b.phiL - a.phiL) + Math.abs(b.phiF - a.phiF)) / quota))));
-  const scegli = scegliConPosto(vicino, nicchie.map((n) => n.specie)), creste = new Map();
+  const scegli = scegliConPosto(vicino, nicchie.map((n) => n.specie)), creste = new Map(), stirpi = new Map();
   const specie = (j) => {
     const g = gi(j); if (g < 0) throw new Error(`le specie vanno da 0 a ${da - 1}`); const n = nicchie[g], i = j - n.da;
     if (!rami_.has(g)) {
       rami_.set(g, trattiSullAlbero(n.albero, `${luogo}/vita/${n.chiave}`, { theta: ottimoDellaNicchia(formaN(g)), deriva, memoria, salti: ritmo > 0 ? { ritmo, zona0: g, scegli, theta: (z) => ottimoDellaNicchia(formaN(z)) } : null }));
       creste.set(g, cresta.some((a) => a > 0) ? trattiSullAlbero(n.albero, `${luogo}/vita/${n.chiave}/cresta`, { theta: cresta.map(() => 0), deriva: cresta.map((a) => Math.max(a, 1e-12)), memoria: memoriaCresta }) : null);
     }
+    // il corpo della specie: le onde della sua stirpe e le loro ampiezze, caratteri sull'albero della nicchia d'origine (corpo_specie.js)
+    if (!stirpi.has(g)) { const ind = `${luogo}/vita/${n.chiave}/corpo`, G = quantiGeni(geni); stirpi.set(g, { onde: ondeDellaStirpe(ind, geni), t: trattiSullAlbero(n.albero, ind, { theta: new Array(G).fill(0), deriva: new Array(G).fill(geni.ampiezza), memoria: geni.memoria }) }); }
     const r = rami_.get(g).specie(i), dc = creste.get(g)?.tratto(i), x = dc ? r.x.map((v, q) => v + dc[q]) : r.x, Z = formaN(r.zona ?? g);
     return { j, indirizzo: `${luogo}/vita/specie ${j}`, nicchia: n.nome, oggi: Z.nome, zona: r.zona ?? g, livello: Z.livello, forma: Z.forma ?? null, salti: r.salti,
       caratteri: Object.fromEntries(CARATTERI.nomi.map((k, q) => [k, +x[q].toFixed(3)])), corpo: corpoDaiCaratteri(x, m.T),
-      sorella: n.specie > 1 ? Math.min(i > 0 ? n.albero.antenato(i - 1, i) : Infinity, i < n.specie - 1 ? n.albero.antenato(i, i + 1) : Infinity) : null };
+      geni: { onde: stirpi.get(g).onde, a: stirpi.get(g).t.tratto(i) }, sorella: n.specie > 1 ? Math.min(i > 0 ? n.albero.antenato(i - 1, i) : Infinity, i < n.specie - 1 ? n.albero.antenato(i, i + 1) : Infinity) : null };
   };
-  return { luogo, mare: m, comunita: c, nicchie, quante: da, tronco, parenti, specie, rMax, perche: [...perche, `l'ossigeno sciolto basta, per diffusione, a corpi fino a ${(rMax * 1e3).toPrecision(2)} mm di raggio (chi è più grande deve portarlo dentro col sangue)`] };
+  return { luogo, mare: m, comunita: c, nicchie, quante: da, area: Amare, prof, scala, tronco, parenti, specie, rMax, perche: [...perche, `l'ossigeno sciolto basta, per diffusione, a corpi fino a ${(rMax * 1e3).toPrecision(2)} mm di raggio (chi è più grande deve portarlo dentro col sangue)`] };
 }

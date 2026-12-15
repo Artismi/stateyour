@@ -1,0 +1,18 @@
+Corpi riadattati alla taglia di ogni nicchia (GIRI=20), pianeti 10/5 e 29/10. Previsioni scritte il 14-12 prima di calcolare:
+ Q1. a ogni taglia il corpo riadattato ha R* più basso del corpo solo rivalutato (vero per costruzione: lo scarto si conta);
+ Q2. su 10/5 tornano animali (chi mangia, sopra Reynolds 1) in almeno due taglie diverse;
+ Q3. su 29/10 torna almeno una nicchia di animali;
+ Q4. nessuno dei due pianeti torna alla cima di prima del collegamento (1.1 cm su 10/5, 2.3 mm su 29/10) o la supera.
+Misura di partenza: acqua_fermo_1 a 1 cm di raggio, R* 1.50 rivalutato, 0.635 dopo 20 giri (4 min), 0.495 dopo 60 (12.5 min).
+
+Esito (14-12):
+ Q1 ROSSA. Per chi caccia, a 1.06, 1.37 e 1.77 mm il corpo dopo 20 giri spende piu' di quello solo rivalutato (0.81 contro 0.084 ...):
+    la ricerca tiene il migliore solo dalla seconda meta' dei giri, quindi puo' finire peggio di dove era partita. Il calcolo usa
+    comunque il migliore dei due. Per chi filtra fermo il riadattato e' sempre meglio (fino a 5 volte a 0.4 mm).
+ Q2 ROSSA. Su 10/5 nessun animale: la cima e' una cellula che mangia, 64 um.
+ Q3 verde. Su 29/10 tornano animali a 1.4 e 1.8 mm (livello 2.3).
+ Q4 verde.
+Diagnosi: la pulizia d'acqua dei corpi (0.2–2200 m3 per mol C al giorno) sta intorno alla legge (100), ma la spesa no:
+il corpo calcolato brucia 0.55–0.96 del suo carbonio al giorno, la legge della taglia 0.0001–0.003. Differiscono di 300–5000 volte.
+Vale anche per i 18 corpi ricresciuti da capo a 10/5 dalla sessione cloud (catalogo/p10_5): spesa 0.37–1.34 del carbonio al giorno.
+Con quei corpi 10/5 ha animali (4a1f7f8); con i miei 20 giri no: i loro filtratori spendono meno (R* 0.06 a 2 mm contro 0.10).

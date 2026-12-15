@@ -1,0 +1,59 @@
+
+cosmo 1/galassia 0/stella 29/pianeta 10
+  perché: acqua liquida a 15 °C
+  perché: luce in superficie 79.4 µmol/m²/s (20% della Terra) da una stella di 4769 K
+  perché: le alghe crescono 0.28 al giorno (calore e luce)
+  perché: fosforo sciolto 0.000019 mol/kg: alghe al più 2.0 mol C/m³
+  perché: ossigeno nell'aria 0.71 bar, sciolto 4.1e+2% di quello con cui sono calcolati i corpi (ramo: la fotosintesi lo libera; con le alghe che il fosforo permette il carbonio sepolto è 9.3e+2% della Terra, K_oxy 31; il fuoco lo ferma al 35% dell'aria)
+  perché: l'ossigeno sciolto basta, per diffusione, a corpi fino a 1.3 mm di raggio (chi è più grande deve portarlo dentro col sangue)
+  10 nicchie, 3154326850010532 specie su 1 km², radice 8790 Ma
+   0.49 µm luce 0.3 bocca 0.3  luce 0.3 bocca 0.3  livello 1.0   3.8e+11 per m²  91503798484255 specie  separata 4498 Ma
+   0.49 µm luce 0.6 bocca 0  luce 0.6 bocca 0  livello 1.0   1.3e+13 per m²  3062523459551106 specie  separata 4327 Ma
+   30 µm luce 0 bocca 0.6  luce 0 bocca 0.6  livello 1.3    3.9e+8 per m²  92920680224 specie  separata 4327 Ma
+   30 µm luce 0.3 bocca 0.6  luce 0.3 bocca 0.6  livello 1.3    8.6e+8 per m²  205779356480 specie  separata 4692 Ma
+   38 µm luce 0 bocca 0.6  luce 0 bocca 0.6  livello 1.5    1.1e+6 per m²  263184434 specie  separata 4342 Ma
+   38 µm luce 0.3 bocca 0.6  luce 0.3 bocca 0.6  livello 1.5    2.6e+6 per m²  628751237 specie  separata 4342 Ma
+   1.4e+3 µm luce 0 bocca 0.6  luce 0 bocca 0.6  livello 2.3      0.19 per m²      45 specie  separata 4479 Ma
+   1.4e+3 µm luce 0.3 bocca 0.6  luce 0.3 bocca 0.6  livello 2.3      0.19 per m²      45 specie  separata 4864 Ma
+   1.8e+3 µm luce 0 bocca 0.6  luce 0 bocca 0.6  livello 2.3       5.6 per m²    1353 specie  separata 4346 Ma
+   1.8e+3 µm luce 0.3 bocca 0.6  luce 0.3 bocca 0.6  livello 2.3       5.6 per m²    1353 specie  separata 4346 Ma
+     specie 0 (0.49 µm luce 0.3 bocca 0.3): cellula, 0.000678×0.00131×0.00118 mm, luce 0.516 bocca 0.012, tessuti 0.091/0.706/0.016/0.083/0.103, sorella da 1.1 Ma
+     specie 1 (0.49 µm luce 0.3 bocca 0.3): cellula, 0.000777×0.00109×0.00098 mm, luce 0.501 bocca 0.009, tessuti 0.102/0.674/0.018/0.095/0.111, sorella da 0.18 Ma
+     specie 45751899242127 (0.49 µm luce 0.3 bocca 0.3): cellula, 0.00211×0.0013×0.000613 mm, luce 0.545 bocca 0.008, tessuti 0.05/0.419/0.019/0.458/0.055, sorella da 1.1 Ma
+     specie 91503798484254 (0.49 µm luce 0.3 bocca 0.3): cellula, 0.000808×0.000613×0.00225 mm, luce 0.592 bocca 0.017, tessuti 0.056/0.748/0.094/0.026/0.076, sorella da 0.69 Ma
+     specie 91503798484255 (0.49 µm luce 0.6 bocca 0): cellula, 0.000246×0.00155×0.00259 mm, luce 0.586 bocca 0.018, tessuti 0.114/0.295/0.35/0.101/0.14, sorella da 0.14 Ma
+     specie 91503798484256 (0.49 µm luce 0.6 bocca 0): cellula, 0.000252×0.0016×0.00265 mm, luce 0.568 bocca 0.02, tessuti 0.116/0.313/0.321/0.108/0.143, sorella da 0.14 Ma
+     specie 1622765528259808 (0.49 µm luce 0.6 bocca 0): cellula, 0.00296×0.00142×0.000476 mm, luce 0.555 bocca 0.012, tessuti 0.05/0.554/0.167/0.087/0.142, sorella da 0.11 Ma
+     specie 3154027258035360 (0.49 µm luce 0.6 bocca 0): cellula, 0.000214×0.000911×0.00136 mm, luce 0.526 bocca 0.019, tessuti 0.124/0.124/0.463/0.212/0.077, sorella da 1.6 Ma
+     specie 3154027258035361 (30 µm luce 0 bocca 0.6): cellula, 0.108×0.0914×0.0869 mm, luce 0.01 bocca 0.716, tessuti 0.088/0.129/0.413/0.147/0.223, sorella da 1.2 Ma
+     specie 3154027258035362 (30 µm luce 0 bocca 0.6): cellula, 0.0965×0.0762×0.0627 mm, luce 0.011 bocca 0.681, tessuti 0.086/0.143/0.356/0.146/0.27, sorella da 1.2 Ma
+     specie 3154073718375473 (30 µm luce 0 bocca 0.6): cellula, 0.0399×0.128×0.0502 mm, luce 0.274 bocca 0.678, tessuti 0.449/0.238/0.009/0.023/0.281, sorella da 0.035 Ma
+     specie 3154120178715584 (30 µm luce 0 bocca 0.6): cellula, 0.0458×0.061×0.258 mm, luce 0.465 bocca 0.497, tessuti 0.121/0.048/0.068/0.114/0.65, sorella da 2.3 Ma
+     specie 3154120178715585 (30 µm luce 0.3 bocca 0.6): cellula, 0.0601×0.0419×0.04 mm, luce 0.276 bocca 0.55, tessuti 0.177/0.197/0.381/0.091/0.153, sorella da 8.5 Ma
+     specie 3154120178715586 (30 µm luce 0.3 bocca 0.6): cellula, 0.0507×0.0341×0.0385 mm, luce 0.355 bocca 0.584, tessuti 0.178/0.221/0.43/0.071/0.1, sorella da 5.8 Ma
+     specie 3154223068393825 (30 µm luce 0.3 bocca 0.6): cellula, 0.143×0.0686×0.0236 mm, luce 0.351 bocca 0.408, tessuti 0.17/0.079/0.435/0.098/0.218, sorella da 2.3 Ma
+     specie 3154325958072064 (30 µm luce 0.3 bocca 0.6): cellula, 0.0407×0.0646×0.0334 mm, luce 0.273 bocca 0.61, tessuti 0.129/0.413/0.153/0.128/0.177, sorella da 8.1 Ma
+     specie 3154325958072065 (38 µm luce 0 bocca 0.6): cellula, 0.141×0.0454×0.0256 mm, luce 0.294 bocca 0.524, tessuti 0.172/0.067/0.149/0.571/0.042, sorella da 5.8 Ma
+     specie 3154325958072066 (38 µm luce 0 bocca 0.6): cellula, 0.117×0.0418×0.0334 mm, luce 0.347 bocca 0.483, tessuti 0.214/0.08/0.13/0.495/0.081, sorella da 5.8 Ma
+     specie 3154326089664282 (38 µm luce 0 bocca 0.6): cellula, 0.122×0.0496×0.0697 mm, luce 0.289 bocca 0.576, tessuti 0.201/0.458/0.166/0.136/0.039, sorella da 0.0010 Ma
+     specie 3154326221256498 (38 µm luce 0 bocca 0.6): cellula, 0.0198×0.0279×0.0507 mm, luce 0.424 bocca 0.631, tessuti 0.197/0.066/0.032/0.438/0.267, sorella da 1.4 Ma
+     specie 3154326221256499 (38 µm luce 0.3 bocca 0.6): cellula, 0.0554×0.229×0.0467 mm, luce 0.304 bocca 0.446, tessuti 0.215/0.221/0.238/0.068/0.258, sorella da 0.39 Ma
+     specie 3154326221256500 (38 µm luce 0.3 bocca 0.6): cellula, 0.0514×0.237×0.0468 mm, luce 0.312 bocca 0.408, tessuti 0.222/0.223/0.21/0.068/0.277, sorella da 0.24 Ma
+     specie 3154326535632117 (38 µm luce 0.3 bocca 0.6): cellula, 0.084×0.0358×0.0401 mm, luce 0.284 bocca 0.56, tessuti 0.633/0.198/0.012/0.114/0.043, sorella da 0.61 Ma
+     specie 3154326850007735 (38 µm luce 0.3 bocca 0.6): cellula, 0.0955×0.0442×0.0382 mm, luce 0.137 bocca 0.76, tessuti 0.222/0.149/0.294/0.293/0.043, sorella da 0.64 Ma
+     specie 3154326850007736 (1.4e+3 µm luce 0 bocca 0.6): nuota, 3.53×4.21×1.26 mm, luce 0.123 bocca 0.676, tessuti 0.053/0.181/0.005/0.332/0.43, sorella da 8.0 Ma
+     specie 3154326850007737 (1.4e+3 µm luce 0 bocca 0.6): nuota, 2.67×3.86×2.5 mm, luce 0.271 bocca 0.544, tessuti 0.05/0.123/0.004/0.299/0.524, sorella da 0.21 Ma
+     specie 3154326850007758 (1.4e+3 µm luce 0 bocca 0.6): nuota, 2.34×2.98×7.23 mm, luce 0.327 bocca 0.73, tessuti 0.147/0.297/0.003/0.223/0.331, sorella da 2.2 Ma
+     specie 3154326850007780 (1.4e+3 µm luce 0 bocca 0.6): nuota, 1.01×1.92×5.32 mm, luce 0.351 bocca 0.649, tessuti 0.146/0.193/0.006/0.371/0.284, sorella da 2.7 Ma
+     specie 3154326850007781 (1.4e+3 µm luce 0.3 bocca 0.6): nuota, 12.6×3.17×5.87 mm, luce 0.507 bocca 0.64, tessuti 0.096/0.304/0.003/0.546/0.052, sorella da 1.9 Ma
+     specie 3154326850007782 (1.4e+3 µm luce 0.3 bocca 0.6): sta fermo, 14.3×3.25×4.87 mm, luce 0.482 bocca 0.615, tessuti 0.129/0.343/0.005/0.469/0.054, sorella da 1.9 Ma
+     specie 3154326850007803 (1.4e+3 µm luce 0.3 bocca 0.6): sta fermo, 2.73×0.942×5.77 mm, luce 0.359 bocca 0.52, tessuti 0.163/0.155/0.003/0.539/0.139, sorella da 1.3 Ma
+     specie 3154326850007825 (1.4e+3 µm luce 0.3 bocca 0.6): sta fermo, 4.43×1.09×3.02 mm, luce 0.262 bocca 0.632, tessuti 0.116/0.265/0.01/0.453/0.155, sorella da 74 Ma
+     specie 3154326850007826 (1.8e+3 µm luce 0 bocca 0.6): sta fermo, 26.1×5.13×1.25 mm, luce 0.022 bocca 0.509, tessuti 0.09/0.249/0.028/0.285/0.348, sorella da 17 Ma
+     specie 3154326850007827 (1.8e+3 µm luce 0 bocca 0.6): nuota, 11.5×2.85×0.446 mm, luce 0.02 bocca 0.521, tessuti 0.131/0.135/0.023/0.136/0.576, sorella da 12 Ma
+     specie 3154326850008502 (1.8e+3 µm luce 0 bocca 0.6): cellula, 0.0231×0.086×0.541 mm, luce 0.012 bocca 0.554, tessuti 0.202/0.233/0.284/0.151/0.13, sorella da 2.3 Ma
+     specie 3154326850009178 (1.8e+3 µm luce 0 bocca 0.6): cellula, 0.0187×0.0804×0.0599 mm, luce 0.303 bocca 0.654, tessuti 0.069/0.186/0.28/0.11/0.354, sorella da 2.8 Ma
+     specie 3154326850009179 (1.8e+3 µm luce 0.3 bocca 0.6): cellula, 0.0871×0.0847×0.0449 mm, luce 0.015 bocca 0.58, tessuti 0.23/0.126/0.06/0.131/0.453, sorella da 0.012 Ma
+     specie 3154326850009180 (1.8e+3 µm luce 0.3 bocca 0.6): cellula, 0.0876×0.086×0.0463 mm, luce 0.015 bocca 0.575, tessuti 0.229/0.12/0.06/0.131/0.46, sorella da 0.012 Ma
+     specie 3154326850009855 (1.8e+3 µm luce 0.3 bocca 0.6): cellula, 0.0899×0.0497×0.0683 mm, luce 0.013 bocca 0.494, tessuti 0.1/0.024/0.504/0.059/0.313, sorella da 8.3 Ma
+     specie 3154326850010531 (1.8e+3 µm luce 0.3 bocca 0.6): cellula, 0.107×0.016×0.0296 mm, luce 0.357 bocca 0.697, tessuti 0.027/0.212/0.065/0.179/0.517, sorella da 1.2 Ma
