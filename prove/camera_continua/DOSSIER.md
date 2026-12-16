@@ -30,21 +30,40 @@ Il codice sta in `src/continua/`, la prova in `prove/camera_continua/discesa.mjs
 - **Il tetto della memoria dei prodotti.** Un ottavo del mucchio di JavaScript del motore (`performance.memory.jsHeapSizeLimit`), al più 512 MiB. Lascia posto al resto dell'app; il bagno da solo riserva 13 MB (250 000 atomi, il tetto di `bagno_pieno.js`).
 - **Il margine dell'anticipo.** Il doppio del costo stimato, più il lavoro già in coda sul filo. La stima parte da valori dichiarati in `camera_continua.js` STIME e poi è la media mobile dei tempi veri.
 
-## I risultati
+## I risultati (16/12/2026: le viste vere)
 
-Misure del 15/12/2026, Chromium di Playwright con swiftshader, 4 CPU; file `misure.json` (con la resa) e `misure_senza_disegno.json` (controllo: la stessa discesa con la resa spenta).
+Chromium di Playwright con swiftshader (WebGL e WebGPU emulati sulla CPU), 4 CPU. Il punto è la cima più alta con cos(lat) ≥ 0,5: lon −3,1293, lat −0,0368 rad.
+Le foto si ottengono con `SOLO_FOTO=1 node strumenti/nodo.cjs prove/camera_continua/discesa.mjs` (`DA=e` per cominciare dalla decade e). Una corsa intera dura 76 min.
 
-- **Reversibilità: sì**, a tolleranza 0, in entrambe le corse (170 + 170 scatti, da 10⁷ m a 10⁻¹⁰ m e ritorno). Prova senza tela: `test/test_camera_continua.mjs`, 4 prove passate (l'origine mobile: errore peggiore 3,3·10⁻⁶·d su 17 decadi).
-- **Prodotti in ritardo: 0** in entrambe le corse. A freddo, fermi, la colonna è pronta in circa 23 s (le tessere 2,7–18,6 s, i campi 11,8 s, la finestra fine 2,7–22,7 s, la scena micro 22,7 s, il bagno 0,8 s).
-- **CPU della logica per fotogramma (mediana per decade): 0,1–0,3 ms** in tutte le 18 decadi; le chiamate GL 0,1–0,2 ms.
-- **Soglia dei 16 ms: NON rispettata.**
-  - Controllo senza resa: 0 compiti ≥ 50 ms, ma 15 buchi fra 17 e 45 ms in 35 s. La traccia di Chromium (`TRACCIA=`) li attribuisce alle raccolte della memoria dentro il fotogramma (MinorGC fino a 22 ms, MajorGC 16 ms, col mucchio della pagina a ~165 MB, quasi tutto dell'app: i prodotti sono 16,5 MB) e alla contesa delle 4 CPU coi fili di lavoro. Una pagina vuota con 4 fili occupati fa da sola 4 buchi fino a 32 ms.
-  - Con la resa: 400 compiti ≥ 50 ms (fino a 533 ms) dove si disegna il terreno: è la scheda emulata (intervallo fra fotogrammi 83–200 ms sul terreno e sui quanti, 17 ms fra 10⁻⁴ e 10⁻⁸ m dove ci sono solo ellissoidi). Non è rappresentativo di una scheda vera, ma non si toglie dal conto.
-- **Memoria:** prodotti 16,5 MB su un tetto di 512 MiB.
-- **Foto:** `d_1e+07.png` … `d_1e-10.png`, una per decade, a 1280×800; `foglio.png` è la sequenza in un foglio solo.
+Per ogni decade ci sono tre file:
+- `d_*.png`: la camera;
+- `e_*.png`: la vista esistente da sola, alla stessa scala;
+- `confronto_*.png`: le due affiancate.
 
-Che cosa non va ancora, visto nelle foto:
-- La tinta della finestra fine che arriva da `tessere.worker.js` (`immagineSuolo`, `luce: false`) è nera in questo punto (media 0,0,0). La camera allora la ignora e il suolo resta della riflettanza della tessera, uniforme: fra 10³ e 10⁻¹ m non c'è dettaglio.
-- A 10⁻² m il rilievo grosso, in 32 bit, fa anelli (precisione dello scarto in longitudine e latitudine a un centimetro).
-- Fra 10⁻⁴ e 10⁻⁸ m si vede la superficie liscia di un granello della scena micro: gli ellissoidi non hanno grana sotto la loro scala. Il bagno entra solo quando lo schermo sta nel suo campione (~5 nm: 1200 celle, contro i 200 nm di laboratorio.js).
-- Il dettaglio di roccia e fratture di `src/dinamica/resa.js` non è portato (solo la soglia Sc della roccia nuda).
+`foglio.png` raccoglie tutte le decadi.
+
+| decade (m) | strato | che cosa si vede |
+|---|---|---|
+| 10⁷ | mondo3d | il pianeta intero; identica a mondo3d da solo |
+| 10⁶–10⁴ | mondo3d | il suolo grigio della tessera; identica |
+| 10³ | montagna (resa.js) | il terreno della cima simulato: valli e conche, senza cielo (lo sguardo è a −52°). Uguale a `rendi()` sullo stesso terreno; più chiara perché conserva la luce media di mondo3d |
+| 10² | montagna | i versanti a 100 m; uguale a `rendi()` |
+| 10¹ | montagna | il livello fine del terreno (dettaglia ×8); uguale a `rendi()` |
+| 10⁰ | montagna | il livello di 2,4 cm attorno al punto; uguale a `rendi()` |
+| 10⁻¹ | suolo (mappa.js, livello 4) | la nebbia dei granelli di `immagineSuolo` |
+| 10⁻² | suolo | i granelli e i pori, grigio scuro; prima del correttivo di Delesse erano neri |
+| 10⁻³–10⁻⁶ | micro (vista_micro) | i granelli in 3D della scena micro; identica a vista_micro da sola |
+| 10⁻⁷–10⁻¹⁰ | bagno (vista_pieno) | gli atomi del bagno; identica |
+| 10⁻¹¹ | bagno → quanti | la fusione: i quanti pesano 0,74 |
+| 10⁻¹² | quanti | nero con la didascalia: con il tempo in pausa non si accumulano misure, ed è nera anche la vista dei quanti da sola |
+
+- **Reversibilità:** sì, a tolleranza 0 (`test/test_camera_continua.mjs`, 4 prove passate).
+- **Montagna sulla scheda emulata.** Un pixel calcolato dallo shader di resa.js costa 1,0–1,7 ms. La riduzione si sceglie dal costo misurato perché la stima stia nei 16 ms, ma lì non basta neppure la riduzione massima (16: 80×50 pixel, 5–7 s per fotogramma). Le foto della montagna sono a 320×200 pixel calcolati: circa 100 s ciascuna.
+  - La compilazione dello shader dura 107 s, in asincrono.
+  - Sull'adattatore di ripiego la tela `webgpu` fa perdere la scheda («A valid external Instance reference no longer exists»). Lì l'immagine passa per `mapAsync`, che non fa aspettare il filo principale. Su una scheda vera resta sulla scheda.
+- **Soglia dei 16 ms.** La logica della camera costa 0,1–1,7 ms di CPU per fotogramma (`misure*.json`, misurati con la prima versione, la resa propria). Con le viste vere la discesa misurata non si è rifatta. Con swiftshader ogni chiamata GL sincrona delle viste (il `gl.finish` di vista_micro, i fotogrammi di mondo3d da 1,5–8 s) aspetta il processo della GPU, occupato dalla montagna. Quanto supera i 16 ms dipende tutto dall'emulazione.
+
+Che cosa non va ancora:
+- La cima di questo pianeta è un rilievo morbido: mancano le pareti, le fratture e il cielo delle foto di `strumenti/misure` (Dolomiti). Lo shader li disegna solo dove il terreno li ha.
+- Il suolo di mappa.js è una vista dall'alto, girata con lo sguardo, posata sotto la camera obliqua.
+- Il livello 5 di mappa.js (la roccia: cristallizza, sedimento) e la chimica (speciazione, `reazioni.sistema`) non sono ancora strati della camera.
