@@ -51,6 +51,6 @@ self.onmessage = (e) => {
       luogo = luogoDelModello({ indirizzo: nome ? `${ind}/granello` : ind, lato: 0, mezzo: 'roccia', pianeta: B.P, minerali: mins, porosita: phi, saturazione: bagno ? bagno.saturazione : 1, campione: bagno?.campione ?? null, coloreSopra: sopra, organico: bagno ? faseOrganica() : null });
       if (nome) luogo.granoM = 2 * gSotto[3] * um;
     }
-    self.postMessage({ tipo: 'scena', id: d.id, grani, celle, lato: BOX[0] * um, luogo, coloreSopra: sopra, nome: C.nome, ms: performance.now() - t0, byte: grani.byteLength + celle.byteLength }, [grani.buffer, celle.buffer]);
+    self.postMessage({ tipo: 'scena', id: d.id, dati: r.dati, U: r.U, zc: z0, grani, celle, lato: BOX[0] * um, luogo, coloreSopra: sopra, nome: C.nome, ms: performance.now() - t0, byte: grani.byteLength + celle.byteLength }, [grani.buffer, celle.buffer]);
   } catch (err) { self.postMessage({ tipo: 'scena', id: d.id, errore: String(err?.stack || err) }); }
 };

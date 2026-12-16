@@ -2,9 +2,11 @@
 // Le soglie e il metodo sono fissati PRIMA di misurare in DOSSIER.md (qui accanto). Uso (dalla radice del repo):
 //   node prove/camera_continua/discesa.mjs            (le misure e le foto, ~15 minuti col navigatore senza scheda grafica)
 //   SOLO_MISURE=1 node prove/camera_continua/discesa.mjs
-//   SONDA=/cartella [SONDA_E=7,4,1]: solo qualche fotogramma a esposizioni diverse, per guardarci dentro
+//   SOLO_FOTO=1: solo le foto e i confronti (senza la discesa misurata)
 //   TRACCIA=/percorso/traccia.json: la traccia di Chromium della discesa (compiti e raccolte della memoria)
 // Il navigatore è Chromium di Playwright con swiftshader (la grafica emulata sulla CPU, come le altre prove nel navigatore).
+// Il cane da guardia della GPU è spento (--disable-gpu-watchdog): sulla scheda emulata la prima esecuzione dello shader della
+// montagna (compilato lì da SwiftShader) supera i suoi 10 s e il processo della GPU verrebbe ucciso; su una scheda vera no.
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, extname, dirname } from 'node:path';
@@ -15,7 +17,7 @@ const TIPI = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/jav
 const server = createServer((q, r) => { const f = join(RADICE, decodeURIComponent(q.url.split('?')[0])); try { const d = readFileSync(f); r.writeHead(200, { 'Content-Type': TIPI[extname(f)] || 'application/octet-stream' }); r.end(d); } catch { r.writeHead(404); r.end(); } });
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || '/opt/node-tools/node_modules/playwright');
-const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info'] });
+const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-precise-memory-info', '--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader', '--disable-gpu-watchdog'] });
 const p = await b.newPage({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 2 }); p.setDefaultTimeout(1800000);
 p.on('pageerror', (e) => console.log('ERRORE', e.message.slice(0, 400))); p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.log('console', m.text().slice(0, 300)); });
 const t0 = Date.now(), log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)} s]`, ...a);
@@ -28,8 +30,9 @@ log('il pianeta è pronto', await p.evaluate(() => JSON.stringify(window.__camer
 const scelta = await p.evaluate(async () => {
   const { superficieDi } = await import('/src/camera/mappa.js'), { versoStellaLocale } = await import('/src/continua/stato.js');
   const v = window.__camera.universo3d.viaOra(), S = superficieDi(v), se = S.se, dv = window.__camera.mondo3d.dove(), W = se.W, H = se.H;
-  let best = null; for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { if (!(se.alt[j * W + i] > se.mare)) continue; const lon = ((i + 0.5) / W) * 2 * Math.PI - Math.PI, lat = Math.PI / 2 - ((j + 0.5) / H) * Math.PI;
-    const c = Math.sin(lat) * Math.sin(dv.lat) + Math.cos(lat) * Math.cos(dv.lat) * Math.cos(lon - dv.lon), a = Math.acos(Math.max(-1, Math.min(1, c))); if (!best || a < best.a) best = { lon, lat, a }; }
+  // (la cella più alta della superficie entro 60° dall'equatore — il riquadro del terreno è in longitudine e latitudine, e verso i poli
+  // i meridiani si stringono —: lì la scala montana ha qualcosa da mostrare)
+  let best = null; for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const h = se.alt[j * W + i], la = Math.PI / 2 - ((j + 0.5) / H) * Math.PI; if (Math.cos(la) < 0.5 || !(h > se.mare) || (best && h <= best.h)) continue; best = { lon: ((i + 0.5) / W) * 2 * Math.PI - Math.PI, lat: Math.PI / 2 - ((j + 0.5) / H) * Math.PI, h }; }
   const t0 = window.__camera.mondo3d.tempo.t, g = S.P.giorno || 86400; let t = t0;
   for (let k = 0; k < 96 * 2; k++) { const tt = t0 + (k * g) / 96, s1 = versoStellaLocale(S.P, best.lon, best.lat, tt)[2], s0 = versoStellaLocale(S.P, best.lon, best.lat, tt - g / 96)[2]; if (s1 > Math.sin(35 * Math.PI / 180) && s1 < Math.sin(45 * Math.PI / 180) && s1 > s0) { t = tt; break; } }
   return { lon: best.lon, lat: best.lat, t, giorno: g };
@@ -37,8 +40,8 @@ const scelta = await p.evaluate(async () => {
 log('il punto', scelta);
 await p.evaluate(async (sc) => { const c = await window.__camera.apriContinua({ lon: sc.lon, lat: sc.lat, d: 1e7, t: sc.t }); window.__cc = c; }, scelta);
 // LA RISOLUZIONE DELLE MISURE: la tela a 320×200 pixel (il costo della CPU non dipende dai pixel; quello della scheda emulata sì)
-const pronta = async (tetto = 600000) => p.waitForFunction(() => { const c = window.__cc, s = c.stato.s; return c.resa.pronti() && c.prodotti().length > 0 && c.prodotti().every((x) => !(s <= x.sMax && s >= x.sMin) || c.statoProdotti.get(x.chiave) === 'pronto' || c.statoProdotti.get(x.chiave) === 'errore'); }, null, { timeout: tetto, polling: 500 }).catch(() => log('(non tutto pronto entro il tetto)'));
-await p.evaluate(() => { const c = window.__cc; c.tela.width = 320; c.tela.height = 200; });
+const pronta = async (tetto = 600000) => p.waitForFunction(() => { const c = window.__cc, s = c.stato.s; return c.prodotti().length > 0 && c.prodotti().every((x) => !(s <= x.sMax && s >= x.sMin) || c.statoProdotti.get(x.chiave) === 'pronto' || c.statoProdotti.get(x.chiave) === 'errore'); }, null, { timeout: tetto, polling: 500 }).catch(() => log('(non tutto pronto entro il tetto)'));
+await p.evaluate(() => window.__cc.montagnaPronta);
 await pronta();
 // IL PROTOCOLLO (DOSSIER.md): fermi in cima, i fili preparano la colonna del punto (anticipo.js FERMO); si scende quando è tutta
 // pronta (i tempi a freddo di ogni prodotto si scrivono a parte: `arrivati`). SENZA_DISEGNO=1: la prova di controllo, la stessa
@@ -47,12 +50,19 @@ await p.waitForFunction(() => { const c = window.__cc; return c.prodotti().lengt
 await p.waitForTimeout(3000); if (process.env.SENZA_DISEGNO) await p.evaluate(() => { window.__cc.disegno = false; });
 log('la colonna è pronta; prodotti:', await p.evaluate(() => [...window.__cc.statoProdotti.entries()].map(([k, v]) => `${k.slice(0, 18)}=${v}`).join(' ')));
 // LA DISCESA E LA RISALITA: 170 scatti giù (10⁷ → 10⁻¹⁰ m) e 170 su, a 10 scatti al secondo (una decade al secondo: DOSSIER.md)
-if (process.env.SONDA) {
-  for (const e of (process.env.SONDA_E || '7,4,1').split(',').map(Number)) { await p.evaluate((e) => { const c = window.__cc; const n = Math.round((Math.log(10 ** e) - c.stato.s) / (Math.LN10 / 10)); if (n) c.scatto(n); }, e); await p.waitForTimeout(3000);
-    for (const x of (process.env.SONDA_DBG ? [1, 2, 3, 4, 5, 6, 7, 0] : [1, 0.1, 0.01])) { const dbg = process.env.SONDA_DBG ? x : 0, espo = process.env.SONDA_DBG ? 1 : x;
-      const r = await p.evaluate(([espo, dbg]) => { globalThis.__dbg = dbg; const c = window.__cc, V = c.vistaDi(c.stato), v = V.strati[0][1]; c.resa.disegna(v, null, 0, espo); return { d: V.d }; }, [espo, dbg]);
-      console.log('sonda', e, x, JSON.stringify(r)); await p.locator('canvas').last().screenshot({ path: `${process.env.SONDA}/s${e}_${x}.png` }); } }
+// LA MONTAGNA NELLE FOTO: 320×200 pixel calcolati (riduzione 4 della tela di 1280×800, stirati): sulla scheda emulata un pixel
+// costa ~1,7 ms, la tela intera mezz'ora. Si aspetta che il fotogramma a quella riduzione sia arrivato.
+const RID_FOTO = 4, attendiMontagna = () => p.waitForFunction((r) => { const c = window.__cc; c.riduzioneFissa = r; c.continuo = false; const [rg, , occ] = c.resaMontagna; return !(c.vista.pesi.montagna > 0 && c.vista.pesi.micro < 1) || c.montagnaPerduta || (rg === r && !occ); }, RID_FOTO, { polling: 1000, timeout: 900000 });
+if (process.env.SONDA) { // (una scala sola, per guardarci dentro: SONDA=esponente, la foto in SONDA_DIR)
+  for (const e of process.env.SONDA.split(',').map(Number)) {
+  await p.evaluate((e) => { const c = window.__cc; c.stato = { ...c.stato, s: Math.log(10 ** e) }; c.continuo = true; }, e); await p.waitForTimeout(5000); await attendiMontagna();
+  console.log('sonda', await p.evaluate(() => { try { const c = window.__cc, V = c.vista; return JSON.stringify({ perduta: c.montagnaPerduta, resaG: c.resaMontagna, d: V.d, guadagni: c.guadagni, pesi: V.pesi, viste: c.viste, figli: [...c.tela.children].map((e) => `${e.tagName}:${e.style.opacity}:${e.style.visibility}:${getComputedStyle(e).backgroundColor}:${e.children.length}:${e.innerHTML.slice(0, 80)}`), img: document.querySelectorAll('img').length, sopra: document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.outerHTML.slice(0, 200) }); } catch (err) { return String(err.stack); } }));
+  await p.screenshot({ path: `${process.env.SONDA_DIR}/sonda_${e}.png` }); 
+    const url = await p.evaluate(async () => { const c = window.__cc, m = c.vista.mont; if (!m || !(c.vista.pesi.montagna > 0)) return null; const { rendi } = await import('/src/dinamica/resa.js'), a = await navigator.gpu.requestAdapter(), dev = await a.requestDevice(), W = 320, H = 200;
+      const px = await rendi(dev, { Z: m.T.Z, n: m.T.n, lato: m.T.lato, occhio: m.occhio, guarda: m.guarda, sole: m.sole, fov: m.fov, W, H, esposizione: 0.2, foto: 1 }); const cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer), W, H), 0, 0); dev.destroy(); return JSON.stringify({ occhio: m.occhio, lato: m.T.lato, url: cv.toDataURL() }); });
+    if (url) { const u = JSON.parse(url); console.log('rendi', JSON.stringify({ occhio: u.occhio, lato: u.lato })); writeFileSync(`${process.env.SONDA_DIR}/rendi_${e}.png`, Buffer.from(u.url.split(',')[1], 'base64')); } }
   await b.close(); server.close(); process.exit(0); }
+if (!process.env.SOLO_FOTO) {
 if (process.env.TRACCIA) await b.startTracing(p, { path: process.env.TRACCIA, categories: ['toplevel', 'devtools.timeline', 'blink.user_timing'] });
 const misure = await p.evaluate(async () => {
   const c = window.__cc; c.continuo = true; const lunghi = [], buchi = [], dOra = () => Math.exp(c.stato.s);
@@ -77,14 +87,29 @@ const sopra16 = misure.buchi.filter((x) => x.ms > 16);
 log(`discesa fino a d = ${misure.fondo.d.toExponential(2)} m in ${(misure.fondo.ms / 1000).toFixed(1)} s; reversibile: ${misure.reversibile}`);
 log(`buchi del filo principale oltre 16 ms: ${sopra16.length} (il più lungo ${Math.max(0, ...sopra16.map((x) => x.ms)).toFixed(0)} ms); compiti lunghi (≥ 50 ms, Long Tasks API): ${misure.lunghi.length}; in ritardo: ${misure.tardi.length}`);
 for (const [k, v] of Object.entries(misure.cpuGiu).sort((a, b) => b[0] - a[0])) log(`  1e${k} m: CPU ${v.mediana.toFixed(2)} ms (p95 ${v.p95.toFixed(2)}, max ${v.max.toFixed(2)}), chiamate GL ${misure.glGiu[k]?.mediana.toFixed(2)} ms, intervallo ${misure.intervalli[k]?.mediana.toFixed(0)} ms`);
+}
 if (!process.env.SOLO_MISURE) {
-  // LE FOTO: una per decade, a deviceScaleFactor 2 (1280×800 pixel), quando ciò che serve lì è pronto
-  await p.evaluate(() => { const c = window.__cc; c.continuo = true; c.tela.width = 1280; c.tela.height = 800; }); // (sempre disegnata: il cambio di misura svuota la tela)
+  // LE FOTO E I CONFRONTI: per decade la foto della camera e, accanto (e_*.png), la vista esistente alla stessa scala da sola: il
+  // nucleo dello spazio senza gli strati sopra; per la montagna rendi() di src/dinamica/resa.js sullo stesso terreno e la stessa
+  // camera; per micro, bagno e quanti la loro tela da sola
+  await p.evaluate(() => { window.__cc.continuo = true; });
   for (let e = 7; e >= -10; e--) {
     await p.evaluate((e) => { const c = window.__cc; const n = Math.round((Math.log(10 ** e) - c.stato.s) / (Math.LN10 / 10)); if (n) c.scatto(n); }, e);
-    await p.waitForFunction(() => !window.__cc.rotella.attivo, null, { polling: 100 }); await pronta(300000); await p.waitForTimeout(1500);
-    const info = await p.evaluate(() => { const v = window.__cc.vista; return { d: v.d, pesi: v.pesi, strati: v.strati.map((x) => x[0]) }; });
-    await p.screenshot({ path: join(QUI, `d_1e${e < 0 ? '-' : '+'}${String(Math.abs(e)).padStart(2, '0')}.png`) }); log('foto', e, JSON.stringify(info));
+    await p.waitForFunction(() => !window.__cc.rotella.attivo, null, { polling: 100 }); await pronta(300000); await p.waitForTimeout(4000); await attendiMontagna();
+    const nome = `1e${e < 0 ? '-' : '+'}${String(Math.abs(e)).padStart(2, '0')}`, info = await p.evaluate(() => { const v = window.__cc.vista; return { d: v.d, pesi: v.pesi }; });
+    await p.screenshot({ path: join(QUI, `d_${nome}.png`) });
+    const qui = info.pesi.quanti >= 1 ? 'quanti' : info.pesi.bagno >= 1 ? 'bagno' : info.pesi.micro >= 1 ? 'micro' : info.pesi.montagna >= 1 ? 'montagna' : 'mondo';
+    if (qui === 'montagna') {
+      const url = await p.evaluate(async () => { const c = window.__cc, m = c.vista.mont, { rendi } = await import('/src/dinamica/resa.js'), a = await navigator.gpu.requestAdapter(), dev = await a.requestDevice(), W = 1280 / 4, H = 800 / 4; /* (RID_FOTO: come la camera) */
+        const px = await rendi(dev, { Z: m.T.Z, n: m.T.n, lato: m.T.lato, occhio: m.occhio, guarda: m.guarda, sole: m.sole, fov: m.fov, W, H, esposizione: 0.2, foto: 1 });
+        const cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer), W, H), 0, 0); dev.destroy(); return cv.toDataURL(); });
+      writeFileSync(join(QUI, `e_${nome}.png`), Buffer.from(url.split(',')[1], 'base64'));
+    } else {
+      await p.evaluate((qui) => { const c = window.__cc; if (qui === 'mondo') c.tela.style.visibility = 'hidden'; else for (const el of c.tela.children) el.style.visibility = 'hidden'; const el = c.elementoDi(qui); if (el) { el.style.visibility = 'visible'; el.style.opacity = '1'; el.style.filter = ''; } }, qui);
+      await p.waitForTimeout(1500); await p.screenshot({ path: join(QUI, `e_${nome}.png`) });
+      await p.evaluate(() => { const c = window.__cc; c.tela.style.visibility = ''; for (const el of c.tela.children) el.style.visibility = ''; c.ridisegna(); });
+    }
+    log('foto', e, qui, JSON.stringify(info));
   }
 }
 await b.close(); server.close(); log('fatto');

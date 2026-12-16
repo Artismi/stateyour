@@ -1000,15 +1000,16 @@ requestAnimationFrame(disegnaSopra);
 // radianti), alla stessa distanza; il pianeta è quello della superficie già calcolata (mappa.js superficieDi).
 let continua = null;
 async function apriContinua({ lon = null, lat = null, d = null, az, el, t = null } = {}) {
-  const v = universo3d?.viaOra?.() ?? camMappa?.via; const S = v && superficieDi(v); if (!S) return null;
-  const dv = mondoVivo() ? mondo3d.dove() : null, { creaCameraContinua } = await import('../continua/camera_continua.js');
-  chiudiContinua(); sospendiMondo();
-  const c = document.createElement('canvas'); c.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:50;background:#000'; document.body.appendChild(c);
-  const dpr = devicePixelRatio || 1; c.width = Math.round(innerWidth * dpr); c.height = Math.round(innerHeight * dpr);
-  continua = creaCameraContinua(c, { S, P: S.P, lon: lon ?? dv?.lon ?? 0, lat: lat ?? dv?.lat ?? 0, d: d ?? Math.max(10, dv?.quota ?? 2e7), az, el, t: t ?? (mondo3d?.tempo?.t ?? 0), ramo: v.cosmo });
+  const v = universo3d?.viaOra?.() ?? camMappa?.via; const S = v && superficieDi(v); if (!S || !mondoVivo()) return null;
+  const dv = mondo3d.dove(), { creaCameraContinua } = await import('../continua/camera_continua.js');
+  chiudiContinua();
+  // il nucleo dello spazio resta acceso e visibile sotto (è la vista del pianeta e del suolo fine), ma non ascolta: lo guida la camera
+  mondo3d.sospendi(true); universo3d?.fermaVolo?.(); mondo3d.tempo.pausa = true; mondo3d.avvia();
+  const c = document.createElement('div'); c.style.cssText = 'position:fixed;inset:0;z-index:50'; document.body.appendChild(c);
+  continua = creaCameraContinua(c, { S, P: S.P, mondo: mondo3d, lon: lon ?? dv.lon, lat: lat ?? dv.lat, d: d ?? Math.max(10, dv.quota ?? 2e7), az, el, t: t ?? mondo3d.tempo.t, ramo: v.cosmo });
   continua.tela = c; const esc = (e) => { if (e.key === 'Escape') chiudiContinua(); }; addEventListener('keydown', esc); continua.esc = esc; return continua;
 }
-function chiudiContinua() { if (!continua) return; continua.libera(); continua.tela.remove(); removeEventListener('keydown', continua.esc); continua = null; riprendiMondo(); }
+function chiudiContinua() { if (!continua) return; continua.libera(); continua.tela.remove(); removeEventListener('keydown', continua.esc); continua = null; if (mondoVivo()) { mondo3d.sospendi(false); mondo3d.tempo.pausa = false; } }
 window.__camera = {
   mpp: () => scalaASchermo(), roccia: (c) => rocciaDi(c), get passaggio() { return !!passaggio && passaggio.t0 == null; }, cosa: () => cosaSiGuarda(), get sopra() { return vociSopraOra.map((v) => ({ L: v.L, nome: v.nome, tracce: !!v.tracce })); }, get vistaAtomi() { return vistaAtomi; }, // (passaggio: in attesa della vista nuova; a vista pronta la dissolvenza è un quadro fermo per ogni scala)
   get camMappa() { return camMappa; }, get mondo3d() { return mondoVivo() ? mondo3d : null; }, get universo3d() { return mondoVivo() ? universo3d : null; }, get bolla() { return mondoVivo() && universo3d ? scriviBolla(universo3d.bolla()) : null; }, vaiAllaBolla(testo) { const b = leggiBolla(testo); if (b && universo3d) universo3d.vaiAllaBolla(b); return !!b; }, vaiA: (meta) => !!universo3d?.vaiA(meta), volaAlLivello,
