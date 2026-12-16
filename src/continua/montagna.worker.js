@@ -16,14 +16,16 @@ self.onmessage = (e) => {
   try {
     const t0 = performance.now(), h = Float64Array.from(d.h);
     for (let t = 0; t < d.anni; t += PASSO_ANNI) passoPaesaggio(h, NC, NC, DX0, PASSO_ANNI, { K: K_FIUMI, m: 0.5, U: 0, versanti: ROERING });
-    let Z = h, dx = DX0;
+    let Z = h, dx = DX0, cP = [0, 0]; const centro = d.centro || [0, 0];
     for (let L = 0; L < LIVELLI; L++) {
-      // il riquadro centrale di 128 celle del livello prima (al livello 0: tutta la griglia della dinamica)
-      const n0 = Math.round(Math.sqrt(Z.length)), i0 = (n0 - NC) / 2, C = new Float64Array(NC * NC);
-      for (let j = 0; j < NC; j++) for (let i = 0; i < NC; i++) C[j * NC + i] = Z[(j + i0) * n0 + i + i0];
+      // il riquadro di 128 celle del livello prima attorno al punto guardato (d.centro, m dal centro del terreno; dentro il
+      // livello prima). Al livello 0: tutta la griglia della dinamica. c: il centro del livello, m dal centro del terreno
+      const n0 = Math.round(Math.sqrt(Z.length)), C = new Float64Array(NC * NC), k = (v, c0) => Math.max(0, Math.min(n0 - NC, Math.round((v - c0) / dx + n0 / 2 - NC / 2)));
+      const i0 = k(centro[0], cP[0]), j0 = k(centro[1], cP[1]), c = [cP[0] + (i0 + NC / 2 - n0 / 2) * dx, cP[1] + (j0 + NC / 2 - n0 / 2) * dx];
+      for (let j = 0; j < NC; j++) for (let i = 0; i < NC; i++) C[j * NC + i] = Z[(j + j0) * n0 + i + i0];
       const F = dettaglia(C, NC, dx, R_DETT, BETA, d.seme + L), n = NC * R_DETT, Zf = Float32Array.from(F);
-      self.postMessage({ tipo: 'livello', id: d.id, L, n, lato: NC * dx, Z: Zf, ms: performance.now() - t0 }, [Zf.buffer]);
-      Z = F; dx /= R_DETT;
+      self.postMessage({ tipo: 'livello', id: d.id, L, n, lato: NC * dx, c, Z: Zf, ms: performance.now() - t0 }, [Zf.buffer]);
+      Z = F; dx /= R_DETT; cP = c;
     }
   } catch (err) { self.postMessage({ tipo: 'livello', id: d.id, errore: String(err?.stack || err) }); }
 };

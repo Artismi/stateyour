@@ -52,10 +52,12 @@ log('la colonna è pronta; prodotti:', await p.evaluate(() => [...window.__cc.st
 // LA DISCESA E LA RISALITA: 170 scatti giù (10⁷ → 10⁻¹⁰ m) e 170 su, a 10 scatti al secondo (una decade al secondo: DOSSIER.md)
 // LA MONTAGNA NELLE FOTO: 320×200 pixel calcolati (riduzione 4 della tela di 1280×800, stirati): sulla scheda emulata un pixel
 // costa ~1,7 ms, la tela intera mezz'ora. Si aspetta che il fotogramma a quella riduzione sia arrivato.
-const RID_FOTO = 4, attendiMontagna = () => p.waitForFunction((r) => { const c = window.__cc; c.riduzioneFissa = r; c.continuo = false; const [rg, , occ] = c.resaMontagna; return !(c.vista.pesi.montagna > 0 && c.vista.pesi.micro < 1) || c.montagnaPerduta || (rg === r && !occ); }, RID_FOTO, { polling: 1000, timeout: 900000 });
+const RID_FOTO = 4, attendiMontagna = async () => { // (un fotogramma finito a quella riduzione dopo che lo stato è messo, e nessuno in corso: se ne parte uno, è della vista nuova)
+  const f0 = await p.evaluate((r) => { const c = window.__cc; c.riduzioneFissa = r; c.continuo = false; return window.__f0 ?? c.resaMontagna[3]; }, RID_FOTO); // (i fotogrammi contati da quando lo stato è messo)
+  return p.waitForFunction(([r, f0]) => { const c = window.__cc, [rg, , occ, f] = c.resaMontagna; return !(c.vista.pesi.montagna > 0 && c.vista.pesi.micro < 1) || c.montagnaPerduta || (rg === r && !occ && f >= f0 + 1); }, [RID_FOTO, f0], { polling: 1000, timeout: 600000 }); };
 if (process.env.SONDA) { // (una scala sola, per guardarci dentro: SONDA=esponente, la foto in SONDA_DIR)
   for (const e of process.env.SONDA.split(',').map(Number)) {
-  await p.evaluate((e) => { const c = window.__cc; c.stato = { ...c.stato, s: Math.log(10 ** e) }; c.continuo = true; }, e); await p.waitForTimeout(5000); await attendiMontagna();
+  await p.evaluate((e) => { const c = window.__cc; window.__f0 = c.resaMontagna[3]; c.stato = { ...c.stato, s: Math.log(10 ** e) }; c.continuo = true; }, e); await p.waitForTimeout(5000); await attendiMontagna();
   console.log('sonda', await p.evaluate(() => { try { const c = window.__cc, V = c.vista; return JSON.stringify({ perduta: c.montagnaPerduta, resaG: c.resaMontagna, d: V.d, guadagni: c.guadagni, pesi: V.pesi, viste: c.viste, figli: [...c.tela.children].map((e) => `${e.tagName}:${e.style.opacity}:${e.style.visibility}:${getComputedStyle(e).backgroundColor}:${e.children.length}:${e.innerHTML.slice(0, 80)}`), img: document.querySelectorAll('img').length, sopra: document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.outerHTML.slice(0, 200) }); } catch (err) { return String(err.stack); } }));
   await p.screenshot({ path: `${process.env.SONDA_DIR}/sonda_${e}.png` }); 
     const url = await p.evaluate(async () => { const c = window.__cc, m = c.vista.mont; if (!m || !(c.vista.pesi.montagna > 0)) return null; const { rendi } = await import('/src/dinamica/resa.js'), a = await navigator.gpu.requestAdapter(), dev = await a.requestDevice(), W = 320, H = 200;
@@ -93,12 +95,12 @@ if (!process.env.SOLO_MISURE) {
   // nucleo dello spazio senza gli strati sopra; per la montagna rendi() di src/dinamica/resa.js sullo stesso terreno e la stessa
   // camera; per micro, bagno e quanti la loro tela da sola
   await p.evaluate(() => { window.__cc.continuo = true; });
-  for (let e = 7; e >= -10; e--) {
-    await p.evaluate((e) => { const c = window.__cc; const n = Math.round((Math.log(10 ** e) - c.stato.s) / (Math.LN10 / 10)); if (n) c.scatto(n); }, e);
-    await p.waitForFunction(() => !window.__cc.rotella.attivo, null, { polling: 100 }); await pronta(300000); await p.waitForTimeout(4000); await attendiMontagna();
+  for (let e = +(process.env.DA ?? 7); e >= -12; e--) { // (fino a 10⁻¹²: i quanti si vedono solo sotto ~10⁻¹¹ m)
+    await p.evaluate((e) => { const c = window.__cc; window.__f0 = c.resaMontagna[3]; c.stato = { ...c.stato, s: Math.log(10 ** e) }; }, e); // (lo stato messo direttamente: la discesa coi suoi scatti è misurata sopra; qui solo la foto)
+    await p.waitForFunction(() => !window.__cc.rotella.attivo, null, { polling: 100 }); log('fermo', e); await pronta(300000); log('pronto', e); await p.waitForTimeout(4000); await attendiMontagna().catch(async () => log('la montagna non arriva', await p.evaluate(() => JSON.stringify([window.__cc.resaMontagna, window.__cc.montagnaPerduta, window.__cc.vista.pesi]))));
     const nome = `1e${e < 0 ? '-' : '+'}${String(Math.abs(e)).padStart(2, '0')}`, info = await p.evaluate(() => { const v = window.__cc.vista; return { d: v.d, pesi: v.pesi }; });
     await p.screenshot({ path: join(QUI, `d_${nome}.png`) });
-    const qui = info.pesi.quanti >= 1 ? 'quanti' : info.pesi.bagno >= 1 ? 'bagno' : info.pesi.micro >= 1 ? 'micro' : info.pesi.montagna >= 1 ? 'montagna' : 'mondo';
+    const qui = info.pesi.quanti >= 1 ? 'quanti' : info.pesi.bagno >= 1 ? 'bagno' : info.pesi.micro >= 1 ? 'micro' : info.pesi.suolo >= 1 ? 'suolo' : info.pesi.montagna >= 1 ? 'montagna' : 'mondo';
     if (qui === 'montagna') {
       const url = await p.evaluate(async () => { const c = window.__cc, m = c.vista.mont, { rendi } = await import('/src/dinamica/resa.js'), a = await navigator.gpu.requestAdapter(), dev = await a.requestDevice(), W = 1280 / 4, H = 800 / 4; /* (RID_FOTO: come la camera) */
         const px = await rendi(dev, { Z: m.T.Z, n: m.T.n, lato: m.T.lato, occhio: m.occhio, guarda: m.guarda, sole: m.sole, fov: m.fov, W, H, esposizione: 0.2, foto: 1 });

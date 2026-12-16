@@ -32,7 +32,11 @@ export const IMPRONTA = 4, FINE_SUOLO = 0.2, ANNI = 1e5;
 const LATO0 = NC * DX0; // (12,8 km: il riquadro della dinamica)
 const Q_MICRO = 1e5; // il punto della scena micro si arrotonda come in laboratorio.js
 // LE STIME INIZIALI DEI COSTI (ms; poi la media dei tempi veri; A MANO, misurate qui una volta)
-const STIME = { tessera: 1000, montagna: 20000, micro: 25000, bagno: 3000, quanti: 500 };
+const STIME = { tessera: 1000, montagna: 20000, suolo: 2000, micro: 25000, bagno: 3000, quanti: 500 };
+// IL SUOLO (livello 4 di mappa.js) tra la montagna e la scena micro: finestre da 1 m a 3 mm, una ogni mezza decade (si vede
+// la più fine che copre lo schermo: lo schermo ne prende fra 1/√10 e tutto il lato, cioè almeno 81 dei suoi 256 punti), 256
+// punti (la risoluzione di mappa.js a schermo)
+const SUOLI = [0, 1, 2, 3, 4, 5].map((k) => 10 ** (-k / 2)), N_SUOLO = 256;
 const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
 
 export function creaCameraContinua(contenitore, { S, P, mondo, lon, lat, az = Math.PI / 6, el = -0.9, d = 2e7, t = 0, ramo = null, alCambio = () => {} }) {
@@ -47,7 +51,7 @@ export function creaCameraContinua(contenitore, { S, P, mondo, lon, lat, az = Ma
   const tessere = new Array(LMAX + 1).fill(null), statoProdotti = new Map(), inizioProdotto = new Map(), conti = { tardi: [], arrivati: [] };
   let terreno = null, micro = null, bagno = null, quanti = null, moduliQ = null; // (i prodotti pronti)
   const tetto = Math.min(512 * 2 ** 20, (performance.memory?.jsHeapSizeLimit ?? 2 ** 31) / 8); // (un ottavo del mucchio, al più 512 MiB: DOSSIER.md)
-  const memoria = creaMemoria(tetto, { alLibera: (k) => { statoProdotti.delete(k); if (k.startsWith('g|') && terreno?.chiave === k) terreno = null; if (k.startsWith('m|') && micro?.chiave === k) liberaMicro(); if (k.startsWith('b|') && bagno?.chiave === k) liberaBagno(); } });
+  const memoria = creaMemoria(tetto, { alLibera: (k) => { statoProdotti.delete(k); if (k.startsWith('g|') && terreno?.chiave === k) terreno = null; if (k.startsWith('m|') && micro?.chiave === k) liberaMicro(); if (k.startsWith('s|')) suoli.delete(k); if (k.startsWith('b|') && bagno?.chiave === k) liberaBagno(); } });
   const misure = { cpu: new Map(), gl: new Map(), fotogrammi: 0, lenti: [], messaggi: [] };
   const misurato = (nome, f) => (e) => { const t0 = performance.now(); f(e); const ms = performance.now() - t0; if (ms > 4) misure.messaggi.push({ nome, ms, t: t0 }); };
   function arriva(k, tipo, errore = false) { const t0 = inizioProdotto.get(k); if (t0 != null) stime.misura(tipo, performance.now() - t0); statoProdotti.set(k, errore ? 'errore' : 'pronto'); sporco = true; conti.arrivati.push({ k, ms: t0 != null ? performance.now() - t0 : null, s: stato.s }); alCambio(); }
@@ -55,9 +59,9 @@ export function creaCameraContinua(contenitore, { S, P, mondo, lon, lat, az = Ma
     const k = `t|${d.L}|${d.tx}|${d.ty}`; arriva(k, 'tessera'); tessere[d.L] = { L: d.L, tx: d.tx, ty: d.ty, alt: d.altLiv }; memoria.metti(k, true, d.altLiv.byteLength); });
   filoG.onmessage = misurato('montagna', (e) => { const d = e.data; if (d.errore) { console.warn('montagna:', d.errore); arriva(d.id, 'montagna', true); return; }
     if (!terreno || terreno.chiave !== d.id) terreno = { chiave: d.id, ...richiestaG.get(d.id), livelli: [] };
-    terreno.livelli[d.L] = { Z: d.Z, n: d.n, lato: d.lato }; if (d.L === 0) arriva(d.id, 'montagna'); memoria.metti(d.id, true, terreno.livelli.reduce((a, l) => a + (l ? l.Z.byteLength : 0), 0)); sporco = true; });
+    terreno.livelli[d.L] = { Z: d.Z, n: d.n, lato: d.lato, c: d.c || [0, 0] }; if (d.L === 0) arriva(d.id, 'montagna'); memoria.metti(d.id, true, terreno.livelli.reduce((a, l) => a + (l ? l.Z.byteLength : 0), 0)); sporco = true; });
   const richiestaG = new Map();
-  filoM.onmessage = misurato('micro', (e) => { const d = e.data; arriva(d.id, 'micro', !!d.errore); if (d.errore) { console.warn('micro:', d.errore); return; } montaMicro(d); memoria.metti(d.id, true, d.byte); });
+  filoM.onmessage = misurato('micro', (e) => { const d = e.data; if (d.tipo === 'suolo') { arriva(d.id, 'suolo', !!d.errore); if (!d.errore && !d.acqua) { suoli.set(d.id, d); memoria.metti(d.id, true, d.byte); } return; } arriva(d.id, 'micro', !!d.errore); if (d.errore) { console.warn('micro:', d.errore); return; } montaMicro(d); memoria.metti(d.id, true, d.byte); });
   // ---------- la quota del punto guardato: il terreno della montagna dove c'è (il suolo disegnato), altrimenti le tessere
   const uv = (lonR, latR) => { let u = lonR / (2 * Math.PI) + 0.5; u -= Math.floor(u); return [u, Math.max(0, Math.min(0.999999, 0.5 - latR / Math.PI))]; };
   const maglia = (L) => (2 * Math.PI * R) / (256 * 4 ** L);
@@ -66,7 +70,7 @@ export function creaCameraContinua(contenitore, { S, P, mondo, lon, lat, az = Ma
     return q(i, j) * (1 - a) * (1 - b) + q(i + 1, j) * a * (1 - b) + q(i, j + 1) * (1 - a) * b + q(i + 1, j + 1) * a * b; }
   function quotaTessere(lonR, latR) { const [u, v] = uv(lonR, latR); for (let L = LMAX; L >= 0; L--) { const T = tessere[L]; if (!T) continue; const q = quotaTessera(T, u, v); if (q != null) return q; } return 0; }
   const nelRiquadro = (lonO, latO) => (terreno ? [(lonO - terreno.lon) * R * Math.cos(terreno.lat), (latO - terreno.lat) * R] : null); // (m dal centro; riquadro ≤ 12,8 km: la curvatura vi sposta di x³/R², trascurabile)
-  function quotaLivello(Lv, x, y) { const n = Lv.n, dx = Lv.lato / n, fx = (x + Lv.lato / 2) / dx - 0.5, fy = (y + Lv.lato / 2) / dx - 0.5; if (!(fx >= 0 && fy >= 0 && fx <= n - 1 && fy <= n - 1)) return null;
+  function quotaLivello(Lv, x, y) { const n = Lv.n, dx = Lv.lato / n, fx = (x - Lv.c[0] + Lv.lato / 2) / dx - 0.5, fy = (y - Lv.c[1] + Lv.lato / 2) / dx - 0.5; if (!(fx >= 0 && fy >= 0 && fx <= n - 1 && fy <= n - 1)) return null;
     const i = Math.min(n - 2, Math.floor(fx)), j = Math.min(n - 2, Math.floor(fy)), a = fx - i, b = fy - j, Z = Lv.Z; return MARE + Z[j * n + i] * (1 - a) * (1 - b) + Z[j * n + i + 1] * a * (1 - b) + Z[(j + 1) * n + i] * (1 - a) * b + Z[(j + 1) * n + i + 1] * a * b; }
   function quotaGuardata(lonO, latO) {
     const q = nelRiquadro(lonO, latO); if (q) for (let L = LIVELLI - 1; L >= 0; L--) { const Lv = terreno.livelli[L]; if (!Lv) continue; const h = quotaLivello(Lv, q[0], q[1]); if (h != null) return h; }
@@ -84,6 +88,8 @@ export function creaCameraContinua(contenitore, { S, P, mondo, lon, lat, az = Ma
     out.push({ chiave: kg, tipo: 'montagna', filo: 'G', sMin: -Infinity, sMax: Math.log((2 * LATO0) / IMPRONTA), costoMs: stime.di('montagna'), dipende: d5, lon: cx, lat: cy });
     const mu = (Math.floor(u * Q_MICRO) + 0.5) / Q_MICRO, mv = (Math.floor(v * Q_MICRO) + 0.5) / Q_MICRO, km = `m|${mu.toFixed(6)}|${mv.toFixed(6)}`;
     out.push({ chiave: km, tipo: 'micro', filo: 'M', sMin: -Infinity, sMax: sDiLargo(3e-3 * Math.SQRT2), costoMs: stime.di('micro'), lon: mu * 360 - 180, lat: 90 - mv * 180 });
+    for (const Ls of SUOLI) { const Q = (2 * Math.PI * R * 10) / Ls, su_ = Math.round(u * Q) / Q, sv_ = (Math.round(v * Q / 2) * 2) / Q; /* (centro arrotondato a un decimo del lato) */
+      out.push({ chiave: `s|${Ls}|${su_}|${sv_}`, tipo: 'suolo', filo: 'M', sMin: sDiLargo(Ls / 10 / 2), sMax: sDiLargo(Ls * 2), costoMs: stime.di('suolo'), lon: su_ * 360 - 180, lat: 90 - sv_ * 180, latoM: Ls }); }
     out.push({ chiave: `b|${km}`, tipo: 'bagno', filo: 'B', sMin: -Infinity, sMax: sDiAlto(MICRO_ATOMI * Math.SQRT2), costoMs: stime.di('bagno'), dipende: [km] });
     out.push({ chiave: `q|${km}`, tipo: 'quanti', filo: 'Q', sMin: -Infinity, sMax: Math.log(DIST_QUANTI * FUSIONE_QUANTI), costoMs: stime.di('quanti'), dipende: [`b|${km}`] });
     return out;
@@ -97,6 +103,7 @@ export function creaCameraContinua(contenitore, { S, P, mondo, lon, lat, az = Ma
     for (const k of piano(prodottiOra, stato.s, velocita, statoProdotti, { coda })) { const p = fasce.get(k); statoProdotti.set(k, 'chiesto'); inizioProdotto.set(k, performance.now());
       if (p.tipo === 'tessera') filoT.postMessage({ tipo: 'tessera', n: k, L: p.L, tx: p.tx, ty: p.ty });
       else if (p.tipo === 'montagna') chiediTerreno(k, p);
+      else if (p.tipo === 'suolo') filoM.postMessage({ tipo: 'suolo', id: k, lon: p.lon, lat: p.lat, latoM: p.latoM, N: N_SUOLO });
       else if (p.tipo === 'micro') filoM.postMessage({ tipo: 'scena', id: k, lon: p.lon, lat: p.lat, gradino: gradinoVita() });
       else if (p.tipo === 'bagno') { if (!micro?.luogo) { statoProdotti.delete(k); continue; } montaBagno(k); }
       else if (p.tipo === 'quanti') { if (!bagno) { statoProdotti.delete(k); continue; } Promise.all([import('../tre/quanti.js'), import('../camera/quanti.js')]).then(([mod, Qc]) => { moduliQ = { mod, Qc }; arriva(k, 'quanti'); }, () => arriva(k, 'quanti', true)); } }
@@ -106,10 +113,12 @@ export function creaCameraContinua(contenitore, { S, P, mondo, lon, lat, az = Ma
   function chiediTerreno(k, p) {
     const h = new Float64Array(NC * NC); for (let j = 0; j < NC; j++) for (let i = 0; i < NC; i++) { const x = (i + 0.5) * DX0 - LATO0 / 2, y = (j + 0.5) * DX0 - LATO0 / 2; h[j * NC + i] = quotaTessere(p.lon + x / (R * Math.cos(p.lat)), p.lat + y / R) - MARE; } // (sul livello del mare: resa.js e paesaggio.js lo vogliono a quota 0)
     richiestaG.set(k, { lon: p.lon, lat: p.lat }); const seme = (S.seme ?? 0) * 1000 + Math.round(((p.lon + Math.PI) * 1e6) % 997); // (il seme: quello del pianeta e del luogo, in fila)
-    filoG.postMessage({ tipo: 'terreno', id: k, h, anni: ANNI, seme }, [h.buffer]);
+    const pg = puntoGuardato(stato), centro = [(pg.lonO - p.lon) * R * Math.cos(p.lat), (pg.latO - p.lat) * R]; /* (i livelli fini attorno al punto guardato) */
+    filoG.postMessage({ tipo: 'terreno', id: k, h, anni: ANNI, seme, centro }, [h.buffer]);
   }
   // ---------- le viste vere
   let montagna = null, telaG = null; const montagnaPronta = (async () => { if (!navigator.gpu) return; telaG = strato('canvas'); montagna = await creaMontagna(telaG); })().catch((err) => console.warn('la montagna non si monta (WebGPU):', err));
+  const suoli = new Map(), telaS = strato('canvas'); let suoloDisegnato = ''; // (il suolo: le immagini arrivate, per chiave; la tela sopra quella della montagna)
   function montaMicro(d) { liberaMicro(); const box = strato('div'); micro = { chiave: d.id, lato: d.lato, luogo: d.luogo, sopra: d.coloreSopra, box, U: d.U, zc: d.zc, vista: null };
     creaVistaMicro(box, d.dati, { mU: 1e-6 / d.U }).then((v) => { if (micro?.box !== box) { v.libera(); return; } micro.vista = v; v.sospendi(true); sporco = true; }, (err) => console.warn('la scena micro non si monta:', err)); }
   function liberaMicro() { micro?.vista?.libera(); micro?.box?.remove(); micro = null; }
@@ -138,31 +147,42 @@ export function creaCameraContinua(contenitore, { S, P, mondo, lon, lat, az = Ma
     const nucleo = { lon: lonE, lat: latE, quota: Math.max(1e-5, hE - quotaTessere(lonE, latE) - (hO - quotaTessere(lonO, latO))), direzione: Math.atan2(dot(dE, BE.est), dot(dE, BE.nord)), alza: Math.asin(Math.max(-1, Math.min(1, dot(dE, BE.su)))) };
     // la montagna: il livello più fine che contiene l'impronta; l'occhio nel suo riquadro
     let mont = null; const q = nelRiquadro(lonO, latO);
-    if (terreno && q) { let Lv = null; for (let L = LIVELLI - 1; L >= 0; L--) { const l = terreno.livelli[L]; if (l && (l.lato >= IMPRONTA * d || L === 0)) { Lv = l; break; } }
-      if (Lv) { const o = [q[0] + occO[0] + Lv.lato / 2, q[1] + occO[1] + Lv.lato / 2, hO - MARE + occO[2]]; mont = { T: Lv, occhio: o, guarda: [o[0] + dir[0], o[1] + dir[1], o[2] + dir[2]], sole: versoStellaLocale(P, lonO, latO, st.t), fov: FOV }; } }
+    if (terreno && q) { let Lv = null; for (let L = LIVELLI - 1; L >= 0; L--) { const l = terreno.livelli[L]; if (l && (L === 0 || (l.lato >= IMPRONTA * d && Math.abs(q[0] - l.c[0]) <= l.lato / 2 - IMPRONTA * d / 2 && Math.abs(q[1] - l.c[1]) <= l.lato / 2 - IMPRONTA * d / 2))) { Lv = l; break; } /* (che contenga l'impronta attorno al punto) */ }
+      if (Lv) { const o = [q[0] - Lv.c[0] + occO[0] + Lv.lato / 2, q[1] - Lv.c[1] + occO[1] + Lv.lato / 2, hO - MARE + occO[2]]; mont = { T: Lv, occhio: o, guarda: [o[0] + dir[0], o[1] + dir[1], o[2] + dir[2]], sole: versoStellaLocale(P, lonO, latO, st.t), fov: FOV }; } }
     const wG = mont ? pesoDiscreto(LATO0 / (IMPRONTA * d), 1) * (1 - pesoDiscreto(FINE_SUOLO / larg, 1)) : 0;
+    // il suolo: la finestra più fine arrivata che copre lo schermo (lato ≥ larg); entra dove la montagna lascia (FINE_SUOLO)
+    let suolo = null; for (const Ls of SUOLI) { if (Ls < larg) continue; for (const x of suoli.values()) if (x.latoM === Ls && Math.abs((x.lon - lonO * 180 / Math.PI) * Math.PI / 180 * R * Math.cos(latO)) < Ls / 4 && Math.abs((x.lat - latO * 180 / Math.PI) * Math.PI / 180 * R) < Ls / 4) suolo = x; }
+    const wS = suolo ? pesoDiscreto(FINE_SUOLO / larg, 1) : 0;
     const wM = micro?.vista ? pesoDiscreto(micro.lato / larg, 1) : 0, wB = bagno ? pesoDiscreto(MICRO_ATOMI / alto, 1) : 0, wQ = quanti ? pesoDiscreto(DIST_QUANTI / d / Math.sqrt(FUSIONE_QUANTI), Math.log2(FUSIONE_QUANTI)) : 0;
-    return { d, larg, alto, lonO, latO, hO, nucleo, mont, pesi: { montagna: wG, micro: wM, bagno: wB, quanti: wQ } };
+    return { d, larg, alto, lonO, latO, hO, nucleo, mont, suolo, pesi: { montagna: wG, suolo: wS, micro: wM, bagno: wB, quanti: wQ } };
   }
   // ---------- la luce media conservata: il guadagno del figlio, misurato fuori dal fotogramma quando entra
-  const guadagni = { montagna: 1, micro: 1, bagno: 1, quanti: 1 }, misurati = new Map(), piccola = document.createElement('canvas'); piccola.width = piccola.height = 16; const c2 = piccola.getContext('2d', { willReadFrequently: true });
+  const guadagni = { montagna: 1, suolo: 1, micro: 1, bagno: 1, quanti: 1 }, misurati = new Map(), piccola = document.createElement('canvas'); piccola.width = piccola.height = 16; const c2 = piccola.getContext('2d', { willReadFrequently: true });
   const mediaDi = (tela) => { try { c2.clearRect(0, 0, 16, 16); c2.drawImage(tela, 0, 0, 16, 16); const px = c2.getImageData(0, 0, 16, 16).data; let m = 0; for (let i = 0; i < px.length; i += 4) m += 0.2126 * lin(px[i]) + 0.7152 * lin(px[i + 1]) + 0.0722 * lin(px[i + 2]); return m / 256; } catch { return null; } };
-  const telaDi = (nome) => (nome === 'mondo' ? mondo.tela : nome === 'montagna' ? telaG : nome === 'micro' ? micro?.vista?.tela : nome === 'bagno' ? bagno?.tela : quanti?.tela);
+  const telaDi = (nome) => (nome === 'mondo' ? mondo.tela : nome === 'montagna' ? telaG : nome === 'suolo' ? telaS : nome === 'suolo' ? telaS : nome === 'micro' ? micro?.vista?.tela : nome === 'bagno' ? bagno?.tela : quanti?.tela);
   function misuraGuadagno(figlio, padre, chiave) { if (misurati.get(figlio) === chiave) return; misurati.set(figlio, chiave);
-    setTimeout(() => { const a = telaDi(padre), b = telaDi(figlio); const mp = a && mediaDi(a), mf = b && mediaDi(b); if (mp > 0 && mf > 0) { guadagni[figlio] = (mp * (padre === 'mondo' ? 1 : guadagni[padre])) / mf; sporco = true; } }, 0); }
+    setTimeout(() => { const a = telaDi(padre), b = telaDi(figlio); const mp = a && mediaDi(a), mf = b && mediaDi(b); if (mp > 0 && mf > 0) { guadagni[figlio] = (mp * (padre === 'mondo' ? 1 : guadagni[padre])) / mf; sporco = true; } else misurati.delete(figlio); }, 0); } // (una tela ancora vuota non si misura: si riprova al giro dopo)
   // ---------- il fotogramma
-  let giro = 0, vivo = true, continuo = false, disegno = true, sporco = true, ultimaVista = null, resaG = 0, rFissa = 0; /* (rFissa: la riduzione della montagna imposta da fuori, per le foto delle prove) */ const tardiVisti = new Set();
+  let giro = 0, vivo = true, continuo = false, disegno = true, sporco = true, ultimaVista = null, resaG = 0, rFissa = 0, attesaG = false, ultimaG = '', fattiG = 0; /* (rFissa: la riduzione della montagna imposta da fuori, per le foto delle prove) */ const tardiVisti = new Set();
   function fotogramma() {
     giro = 0; if (!vivo) return; const t0 = performance.now(); pianifica(); if (quanti == null && moduliQ && bagno && mondoNuovo) montaQuanti();
-    if (!sporco && !continuo && !(montagna && resaG && resaG > (rFissa || riduzione(montagna.costoPx, telaG.width, telaG.height)) && !rotella.attivo)) { giro = requestAnimationFrame(fotogramma); return; } sporco = false;
+    if (!sporco && !continuo && !(attesaG && montagna && !montagna.occupata) && !(montagna && montagna.fatti !== fattiG) && !(montagna && resaG && resaG > (rFissa || riduzione(montagna.costoPx, telaG.width, telaG.height)) && !rotella.attivo)) { giro = requestAnimationFrame(fotogramma); return; } sporco = false; if (montagna) fattiG = montagna.fatti; /* (un fotogramma della montagna finito: si ridisegna il resto, e se ne misura la luce) */
     const V = vistaDi(stato), t1 = performance.now(), dec = Math.floor(Math.log10(V.d)), fermo = !rotella.attivo && Math.abs(velocita) < 0.05;
     if (disegno) {
       mondo.tempo.t = stato.t; mondo.vai(V.nucleo);
-      const op = (el, w, g) => { if (!el) return; el.style.opacity = w > 0 ? String(Math.min(1, w)) : '0'; el.style.filter = g !== 1 ? `brightness(${g})` : ''; };
+      const op = (el, w, g) => { if (!el) return; el.style.opacity = w > 0 ? String(Math.min(1, w)) : '0'; el.style.filter = g !== 1 ? `brightness(${Math.pow(g, 1 / 2.2)})` : ''; /* (il guadagno è sulla luce lineare, brightness() moltiplica i valori codificati sRGB: l'esponente 1/2,2 della codifica) */ };
       // (la catena dei padri: il mondo sotto tutto, poi ognuno sopra il precedente)
-      const P_ = V.pesi; if (P_.montagna > 0) misuraGuadagno('montagna', 'mondo', terreno?.chiave); if (P_.micro > 0) misuraGuadagno('micro', P_.montagna >= 1 ? 'montagna' : 'mondo', micro?.chiave); if (P_.bagno > 0) misuraGuadagno('bagno', 'micro', bagno?.chiave); if (P_.quanti > 0) misuraGuadagno('quanti', 'bagno', quanti && bagno?.chiave);
-      if (montagna && V.mont && P_.montagna > 0 && P_.micro < 1) { montagna.metti(V.mont.T); if (telaG.width !== Wc() * dpr || telaG.height !== Hc() * dpr) { telaG.width = Wc() * dpr; telaG.height = Hc() * dpr; } /* (solo se cambia: ridimensionare svuota la tela) */ const r = rFissa || riduzione(montagna.costoPx, telaG.width, telaG.height, fermo ? 1 : RIDUCI); if (montagna.disegna({ ...V.mont, W: telaG.width / r, H: telaG.height / r, esposizione: 0.2, nuvole: P.clima?.nuvole ?? 0, foto: 1 })) resaG = r; else sporco = true; } // (esposizione 0,2: quella di strumenti/resa_dolomiti.mjs)
+      const P_ = V.pesi; if (P_.montagna > 0) misuraGuadagno('montagna', 'mondo', terreno?.chiave); if (P_.micro > 0) misuraGuadagno('micro', P_.suolo >= 1 ? 'suolo' : P_.montagna >= 1 ? 'montagna' : 'mondo', micro?.chiave); if (P_.bagno > 0) misuraGuadagno('bagno', 'micro', bagno?.chiave); if (P_.quanti > 0) misuraGuadagno('quanti', 'bagno', quanti && bagno?.chiave);
+      if (montagna && V.mont && P_.montagna > 0 && P_.micro < 1) { montagna.metti(V.mont.T); if (telaG.width !== Wc() * dpr || telaG.height !== Hc() * dpr) { telaG.width = Wc() * dpr; telaG.height = Hc() * dpr; } /* (solo se cambia: ridimensionare svuota la tela) */ const r = rFissa || riduzione(montagna.costoPx, telaG.width, telaG.height, fermo ? 1 : RIDUCI); const kG = JSON.stringify([V.mont.occhio, V.mont.guarda, V.mont.sole, V.mont.fov, telaG.width, telaG.height, r, V.mont.T.lato, V.mont.T.Z.length]); /* (la montagna si ricalcola solo se la sua vista cambia) */ if (kG === ultimaG && V.mont.T === montagna.terreno) attesaG = false; else if (montagna.disegna({ ...V.mont, W: telaG.width / r, H: telaG.height / r, esposizione: 0.2, nuvole: P.clima?.nuvole ?? 0, foto: 1 })) { resaG = r; attesaG = false; ultimaG = kG; } else attesaG = true; } /* (la scheda è occupata: si riprova quando ha finito, senza ridisegnare il resto a ogni giro) */ // (esposizione 0,2: quella di strumenti/resa_dolomiti.mjs)
       op(telaG, P_.montagna, guadagni.montagna);
+      if (V.suolo && P_.suolo > 0 && P_.micro < 1) { // (vista dall'alto come in mappa.js, girata perché lo sguardo vada in su; il centro sul punto guardato)
+        const x = V.suolo, kS = JSON.stringify([x.id, V.larg, V.lonO, V.latO, stato.az, telaS.width]);
+        if (kS !== suoloDisegnato) { suoloDisegnato = kS; if (telaS.width !== Wc() * dpr || telaS.height !== Hc() * dpr) { telaS.width = Wc() * dpr; telaS.height = Hc() * dpr; }
+          const im = x.tela || (x.tela = (() => { const c = document.createElement('canvas'); c.width = c.height = x.N; c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(x.px.buffer, x.px.byteOffset, x.px.byteLength), x.N, x.N), 0, 0); return c; })());
+          const g = telaS.getContext('2d'), sc = telaS.width / V.larg / (x.N / x.latoM), dx = (V.lonO * 180 / Math.PI - x.lon) * Math.PI / 180 * R * Math.cos(V.latO) * x.N / x.latoM, dy = (V.latO * 180 / Math.PI - x.lat) * Math.PI / 180 * R * x.N / x.latoM;
+          g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, telaS.width, telaS.height); g.translate(telaS.width / 2, telaS.height / 2); g.rotate(-stato.az); g.scale(sc, sc); g.imageSmoothingEnabled = true; g.drawImage(im, -x.N / 2 - dx, -x.N / 2 + dy); }
+        if (P_.suolo > 0) misuraGuadagno('suolo', 'mondo', x.id); }
+      op(telaS, P_.micro < 1 ? P_.suolo : 0, guadagni.suolo);
       if (micro?.vista) { const v = micro.vista; v.camera.ta = [v.box[0] / 2, v.box[1] / 2, micro.zc ?? v.camera.ta[2]]; v.camera.d = v.dDaMpp(V.alto / Hc()); v.sospendi(!(P_.micro > 0 && P_.bagno < 1)); op(micro.box, P_.micro, guadagni.micro); }
       if (bagno) { const c = bagno.vista.camera; c.yaw = 0; c.pitch = 0; c.dist = (V.alto / (2 * Math.tan((c.fov || 0.6) / 2))) * 1e9; bagno.vista.cambia(); bagno.vista.sospendi(true); op(bagno.tela, P_.bagno, guadagni.bagno); }
       if (quanti) { const c = quanti.nucleo.camera, l = Math.hypot(...c.pos) || 1; for (let i = 0; i < 3; i++) c.pos[i] *= V.d / l; quanti.nucleo.cambia?.(); op(quanti.tela, P_.quanti, guadagni.quanti); for (const e of quanti.extra) e.style.opacity = P_.quanti > 0 ? String(Math.min(1, P_.quanti)) : '0'; }
@@ -182,12 +202,12 @@ export function creaCameraContinua(contenitore, { S, P, mondo, lon, lat, az = Ma
   const conta = creaContatore(), allaRotella = (e) => { e.preventDefault(); const n = conta(e); if (n) rotella.scatto(n, e.clientX, e.clientY); };
   contenitore.addEventListener('wheel', allaRotella, { passive: false });
   return {
-    get stato() { return stato; }, set stato(s) { rotella.chiudi(); stato = s; sporco = true; }, rotella, misure, conti, memoria, stime, montagnaPronta, guadagni, get montagnaPerduta() { return montagna?.perduta ?? null; }, get resaMontagna() { return [resaG, montagna?.costoPx, montagna?.occupata]; }, set riduzioneFissa(r) { rFissa = r; sporco = true; },
+    get stato() { return stato; }, set stato(s) { rotella.chiudi(); stato = s; sporco = true; }, rotella, misure, conti, memoria, stime, montagnaPronta, guadagni, get montagnaPerduta() { return montagna?.perduta ?? null; }, get resaMontagna() { return [resaG, montagna?.costoPx, montagna?.occupata, montagna?.fatti ?? 0]; }, set riduzioneFissa(r) { rFissa = r; sporco = true; },
     get vista() { return ultimaVista; }, set continuo(v) { continuo = !!v; }, set disegno(v) { disegno = !!v; }, azzeraConti() { conti.tardi.length = 0; tardiVisti.clear(); }, get velocita() { return velocita; }, vistaDi, prodotti: () => prodottiOra, statoProdotti,
     get viste() { return { montagna: !!montagna, terreno: terreno?.livelli.filter(Boolean).length ?? 0, micro: !!micro?.vista, bagno: !!bagno, quanti: !!quanti }; },
     scatto: (n) => { const r = contenitore.getBoundingClientRect(); return rotella.scatto(n, r.left + r.width / 2, r.top + r.height / 2); },
     ridisegna() { sporco = true; },
-    elementoDi: (nome) => (nome === 'montagna' ? telaG : nome === 'micro' ? micro?.box : nome === 'bagno' ? bagno?.tela : nome === 'quanti' ? quanti?.tela : null),
+    elementoDi: (nome) => (nome === 'montagna' ? telaG : nome === 'suolo' ? telaS : nome === 'micro' ? micro?.box : nome === 'bagno' ? bagno?.tela : nome === 'quanti' ? quanti?.tela : null),
     libera() { vivo = false; cancelAnimationFrame(giro); contenitore.removeEventListener('wheel', allaRotella); filoT.terminate(); filoG.terminate(); filoM.terminate(); liberaMicro(); liberaBagno(); montagna?.libera(); telaG?.remove(); },
   };
 }

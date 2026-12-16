@@ -19,6 +19,7 @@ import { scenaMicro } from '../vita/micro3d.js';
 import { conSolutiDellaVita, luogoDelModello } from '../molecole_pdb/bagno_luogo.js';
 import { campioneCitoplasma } from '../molecole_pdb/citoplasma.js';
 import { faseOrganica } from '../molecole_pdb/organica_suolo.js';
+import { finestraSuolo, immagineSuolo } from '../camera/suolo.js';
 
 let B = null;
 const hex = (h) => { const n = parseInt(String(h || '#808080').slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
@@ -26,6 +27,11 @@ self.onmessage = (e) => {
   const d = e.data;
   try {
     if (d.tipo === 'base') { const P = sistema(d.v.cosmo, d.v.galassia, d.v.stella).pianeti[d.v.pianeta]; B = { k: d.k, P, mare: d.mare, S: { k: d.k, P, se: d.se, cl: d.cl, seme: d.seme } }; return; }
+    // IL SUOLO (il livello 4 di mappa.js: la finestra di suolo.js e la sua immagine, gli stessi argomenti): { tipo: 'suolo', id,
+    // lon, lat (gradi), latoM, N } → { tipo: 'suolo', id, px (RGBA N², riga 0 a nord), N, latoM, lon, lat, acqua }
+    if (d.tipo === 'suolo') { if (!B) throw new Error('manca il pianeta'); const t0 = performance.now(), f = finestraSuolo(B.S, { lon: d.lon, lat: d.lat, latoM: d.latoM, N: d.N });
+      if (!f || f.acqua) { self.postMessage({ tipo: 'suolo', id: d.id, acqua: true, ms: performance.now() - t0 }); return; }
+      const px = immagineSuolo(f); self.postMessage({ tipo: 'suolo', id: d.id, px, N: d.N, latoM: d.latoM, lon: d.lon, lat: d.lat, ms: performance.now() - t0, byte: px.byteLength }, [px.buffer]); return; }
     if (d.tipo !== 'scena') return; if (!B) throw new Error('manca il pianeta');
     const t0 = performance.now();
     // (come micro3d.worker.js, con gli stessi argomenti: la stessa scena)

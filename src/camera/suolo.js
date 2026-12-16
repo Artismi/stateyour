@@ -684,7 +684,10 @@ export function immagineSuolo(fin, { luce = true } = {}) {
     lume[j * N + i] = luce ? 0.25 + 0.95 * Math.max(0.08, (-gx * l[0] - gy * l[1] + l[2]) / (nn * ln)) : 1; }
   const umido = fin.profonditaM >= su.falda || su.falda <= 0, rcS = (2 * P.sigma) / (RHO_W * P.g * Math.max(1e-3, su.falda)), satS = su.falda <= 0 ? 1 : saturazione(su.gsd, rcS);
   const vede = su.gsd.classi.reduce((a, c) => a + c.massa * pesoDiscreto(c.d50 / (2 * fin.h)), 0), suolo1 = vede < 1 ? new Uint8ClampedArray(N * N * 4) : null;
-  const fluido = (dentro) => (dentro ? [LIN(38), LIN(66), LIN(92)] : [LIN(16), LIN(14), LIN(12)]);
+  // IL PORO ASCIUTTO non è nero: dentro si vedono i grani dello strato sotto. Per il principio di Delesse (1847) la parte
+  // aperta di una sezione è la porosità φ: la luce arriva al grano di sotto per φ e ne riesce per φ, il colore è quello del
+  // suolo (la polvere dei suoi grani) per φ². (Prima un quasi nero fisso, 16/14/12: il suolo a 10⁻² m sembrava nero.)
+  const fluido = (dentro) => (dentro ? [LIN(38), LIN(66), LIN(92)] : cS.map((c) => c * su.phi * su.phi));
   if (vede < 1) { // ---- a metri: il suolo (o la roccia nuda dove il suolo è più sottile di qualche grano), ombreggiato; le crepe dove affiora
     // (LA NEBBIA DEI GRANELLI: in ogni punto cadono N granelli, Poisson classe per classe con la densità del modello booleano;
     // il colore del punto è quello dei suoi granelli e dei pori, e ogni granello ha la sua faccia alla luce: lo scarto 0,3 di

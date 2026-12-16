@@ -45,7 +45,7 @@ export async function creaMontagna(tela) {
   const buf = (byte, uso) => dev.createBuffer({ size: Math.max(16, byte), usage: uso | GPUBufferUsage.COPY_DST });
   const S = GPUBufferUsage.STORAGE, ub = buf(4 * 64, GPUBufferUsage.UNIFORM), db = buf(16, GPUBufferUsage.UNIFORM), vuoto = () => buf(16, S);
   const fissi = { ob: vuoto(), gb: vuoto(), pb: vuoto(), sb: vuoto(), sub: vuoto(), rb: vuoto() };
-  let occupata = false, costoPx = 0, ib = null, ibByte = 0, zb = null, terreno = null, bg = null, bgV = null;
+  let occupata = false, costoPx = 0, fatti = 0, ib = null, ibByte = 0, zb = null, terreno = null, bg = null, bgV = null;
   function legami() {
     bg = dev.createBindGroup({ layout: calcolo.getBindGroupLayout(0), entries: [ub, zb, ib, fissi.ob, fissi.gb, fissi.pb, fissi.sb, fissi.sub, fissi.rb].map((b, i) => ({ binding: i, resource: { buffer: b } })) });
     bgV = dev.createBindGroup({ layout: vede.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: ib } }, { binding: 1, resource: { buffer: db } }] });
@@ -58,7 +58,7 @@ export async function creaMontagna(tela) {
     // un fotogramma: occhio e guarda nel riquadro del terreno; W×H i pixel calcolati (la tela li stira)
     get occupata() { return occupata; },
     get perduta() { return perduta; },
-    get costoPx() { return costoPx; }, // (ms per pixel calcolato, l'ultimo fotogramma)
+    get costoPx() { return costoPx; }, get fatti() { return fatti; }, // (i fotogrammi finiti) // (ms per pixel calcolato, l'ultimo fotogramma)
     disegna({ occhio, guarda, sole, fov, W, H, esposizione, nuvole = 0, zNuvole = 4000, foto = 1, sc = 1.25, roccia = [0.145, 0.129, 0.103] }) {
       if (!terreno || occupata || perduta) return false; // (un fotogramma alla volta: finché la scheda non ha finito il precedente non se ne accoda un altro)
       W = Math.max(1, Math.round(W)); H = Math.max(1, Math.round(H)); const byte = W * H * 4;
@@ -73,7 +73,7 @@ export async function creaMontagna(tela) {
       if (copia) enc.copyBufferToBuffer(ib, 0, lb, 0, byte);
       else { const r = enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] }); r.setPipeline(vede); r.setBindGroup(0, bgV); r.draw(3); r.end(); }
       const t0 = performance.now(), px = W * H; dev.queue.submit([enc.finish()]); occupata = true;
-      const fatto = () => { costoPx = (performance.now() - t0) / px; occupata = false; };
+      const fatto = () => { costoPx = (performance.now() - t0) / px; occupata = false; fatti++; };
       if (!copia) dev.queue.onSubmittedWorkDone().then(fatto);
       else lb.mapAsync(GPUMapMode.READ, 0, byte).then(() => {
         const a = new Uint8ClampedArray(lb.getMappedRange(0, byte).slice(0)); lb.unmap(); fatto(); for (let i = 3; i < byte; i += 4) a[i] = 255; const im = new ImageData(a, W, H);
